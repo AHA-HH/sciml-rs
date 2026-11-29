@@ -236,3 +236,22 @@ template:
   counts equal; `model_weights.bpk` equal but for Burn's random `param_id`s in its header.
 - Follow-ups: CO1.3 (long-budget `EPOCHS`, G0-200's `EPOCHS` cap, grouping by config) and
   CO1.4 (full-batch Darcy on one A100), in their roadmap lines.
+
+## 2026-11-29: CO1.3 The Burgers 2 × 2 (stages 1 and 2 of 3)
+- Done: the plan and `docs/optimisers/co1_3_runs.sh` (#169, draft); stages 1 and 2 on the
+  VM, 2026-11-27: the seven cells at equal time, seeds 42–46, 35 runs, T = 1,198.9 s
+  (A1's mean). Results `docs/optimisers/results/CO1.3.md`: D10 reproduced (A1 1.05e-3,
+  ratio 0.75); PETScML's gap A1 → G0 4.9×, of which the weight decay (A1 → A0) none and
+  the optimiser (A0 → G0) all; G1 trapped at 1.02e-2 (μ = 1e-4); G0-200 ≈ G0 at a fifth of
+  the oracle calls; coupled L2 hurts our Adam 13× (C1), and C0 (cosine, no decay) beats
+  the reference recipe 1.6×.
+- Tests: none (no code); the script dry run with stubs; every run's configs checked
+  against its cell.
+- Checks: `bash -n` on the script; the side-by-side check 0.12 % (3 % allowed). Pending:
+  stage 3, the long budget (seeds 42–44).
+- Decisions: open question 2 of the plan (drop G1 and C1 from stage 3?) for the author.
+- Review: plan review PASS with findings (fixed but two, in the PR); no code-quality
+  review (no code).
+- Adam and Gauss–Newton: not touched (no library or example code).
+- Follow-ups: stage 3; the peak-memory outliers of the first runs of each stage (whole-device
+  sampling) unexplained.

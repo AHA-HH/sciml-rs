@@ -176,8 +176,25 @@ passes, peak memory), `gn_steps.csv` and `train_cfg.json`:
   A and C cells at 3,000 epochs take about 6T only if the epoch time stays constant.
 
 ## Pending runs
-Stages 1–3 above, none started; waiting for the author's go and for CO0.1's stage 3 to end.
+Stages 1 and 2 done 2026-11-27 (stage 1 13:55–17:14 UTC, stage 2 17:27–20:12 UTC, no
+failures; T = 1,198.9 s; results in `docs/optimisers/results/CO1.3.md`). Stage 3 (the long
+budget, 6T = 7,193.4 s) waits for the author's go: as planned, 21 runs, 126T ≈ 42 GPU-h,
+about 22 h of wall time; without the trapped cells G1 and C1 (open question 2), 15 runs,
+90T ≈ 30 GPU-h, about 16 h:
+```sh
+tmux new -d -s co13-s3g0 "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-rs-target/co1-3; cd ~/sciml-rs-wt/co1-3; GPU=0 bash docs/optimisers/co1_3_runs.sh a1:42:3000 a0:42:3000 c0:42:3000 g0:42:7193.4 g0b200:42:7193.4 g0:44:7193.4 g0b200:44:7193.4 2>&1 | tee -a ~/sciml-rs/logs/co1-3-s3-g0.log"
+sleep 60
+tmux new -d -s co13-s3g1 "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-rs-target/co1-3; cd ~/sciml-rs-wt/co1-3; GPU=1 bash docs/optimisers/co1_3_runs.sh a1:43:3000 a0:43:3000 c0:43:3000 g0:43:7193.4 g0b200:43:7193.4 a1:44:3000 a0:44:3000 c0:44:3000 2>&1 | tee -a ~/sciml-rs/logs/co1-3-s3-g1.log"
+```
+With G1 and C1 kept, add `c1:42:3000 g1:42:7193.4 g1:44:7193.4` to GPU 0's list and
+`c1:43:3000 g1:43:7193.4 c1:44:3000` to GPU 1's (the names stay apart: GPU 0's seed 44
+runs are all `_gn`, GPU 1's none).
 
 ## Open questions
 1. The go for stage 1 (about 14 GPU-h), and whether stages 2 and 3 follow on the author's
-   go after T is known, or start on their own.
+   go after T is known, or start on their own. Answered by the stage 1 and 2 runs (the
+   author's go, relayed by the coordinating session, 2026-11-27).
+2. Stage 3: G1 and C1 sit on the plateau of their penalised minimiser from 0.5T on (G1
+   1.03e-2 at 0.5T, 1.02e-2 at T; C1 falls slowly, 1.16e-2 to 8.38e-3), so their long runs
+   are expected to tell little; dropping them saves 6 runs, 36T ≈ 12 GPU-h, but departs from
+   D2 and §3.1 ("every cell" at both budgets). Keep them, or drop them?
