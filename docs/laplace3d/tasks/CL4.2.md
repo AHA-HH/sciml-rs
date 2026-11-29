@@ -126,7 +126,8 @@ seeds 45, 46.
   (`train_poisson3d -- --resume runs/<dir>`).
 
 ## Pending runs
-The whole VM matrix above, waiting for the author's go and a free VM.
+None. s = 32 ran 2026-11-27 and s = 64 2026-11-27 to 11-28 (seeds 42–44 each); seeds 45 and 46
+not needed (`results/cl4-2.md`).
 
 ## Open questions
 1. The run matrix: s = 32 and 64, seeds 42–44 each, p = 0, ~31.5 GPU-h (~19.4 h wall,

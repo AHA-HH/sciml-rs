@@ -402,6 +402,31 @@ template:
   2D suite; `train_poisson`, `predict_poisson` and the 2D record not edited.
 - Follow-ups: CL4.2's first commit (F3, roadmap).
 
+## 2026-11-27: CL3.5 Exact 2D generator oracle
+- Done: `pde/poisson/dataset.rs` tests (test-only, L3 gate finding 4): `generate_frozen`
+  and `label_check_frozen` (the bodies at 94ef52e, verbatim but for the wall time; the D2
+  oracle), `split_bit_difference` (every `Split` field but the wall time by its bits,
+  destructured exhaustively), and `generate_is_bit_identical_to_frozen` on two fixed splits
+  (n = 17, default K, check recorded; n = 65, K = 16, check enforced). *Needs* CL4.2 waived
+  by the author 2026-11-27 (its runs are on the VM; no shared files). Plan
+  `docs/laplace3d/tasks/CL3.5.md`.
+- Tests: the new test passes on `main`'s code. Failing control, in the test (one `u` entry
+  one ulp off, caught at flat index 433) and by hand (`generate()` temporarily moving
+  `u[[1, 8, 8]]` one ulp: "n = 17: u: flat index 433 differs: -1.6092992544957458e-2 vs
+  -1.609299254495746e-2", the edit reverted).
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, datagen clippy,
+  `cargo test --features datagen` (664 passed), `cargo test` (576 passed), `cargo doc`, all
+  on the final code. Not run: metal (host f64 code only).
+- Decisions: none; the author's waiver of CL4.2 recorded on the roadmap line.
+- Review: plan review PASS (should-fix: the shared primitives, now a sentence in CL3.6;
+  advisory: the `catch_unwind` stderr, gone with F3). Code quality APPROVE with findings,
+  A−: F1 (exhaustive comparison), F2 (the label check frozen), F3 (the control through the
+  same comparison) fixed; F4 (a shared `to_bits` helper for the repo's ~15 ad hoc
+  comparisons) left for the objective's repo review; F5 moot after F1.
+- 2D: not touched (a test only); `files_round_trip` and the whole datagen suite unedited
+  and passing.
+- Follow-ups: CL3.6's roadmap line (the shared primitives).
+
 ## 2026-11-27: CL4.2 3D baseline, s = 32 pass (runs; the task stays open)
 - Done: the s = 32 pass at the author's go (s = 32 only, p = 0): n = 65, seeds 42–44, 500
   epochs, one run per GPU on the VM at `69c05f6`. Error 4 mean 9.68e-3 [9.45e-3–1.01e-2],
@@ -416,3 +441,18 @@ template:
 - 2D: not touched.
 - Follow-ups: the plan's parity command lacked `flex` (4 of 9 failed: no Flex rfft without
   `burn/flex`); fixed in the plan and the roadmap line. s = 64 on the author's decision.
+
+## 2026-11-28: CL4.2 3D baseline, s = 64 pass (task done)
+- Done: s = 64 at the author's go (to complete the task): n = 65, p = 0, seeds 42–44, 500
+  epochs, one run per GPU on the VM, the same `69c05f6` binaries. Error 4 mean 9.68e-3
+  [9.47e-3–9.84e-3], the same as s = 32; error 2 2.08e-5 (0.2 % of error 4); boundary ratio
+  0.013 (no hard-constraint ablation); ~32,100 s per run (5.5× s = 32). 2D Phase 5 at s = 64
+  (1.06e-2, n = 129) as context. Seeds 45, 46 not run (spread 3.8 %). Results
+  `docs/laplace3d/results/cl4-2.md`.
+- Tests: none new.
+- Checks: `predict_poisson3d` cross-checks on each run (error 3 against `metrics.csv`
+  ≤ 1.6e-7; error 2 against the sidecar ≤ 5.1e-13); run directories distinct.
+- Decisions: the author chose to run s = 64 (plan Q1, 2026-11-27).
+- Review: none (results only).
+- 2D: not touched.
+- Follow-ups: the L4 gate (a finer learning grid buys nothing at n = 65 with modes 12³).
