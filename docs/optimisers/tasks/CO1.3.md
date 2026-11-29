@@ -192,8 +192,8 @@ runs are all `_gn`, GPU 1's none).
 
 ## Open questions
 1. The go for stage 1 (about 14 GPU-h), and whether stages 2 and 3 follow on the author's
-   go after T is known, or start on their own. Answered by the stage 1 and 2 runs (the
-   author's go, relayed by the coordinating session, 2026-11-27).
+   go after T is known, or start on their own. Stages 1 and 2 were started by the
+   coordinating session on 2026-11-27.
 2. Stage 3: G1 and C1 sit on the plateau of their penalised minimiser from 0.5T on (G1
    1.03e-2 at 0.5T, 1.02e-2 at T; C1 falls slowly, 1.16e-2 to 8.38e-3), so their long runs
    are expected to tell little; dropping them saves 6 runs, 36T ≈ 12 GPU-h, but departs from
