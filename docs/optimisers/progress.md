@@ -400,15 +400,18 @@ template:
   counts, fusion settings, a fused Adam, upstream report), none taken; each would move
   CO0.1's equal-time budget, so a new task needs the author's go.
 
-## 2026-11-27: CO2.2 L-BFGS pilot (planned; runs pending)
-- Done: the plan (`docs/optimisers/tasks/CO2.2.md`); `docs/optimisers/co0_1_runs.sh` takes
-  `lbfgs:<seed>:<history>:<max_iter>:<max_eval>:<budget_s>` (strong Wolfe, lr 1, μ 0 from the
-  literals; `EPOCHS=20000` so the budget stops it), placed apart from CO3.3's `soap` arm so
-  the two merge without conflict. No Rust changes. The grid: history {10, 100} × `max_iter`
-  {1, 20}, `max_eval` 10 and 25 (CO2.1's proposal, set explicitly as the author asked).
+## 2026-11-29: CO2.2 L-BFGS pilot
+- Done: `docs/optimisers/co0_1_runs.sh` takes `lbfgs:<seed>:<history>:<max_iter>:<max_eval>:<budget_s>`
+  (merges cleanly with CO3.3's `soap` arm); the four cells (history {10, 100} × `max_iter`
+  {1, 20}, `max_eval` 10 and 25) ran on the VM 2026-11-28 at `b223ca0`, seed 42, B = 2,952 s.
+  Error 4: H10-I1 2.560e-2, H100-I1 2.257e-2, H10-I20 1.932e-2, H100-I20 1.845e-2, against
+  Adam 9.637e-3 and GN200-D 5.846e-3 at B. No stalls; Φ still falling at B everywhere.
+  `docs/optimisers/results/CO2.2.md`. No Rust changes.
 - Tests: none (no code); the script's parsing checked by hand, `bash -n`.
-- Checks: ran `bash -n`; pending the four VM cells and their `predict_poisson`.
-- Decisions: none; D5 proposed once the table exists.
-- Review: plan review (see the PR); code quality skipped (docs and a run script).
+- Checks: `bash -n`, `cargo fmt -- --check`; the four VM cells and `predict_poisson` on each.
+- Decisions: D5 proposed (history 10, `max_iter` 20, `max_eval` 25), for the author's
+  sign-off; the alternative history 100. One seed, so the 4.7 % between them is unresolved.
+- Review: plan review PASS (five advisories fixed); code quality skipped (docs and a run script).
 - Adam and Gauss–Newton: not touched (the script's `adam` and `gn` arms unchanged).
-- Follow-ups: the results and D5 in this PR once the runs return.
+- Follow-ups: D5's sign-off (its row in the roadmap). H100-I1 lost 24 % of B to checkpoints
+  (1.9 GB every 25 epochs), recorded in the results; not a task unless D5 picks `max_iter` 1.

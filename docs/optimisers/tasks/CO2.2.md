@@ -139,10 +139,16 @@ does not resume (flex resume shown in CO2.1).
   cells never share a GPU.
 - The 2D objective: no effect.
 
+## Results
+Run 2026-11-28 16:03–17:43 UTC at `b223ca0` (the orchestrator), all four cells done, no
+failures, `predict_poisson` on each: `docs/optimisers/results/CO2.2.md`. Error 4: H10-I1
+2.560e-2, H100-I1 2.257e-2, H10-I20 1.932e-2, H100-I20 1.845e-2 (Adam 9.637e-3 and GN200-D
+5.846e-3 at B, seed 42). No stalls. Checkpoint share 0.5–5.7 %, except H100-I1 at 24.3 %.
+
 ## Pending runs
-The four cells and their `predict_poisson` evaluations, above ("VM runs"): tmux `co22-g0`
-and `co22-g1`, logs `~/sciml-rs/logs/co2-2/`, worktree `~/sciml-rs-wt/co2-2`. They decide
-D5.
+None.
 
 ## Open questions
-None yet; D5 is asked once the table exists.
+1. D5: proposed history 10, `max_iter` 20, `max_eval` 25 (H10-I20, within 5 % of H100-I20
+   at less memory, by the plan's rule); the alternative is history 100 (the lowest error).
+   One seed cannot resolve the 4.7 % between them.
