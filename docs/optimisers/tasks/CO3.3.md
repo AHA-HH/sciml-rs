@@ -162,10 +162,62 @@ M2 Pro, flex, release builds; scratch run directories, not kept.
   clippy (examples, all targets) and `cargo doc` again. Not run: `--features metal`
   (no tensor op changed; SOAP's arithmetic is CO3.2's, checked on metal there).
 
+## Pilot on the VM (2026-11-28, commit `3773f50`)
+
+2× A100, cuda, n = 129, s = 64, seed 42, N = 1000, batch 20 (50 steps an epoch), cosine
+over 500 epochs, weight decay 1e-4, budget B = 2,952 s; two cells per GPU, one after the
+other. Logs and run directories: the Mac's `runs/co3-3/` in the main checkout.
+
+| cell (lr, f) | GPU | training time (s) | epochs | steps | median epoch (s) | lr at the end | final train L² | final test L² | error 4 mean / max | peak memory |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1e-3, 10 | 0 | failed in epoch 0 | – | – | – | – | – | – | – | – |
+| 1e-3, 50 | 0 | failed in epoch 0 | – | – | – | – | – | – | – | – |
+| 3e-3, 10 | 1 | 2,956.5 | 261 | 13,050 | 10.74 | 1.40e-3 | 5.207e-3 | 8.649e-3 | 8.650e-3 / 3.007e-2 | 2,903 MiB |
+| 3e-3, 50 | 1 | 2,954.5 | 275 | 13,750 | 10.70 | 1.27e-3 | 3.855e-3 | 8.369e-3 | **8.370e-3** / 2.791e-2 | 985 MiB |
+| Adam (CO0.1, seed 42) | 0 | 3,064.9 | 500 | 25,000 | 5.97 | 0 | 3.108e-3 | 9.633e-3 | 9.637e-3 / 3.489e-2 | 3,048 MiB |
+
+Passes: one forward and one backward per step (D7), so 13,050 and 13,750 of each.
+
+- **SOAP at lr 3e-3 beats Adam at equal time on seed 42**: error 4 −10 % (f = 10) and −13 %
+  (f = 50), and below Adam's 915-epoch stage 2 (8.585e-3, 1.8× the time). One seed only.
+- **An epoch costs 1.8× Adam's** (10.7 s against 5.97 s), the same at f = 10 and f = 50: the
+  per-step projections cost, not the refreshes. So the budget cut the cosine at 52–55 % of
+  the schedule (lr still 1.3–1.4e-3 at the end), which is question 2.
+- f = 10's first epoch took 159.5 s (f = 50's 25.2 s), costing it about 14 epochs; it
+  started while the other GPU's cell was building and starting. Not explained further.
+- **The first-refresh spectra** (`spectra.txt`, 164 lines, both cells): over the
+  eigenvalues above f32's floor the largest λ_max/λ ratio is 6.9e5 (a size-12 mode factor),
+  everywhere below CO3.2's 1e7 threshold. With question 1's criterion, f32 factors and the
+  host f64 refresh (D9) stand; no f64 eigenbasis is needed.
+
+### The two failures (lr 1e-3)
+
+Both panicked in their first epoch, before any refresh, in Burn's host SVD:
+`SVD QR iteration did not converge for batch element 0 after 3840 iterations (30 sweeps per
+singular value)`. The only `svd` call is the first basis in `Soap::first_state`, and 3,840 =
+30 × 128 makes it a 128×128 factor: `[128, 1]` dim 0 or `[32, 128]` dim 1, the projection's
+128 hidden units.
+
+- **Why**: Burn 0.23.0-pre.2's bidiagonal QR (`burn-linalg` `svd_host.rs`, `dbdsqr`)
+  deflates only on a relative test, |e_k| ≤ 10ε·max(|d_k|, |d_{k+1}|), without LAPACK's
+  absolute threshold. A first factor is (1 − β) G Gᵀ of one gradient: rank-deficient, and a
+  hidden unit inactive over the whole batch gives G an exact zero row. Reproduced on the Mac
+  (Flex, 200 random Grams per shape, a random share of exact zero rows): `[128, 1]` fails
+  66/200, `[128, 32]` 56/200, `[32, 3]` 5/200, `[32, 128]` 2/200; without zero rows 0/200.
+- **Not the learning rate**: the first basis is built from the first gradient, before any
+  step, so it is the same at every lr (seed 42 fixes the initialisation and the shuffle).
+  Both 3e-3 cells passed the same call, so the input is borderline and something outside
+  the configuration decides it: cuda's run-to-run rounding or the GPU (unconfirmed). The
+  failures line up with lr only because both 1e-3 cells ran on GPU 0.
+- **Fixes, probed on the same inputs**: the same SVD on the f64 Gram still fails 1/200
+  (`[128, 32]`); the Gram shifted by n·ε·λ_max·I fails 0/800; a cyclic Jacobi
+  eigendecomposition in f64 (the method `log_spectra` already uses for eigenvalues) cannot
+  fail to converge. Question 3.
+
 ## Pending runs
-The pilot (VM runs above): four cells, `~/sciml-rs/logs/co3-3/`, tmux `co33-g0`, `co33-g1`;
-decides D6 and answers the eigenvalue question for D9. Waiting for the VM (booked to
-~14:30 UTC 2026-11-28).
+The pilot ran 2026-11-28 (above): two cells done, two failed. The rerun waits for the
+author's answer to question 3; with the fix, all four cells again at one commit (about
+1 h 45 min on both GPUs), the same commands.
 
 ## Open questions
 1. The first-refresh criterion (CO3.2's questions: "ratios near 1e7–1e8 bring an f64
@@ -177,3 +229,12 @@ decides D6 and answers the eigenvalue question for D9. Waiting for the VM (booke
 2. If SOAP's epoch is much slower than Adam's 5.97 s, its cosine is cut short at equal time;
    the pilot table shows the epochs reached. Keep the protocol (EPOCHS 500 under the budget)
    or match `EPOCHS` to the budget for the matrix?
+3. **The first basis fails on rank-deficient factors** (the pilot's lr 1e-3 cells, above).
+   Proposed: compute it by a host f64 cyclic Jacobi eigendecomposition, sorted descending
+   (`host::symmetric_eigenvalues` extended to the vectors), instead of Burn's `svd`. It
+   always converges, it is the same host f64 path as the refreshes (D9), and the reference
+   uses `eigh` here. Alternatives: Burn's `svd` on L + n·ε·λ_max·I (one line, 0/800 in the
+   probe, but no convergence guarantee); the f64 SVD (still 1/200: rejected). Constraint 1:
+   no effect (SOAP is on no existing output's path; `tests/fno_bit_identity.rs` does not
+   run it). SOAP's own runs change at round-off level (the basis of null directions), so
+   the proposal reruns all four cells at the fixed commit, including the two that finished.
