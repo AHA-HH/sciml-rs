@@ -29,9 +29,13 @@ directory; its leftovers are CO0.5. CO2.1 done 2026-11-27: the L-BFGS arm
 (`OPTIMIZER=lbfgs` in `train_poisson`), resumed bit for bit on flex; next in O2 CO2.2
 (the pilot, on the VM; its grid now names `max_eval`), and `training/` free again. CO1.5
 done 2026-11-27: `trainer.rs`'s tests in `training/trainer/tests.rs`, the same 26 by name;
-`training/` free for CM0.6 and CO3.3 (and the optional CO1.6). CO3.3's code done
+`training/` free for CM0.6 and CO3.3 (and the optional CO1.6). CO0.3 done 2026-11-27: Adam's
+3.6× is host time issuing tensor work in Burn 0.23 (forward, backward and the update alike;
+TF32 not the cause); a fix would be a later task. CO3.3's code done
 2026-11-27 (draft PR): the SOAP arm (`OPTIMIZER=soap`), resumed bit for bit on flex; its
-pilot waits for the VM, then D6.
+pilot ran 2026-11-28: lr 3e-3 beat Adam at equal time on seed 42 (error 4 −10 % and −13 %),
+both lr 1e-3 cells failed in the first basis's SVD; the rerun waits for the fix (question 3),
+then D6.
 
 ## How to read this file
 
@@ -93,13 +97,15 @@ set; D1 put to the author; where a Gauss–Newton step's time goes.
   second on Burn 0.23 against Phase 10's. *Done when:* the profile table and a short list of
   where passes could be saved (for later work; nothing changed here). *Needs:* –.
   *Machines:* the VM.
-- [ ] **CO0.3 Cost profile of an Adam step.** Time per phase of one Adam step at batch 20
+- [x] **CO0.3 Cost profile of an Adam step.** Time per phase of one Adam step at batch 20
   (forward, backward, the optimiser update, the loader, the per-epoch evaluation and
   checkpoint) on Burn 0.23 against the fork, to explain why CO0.1's Adam epoch took about
   3.6× the fork's time (3,067 s for 500 epochs against 859.4 s) while a GN200 step slowed
   about 24 %. *Done when:* the profile table and where the extra time goes (nothing changed
   here; a fix, if any, is a later task, since it would move the equal-time budget).
-  *Needs:* –. *Machines:* the VM.
+  *Needs:* –. *Machines:* the VM. Done 2026-11-27: `docs/optimisers/results/CO0.3.md`
+  (host-bound on both Burns, as far as a profile without device data shows; forward,
+  backward, update and evaluation 3.0–4.1× slower on Burn 0.23; TF32 not the cause; candidate fixes listed there, none taken).
 - [x] **CO0.4 Run provenance: the commit at the start, one directory per run.** Two
   faults CO0.1 hit. (1) `train_poisson` and `train_burgers` call `git_commit()` (`git
   rev-parse HEAD` in the source checkout) when they write `costs.json` at the end of a run,
@@ -215,6 +221,17 @@ weight decay accounts for.
   updates can be estimated from closure evaluations if ever needed).
   *Done when:* the pilot table and D5 proposed.
   *Needs:* CO2.1, CO0.1. *Machines:* the VM. *Sign-off:* D5.
+- [ ] **CO2.3 A deterministic L-BFGS resume test.**
+  `training::trainer::tests::lbfgs_smoke_run_resumes_exactly` (CO2.1) failed once in a full
+  `cargo test` (CM1.5c's agent, 2026-11-27) and passed alone 3 of 3 and in two later full
+  runs: likely Flex's process-wide RNG shared with tests running in parallel, which can
+  fail CI at random. Find the cause first (reproduce under `cargo test` with many threads,
+  or `--test-threads=1` against the default); then make the test deterministic, e.g. a seeded
+  model built without the shared RNG, or a test binary of its own as
+  `tests/spectral_init.rs` has. The author asked for it 2026-11-27. *Done when:* the cause
+  is stated, and the test passes in 50 consecutive full `cargo test` runs (or the
+  reproduction no longer fails). *Needs:* CO2.1; `training/` free (serial with CO3.3).
+  *Machines:* the Mac.
 
 ## O3: SOAP
 
