@@ -127,6 +127,7 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         },
         hybrid_adam_epochs: None,
         lbfgs: None,
+        soap: None,
     };
     let train_cfg = common::training_config(&["adam"], seed, &lit);
     let epochs = train_cfg.epochs;
