@@ -125,9 +125,9 @@ set; D1 put to the author; where a Gauss–Newton step's time goes.
   stamp by its text. The author chose `<name>_<k>_<secs>` (2026-11-27, CO0.4's PR,
   question 1; the code-quality review's suggestion), so `start_ms` needs no change.
   (2) `train_poisson3d` (laplace3d) still reads the commit when it writes `costs.json`:
-  read it at the start, as CO0.4's examples do, once CL4.2 has merged (it runs that
-  example). *Done when:* a test exports a collided directory with its true start time;
-  `train_poisson3d` reads the commit before training. *Needs:* CO0.4, CL4.2.
+  moved to laplace3d's CL4.3 (the author, 2026-12-02, at the L4 gate: `train_poisson3d`
+  onto `examples/train/common.rs`, which reads the commit at the start). *Done when:* a
+  test exports a collided directory with its true start time. *Needs:* CO0.4.
   *Machines:* the Mac.
 
 ## O1: The Burgers replication and the Darcy extension
