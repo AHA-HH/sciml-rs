@@ -7,7 +7,8 @@ them. `meta_losses_<dtype>.npz` (CM1.6b): the aggregators `WeightedSumLoss`,
 `FieldwiseAggregatorLoss`, `SoftAdapt` and `Relobralo` over seeded losses.
 `equation_losses_<dtype>.npz` (CM2.5): `BurgersEqnLoss`, `ICLoss` and the Poisson losses.
 `derivatives_<dtype>.npz` (CM1.6c): `FourierDiff` (no Fourier continuation) and
-`non_uniform_fd`.
+`non_uniform_fd`. `fourier_continuation_<dtype>.npz` (CM2.4a): `FCLegendre` and `FCGram`
+(the matrices vendored in `src/neural_operators/layers/fcgram_matrices/`).
 See README.md.
 
     uv run python generate_losses.py            # write the fixtures
@@ -19,6 +20,8 @@ import json
 import platform
 import sys
 import warnings
+from fractions import Fraction
+from pathlib import Path
 
 import neuralop
 import numpy as np
@@ -32,6 +35,7 @@ from neuralop.losses.equation_losses import (
     PoissonEqnLoss,
     PoissonInteriorLoss,
 )
+from neuralop.layers.fourier_continuation import FCGram, FCLegendre
 from neuralop.losses.meta_losses import FieldwiseAggregatorLoss, Relobralo, SoftAdapt, WeightedSumLoss
 
 from generate import DTYPES, MAX_BYTES, OUT, same_as_committed
@@ -55,6 +59,18 @@ DERIV_SEED = 6  # the derivatives' inputs
 FOURIER_GRIDS = {1: (32,), 2: (16, 15), 3: (8, 6, 5)}  # 2D: one even, one odd axis
 FOURIER_L = (2.0, 3.0, 1.5)  # FourierDiff domain lengths, per axis
 FOURIER_ORDERS = (1, 2, 3)
+FC_SEED = 7  # the continuation's inputs
+FC_MATRICES = Path(__file__).resolve().parents[2] / "src/neural_operators/layers/fcgram_matrices"
+# name -> (class, d, n_additional_pts); 2.0.0's defaults, an odd count for each
+FC = {
+    "legendre": (FCLegendre, 5, 50),
+    "legendre_odd": (FCLegendre, 3, 21),
+    "gram": (FCGram, 5, 50),
+    "gram_odd": (FCGram, 3, 51),
+}
+FC_AXIS = 20  # the extension matrix's axis length
+# name -> (input shape, dims 2.0.0's extend gets)
+FC_INPUTS = {"x1": ((2, 2, 20), 1), "x2": ((2, 1, 16, 13), 2), "x3": ((1, 2, 12, 3, 11), (2, 4))}
 # name -> (d, N points, non_uniform_fd kwargs); points uniform in [0, 1)^d
 NON_UNIFORM = {
     "nu2": (2, 40, {"derivative_indices": [0, 1]}),
@@ -255,6 +271,62 @@ def derivative_arrays(dtype):
     return finish(out, dtype)
 
 
+def legendre_exact(d, n):
+    """`FCLegendre(d, n)`'s boundary map in exact rational arithmetic on its float nodes: the
+    Lagrange basis of the 2d fitting nodes at the n continuation nodes, `(n, 2d)`."""
+    nodes = -1.0 + 2.0 / (2 * d + n - 1) * np.arange(2 * d + n, dtype=np.float64)
+    fit = [Fraction(x) for x in np.concatenate((nodes[:d], nodes[-d:]))]
+    rows = []
+    for x in map(Fraction, nodes[d:-d]):
+        row = []
+        for j, fj in enumerate(fit):
+            p = Fraction(1)
+            for k, fk in enumerate(fit):
+                if k != j:
+                    p *= (x - fk) / (fj - fk)
+            row.append(float(p))
+        rows.append(row)
+    return torch.tensor(rows, dtype=torch.float64)
+
+
+def fc_arrays(dtype):
+    """2.0.0's `FCLegendre` and `FCGram`: per configuration the extension matrix of an axis of
+    `FC_AXIS` points, and `extend` and `restrict` of seeded inputs."""
+    g = torch.Generator().manual_seed(FC_SEED)
+    out = {k: torch.randn(shape, generator=g).to(dtype) for k, (shape, _) in FC_INPUTS.items()}
+    for name, (cls, d, n) in FC.items():
+        kw = {"matrices_path": FC_MATRICES} if cls is FCGram else {}
+        fc = cls(d=d, n_additional_pts=n, **kw)
+        out[f"{name}.ext_mat"] = fc._get_extension_matrix_for_axis(out["x1"], -1)
+        for k, (_, dim) in FC_INPUTS.items():
+            ext = fc.extend(out[k], dim)
+            out[f"{name}.extend.{k}"] = ext
+            out[f"{name}.restrict.{k}"] = fc.restrict(ext, dim)
+        if cls is FCLegendre:
+            # The same extension matrix with the boundary map computed exactly (after the
+            # outputs above, which take 2.0.0's).
+            fc.ext_mat = legendre_exact(d, n)
+            out[f"{name}.ext_mat_exact"] = fc._get_extension_matrix_for_axis(out["x1"], -1)
+    return finish(out, dtype)
+
+
+def fc_sidecar(dtype_name):
+    return {
+        "config": "fourier_continuation",
+        "dtype": dtype_name,
+        "input_seed": FC_SEED,
+        "configs": {k: f"{c.__name__}(d={d}, n_additional_pts={n})" for k, (c, d, n) in FC.items()},
+        "matrices_path": "src/neural_operators/layers/fcgram_matrices",
+        "axis": FC_AXIS,
+        "inputs": {k: {"shape": list(s), "dim": d} for k, (s, d) in FC_INPUTS.items()},
+        "keys": "x1, x2, x3; <config>.ext_mat (FC_AXIS + n, FC_AXIS); "
+        "<config>.{extend,restrict}.<input>; legendre*.ext_mat_exact (ext_mat with "
+        "FCLegendre's boundary map in exact rational arithmetic on its float nodes)",
+        "drawn": "in f32, then cast",
+        **provenance(),
+    }
+
+
 def derivative_sidecar(dtype_name):
     return {
         "config": "derivatives",
@@ -388,6 +460,11 @@ def main():
         with torch.no_grad():
             data = derivative_arrays(dtype)
         failed |= not emit(f"derivatives_{dtype_name}", data, derivative_sidecar(dtype_name), check)
+    for dtype_name, dtype in DTYPES.items():
+        with torch.no_grad(), warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)  # FCGram's odd count, rounded down
+            data = fc_arrays(dtype)
+        failed |= not emit(f"fourier_continuation_{dtype_name}", data, fc_sidecar(dtype_name), check)
     sys.exit(1 if failed else 0)
 
 

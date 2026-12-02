@@ -3,10 +3,11 @@
 //! `tests/fixtures/parity/losses{1,2,3}d_{f32,f64}`; CM1.6b: the aggregators on
 //! `meta_losses_{f32,f64}`; CM2.5: the equation losses on `equation_losses_{f32,f64}` (all
 //! written by `tools/parity/generate_losses.py`); CM1.6c: `FourierDiff` and `non_uniform_fd`
-//! on `derivatives_{f32,f64}`.
+//! on `derivatives_{f32,f64}`; CM2.4a: `FourierContinuation` on `fourier_continuation_{f32,f64}`.
 //! Used by `tests/parity_losses.rs` (f32) and `tests/parity_losses_f64.rs`.
 
 use burn::{prelude::*, tensor::TensorData};
+use sciml_rs::neural_operators::layers::fourier_continuation::FourierContinuation;
 use sciml_rs::neural_operators::losses::{
     data_losses::{LpLoss, Reduction},
     differentiation::{FiniteDiff, FourierDiff, GridDiff},
@@ -38,6 +39,11 @@ const FOURIER_ORDERS: [usize; 3] = [1, 2, 3];
 /// (measured: 6.4e-11).
 const RIDGE_BOUND_F64: f64 = 1e-9;
 
+/// The bound on 2.0.0's `FCLegendre` in f64: its boundary map `Q pinv(X)` is off by about
+/// cond(X) · ε, cond(X) = 5.2e4 at d = 5 (measured: 1.9e-12 against exact rational arithmetic,
+/// where ours is 5.9e-16); ours is checked against the exact map within D3.
+const LEGENDRE_BOUND_F64: f64 = 1e-11;
+
 /// The Poisson point cloud's boundary points, first in the list (`generate_losses.py`).
 const POISSON_BOUNDARY: usize = 6;
 
@@ -52,6 +58,13 @@ impl Checks {
     fn check<const N: usize>(&mut self, actual: Tensor<N>, key: &str) {
         let expected = self.fx.array(key);
         let err = assert_parity(actual, &expected, self.fx.precision.d3(), key);
+        self.worst = self.worst.max(err);
+    }
+
+    /// Asserts `actual` matches the fixture's `key` within `tol`, and keeps the worst error.
+    fn check_within<const N: usize>(&mut self, actual: Tensor<N>, key: &str, tol: f64) {
+        let expected = self.fx.array(key);
+        let err = assert_parity(actual, &expected, tol, key);
         self.worst = self.worst.max(err);
     }
 }
@@ -389,4 +402,68 @@ pub fn run_non_uniform(name: &str, ridge_reference: &str, device: &Device) {
         "{name} non_uniform_fd: worst relative max error {:.3e}",
         c.worst
     );
+}
+
+/// The configurations of `fourier_continuation_*` (`generate_losses.py`): 2.0.0's
+/// `FCLegendre` and `FCGram` at their defaults, and each with an odd count of points.
+fn fc_configs() -> [(&'static str, FourierContinuation); 4] {
+    [
+        ("legendre", FourierContinuation::legendre(5, 50)),
+        ("legendre_odd", FourierContinuation::legendre(3, 21)),
+        ("gram", FourierContinuation::gram(5, 50)),
+        ("gram_odd", FourierContinuation::gram(3, 51)),
+    ]
+}
+
+/// The `FourierContinuation` comparisons of `fourier_continuation_<precision>` (CM2.4a), on
+/// `device`: per configuration the extension matrix of an axis of 20 points, and `extend`
+/// and `restrict` of `x1` (2, 2, 20) along its last axis, `x2` (2, 1, 16, 13) along its last
+/// two, `x3` (1, 2, 12, 3, 11) along axes 2 and 4. Legendre's in f64 within
+/// [`LEGENDRE_BOUND_F64`] of 2.0.0's and within D3 of the exact extension matrix.
+pub fn run_fourier_continuation(name: &str, device: &Device) {
+    let mut fx = Fixture::open(name);
+    let x1: Tensor<3> = fx.tensor("x1", device);
+    let x2: Tensor<4> = fx.tensor("x2", device);
+    let x3: Tensor<5> = fx.tensor("x3", device);
+    let precision = fx.precision;
+    let mut c = Checks { fx, worst: 0.0 };
+    for (config, fc) in fc_configs() {
+        let legendre = config.starts_with("legendre");
+        let tol = match (legendre, precision) {
+            (true, Precision::F64) => LEGENDRE_BOUND_F64,
+            _ => precision.d3(),
+        };
+        let m = fc.extension_matrix(20);
+        let (rows, cols) = m.dim();
+        let m = Tensor::<2>::from_data(
+            TensorData::new(m.iter().copied().collect(), [rows, cols]),
+            device,
+        );
+        if legendre {
+            c.check(m.clone(), &format!("{config}.ext_mat_exact"));
+            println!("{name} {config}: exact matrix {:.3e}", c.worst);
+            c.worst = 0.0;
+        }
+        c.check_within(m, &format!("{config}.ext_mat"), tol);
+        let key = |op: &str, x: &str| format!("{config}.{op}.{x}");
+        let e1 = fc.extend(x1.clone(), &[2]);
+        c.check_within(fc.restrict(e1.clone(), &[2]), &key("restrict", "x1"), tol);
+        c.check_within(e1, &key("extend", "x1"), tol);
+        let e2 = fc.extend(x2.clone(), &[2, 3]);
+        c.check_within(
+            fc.restrict(e2.clone(), &[2, 3]),
+            &key("restrict", "x2"),
+            tol,
+        );
+        c.check_within(e2, &key("extend", "x2"), tol);
+        let e3 = fc.extend(x3.clone(), &[2, 4]);
+        c.check_within(
+            fc.restrict(e3.clone(), &[2, 4]),
+            &key("restrict", "x3"),
+            tol,
+        );
+        c.check_within(e3, &key("extend", "x3"), tol);
+        println!("{name} {config}: worst relative max error {:.3e}", c.worst);
+        c.worst = 0.0;
+    }
 }
