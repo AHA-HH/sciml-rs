@@ -641,6 +641,23 @@ fn gauss_newton_with_replicas_panics() {
     let _ = training_loop(c, &train_cfg, None, &mut |_, _| {}, None, None);
 }
 
+/// `model` with the weights `0.3 sin(0.37 i + 0.2)`, as `tests/gauss_newton_common`'s
+/// `tiny_fno`. Optimisers CO2.3: Burn initialises parameters lazily, at the first forward,
+/// from Flex's process-wide RNG, which tests running in parallel reseed and draw from; so
+/// `build_components`' seed does not fix the model, and a test asserting that training
+/// makes progress fails for some of the inits it then gets.
+fn deterministic_weights(model: FNO<4>, device: &Device) -> FNO<4> {
+    use crate::neural_operators::optim::gauss_newton::{params, with_params};
+    let p = params(&model);
+    let values: Vec<f32> = (0..p.numel())
+        .map(|i| (0.3 * (i as f64 * 0.37 + 0.2).sin()) as f32)
+        .collect();
+    with_params(
+        model,
+        &p.from_flat_like(Tensor::from_floats(values.as_slice(), device)),
+    )
+}
+
 /// Optimisers CO2.1: an L-BFGS run of `train_poisson_smoke`'s fixture, full batch,
 /// writes `metrics.csv` and one `lbfgs_steps.csv` row per epoch, and checkpoints its
 /// state (and no Gauss-Newton state); killed in epoch 1 and resumed from epoch 0's
@@ -668,11 +685,12 @@ fn lbfgs_smoke_run_resumes_exactly() {
     let (_, _, normalizers) = load_poisson_uniform::<f32>(&train_path, &test_path, &cfg).unwrap();
     let build = || {
         let (train, test, _) = load_poisson_uniform::<f32>(&train_path, &test_path, &cfg).unwrap();
-        build_components::<FNO<4>, 4, 3, _>(&model_cfg, &train_cfg, train, test, &device)
+        let mut c =
+            build_components::<FNO<4>, 4, 3, _>(&model_cfg, &train_cfg, train, test, &device);
+        c.model = deterministic_weights(c.model, &device);
+        c
     };
-    let whole = build();
-    let mut first = build();
-    first.model = whole.model.clone();
+    let (whole, first) = (build(), build());
 
     let straight = RunDir::create(&dir, "lbfgs_straight").unwrap();
     straight.save_configs(&model_cfg, &train_cfg, &cfg).unwrap();
