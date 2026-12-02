@@ -456,3 +456,30 @@ template:
 - Review: none (results only).
 - 2D: not touched.
 - Follow-ups: the L4 gate (a finer learning grid buys nothing at n = 65 with modes 12³).
+
+## 2026-12-02: CL3.6a One split type and one set type
+- Done: CL3.6 split at its start (CL3.6a: L3 gate findings 1–3, 7; CL3.6b: finding 5 and
+  the naming pass), the author's go of 2026-12-02. `pde/poisson/dataset.rs`: `PoissonDim`
+  (on `Ix2`, and `Ix3` in `dataset3d.rs`), `PoissonSplit<D>` with the `Split` and `Split3d`
+  aliases, one generator, label check and writer, the 2D and 3D public functions one-line
+  wrappers; `SidecarFacts` and `write_sidecar` deleted. `data/catalogue.rs`:
+  `PoissonDataset<const D>`, `PoissonSet` and `Poisson3dSet` its aliases.
+  `generate_poisson3d` takes its spec from `SplitSpec::of_set` (finding 7). Plan
+  `docs/laplace3d/tasks/CL3.6a.md`.
+- Tests: none new, none edited: the three test modules are byte-identical to `main`'s.
+  The 2D `Ix2` impl calls the same primitives in the same order, so the 2D path is
+  identical by construction; CL3.5's `generate_is_bit_identical_to_frozen` and
+  `files_round_trip` pass.
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, datagen clippy,
+  `cargo doc` (also datagen with `-D warnings`), `cargo test` (635 passed), `cargo test
+  --features datagen` (724 passed), all on the final code. Not run: metal (host f64 code
+  only).
+- Decisions: the split of CL3.6 (roadmap).
+- Review: plan review PASS (advisories: a catalogue doc sentence, fixed; the 3D panic order
+  and messages, accepted; the test-only imports and the unsealed trait, to CL3.6b or
+  documented). Code quality APPROVE with findings, A−: F1 (a runtime cast, gone with a
+  `Larger: Dimension<Smaller = Self>` bound), F2 (`expect` on the shape), F3 (a doc), F4
+  (the trait documented as `Ix2`/`Ix3` only) fixed; F5 (test-only imports) to CL3.6b.
+- 2D: unchanged bit for bit (CL3.5's oracle, `files_round_trip`, the whole datagen suite
+  unedited). 3D: names and sidecars unchanged (`of_set` gives `k: None` at K(n)).
+- Follow-ups: CL3.6b's roadmap line (the test-only imports, one route to a file name).

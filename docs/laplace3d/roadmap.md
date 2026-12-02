@@ -18,7 +18,8 @@ for 2D and 3D, 2026-11-26), CL4.1 (`train_poisson3d`, `predict_poisson3d`, `eval
 one per-sample error loop; a two-epoch n = 33 run on the Mac evaluated, 2026-11-26). CL3.5 (the
 exact 2D generator oracle, 2026-11-27; its *Needs* CL4.2 waived by the author). CL4.2 (the 3D
 baseline at s = 32 and 64, seeds 42–44, 2026-11-28, `docs/laplace3d/results/cl4-2.md`). D8
-signed off at the L0 gate. Next: the L4 gate; CL3.6 (L3 gate Q1) after the author's go.
+signed off at the L0 gate. CL3.6a (one generic split, generator, label check, writer and
+set type for 2D and 3D, 2026-12-02). Next: the L4 gate; CL3.6b, then CL5.1c.
 
 ## How to read this file
 
@@ -176,16 +177,28 @@ Follow-ups of the L3 gate (Q1), not part of its gate; they run after CL4.2:
   code and fails on a one-ulp change to a label. *Needs:* CL4.2, waived by the author
   2026-11-27 (CL4.2's s = 64 runs on the VM; CL3.5 touches none of its files or runs).
   Plan `docs/laplace3d/tasks/CL3.5.md` (`generate_is_bit_identical_to_frozen`; no report).
-- [ ] **CL3.6 One split type for 2D and 3D.** L3 gate review findings 1–3, 5, 7: one `Split`
-  (generic over the dimension), one generator, label check and writer, and one catalogue set
-  type, the 2D and 3D names kept as wrappers; `SidecarFacts` deleted; the 2D/`_nd` twins in
-  `transfer.rs` and the CC norms merged under the plain names; one naming pass over the 3D
-  items. Edits 2D function bodies and revisits the L2 gate's Q2 (the 2D `label_check`
-  body): the author's go first. *Done when:* CL3.5's oracle, `files_round_trip` and the
-  whole datagen suite pass unedited (constraint 1). Near the three-module limit: split when
-  it starts if it exceeds it. CL3.5's oracle shares `draw_xi`, `forcing_coeffs`, `evaluate`,
-  `solution_coeffs` and `CollocationSolver::solve_full` with `generate()`: CL3.6 leaves them
-  untouched, or freezes them in the oracle first (CL3.5 plan review). *Needs:* CL3.5.
+- [ ] **CL3.6 One split type for 2D and 3D.** L3 gate review findings 1–3, 5, 7. Edits 2D
+  function bodies and revisits the L2 gate's Q2 (the 2D `label_check` body): the author's
+  go given 2026-12-02. CL3.5's oracle shares `draw_xi`, `forcing_coeffs`, `evaluate`,
+  `solution_coeffs` and `CollocationSolver::solve_full` with `generate()`: CL3.6 leaves
+  them untouched, or freezes them in the oracle first (CL3.5 plan review). *Needs:* CL3.5.
+  Split when it started (2026-12-02, three modules and two concerns); the split and
+  CL3.6b's *Done when* signed off 2026-12-02 by the author: "approves the split into CL3.6a
+  and CL3.6b, and CL3.6b may rename call sites in tests, the 2D bodies frozen in the rank-2
+  tests as the oracle (the CL4.1 precedent)".
+  - [x] **CL3.6a One split type and one set type.** Findings 1–3, 7: one `Split` (generic
+    over the dimension), one generator, label check and writer, and one catalogue set type,
+    the 2D and 3D names kept as wrappers; `SidecarFacts` deleted. *Done when:* CL3.5's
+    oracle, `files_round_trip` and the whole datagen suite pass unedited (constraint 1).
+    *Needs:* CL3.5. Plan `docs/laplace3d/tasks/CL3.6a.md` (no report).
+  - [ ] **CL3.6b The `_nd` twins and the naming pass.** Finding 5 and the naming part of
+    finding 6: the 2D/`_nd` twins in `transfer.rs` and the CC norms merged under the plain
+    names, the 2D bodies frozen in the rank-2 bit-identity tests (the CL4.1 precedent), and
+    one naming pass over the 3D items. Also CL3.6a's review leftovers: the `#[cfg(test)]`
+    imports in `dataset.rs` and `dataset3d.rs` moved into their test modules, and
+    `split_stem` and `PoissonDim::files` made one route to a file name. *Done when:* CL3.5's oracle and `files_round_trip`
+    pass unedited and the rest of the datagen suite passes with only call sites renamed
+    (constraint 1). *Needs:* CL3.6a.
 
 ## L4: 3D Poisson training and evaluation
 
