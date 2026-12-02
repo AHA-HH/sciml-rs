@@ -280,7 +280,9 @@ CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning 
 - [ ] **CL5.1c Laplace datasets and loader.** Generation, label check against CL5.1a,
   sidecar, catalogue names `laplace3d_n{n}_K{K}_{split}`, the loader with D6's input; the
   boundary norm relative to ‖g‖ in CONVENTIONS (a version bump, the author's sign-off).
-  Built on CL3.6's single split and set types. *Needs:* CL5.1b, CL3.6, D6.
+  Built on CL3.6's single split and set types. The same CONVENTIONS change records
+  `laplace3d`'s face order and face-major draw order (CL5.1a review F3), now only in its
+  doc comments. *Needs:* CL5.1b, CL3.6, D6.
 - [ ] **CL5.1d Laplace training and prediction.** The Laplace errors with the ‖g‖ boundary
   norm, reusing `train_poisson3d` / `predict_poisson3d`'s bodies (after CL4.3) rather than
   copying them. *Done when:* a short n = 33 run on the Mac is evaluated. *Needs:* CL5.1c,

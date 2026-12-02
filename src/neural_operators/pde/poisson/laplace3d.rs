@@ -11,7 +11,7 @@
 //! dataset format: see [`draw_xi`].
 
 use super::grf::{K_MAX, forcing_coeffs, lambda, mu, sine_basis};
-use ndarray::{Array2, Array3, ArrayView1, ArrayView3};
+use ndarray::{Array2, Array3, ArrayView1, ArrayView3, Axis};
 use rand_chacha::ChaCha8Rng;
 use rand_chacha::rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
@@ -98,31 +98,39 @@ pub fn extension(
     let k = c.dim().1;
     assert_eq!(c.dim(), (FACES, k, k), "extension: c must be [FACES, K, K]");
     let axes = [xs, ys, zs];
-    let kappa = Array2::from_shape_fn((k, k), |(i, j)| mu(i + 1, j + 1).sqrt());
+    let kappas = Array2::from_shape_fn((k, k), |(i, j)| kappa(i + 1, j + 1));
     let mut u = Array3::zeros((xs.len(), ys.len(), zs.len()));
     for (f, cf) in c.outer_iter().enumerate() {
-        let (normal, at_plus) = (f / 2, f % 2 == 1);
-        let (p, q) = match normal {
-            0 => (1, 2),
-            1 => (0, 2),
-            _ => (0, 1),
-        };
+        let (normal, at_plus, [p, q]) = face(f);
         let (sp, sq) = (sine_basis(axes[p], k), sine_basis(axes[q], k));
-        let rs = axes[normal];
-        // local[r, a, b] over (normal, p, q), then permuted to (x, y, z)
-        let mut local = Array3::zeros((rs.len(), axes[p].len(), axes[q].len()));
-        for (&r, mut slab) in rs.iter().zip(local.outer_iter_mut()) {
-            let t = if at_plus { 1.0 + r } else { 1.0 - r };
-            let ch = Array2::from_shape_fn((k, k), |(i, j)| cf[[i, j]] * profile(kappa[[i, j]], t));
-            slab.assign(&sp.dot(&ch).dot(&sq.t()));
+        for (r, &rv) in axes[normal].iter().enumerate() {
+            let t = if at_plus { 1.0 + rv } else { 1.0 - rv };
+            let ch =
+                Array2::from_shape_fn((k, k), |(i, j)| cf[[i, j]] * profile(kappas[[i, j]], t));
+            // grf::evaluate(ch, ..) with the sine bases built once per face; the slab at r
+            // keeps the axes p < q in order
+            let mut slab = u.index_axis_mut(Axis(normal), r);
+            slab += &sp.dot(&ch).dot(&sq.t());
         }
-        u += &local.permuted_axes(match normal {
-            0 => [0, 1, 2],
-            1 => [1, 0, 2],
-            _ => [1, 2, 0],
-        });
     }
     u
+}
+
+/// Face f's normal axis, whether it lies at +1, and its two coordinates in ascending order
+/// (the layout of [`FACES`]).
+fn face(f: usize) -> (usize, bool, [usize; 2]) {
+    let normal = f / 2;
+    let tangents = match normal {
+        0 => [1, 2],
+        1 => [0, 2],
+        _ => [0, 1],
+    };
+    (normal, f % 2 == 1, tangents)
+}
+
+/// κ_kl = (π/2)√(k² + l²) = √μ_kl, the decay rate of the face term φ_k φ_l along the normal.
+fn kappa(k: usize, l: usize) -> f64 {
+    mu(k, l).sqrt()
 }
 
 /// h = sinh(κt) / sinh(2κ) for t in [0, 2], as e^{κ(t − 2)} (1 − e^{−2κt}) / (1 − e^{−4κ}).
@@ -144,7 +152,7 @@ fn t_k(k: usize) -> f64 {
     let mut acc = 0.0;
     for i in 1..=k {
         for j in 1..=k {
-            acc += lambda(i, j) * profile_mean_square(mu(i, j).sqrt());
+            acc += lambda(i, j) * profile_mean_square(kappa(i, j));
         }
     }
     acc
@@ -163,7 +171,7 @@ mod tests {
     use super::*;
     use crate::neural_operators::chebyshev::{apply_nd, diff2_matrix, nodes};
     use crate::neural_operators::pde::poisson::{grf, grf3d};
-    use ndarray::{Array1, Axis, s};
+    use ndarray::{Array1, s};
     use std::f64::consts::PI;
 
     /// The one-dimensional sine values sin(kπ(x + 1)/2), k = 1..K, at one point.
