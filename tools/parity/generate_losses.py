@@ -9,6 +9,8 @@ them. `meta_losses_<dtype>.npz` (CM1.6b): the aggregators `WeightedSumLoss`,
 `derivatives_<dtype>.npz` (CM1.6c): `FourierDiff` (no Fourier continuation) and
 `non_uniform_fd`. `fourier_continuation_<dtype>.npz` (CM2.4a): `FCLegendre` and `FCGram`
 (the matrices vendored in `src/neural_operators/layers/fcgram_matrices/`).
+`fourier_diff_options_<dtype>.npz` (CM2.4b): `FourierDiff`'s `use_fc`, `low_pass_filter_ratio`,
+`derivative` and `compute_multiple_derivatives`.
 See README.md.
 
     uv run python generate_losses.py            # write the fixtures
@@ -71,6 +73,24 @@ FC = {
 FC_AXIS = 20  # the extension matrix's axis length
 # name -> (input shape, dims 2.0.0's extend gets)
 FC_INPUTS = {"x1": ((2, 2, 20), 1), "x2": ((2, 1, 16, 13), 2), "x3": ((1, 1, 12, 3, 11), (2, 4))}
+FD_OPTIONS_SEED = 8  # the FourierDiff options' inputs
+# At least 2 * fc_degree points per axis, 2D non-square with one odd axis.
+FD_OPTIONS_GRIDS = {1: (32,), 2: (24, 19), 3: (10, 9, 8)}
+FD_OPTIONS_TERMS = 3  # smooth inputs: sums of products of sines at non-periodic frequencies
+# name -> (FourierDiff kwargs beyond dim and L, dimensions)
+FD_OPTIONS = {
+    "legendre": ({"use_fc": "Legendre"}, (1, 2, 3)),
+    "gram": ({"use_fc": "Gram"}, (1, 2, 3)),
+    "legendre3_21": ({"use_fc": "Legendre", "fc_degree": 3, "fc_n_additional_pts": 21}, (1,)),
+    "low_pass": ({"low_pass_filter_ratio": 0.5}, (1, 2, 3)),
+    "low_pass_legendre": ({"use_fc": "Legendre", "low_pass_filter_ratio": 0.5}, (1, 2)),
+}
+# dimension -> (derivative orders, compute_multiple_derivatives list)
+FD_MIXED = {
+    1: ((2,), [1, 2, 3]),
+    2: ((1, 1), [(1, 0), (0, 2), (1, 1)]),
+    3: ((1, 0, 2), [(1, 0, 0), (0, 1, 1), (0, 0, 2)]),
+}
 # name -> (d, N points, non_uniform_fd kwargs); points uniform in [0, 1)^d
 NON_UNIFORM = {
     "nu2": (2, 40, {"derivative_indices": [0, 1]}),
@@ -312,6 +332,79 @@ def fc_arrays(dtype):
     return finish(out, dtype)
 
 
+def smooth_field(d, grid, g):
+    """(2, 2, *grid) in f32: per batch and channel Σₖ aₖ Πₐ sin(wₖₐ tₐ + φₖₐ) on 2.0.0's grid
+    tₐ = Lₐ j / nₐ, with wₖₐ in [0.5, 2.5] (not periodic on [0, Lₐ]), aₖ standard normal,
+    φₖₐ in [0, 2π). Fourier continuation extrapolates noise into values far larger than the
+    field, which f32 cannot then differentiate: 2.0.0's own f32 and f64 differ by O(1) on
+    random inputs."""
+    out = torch.zeros((2, 2) + grid)
+    for _ in range(FD_OPTIONS_TERMS):
+        a = torch.randn((2, 2) + (1,) * d, generator=g)
+        term = a
+        for ax, n in enumerate(grid):
+            w = 0.5 + 2.0 * torch.rand((2, 2, 1), generator=g)
+            phi = 2 * torch.pi * torch.rand((2, 2, 1), generator=g)
+            t = FOURIER_L[ax] * torch.arange(n, dtype=torch.float32) / n
+            shape = (2, 2) + tuple(n if b == ax else 1 for b in range(d))
+            term = term * torch.sin(w * t + phi).reshape(shape)
+        out = out + term
+    return out
+
+
+def fd_options_arrays(dtype):
+    """2.0.0's `FourierDiff` with its options on seeded fields `u<d>` (2, 2, *grid): per
+    configuration and dimension `dx` of orders 1 and 2, `dy`, the Laplacian; and without
+    options `derivative` at mixed orders and `compute_multiple_derivatives`."""
+    g = torch.Generator().manual_seed(FD_OPTIONS_SEED)
+    out = {f"u{d}": smooth_field(d, grid, g).to(dtype) for d, grid in FD_OPTIONS_GRIDS.items()}
+    # FCGram finds its matrices beside its module file; the wheel lacks them.
+    import neuralop.layers.fourier_continuation as fcmod
+
+    gram_init = fcmod.FCGram.__init__
+    fcmod.FCGram.__init__ = lambda self, d=5, n_additional_pts=50: gram_init(
+        self, d, n_additional_pts, matrices_path=FC_MATRICES
+    )
+    try:
+        for name, (kwargs, dims) in FD_OPTIONS.items():
+            for d in dims:
+                u = out[f"u{d}"]
+                fd = FourierDiff(dim=d, L=FOURIER_L[:d] if d > 1 else FOURIER_L[0], **kwargs)
+                key = f"{name}{d}"
+                out[f"{key}.dx1"] = fd.dx(u, order=1)
+                out[f"{key}.dx2"] = fd.dx(u, order=2)
+                if d >= 2:
+                    out[f"{key}.dy1"] = fd.dy(u, order=1)
+                out[f"{key}.laplacian"] = fd.laplacian(u)
+    finally:
+        fcmod.FCGram.__init__ = gram_init
+    for d, (orders, multiple) in FD_MIXED.items():
+        fd = FourierDiff(dim=d, L=FOURIER_L[:d] if d > 1 else FOURIER_L[0])
+        u = out[f"u{d}"]
+        out[f"mixed{d}.derivative"] = fd.derivative(u, orders)
+        for i, t in enumerate(fd.compute_multiple_derivatives(u, multiple)):
+            out[f"mixed{d}.multiple.{i}"] = t
+    return finish(out, dtype)
+
+
+def fd_options_sidecar(dtype_name):
+    return {
+        "config": "fourier_diff_options",
+        "dtype": dtype_name,
+        "input_seed": FD_OPTIONS_SEED,
+        "grids": {d: list(g) for d, g in FD_OPTIONS_GRIDS.items()},
+        "L": list(FOURIER_L),
+        "inputs": smooth_field.__doc__.split(":")[0].strip() + ", in f32, then cast",
+        "configs": {k: {"kwargs": kw, "dims": list(ds)} for k, (kw, ds) in FD_OPTIONS.items()},
+        "mixed": {d: {"derivative": list(o), "multiple": [list(m) if isinstance(m, tuple) else [m] for m in ms]}
+                  for d, (o, ms) in FD_MIXED.items()},
+        "matrices_path": "src/neural_operators/layers/fcgram_matrices (FCGram's default directory replaced)",
+        "keys": "u<d> (2, 2, *grid); <config><d>.{dx1,dx2,dy1,laplacian}; "
+        "mixed<d>.derivative, mixed<d>.multiple.<i>",
+        **provenance(),
+    }
+
+
 def fc_sidecar(dtype_name):
     return {
         "config": "fourier_continuation",
@@ -467,6 +560,12 @@ def main():
             warnings.simplefilter("ignore", UserWarning)  # FCGram's odd count, rounded down
             data = fc_arrays(dtype)
         failed |= not emit(f"fourier_continuation_{dtype_name}", data, fc_sidecar(dtype_name), check)
+    for dtype_name, dtype in DTYPES.items():
+        with torch.no_grad():
+            data = fd_options_arrays(dtype)
+        failed |= not emit(
+            f"fourier_diff_options_{dtype_name}", data, fd_options_sidecar(dtype_name), check
+        )
     sys.exit(1 if failed else 0)
 
 
