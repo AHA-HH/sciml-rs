@@ -19,9 +19,6 @@
 //! [`write_split`] are generic over the [`PoissonDim`] of the field, 2D or 3D.
 
 use ndarray::{Array, Array1, ArrayView, ArrayView1, ArrayView2, Axis, Dimension, Ix2};
-// The CL3.5 oracle in `tests` names it through `use super::*` (tests unedited, CL3.6a).
-#[cfg(test)]
-use ndarray::Array3;
 use ndarray_npy::NpzWriter;
 use std::fmt;
 use std::fs::{self, File};
@@ -116,12 +113,8 @@ pub trait PoissonDim: Dimension<Larger: Dimension<Smaller = Self>> {
     fn solution_coeffs(c: ArrayView<f64, Self>) -> Array<f64, Self>;
     /// The solver's u for the forcing `f` on the whole grid, zero on the boundary.
     fn solve(solver: &Self::Solver, f: ArrayView<f64, Self>) -> Array<f64, Self>;
-    /// The relative Clenshaw–Curtis L² discrepancy ‖a − b‖ / ‖b‖ (CONVENTIONS §12).
-    fn rel_l2(a: ArrayView<f64, Self>, b: ArrayView<f64, Self>) -> f64;
-    /// The transfer round trip T_uc(T_cu u) along every axis.
-    fn round_trip(transfers: &Transfers, u: ArrayView<f64, Self>) -> Array<f64, Self>;
-    /// The catalogue's `.npz` and `.json` file names of a split of n and K.
-    fn files(n: usize, k: usize, split: &str) -> [String; 2];
+    /// The catalogue's file stem of a split of n and K ([`PoissonDataset::stem`]).
+    fn stem(n: usize, k: usize, split: &str) -> String;
 }
 
 impl PoissonDim for Ix2 {
@@ -148,15 +141,8 @@ impl PoissonDim for Ix2 {
     fn solve(solver: &CollocationSolver, f: ArrayView2<f64>) -> Array<f64, Ix2> {
         solver.solve_full(f)
     }
-    fn rel_l2(a: ArrayView2<f64>, b: ArrayView2<f64>) -> f64 {
-        cc_rel_l2_error(a, b)
-    }
-    fn round_trip(transfers: &Transfers, u: ArrayView2<f64>) -> Array<f64, Ix2> {
-        transfers.to_cheb(transfers.to_uniform(u).view())
-    }
-    fn files(n: usize, k: usize, split: &str) -> [String; 2] {
-        let set = PoissonSet { n, k };
-        [set.npz(split), set.json(split)]
+    fn stem(n: usize, k: usize, split: &str) -> String {
+        PoissonSet { n, k }.stem(split)
     }
 }
 
@@ -184,6 +170,14 @@ pub struct PoissonSplit<D: PoissonDim> {
     pub error2: ErrorStats,
     /// Wall time of the generation.
     pub wall_time: Duration,
+}
+
+impl<D: PoissonDim> PoissonSplit<D> {
+    /// The file stem of the split named `name`: the catalogue's stem of its n and the K in
+    /// effect, `poisson_n{n}_K{K}_{name}` in 2D, `poisson3d_n{n}_K{K}_{name}` in 3D.
+    pub fn stem(&self, name: &str) -> String {
+        D::stem(self.spec.n, self.k, name)
+    }
 }
 
 /// One generated 2D split (design §5.1): f and u `[N, n, n]`, 'ij'.
@@ -238,7 +232,7 @@ pub fn label_check(
     check_label(u_a, u_series, sample, seed)
 }
 
-/// [`label_check`] in dimension `D`: [`PoissonDim::rel_l2`], then the rule of
+/// [`label_check`] in dimension `D`: [`cc_rel_l2_error`], then the rule of
 /// [`LABEL_CHECK_MIN_N`] and [`LABEL_CHECK_TOL`].
 ///
 /// # Panics
@@ -250,7 +244,7 @@ pub(super) fn check_label<D: PoissonDim>(
     sample: usize,
     seed: u64,
 ) -> Result<f64, LabelCheckError> {
-    let error = D::rel_l2(u_a.view(), u_series);
+    let error = cc_rel_l2_error(u_a.view(), u_series);
     let n = u_a.shape()[0];
     assert!(
         u_a.shape().iter().all(|&m| m == n),
@@ -327,8 +321,8 @@ pub(super) fn generate_split<D: PoissonDim>(
         u_i.assign(&D::solve(&solver, f_i.view()));
         let u_series = D::evaluate(D::solution_coeffs(c.view()).view(), x.view());
         label.push(check_label(u_i.view(), u_series.view(), i, seed)?);
-        let round_trip = D::round_trip(&transfers, u_i.view());
-        err2.push(D::rel_l2(round_trip.view(), u_i.view()));
+        let round_trip = transfers.to_cheb(transfers.to_uniform(u_i.view()).view());
+        err2.push(cc_rel_l2_error(round_trip.view(), u_i.view()));
     }
 
     Ok(PoissonSplit {
@@ -344,18 +338,9 @@ pub(super) fn generate_split<D: PoissonDim>(
     })
 }
 
-/// The file stem of a split, `poisson_n{n}_K{K}_{name}`: [`PoissonSet::stem`] of its n
-/// and K in effect.
-pub fn split_stem(split: &Split, name: &str) -> String {
-    PoissonSet {
-        n: split.spec.n,
-        k: split.k,
-    }
-    .stem(name)
-}
-
 /// Writes a split to `dir` as `{stem}.npz` and `{stem}.json`, the stem
-/// [`PoissonSet::stem`] of the split's n and K in effect, as [`split_stem`] (design §5.1). Creates `dir` if needed and overwrites existing files.
+/// [`PoissonSplit::stem`], `poisson_n{n}_K{K}_{name}` (design §5.1). Creates `dir` if
+/// needed and overwrites existing files.
 ///
 /// The `.npz` holds `f` and `u` (`[N, n, n]`, f64, 'ij') and the CGL nodes `x` and `y`
 /// (`[n]`, both [`PoissonSplit::x`]), uncompressed. The JSON sidecar records n and s, K and
@@ -376,7 +361,7 @@ pub fn write_split(
 }
 
 /// [`write_split`] in dimension `D`, the one writer of 2D and 3D splits: the files named by
-/// [`PoissonDim::files`], one node field per [`PoissonDim::AXES`], and the sidecar with
+/// [`PoissonSplit::stem`], one node field per [`PoissonDim::AXES`], and the sidecar with
 /// `D`'s α, RNG and ε_K.
 ///
 /// # Errors
@@ -389,9 +374,9 @@ pub(super) fn write_split_files<D: PoissonDim>(
 ) -> io::Result<(PathBuf, PathBuf)> {
     fs::create_dir_all(dir)?;
     let n = split.spec.n;
-    let [npz_file, json_file] = D::files(n, split.k, name);
-    let npz_path = dir.join(npz_file);
-    let json_path = dir.join(json_file);
+    let stem = split.stem(name);
+    let npz_path = dir.join(format!("{stem}.npz"));
+    let json_path = dir.join(format!("{stem}.json"));
 
     let mut npz = NpzWriter::new(File::create(&npz_path)?);
     for (field, array) in [("f", &split.f), ("u", &split.u)] {
@@ -444,6 +429,7 @@ mod tests {
     use super::*;
     use crate::neural_operators::data::io::readers::npz::NpzFileReader;
     use ndarray::Array2;
+    use ndarray::Array3;
 
     /// u_A and u_series for one seed, n, K.
     fn a_and_series(solver: &CollocationSolver, n: usize, k: usize, seed: u64) -> [Array2<f64>; 2] {

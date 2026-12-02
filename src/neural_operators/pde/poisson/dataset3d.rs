@@ -31,14 +31,7 @@ use super::dataset::{
     write_split_files,
 };
 use super::grf3d::{ALPHA, RNG, draw_xi, eps_k, evaluate, forcing_coeffs, solution_coeffs};
-use crate::neural_operators::chebyshev::{Transfers, cc_rel_l2_error_nd};
 use crate::neural_operators::data::catalogue::Poisson3dSet;
-// The tests name these through `use super::*` (tests unedited, CL3.6a).
-#[cfg(test)]
-use {
-    super::dataset::LABEL_CHECK_TOL, crate::neural_operators::chebyshev::nodes, ndarray::Axis,
-    std::fs,
-};
 
 impl PoissonDim for Ix3 {
     const ALPHA: f64 = ALPHA;
@@ -64,15 +57,8 @@ impl PoissonDim for Ix3 {
     fn solve(solver: &CollocationSolver3d, f: ArrayView3<f64>) -> Array<f64, Ix3> {
         solver.solve_full(f)
     }
-    fn rel_l2(a: ArrayView3<f64>, b: ArrayView3<f64>) -> f64 {
-        cc_rel_l2_error_nd(a, b)
-    }
-    fn round_trip(transfers: &Transfers, u: ArrayView3<f64>) -> Array<f64, Ix3> {
-        transfers.to_cheb_nd(transfers.to_uniform_nd(u).view())
-    }
-    fn files(n: usize, k: usize, split: &str) -> [String; 2] {
-        let set = Poisson3dSet { n, k };
-        [set.npz(split), set.json(split)]
+    fn stem(n: usize, k: usize, split: &str) -> String {
+        Poisson3dSet { n, k }.stem(split)
     }
 }
 
@@ -80,8 +66,9 @@ impl PoissonDim for Ix3 {
 pub type Split3d = PoissonSplit<Ix3>;
 
 /// The 3D label check of one sample: the relative Clenshaw–Curtis L² discrepancy
-/// ‖u_a − u_series‖ / ‖u_series‖ (CONVENTIONS §12), [`cc_rel_l2_error_nd`], with the 2D
-/// rule.
+/// ‖u_a − u_series‖ / ‖u_series‖ (CONVENTIONS §12), [`cc_rel_l2_error`], with the 2D rule.
+///
+/// [`cc_rel_l2_error`]: crate::neural_operators::chebyshev::cc_rel_l2_error
 ///
 /// `u_a` and `u_series` are `[n, n, n]`, 'ijk'. `sample` and `seed` only label the error.
 /// Returns the discrepancy; for n ≥ [`LABEL_CHECK_MIN_N`] a value above
@@ -144,17 +131,21 @@ pub fn write_split_3d(
 
 #[cfg(test)]
 mod tests {
+    use super::super::dataset::LABEL_CHECK_TOL;
     use super::*;
     use crate::CONVENTION_VERSION;
     use crate::neural_operators::chebyshev::TRANSFER_DEGREE;
+    use crate::neural_operators::chebyshev::{Transfers, nodes};
     use crate::neural_operators::data::io::readers::npz::NpzFileReader;
     use crate::neural_operators::data::loaders::base_dataset::DatasetConfig;
     use crate::neural_operators::data::loaders::poisson::{
-        PoissonConfig, PoissonField, SidecarRecord, load_poisson3d_cheb_field,
-        load_poisson3d_uniform,
+        PoissonConfig, PoissonField, SidecarRecord, load_poisson_cheb_field_3d,
+        load_poisson_uniform_3d,
     };
     use crate::neural_operators::pde::poisson::grf::{K_MAX, TAU, k_default};
+    use ndarray::Axis;
     use ndarray::{Array3, s};
+    use std::fs;
 
     /// u_A3 and u_series for one seed, n, K.
     fn a3_and_series(n: usize, k: usize, seed: u64) -> [Array3<f64>; 2] {
@@ -312,7 +303,7 @@ mod tests {
         let (test_path, _) = write_split_3d(&dir, "test", &test, "abc123").unwrap();
 
         for (path, split) in [(&train_path, &train), (&test_path, &test)] {
-            let u = load_poisson3d_cheb_field(path, PoissonField::U, 9, split.spec.count).unwrap();
+            let u = load_poisson_cheb_field_3d(path, PoissonField::U, 9, split.spec.count).unwrap();
             assert_eq!(u, split.u, "{}", path.display());
         }
 
@@ -324,14 +315,14 @@ mod tests {
             9,
         );
         let (train_data, test_data, _) =
-            load_poisson3d_uniform::<f64>(&train_path, &test_path, &config).unwrap();
+            load_poisson_uniform_3d::<f64>(&train_path, &test_path, &config).unwrap();
         let t = Transfers::new(9);
         for (data, split) in [(&train_data, &train), (&test_data, &test)] {
             let count = split.spec.count;
             assert_eq!(data.inputs().shape(), [count, 8, 8, 8, 1]);
             assert_eq!(
                 data.targets(),
-                &t.to_uniform_all_nd(split.u.view().into_dyn()),
+                &t.to_uniform_all(split.u.view().into_dyn()),
                 "targets in physical units, T_cu along every axis"
             );
         }

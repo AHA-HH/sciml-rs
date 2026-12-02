@@ -483,3 +483,32 @@ template:
 - 2D: unchanged bit for bit (CL3.5's oracle, `files_round_trip`, the whole datagen suite
   unedited). 3D: names and sidecars unchanged (`of_set` gives `k: None` at K(n)).
 - Follow-ups: CL3.6b's roadmap line (the test-only imports, one route to a file name).
+
+## 2026-12-02: CL3.6b The `_nd` twins and the naming pass
+- Done: stacked on CL3.6a (#194). `chebyshev`: `Transfers::to_uniform`, `to_cheb`,
+  `to_uniform_all`, `cc_norm_sq`, `cc_rel_l2_error`, `cc_rel_l2_error_weighted` take any
+  rank (the `_nd` bodies); the six `_nd` names gone; the 2D bodies of the norms are the
+  private rank-2 kernels; `cc_norm_sq` and `cc_rel_l2_error_weighted` take `&[wx, wy]`.
+  The 3D loaders renamed by rule A. CL3.6a's leftovers: test-only imports into the test
+  modules; one file-name route, `PoissonSplit::stem`; `split_stem` (unused) and
+  `PoissonDim::{rel_l2, round_trip, files}` removed. Plan `docs/laplace3d/tasks/CL3.6b.md`.
+- Tests: the rank-2 tests of `transfer` and `clencurt` compare against the e7735b6 2D
+  bodies frozen in the tests, by `to_bits`, on contiguous and transposed views (the norms
+  also at 1e±170). One `should_panic` message changed (`cc_norm_sq` at rank 2 now checks
+  per axis). The rest: renamed call sites only. CL3.5's oracle and `files_round_trip`
+  unedited (one `use` line in their module).
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, datagen clippy,
+  `cargo doc` (also datagen with `-D warnings`), `cargo test` (635 passed), `cargo test
+  --features datagen` (724 passed), `cargo check` of `spikes/transfer_floor`, all on the
+  final code. Not run: metal (host f64 code only).
+- Decisions: CL3.6b's *Done when* (renames allowed, the 2D bodies frozen) and naming rule
+  A, both the author's, 2026-12-02.
+- Review: plan review PASS (advisories: the frozen body's comment restored, a doc line
+  wrapped, the plan's wording; the `_nd` test names to the follow-ups). Code quality
+  APPROVE with findings, A−: F1 (unreachable kernel asserts, now `debug_assert`), F2, F3,
+  F6 (docs) fixed; F4 (test names ending `_nd`: CONVENTIONS §12 cites them) and F5 (2D/3D
+  `should_panic` pairs, optional) left for the objective's repo review.
+- 2D: unchanged bit for bit (the frozen-body rank-2 tests, CL3.5's oracle,
+  `files_round_trip`, `poisson_errors_frozen`). 3D: outputs unchanged (renames only).
+- Follow-ups: CL3.6b's roadmap line (the `_nd` test names, `poisson_errors_nd`, the
+  `should_panic` pairs).

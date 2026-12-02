@@ -36,7 +36,7 @@
 
 use super::stats::ErrorStats;
 use crate::neural_operators::chebyshev::{
-    TRANSFER_DEGREE, Transfers, cc_norm_sq_nd, cc_rel_l2_error_weighted_nd, clencurt,
+    TRANSFER_DEGREE, Transfers, cc_norm_sq, cc_rel_l2_error_weighted, clencurt,
 };
 use crate::neural_operators::data::loaders::poisson::SidecarRecord;
 use crate::neural_operators::runs::EpochMetrics;
@@ -77,8 +77,7 @@ pub struct PoissonErrors {
 /// as a tensor product, and along each of the four edges of ∂Ω, so each corner node
 /// carries the end weights of both its edges; the boundary maximum visits it twice, which
 /// does not change the maximum. A sample with u ≡ 0 gives NaN or infinity, as
-/// [`cc_rel_l2_error_weighted`](crate::neural_operators::chebyshev::cc_rel_l2_error_weighted)
-/// does.
+/// [`cc_rel_l2_error_weighted`] does.
 ///
 /// # Panics
 /// If `pred` and `u` hold different numbers of samples, either is not square in its
@@ -177,20 +176,18 @@ fn per_sample<D: RemoveAxis>(
     let ws = vec![w.view(); u.ndim() - 1];
     let mut errors = PoissonErrors::default();
     for (p, ui) in pred.axis_iter(Axis(0)).zip(u.axis_iter(Axis(0))) {
-        let u_uni = transfers.to_uniform_nd(ui.view());
-        let round_trip = transfers.to_cheb_nd(u_uni.view());
-        let u_hat = transfers.to_cheb_nd(p.view());
+        let u_uni = transfers.to_uniform(ui.view());
+        let round_trip = transfers.to_cheb(u_uni.view());
+        let u_hat = transfers.to_cheb(p.view());
 
-        errors.transfer.push(cc_rel_l2_error_weighted_nd(
-            round_trip.view(),
-            ui.view(),
-            &ws,
-        ));
+        errors
+            .transfer
+            .push(cc_rel_l2_error_weighted(round_trip.view(), ui.view(), &ws));
         errors.model.push(rel_l2_equal_weights(p, u_uni.view()));
         errors
             .total
-            .push(cc_rel_l2_error_weighted_nd(u_hat.view(), ui.view(), &ws));
-        let u_sq = cc_norm_sq_nd(ui.view(), &ws);
+            .push(cc_rel_l2_error_weighted(u_hat.view(), ui.view(), &ws));
+        let u_sq = cc_norm_sq(ui.view(), &ws);
         errors.u_norm.push(u_sq.sqrt());
         let max_u = ui.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
         let (ratio, rms) = boundary_errors_nd(u_hat.view().into_dyn(), &w, u_sq, max_u);
@@ -629,7 +626,7 @@ fn boundary_errors_nd(
         for index in [0, last] {
             let face = u_hat.index_axis(Axis(axis), index);
             max_face = face.iter().fold(max_face, |m, v| m.max(v.abs()));
-            surface += cc_norm_sq_nd(face, &face_ws);
+            surface += cc_norm_sq(face, &face_ws);
         }
     }
     // 2r faces of area 2^(r − 1) each, against the volume 2^r: 8 and 4 in 2D, 24 and 8 in 3D
