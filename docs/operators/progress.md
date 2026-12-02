@@ -931,3 +931,45 @@ template:
   `gauss_newton_epoch`, `lbfgs_epoch`) `cmp` equal to `main`'s (e7735b6).
 - Matrix: `FourierContinuation` row.
 - Follow-ups: CM2.4b (roadmap line, with F1 and F6).
+
+## 2026-12-02: CM2.4b `FourierDiff` options
+- Done: `FourierDiff` gains `fc` (a `FourierContinuation`: 2.0.0's `use_fc`, `fc_degree`,
+  `fc_n_additional_pts`), `low_pass_filter_ratio`, `derivative` (mixed orders) and
+  `derivatives` (2.0.0's `compute_multiple_derivatives`), on 2.0.0's paths: 1D `rfft`/`irfft`;
+  2D and 3D the complex transform over the spatial axes and the real part of the inverse;
+  with continuation every axis extended, each length scaled by (n + added) / n, restricted
+  after; the filter as 2.0.0 writes it (x and y cutoffs exchanged, negative frequencies
+  included). `partial` keeps CM1.6c's code when no option is set. `FourierDiff::new`; no
+  longer `Copy`. CM2.4a's F1 (`utils/axis.rs`: `contract_axis`, `upload_transposed`, used by
+  `extend` and `MatrixDiff`) and F6 (uploads cached per length and device); `utils/fft.rs`:
+  `cfft_axes`, `icfft_axes`. Departure: `FCGram` with an odd count scales the domain by the
+  points added (2.0.0: the requested count).
+- Tests: parity `fourier_diff_options_{f32,f64}` (smooth non-periodic inputs on 32,
+  24 × 19, 10 × 9 × 8: on random inputs the continuation extrapolates noise and 2.0.0's own
+  f32 and f64 differ by O(1)): f32 without continuation ≤ 1.0e-6, with it ≤ 9.5e-4 (2.0.0's
+  own f32 against f64: 2e-5 to 1.2e-3); f64 `#[ignore]`d, 1.5e-7 (Flex's f32 twiddles).
+  Control: a domain one point too long fails the bound. Unit: one-axis `derivative` against
+  `partial`; `derivatives` against `derivative`; the 1D filter on two modes; continuation on
+  t² (2.2e-3, the periodic path > 1); one upload per length. A bug found by the fixtures and
+  fixed: the filter's exchanged cutoff applied with no filter set.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, `--features datagen
+  --all-targets`), `cargo test`, `cargo test --features datagen`, `cargo doc --no-deps`, the
+  generator's `--check`, the bit-identity dumps; `--features metal` for the touched unit
+  and parity tests and `gpu_parity` (9 passed, before the review fixes, which touch no FNO
+  code): passed.
+- Decisions: the f32 bound, signed off 2026-12-02: in f32, the use_fc configurations against
+  2.0.0's f32 fixture within 2e-3, with the control test showing a one-point domain-scaling
+  error fails it; every configuration without continuation stays at D3; the f64 test
+  `#[ignore]`d as in CM1.6c with its error recorded.
+- Review: plan review PASS (advisories: the f64 test's record and the cache's growth
+  documented, the plan's grids fixed; it confirmed by recomputation that the fixture fails
+  without the exchanged cutoffs, 4.2e-1, and that the cache serves an autodiff device and its
+  inner one correctly). Code quality APPROVE with findings: 2 (`cfft_axes`,
+  `icfft_axes`), 3 (one wavenumber table), 4 (axis helpers in `utils/`), 7, 8, 9 fixed; 5
+  (the cache in a value type) accepted; 1 (one 1D kernel, which replaces CM1.6c's code) and
+  6 (split the file) are CM2.4c. My `derivatives` test asserted bit equality, which Metal's
+  fusion breaks: now within 1e-6, bit for bit on Flex.
+- FNO: not touched; `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (61129a5).
+  `MatrixDiff` bit for bit: the same op sequence, its tests unedited.
+- Matrix: `FourierDiff` row.
+- Follow-ups: CM2.4c (roadmap line).
