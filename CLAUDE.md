@@ -190,7 +190,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   epochs before Gauss–Newton; since optimisers CO1.1 `OptimizerConfig::AdamW`,
   `lr_schedule` (`None` the cosine, `LrSchedule::Step` halving every k epochs) and `loss`
   (`TrainLoss::SquaredRelL2`, PETScML's eq. 6, for the Adam path); since CO3.3
-  `OptimizerConfig::Soap(SoapConfig)`, SOAP built in Adam's place, one device), `step` (`flatten_pair`, `forward_loss`,
+  `OptimizerConfig::Soap(SoapConfig)`, SOAP built in Adam's place, one device; since library
+  CM1.7a `OptimizerConfig::NeuralopAdamW(NeuralopAdamWConfig)`, 2.0.0's AdamW in Adam's place), `step` (`flatten_pair`, `forward_loss`,
   `evaluate`: the per-sample mean test loss), `trainer` (components, `train_epoch`,
   `training_loop` with its `EpochObserver<'_, M>`, `train`), `gn` (Phase 10 T3:
   `GridResidual`, any `GridOperator`'s Gauss–Newton residual, and `train_epoch_gn`, the epoch the loop
@@ -219,6 +220,12 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `Factor`; tests in `soap/tests.rs`; since CO3.3 `log_first_refresh` (the factors'
   eigenvalue ratios at the first refresh, f64 Jacobi). The trainer builds it for
   `OptimizerConfig::Soap`.
+- `optim/adamw.rs` (library CM1.7a; imports nothing from `models/` or
+  `training/`): `NeuralopAdamWConfig` (2.0.0's defaults: ε 1e-6, `correct_bias`, decay 0),
+  `NeuralopAdamW`, 2.0.0's `AdamW` without GaLore as Burn's per-parameter `Optimizer` (ε on
+  the uncorrected √v, the decay after the update; complex weights per part, as `weights_re`
+  and `weights_im` are two parameters), `NeuralopAdamWState`; parity
+  `tests/parity_adamw*.rs`. The trainer builds it for `OptimizerConfig::NeuralopAdamW`.
 - `optim/galore.rs` (library CM3.6a, real tensors of any rank; CM3.6b complex ones; imports
   nothing from `models/` or `training/`): 2.0.0's `TensorGaLoreProjector<D, T>` (`T` a
   `Tensor<D>` or a `ComplexTensor<D>`, through the sealed `GaLoreTensor`; `TensorGaLoreConfig`,
