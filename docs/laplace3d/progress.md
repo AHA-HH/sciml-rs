@@ -581,7 +581,11 @@ template:
   `cargo doc`, `cargo test` (660 passed), `cargo test --features datagen` (759 passed). Not
   run: metal, `gpu_parity` (no backend code).
 - Decisions: none new (D7 as signed off at the L4 gate).
-- Review: see the PR (plan review and code quality).
+- Review: plan review PASS (advisories: `T_INF` named in root `CLAUDE.md`, the full test
+  path in the results file, fixed; the nesting test folded into `face_coeffs_are_the_2d_draws`,
+  kept). Code quality APPROVE with findings, A−: F1 (one `face` helper, values written in
+  (x, y, z) order), F2 (comment), F5 (`kappa`) fixed; F3 to CL5.1c's roadmap line; F4, F6,
+  F7 nits left.
 - 2D: not touched (new module; `grf` read, not edited; streams 0 and 3 unchanged).
 - Follow-ups: CL5.1c's roadmap line (F3: the face order and draw order in its CONVENTIONS
   change). For CL5.1c also: ε_K of g at n = 33 is above 5e-3 (u's is within it); n = 33 is

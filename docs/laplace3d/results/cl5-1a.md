@@ -3,7 +3,7 @@
 2026-12-02, the Mac (M2 Pro; host f64, ndarray, no Burn backend), commit of this task's
 code (`laplace3d/cl5-1a`). Plan: `docs/laplace3d/tasks/CL5.1a.md`. Module:
 `src/neural_operators/pde/poisson/laplace3d.rs`. Every number below is printed by a test
-(`cargo test --features datagen --lib pde::poisson::laplace3d -- --nocapture`); the runs are
+(`cargo test --features datagen --lib neural_operators::pde::poisson::laplace3d -- --nocapture`); the runs are
 deterministic.
 
 ## The closed form against the acceptance
