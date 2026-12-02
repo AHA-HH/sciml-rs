@@ -38,8 +38,9 @@ parity harness: one biased layer, conversions passed to `load_into`, `Fno1dRef` 
 map hook; test code only). CM1.5e done 2026-11-27 (the spectral layer split, the FFTs in
 `utils/fft.rs`; FNO outputs unchanged bit for bit). CM2.4's *Needs: M1* waived by the author
 2026-12-02; CM2.4 split into CM2.4a–b; CM2.4a done 2026-12-02 (Fourier continuation,
-`FCLegendre` and `FCGram`; FNO outputs unchanged bit for bit). Next CM1.7; CM2.4b runnable
-once CM2.4a is merged.
+`FCLegendre` and `FCGram`; FNO outputs unchanged bit for bit). CM2.4b done 2026-12-02
+(`FourierDiff`'s Fourier continuation, low-pass filter and mixed derivatives; FNO outputs
+unchanged bit for bit). Next CM1.7.
 
 ## How to read this file
 
@@ -366,7 +367,7 @@ The order of M2 and M3 is set at the M1 gate (D6).
     of 2.0.0's `pinv` and within D3 of exact arithmetic, signed off 2026-12-02: in f64,
     FCLegendre outputs against 2.0.0 within 1e-11 (cond(X)·ε at d = 5), plus an
     exact-arithmetic matrix key in the fixture checked within D3 (1e-12); FCGram stays at D3).
-  - [ ] **CM2.4b `FourierDiff` options.** `use_fc` (Legendre or Gram, `fc_degree`,
+  - [x] **CM2.4b `FourierDiff` options.** `use_fc` (Legendre or Gram, `fc_degree`,
     `fc_n_additional_pts`), `low_pass_filter_ratio`, the mixed `derivative` and
     `compute_multiple_derivatives`. *Done when:* each against 2.0.0 fixtures within D3
     (f32; f64 `#[ignore]`d as CM1.6c's, Flex's f32 twiddles). *Needs:* CM2.4a. Also
@@ -374,6 +375,21 @@ The order of M2 and M3 is set at the M1 gate (D6).
     `FourierContinuation::extend` and `MatrixDiff::partial` (F1, `MatrixDiff` bit for bit
     unchanged), and the extension matrix uploaded once per axis length rather than on every
     `extend` (F6), as `FourierDiff` will call it every step.
+    Done 2026-12-02: plan `docs/operators/tasks/CM2.4b.md`; `losses/differentiation.rs`
+    (`FourierDiff`'s `fc`, `low_pass_filter_ratio`, `derivative`, `derivatives`),
+    `layers/fourier_continuation.rs` (F1, F6); parity `tests/parity_losses{,_f64}.rs` (f32
+    ≤ 1.0e-6 without continuation; with it within 2e-3, signed off 2026-12-02: in f32, the
+    use_fc configurations against 2.0.0's f32 fixture within 2e-3, with the control test
+    showing a one-point domain-scaling error fails it; every configuration without
+    continuation stays at D3; the f64 test `#[ignore]`d as in CM1.6c with its error
+    recorded (1.5e-7)).
+- [ ] **CM2.4c (optional) Tidy `losses/differentiation.rs`.** CM2.4b's code-quality
+  findings 1 and 6: one 1D spectral kernel for CM1.6c's `FourierDiff::partial` and
+  CM2.4b's `derivatives_1d` (two copies of rfft, kᵖ, the Nyquist rule, iᵖ, irfft), and the
+  file (925 lines, four types) split into `losses/differentiation/{mod,finite,fourier,matrix}.rs`.
+  *Done when:* the existing `FourierDiff` outputs bit for bit unchanged (a bit-equality test
+  written first) and the parity tests unedited. *Needs:* CM2.4b, and the author's go on
+  replacing CM1.6c's code path (CM2.4b kept it verbatim).
 - [x] **CM2.5 Equation losses (PINO).** `equation_losses` on CM1.6's derivatives; the
   crate's Chebyshev differentiation as a second path. *Needs:* CM1.6a (2.0.0's
   `equation_losses` imports only `FiniteDiff`). Done 2026-11-26: plan

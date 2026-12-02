@@ -11,6 +11,10 @@
 
 use burn::prelude::Device;
 use burn::tensor::{Tensor, TensorData, signal};
+
+use crate::neural_operators::layers::fourier_continuation::FourierContinuation;
+use crate::neural_operators::utils::axis::{contract_axis, upload_transposed};
+use crate::neural_operators::utils::fft::{cfft_axes, icfft_axes};
 use ndarray::Array2;
 use std::f64::consts::TAU;
 
@@ -216,24 +220,207 @@ impl<const D: usize> GridDiff<D> for FiniteDiff<D> {
     }
 }
 
-/// Spectral derivatives on a periodic uniform grid, as 2.0.0's `FourierDiff` without Fourier
-/// continuation and without its low-pass filter (library CM1.6c).
+/// Spectral derivatives on a uniform grid, as 2.0.0's `FourierDiff` (library CM1.6c; its
+/// options `use_fc`, `low_pass_filter_ratio`, `derivative` and `compute_multiple_derivatives`
+/// since CM2.4b).
 ///
 /// Along an axis of n points on a domain of length L (step L / n, the point L left out), the
-/// derivative of order p multiplies the `rfft` coefficient of wavenumber k = 2π m / L,
-/// m = 0, …, ⌊n/2⌋, by (i k)ᵖ and transforms back by `irfft`. 2.0.0 takes `fftn` and the real
-/// part of `ifftn` in 2D and 3D; for a derivative along one axis that is the same per-axis
-/// transform. At the Nyquist bin of an even n an odd order contributes nothing to the real
-/// part, so its multiplier is 0 here.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// derivative of order p multiplies the Fourier coefficient of wavenumber k = 2π m / L by
+/// (i k)ᵖ. Without options, [`GridDiff::partial`] transforms along its one axis by `rfft` and
+/// back by `irfft` (CM1.6c): 2.0.0 takes `fftn` and the real part of `ifftn` in 2D and 3D,
+/// for a derivative along one axis the same per-axis transform; at the Nyquist bin of an even
+/// n an odd order contributes nothing to the real part, so its multiplier is 0 there.
+///
+/// With an option set, `partial` is [`derivative`](Self::derivative), which follows 2.0.0's
+/// paths: in 1D `rfft` and `irfft`; in 2D and 3D the complex transform over every spatial
+/// axis and the real part of the inverse. With [`fc`](Self::fc), every spatial axis is
+/// extended first, each length scaled by (n + added) / n, and restricted after; this
+/// differentiates non-periodic fields.
+#[derive(Clone, Debug)]
 pub struct FourierDiff<const D: usize> {
     /// The length of the periodic domain along each spatial axis (2.0.0's `L`; its default
     /// is 2π, [`TAU`]).
     pub l: [f64; D],
+    /// Fourier continuation along every spatial axis (2.0.0's `use_fc`, `fc_degree`,
+    /// `fc_n_additional_pts`; its `use_fc="Legendre"` with the defaults is
+    /// `FourierContinuation::legendre(4, 50)`, `"Gram"` `FourierContinuation::gram(4, 50)`).
+    /// Each length is scaled by the points the continuation adds; 2.0.0 scales by the
+    /// requested `fc_n_additional_pts`, one more for `FCGram` with an odd count (which it
+    /// rounds down).
+    pub fc: Option<FourierContinuation>,
+    /// 2.0.0's `low_pass_filter_ratio` r, as it is written: in 1D the `rfft` bins from
+    /// ⌊bins · r⌋ zeroed; in 2D and 3D, along each axis, the `fftn` indices from a cutoff
+    /// zeroed, negative frequencies included, the cutoff of x being ⌊n_y · r⌋ and of y
+    /// ⌊n_x · r⌋ (exchanged in 2.0.0), of z ⌊n_z · r⌋, each n after any continuation.
+    pub low_pass_filter_ratio: Option<f64>,
+}
+
+impl<const D: usize> FourierDiff<D> {
+    /// Periodic derivatives on domains of lengths `l`, without options.
+    pub fn new(l: [f64; D]) -> Self {
+        Self {
+            l,
+            fc: None,
+            low_pass_filter_ratio: None,
+        }
+    }
+
+    /// The mixed derivative of `u` (`[.., n_x, …]`, the last D axes spatial) of `orders`
+    /// along x, y, … (2.0.0's `derivative`), each order from 0; same shape as `u`.
+    ///
+    /// # Panics
+    /// If `R < D`, or with `fc` an axis shorter than its d.
+    pub fn derivative<const R: usize>(&self, u: Tensor<R>, orders: [usize; D]) -> Tensor<R> {
+        let mut out = self.derivatives(u, &[orders]);
+        out.pop().expect("one derivative")
+    }
+
+    /// The mixed derivatives of `u` of each entry of `orders`, from one forward transform
+    /// (2.0.0's `compute_multiple_derivatives`); each the same shape as `u`.
+    ///
+    /// # Panics
+    /// As [`derivative`](Self::derivative).
+    pub fn derivatives<const R: usize>(
+        &self,
+        u: Tensor<R>,
+        orders: &[[usize; D]],
+    ) -> Vec<Tensor<R>> {
+        assert!(R >= D, "FourierDiff: rank {R} below the {D} spatial axes");
+        let spatial: [usize; D] = std::array::from_fn(|a| R - D + a);
+        let given = spatial.map(|dim| u.dims()[dim]);
+        let (u, l) = match &self.fc {
+            Some(fc) => {
+                let added = fc.n_additional_pts();
+                let l = std::array::from_fn(|a| {
+                    self.l[a] * ((given[a] + added) as f64 / given[a] as f64)
+                });
+                (fc.extend(u, &spatial), l)
+            }
+            None => (u, self.l),
+        };
+        let n = spatial.map(|dim| u.dims()[dim]);
+        let out = match D {
+            1 => self.derivatives_1d(u, n[0], l[0], orders),
+            _ => self.derivatives_nd(u, &spatial, n, l, orders),
+        };
+        match &self.fc {
+            Some(fc) => out.into_iter().map(|t| fc.restrict(t, &spatial)).collect(),
+            None => out,
+        }
+    }
+
+    /// 2.0.0's 1D path: `rfft`, the filter, (i k)ᵖ, `irfft` (which drops the imaginary part
+    /// at an even n's Nyquist bin: its multiplier is 0 for an odd p).
+    fn derivatives_1d<const R: usize>(
+        &self,
+        u: Tensor<R>,
+        n: usize,
+        l: f64,
+        orders: &[[usize; D]],
+    ) -> Vec<Tensor<R>> {
+        let bins = n / 2 + 1;
+        let cutoff = self.cutoff(bins);
+        let device = u.device();
+        let (re, im) = signal::rfft(u, R - 1, None);
+        orders
+            .iter()
+            .map(|orders| {
+                let p = orders[0];
+                let odd = p % 2 == 1;
+                let factor: Vec<f64> = (0..bins)
+                    .map(|m| match (odd && 2 * m == n) || m >= cutoff {
+                        true => 0.0,
+                        false => (TAU * m as f64 / l).powi(p as i32),
+                    })
+                    .collect();
+                let mut shape = [1; R];
+                shape[R - 1] = bins;
+                let factor =
+                    Tensor::<1>::from_data(TensorData::new(factor, [bins]), &device).reshape(shape);
+                let (re, im) = times_i_pow(re.clone() * factor.clone(), im.clone() * factor, p);
+                signal::irfft(re, im, R - 1, Some(n))
+            })
+            .collect()
+    }
+
+    /// 2.0.0's 2D and 3D path: the complex transform over the spatial axes, the filter,
+    /// Πₐ (i kₐ)^{pₐ} with kₐ at the `fftfreq` frequencies (an even n's Nyquist index
+    /// negative), the inverse, its real part. Each transform runs on the last axis, its axis
+    /// swapped there and back (`utils/fft.rs`).
+    fn derivatives_nd<const R: usize>(
+        &self,
+        u: Tensor<R>,
+        spatial: &[usize; D],
+        n: [usize; D],
+        l: [f64; D],
+        orders: &[[usize; D]],
+    ) -> Vec<Tensor<R>> {
+        let device = u.device();
+        let zeros = u.zeros_like();
+        let (re, im) = cfft_axes(u, zeros, spatial, &n);
+        // 2.0.0's cutoffs: x at ⌊n_y r⌋, y at ⌊n_x r⌋, z at ⌊n_z r⌋.
+        let cutoffs: [usize; D] = std::array::from_fn(|a| match a {
+            0 => self.cutoff(n[1]),
+            1 => self.cutoff(n[0]),
+            _ => self.cutoff(n[a]),
+        });
+        // Per axis the wavenumbers at the `fftfreq` frequencies, None where the filter zeroes.
+        let k: [Vec<Option<f64>>; D] = std::array::from_fn(|a| {
+            (0..n[a])
+                .map(|i| {
+                    let f = if 2 * i < n[a] {
+                        i as f64
+                    } else {
+                        i as f64 - n[a] as f64
+                    };
+                    (i < cutoffs[a]).then_some(TAU * f / l[a])
+                })
+                .collect()
+        });
+        orders
+            .iter()
+            .map(|p| {
+                let factor = (0..D)
+                    .map(|a| {
+                        let values: Vec<f64> = k[a]
+                            .iter()
+                            .map(|k| k.map_or(0.0, |k| k.powi(p[a] as i32)))
+                            .collect();
+                        let mut shape = [1; R];
+                        shape[spatial[a]] = n[a];
+                        Tensor::<1>::from_data(TensorData::new(values, [n[a]]), &device)
+                            .reshape(shape)
+                    })
+                    .reduce(|f, axis| f * axis)
+                    .expect("D ≥ 2 axes");
+                let total: usize = p.iter().sum();
+                let (re, im) = times_i_pow(re.clone() * factor.clone(), im.clone() * factor, total);
+                icfft_axes(re, im, spatial, &n).0
+            })
+            .collect()
+    }
+
+    /// The first index the low-pass filter zeroes on an axis whose cutoff 2.0.0 takes from
+    /// `len` points: ⌊len · r⌋, or none (`usize::MAX`) without the filter.
+    fn cutoff(&self, len: usize) -> usize {
+        self.low_pass_filter_ratio
+            .map_or(usize::MAX, |r| (len as f64 * r) as usize)
+    }
+}
+
+/// iᵖ (re + i im).
+fn times_i_pow<const R: usize>(re: Tensor<R>, im: Tensor<R>, p: usize) -> (Tensor<R>, Tensor<R>) {
+    match p % 4 {
+        0 => (re, im),
+        1 => (im.neg(), re),
+        2 => (re.neg(), im.neg()),
+        _ => (im, re.neg()),
+    }
 }
 
 impl<const D: usize> GridDiff<D> for FourierDiff<D> {
-    /// Any order from 1.
+    /// Any order from 1. Without options CM1.6c's per-axis transform; with `fc` or
+    /// `low_pass_filter_ratio`, [`FourierDiff::derivative`] along `axis`.
     ///
     /// # Panics
     /// If `R < D`, `axis >= D` or `order == 0`.
@@ -241,6 +428,10 @@ impl<const D: usize> GridDiff<D> for FourierDiff<D> {
         assert!(R >= D, "FourierDiff: rank {R} below the {D} spatial axes");
         assert!(axis < D, "FourierDiff: axis {axis} of {D}");
         assert!(order >= 1, "FourierDiff: order 0");
+        if self.fc.is_some() || self.low_pass_filter_ratio.is_some() {
+            let orders = std::array::from_fn(|a| if a == axis { order } else { 0 });
+            return self.derivative(u, orders);
+        }
         let dim = R - D + axis;
         let n = u.dims()[dim];
         let bins = n / 2 + 1;
@@ -286,8 +477,7 @@ impl<const D: usize> MatrixDiff<D> {
         let transposed = |m: &Array2<f64>| {
             let (rows, cols) = m.dim();
             assert_eq!(rows, cols, "MatrixDiff: a {rows} × {cols} matrix");
-            let values = m.t().iter().copied().collect();
-            Tensor::from_data(TensorData::new(values, [rows, cols]), device)
+            upload_transposed(m, device)
         };
         for (a, (m1, m2)) in first.iter().zip(&second).enumerate() {
             assert_eq!(
@@ -336,10 +526,7 @@ impl<const D: usize> GridDiff<D> for MatrixDiff<D> {
             "MatrixDiff: axis {axis} has {} points, its matrix {n}",
             u.dims()[dim]
         );
-        let moved = u.swap_dims(dim, R - 1);
-        let shape = moved.dims();
-        let rows: Tensor<2> = moved.reshape([-1, n as i32]);
-        rows.matmul(m.clone()).reshape(shape).swap_dims(dim, R - 1)
+        contract_axis(u, dim, m)
     }
 }
 
@@ -491,7 +678,7 @@ mod tests {
                 .iter()
                 .map(|x| (3.0 * w * x).sin() + (5.0 * w * x).cos())
                 .collect());
-            let fd = FourierDiff { l: [l] };
+            let fd = FourierDiff::new([l]);
             // d^p/dx^p sin(ax) = a^p sin(ax + pπ/2), and cos likewise.
             for p in 1..=3 {
                 let shift = p as f64 * PI / 2.0;
@@ -518,7 +705,7 @@ mod tests {
         let u: Vec<f64> = (0..n)
             .map(|j| if j % 2 == 0 { 1.0 } else { -1.0 })
             .collect();
-        let fd = FourierDiff { l: [l] };
+        let fd = FourierDiff::new([l]);
         let k = PI * n as f64 / l;
         for p in [1, 3] {
             let got = values(fd.dx(row(u.clone()), p));
@@ -532,13 +719,99 @@ mod tests {
     #[test]
     #[should_panic(expected = "order 0")]
     fn fourier_order_zero_panics() {
-        FourierDiff { l: [1.0] }.partial(row(vec![0.0; 4]), 0, 0);
+        FourierDiff::new([1.0]).partial(row(vec![0.0; 4]), 0, 0);
     }
 
     #[test]
     #[should_panic(expected = "axis 1 of 1")]
     fn fourier_axis_beyond_d_panics() {
-        FourierDiff { l: [1.0] }.partial(row(vec![0.0; 4]), 1, 1);
+        FourierDiff::new([1.0]).partial(row(vec![0.0; 4]), 1, 1);
+    }
+
+    /// A smooth field on a 2D periodic grid, `[1, 1, nx, ny]`.
+    fn field_2d(nx: usize, ny: usize) -> Tensor<4> {
+        let values: Vec<f64> = (0..nx * ny)
+            .map(|i| {
+                let (x, y) = ((i / ny) as f64 / nx as f64, (i % ny) as f64 / ny as f64);
+                (TAU * x).sin() * (2.0 * TAU * y).cos() + (3.0 * TAU * x + 1.0).cos()
+            })
+            .collect();
+        Tensor::from_data(TensorData::new(values, [1, 1, nx, ny]), &Device::default())
+    }
+
+    fn rel_diff<const R: usize>(a: Tensor<R>, b: Tensor<R>) -> f64 {
+        let scale = b.clone().abs().max().into_scalar::<f64>();
+        (a - b).abs().max().into_scalar::<f64>() / scale
+    }
+
+    /// 2.0.0's complex N-d path at one nonzero order is CM1.6c's per-axis path, within f32
+    /// rounding, even and odd extents, odd and even orders.
+    #[test]
+    fn derivative_along_one_axis_is_partial() {
+        let fd = FourierDiff::new([1.0, 2.0]);
+        let u = field_2d(12, 9);
+        for (axis, order) in [(0, 1), (0, 2), (1, 1), (1, 3)] {
+            let orders = std::array::from_fn(|a| if a == axis { order } else { 0 });
+            let err = rel_diff(
+                fd.derivative(u.clone(), orders),
+                fd.partial(u.clone(), axis, order),
+            );
+            assert!(err < 1e-5, "axis {axis}, order {order}: {err:.3e}");
+        }
+        let identity = rel_diff(fd.derivative(u.clone(), [0, 0]), u);
+        assert!(identity < 1e-6, "order (0, 0): {identity:.3e}");
+    }
+
+    /// `derivatives` is `derivative` entry by entry (one forward transform): bit for bit on
+    /// Flex, within f32 rounding where a GPU backend fuses the two differently.
+    #[test]
+    fn derivatives_are_derivative_one_by_one() {
+        let fd = FourierDiff::new([1.0, 2.0]);
+        let u = field_2d(8, 7);
+        let orders = [[1, 0], [0, 2], [1, 1]];
+        for (t, o) in fd.derivatives(u.clone(), &orders).into_iter().zip(orders) {
+            let err = rel_diff(t, fd.derivative(u.clone(), o));
+            assert!(err < 1e-6, "{o:?}: {err:.3e}");
+        }
+    }
+
+    /// The 1D low-pass filter at r = 0.5 on 32 points (17 bins) zeroes bins 8 and up: of
+    /// sin(3t) + sin(10t) only the first mode's derivative 3 cos(3t) is left.
+    #[test]
+    fn low_pass_removes_the_high_mode() {
+        let n = 32;
+        let t: Vec<f64> = (0..n).map(|j| TAU * j as f64 / n as f64).collect();
+        let u = row(t
+            .iter()
+            .map(|&t| (3.0 * t).sin() + (10.0 * t).sin())
+            .collect());
+        let fd = FourierDiff {
+            low_pass_filter_ratio: Some(0.5),
+            ..FourierDiff::new([TAU])
+        };
+        let want: Vec<f64> = t.iter().map(|&t| 3.0 * (3.0 * t).cos()).collect();
+        let err = max_abs_diff(&values(fd.partial(u, 0, 1)), &want);
+        assert!(err < 1e-5, "{err:.3e}");
+    }
+
+    /// Fourier continuation differentiates a non-periodic field: t² on [0, 1) (32 points,
+    /// the point 1 left out) against 2t, within 5e-3 with Legendre (degree 4, 50 points;
+    /// measured 2.2e-3), where the periodic transform is off by more than 1 (its jump at the
+    /// ends).
+    #[test]
+    fn continuation_differentiates_a_non_periodic_field() {
+        let n = 32;
+        let t: Vec<f64> = (0..n).map(|j| j as f64 / n as f64).collect();
+        let u = row(t.iter().map(|&t| t * t).collect());
+        let want: Vec<f64> = t.iter().map(|&t| 2.0 * t).collect();
+        let fc = FourierDiff {
+            fc: Some(FourierContinuation::legendre(4, 50)),
+            ..FourierDiff::new([1.0])
+        };
+        let with_fc = max_abs_diff(&values(fc.partial(u.clone(), 0, 1)), &want);
+        let periodic = max_abs_diff(&values(FourierDiff::new([1.0]).partial(u, 0, 1)), &want);
+        assert!(with_fc < 5e-3, "with continuation: {with_fc:.3e}");
+        assert!(periodic > 1.0, "periodic: {periodic:.3e}");
     }
 
     /// The periodic central-difference matrices of `n` points with step `h`.

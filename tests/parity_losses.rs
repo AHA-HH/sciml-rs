@@ -1,4 +1,4 @@
-//! Library CM1.6a–c, CM2.5 and CM2.4a in f32: `parity_losses_common` on the f32 fixtures (D3: 1e-5). The f64
+//! Library CM1.6a–c, CM2.5, CM2.4a and CM2.4b in f32: `parity_losses_common` on the f32 fixtures (D3: 1e-5). The f64
 //! fixtures are `tests/parity_losses_f64.rs`.
 
 // Each test binary uses part of the shared harness.
@@ -9,7 +9,8 @@ mod parity_losses_common;
 use burn::prelude::*;
 use parity_common::{Fixture, rel_max_error};
 use parity_losses_common::{
-    run, run_equation, run_fourier, run_fourier_continuation, run_meta, run_non_uniform,
+    FC_DIFF_BOUND, run, run_equation, run_fourier, run_fourier_continuation, run_fourier_options,
+    run_meta, run_non_uniform,
 };
 use sciml_rs::neural_operators::layers::fourier_continuation::FourierContinuation;
 use sciml_rs::neural_operators::losses::{
@@ -86,7 +87,7 @@ fn fourier_swapped_axes_fail_parity() {
     let device = Device::default();
     let mut fx = Fixture::open("derivatives_f32");
     let u: Tensor<4> = fx.tensor("u2", &device);
-    let fd = FourierDiff { l: [2.0, 2.0] };
+    let fd = FourierDiff::new([2.0, 2.0]);
     let err = rel_max_error(fd.partial(u, 1, 1), &fx.array("fourier2.dx1"));
     assert!(err > 1e-1, "a swapped axis went unnoticed: {err:.3e}");
 }
@@ -112,4 +113,34 @@ fn fourier_continuation_wrong_degree_fails_parity() {
     let out = FourierContinuation::legendre(4, 50).extend(x, &[2]);
     let err = rel_max_error(out, &fx.array("legendre.extend.x1"));
     assert!(err > 1e-2, "a wrong degree went unnoticed: {err:.3e}");
+}
+
+/// CM2.4b: `FourierDiff`'s `fc`, low-pass filter and mixed derivatives in 1D–3D against
+/// `fourier_diff_options_f32`.
+#[test]
+fn fourier_diff_options_f32_match_2_0_0() {
+    let device = Device::default();
+    let name = "fourier_diff_options_f32";
+    run_fourier_options::<1, 3>(name, [2], &[[1], [2], [3]], &device);
+    run_fourier_options::<2, 4>(name, [1, 1], &[[1, 0], [0, 2], [1, 1]], &device);
+    run_fourier_options::<3, 5>(name, [1, 0, 2], &[[1, 0, 0], [0, 1, 1], [0, 0, 2]], &device);
+}
+
+/// The bound on Fourier continuation can fail: the 1D Legendre derivative on a domain scaled
+/// by n + 51 points where 2.0.0 scales by n + 50.
+#[test]
+fn fourier_fc_domain_scale_fails_parity() {
+    let device = Device::default();
+    let mut fx = Fixture::open("fourier_diff_options_f32");
+    let u: Tensor<3> = fx.tensor("u1", &device);
+    let n = u.dims()[2] as f64;
+    let fd = FourierDiff {
+        fc: Some(FourierContinuation::legendre(4, 50)),
+        ..FourierDiff::new([2.0 * (n + 51.0) / (n + 50.0)])
+    };
+    let err = rel_max_error(fd.partial(u, 0, 1), &fx.array("legendre1.dx1"));
+    assert!(
+        err > FC_DIFF_BOUND,
+        "a mis-scaled domain went unnoticed: {err:.3e}"
+    );
 }

@@ -35,7 +35,17 @@ TF32 not the cause); a fix would be a later task. CO2.2 done 2026-11-29 (VM runs
 `max_iter` 20 beats 1 and history 100 beats 10 at equal time, every cell about 2× Adam's
 error 4 (best 1.85e-2 against 9.64e-3, seed 42); D5 proposed (history 10, `max_iter` 20,
 `max_eval` 25), signed off 2026-12-02. CO0.5 done 2026-12-02: a collided run directory is
-`<name>_<k>_<secs>`, so it exports with its true start; its part (2) moved to laplace3d's CL4.3.
+`<name>_<k>_<secs>`, so it exports with its true start; its part (2) moved to laplace3d's CL4.3. CO3.3's code done
+2026-11-27 (draft PR): the SOAP arm (`OPTIMIZER=soap`), resumed bit for bit on flex; its
+pilot ran 2026-11-28: lr 3e-3 beat Adam at equal time on seed 42 (error 4 −10 % and −13 %),
+both lr 1e-3 cells failed in the first basis's SVD. 2026-12-02: the author's answers taken
+(the first basis by host f64 Jacobi, D9 amended; SOAP's `EPOCHS` matched to the budget).
+CO3.3 done 2026-12-02: the rerun at `23c787f` completed every cell; lr 1e-3, f = 10 best (error
+4 5.36e-3, 44 % below Adam at equal time, seed 42); D6 proposed, signed off 2026-12-02 as
+proposed (one seed; margin 11 % to lr 3e-3, f = 10). CO2.3 done 2026-12-02: the L-BFGS resume
+test's random failures were its init (Burn's lazy parameters draw from Flex's process-wide
+RNG, which parallel tests share), now deterministic weights; `training/` free again (library
+CM1.7 next). Next for O4, CO4.1 once D14 is signed off.
 
 ## How to read this file
 
@@ -71,10 +81,10 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D3 | L-BFGS's objective and weight decay | Φ at μ = 0 | – | CO2.1 | signed off 2026-11-25: Φ, Gauss–Newton's objective, at μ ∈ {0, 1e-4} (widened by D13; ½μ‖θ‖² in the closure) |
 | D4 | L-BFGS's batch | one batch of 1,000; accumulation if memory requires | – | CO2.1 | signed off 2026-11-25: as recommended |
 | D5 | L-BFGS's settings | strong Wolfe, lr 1; history and `max_iter` from the pilot | CO2.2 | CO4.1 | signed off 2026-12-02: history 10, `max_iter` 20, `max_eval` 25 (H10-I20), strong Wolfe, lr 1, as proposed by the plan's rule, with the one-seed caveat recorded (`docs/optimisers/results/CO2.2.md`); `train_poisson`'s literals (history 100, `max_eval` unset) are CO4.1's to set |
-| D6 | SOAP's hyperparameters | lr 1e-3 cosine, wd 1e-4, β (0.95, 0.95), f = 10; pilot lr ∈ {1e-3, 3e-3}, f ∈ {10, 50} | CO3.3 | CO4.1 | open |
+| D6 | SOAP's hyperparameters | lr 1e-3 cosine, wd 1e-4, β (0.95, 0.95), f = 10; pilot lr ∈ {1e-3, 3e-3}, f ∈ {10, 50} | CO3.3 | CO4.1 | signed off 2026-12-02: lr 1e-3 cosine, f = 10, decoupled weight decay 1e-4, β (0.95, 0.95), `EPOCHS` matched to the budget (269 at B = 2,952 s), as proposed in #189 (CO3.3, `docs/optimisers/results/CO3.3.md`); one seed (42), margin 11 % to lr 3e-3, f = 10 |
 | D7 | Pass accounting for the new arms | one forward and one backward per SOAP step and per L-BFGS closure evaluation; SOAP's preconditioner work as time | – | CO2.1, CO3.3 | signed off 2026-11-25: as recommended |
 | D8 | SOAP's handling of the spectral tensors | one factor per dimension; re and im separate; biases on Adam | – | CO3.2 | signed off 2026-11-25: option A as recommended (one factor per dimension; re and im separate; biases on Adam) |
-| D9 | Where SOAP's linear algebra runs | `linalg` enabled; first basis by host `svd`, refreshes by device `qr` if CO3.1 passes, else host | CO3.1 | CO3.2 | signed off 2026-11-25: host `svd` for the first basis and host QR for the refreshes, on every backend (one code path; CO3.1, `spikes/linalg/REPORT.md`) |
+| D9 | Where SOAP's linear algebra runs | `linalg` enabled; first basis by host `svd`, refreshes by device `qr` if CO3.1 passes, else host | CO3.1 | CO3.2 | signed off 2026-11-25: host `svd` for the first basis and host QR for the refreshes, on every backend (one code path; CO3.1, `spikes/linalg/REPORT.md`); amended 2026-12-02 (CO3.3's question 3): the first basis by a host f64 cyclic Jacobi eigendecomposition, sorted descending, in place of Burn's `svd` (which failed to converge on rank-deficient first factors in CO3.3's pilot); f32 factors with the f64 refresh stand (question 1) |
 | D10 | O1's fidelity to PETScML | their data, model (GELU option), loss (eq. 6, squared-loss option for Adam), metric and reference recipe; f32, our Levenberg–Marquardt GN; reproduced if A1's mean is within a factor 2 of 0.0014 | – | CO1.1 | signed off 2026-11-25: as recommended |
 | D11 | O1's Adam arms | AdamW, lr 1e-3 halved every 100 epochs, batch 20, 500 epochs, ε 1e-8, weight decay 1e-4 (A1) and 0 (A0); our Adam (coupled L2) at 0 and 1e-4 as two more cells | – | CO1.1 | signed off 2026-11-25: as recommended, the coupled-Adam cells included |
 | D12 | O1's Gauss–Newton arm | full batch, CG cap 100, Phase 10's damping, the Hutchinson diagonal (fixed, not D1's), μ = 0 (G0) and 1e-4 (G1); G0-200, G0 at batch 200 | – | CO1.2 | signed off 2026-11-25: as recommended, G0-200 included |
@@ -194,7 +204,8 @@ weight decay accounts for.
   `save_configs` (CM0.3's F6, four sites), and `train_fno_none_matches_identity_path` named
   for `train`; and, the author's decision of 2026-11-27 (library CM0.6, #180), the
   `M = FNO<R>` default dropped from `TrainingComponents` once `train_built` is in the tests
-  (every remaining use then names `FNO<R>`).
+  (every remaining use then names `FNO<R>`). Also from CO3.3's code-quality review (F8):
+  `trainer/tests.rs`, 1,502 lines, split by subject.
   *Done when:* the same tests, by name but for their new module path, and count, pass; no
   code outside `#[cfg(test)]` changed. *Needs:* CO1.5; no other `training/` task open
   beside it. Optional: nothing waits for it.
@@ -222,7 +233,7 @@ weight decay accounts for.
   *Needs:* CO2.1, CO0.1. *Machines:* the VM. *Sign-off:* D5. Plan:
   `docs/optimisers/tasks/CO2.2.md` (`max_eval` 10 at `max_iter` 1, 25 at 20); results
   `docs/optimisers/results/CO2.2.md` (D5 proposed: history 10, `max_iter` 20, `max_eval` 25).
-- [ ] **CO2.3 A deterministic L-BFGS resume test.**
+- [x] **CO2.3 A deterministic L-BFGS resume test.** (`docs/optimisers/tasks/CO2.3.md`)
   `training::trainer::tests::lbfgs_smoke_run_resumes_exactly` (CO2.1) failed once in a full
   `cargo test` (CM1.5c's agent, 2026-11-27) and passed alone 3 of 3 and in two later full
   runs: likely Flex's process-wide RNG shared with tests running in parallel, which can
@@ -232,7 +243,14 @@ weight decay accounts for.
   `tests/spectral_init.rs` has. The author asked for it 2026-11-27. *Done when:* the cause
   is stated, and the test passes in 50 consecutive full `cargo test` runs (or the
   reproduction no longer fails). *Needs:* CO2.1; `training/` free (serial with CO3.3).
-  *Machines:* the Mac.
+  *Machines:* the Mac. Done 2026-12-02: the cause is the model's init, not the resume. Burn's
+  `Linear` and `Conv1d` initialise lazily at the first forward from Flex's process-wide RNG,
+  which parallel tests reseed and draw from, so `build_components`' seed does not fix the
+  model; the check that three L-BFGS epochs lower the train L² fails for 9 of 40 inits. The
+  test's model now gets deterministic weights (`params`/`with_params`, as `tiny_fno`).
+  `models::fno::tests::grid::grid_controls_1d` (seen failing once) seeds the same RNG before
+  a lazy init and checks the init's effect, so it likely shares the cause; it is the FNO's,
+  left to the library objective.
 
 ## O3: SOAP
 
@@ -247,7 +265,7 @@ piloted.
   `Optimizer`, any tensor rank. *Done when:* the SOAP tests of proposal §9 pass (the
   identity-basis reduction to Adam, the quadratic, ranks 1–5, the refresh, record round
   trip). *Needs:* CO3.1, D8, D9.
-- [ ] **CO3.3 The SOAP arm and pilot.** `OptimizerConfig::Soap`, `OPTIMIZER=soap`; resume
+- [x] **CO3.3 The SOAP arm and pilot.** (`docs/optimisers/results/CO3.3.md`) `OptimizerConfig::Soap`, `OPTIMIZER=soap`; resume
   exact; then the pilot of D6 on seed 42 at the equal-time budget. *Done when:* a flex smoke
   run and its resume, constraint 1 shown, the pilot table, D6 proposed. *Needs:* CO3.2,
   CO0.1, D7, D13, the library objective's CM0.3 (`training/` changes are serial; not at
@@ -256,7 +274,9 @@ piloted.
   the drift of a resumed run from an uninterrupted one is recorded, not asserted zero (metal
   reloads diverge in some processes, CO3.2's plan, Outcome); the pilot logs each factor's
   eigenvalue ratio at the first refresh for one seed, and ratios near 1e7–1e8 bring an f64
-  host eigenbasis back to the author as an amendment of D9. No reference fixtures (proposal
+  host eigenbasis back to the author as an amendment of D9 (CO3.3 found the early factors
+rank-deficient, so the plain ratio is infinite; its question 1 proposes the ratio above
+f32's floor). No reference fixtures (proposal
   §9): skipped, unless the pilot shows SOAP misbehaving. From CO2.1's code-quality review,
   for the next change to `trainer.rs` (SOAP rides `ModuleOptimizer`, so none of these blocks
   it; each changes existing code, so each with constraint 1 shown): the Gauss–Newton and
@@ -264,7 +284,19 @@ piloted.
   step-row sink, removing `run_loop`'s wrapper over `run_loop_with` (F3, with the one
   existing test that calls `run_loop`); the metrics forward shared by `train_epoch_gn` and
   `train_epoch_lbfgs` (F4); `GnPasses` renamed for both step files; the trainer's tests in
-  their own file (F8, `trainer.rs` 2,180 lines).
+  their own file (F8, `trainer.rs` 2,180 lines). Code done 2026-11-27, plan
+  `docs/optimisers/tasks/CO3.3.md`; the pilot pending. From CO3.3's code-quality review
+  (each with constraint 1 shown, nothing waits for it): the per-optimiser lists (one device,
+  `TIME_BUDGET_S`, the run-name tag, `run_costs`' branches) as methods on
+  `OptimizerConfig` before another arm is added (F2), with SOAP's and Adam's cost branches
+  merged (F3); `log_first_refresh` removed once D6 and D9 are settled (F4). The pilot ran
+  2026-11-28: both lr 1e-3 cells failed in the first basis's `svd`. The author, 2026-12-02:
+  question 1 as proposed (the ratio over the eigenvalues above f32's floor, with the count
+  below it; f32 factors and the f64 refresh stand); question 2, SOAP's `EPOCHS` matched to
+  the budget so its cosine completes at B; question 3, the first basis by host f64 Jacobi (D9
+  amended); then all four cells rerun at the fixed commit. Done 2026-12-02 (the rerun at
+  `23c787f`): every cell completed its cosine inside B; lr 1e-3, f = 10 best (error 4
+  5.364e-3 against Adam's 9.637e-3, seed 42); D6 proposed.
 
 ## O4: The 2D comparison
 
@@ -281,7 +313,8 @@ results written.
   minimiser (full-batch GN and L-BFGS) or is stochastic first-order (Adam, SOAP); per run a
   stability table as CO0.1's: NaN and inf (non-finite trial losses) reported separately,
   and a step counted wild at |ρ| > 1e3, non-finite ρ included (the author, 2026-11-27,
-  CO0.1 audit #179). *Needs:* CO0.1, CO2.2, CO3.3, D1, D5, D6, D13, D14
+  CO0.1 audit #179). SOAP's `EPOCHS` set so its cosine completes at the budget (the author,
+  2026-12-02, CO3.3's question 2). *Needs:* CO0.1, CO2.2, CO3.3, D1, D5, D6, D13, D14
   (CO1.3 if D14 is taken). *Machines:* the VM.
 
 ## O5: The 3D arms

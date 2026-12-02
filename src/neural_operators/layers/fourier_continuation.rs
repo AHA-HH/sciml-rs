@@ -9,10 +9,13 @@
 //! [`FourierContinuation::extension_matrix`].
 
 use std::io::Cursor;
+use std::sync::{Arc, Mutex};
 
-use burn::{Tensor, tensor::TensorData};
+use burn::{Tensor, prelude::Device};
 use ndarray::{Array2, s};
 use ndarray_npy::NpzReader;
+
+use crate::neural_operators::utils::axis::{contract_axis, upload_transposed};
 
 /// 2.0.0's precomputed FC-Gram matrices `FCGram_data_d{d}_c25.npz`, d = 2–8, unchanged
 /// (`fcgram_matrices/LICENSE`).
@@ -31,13 +34,17 @@ const GRAM_C: usize = 25;
 
 /// Fourier continuation by Legendre polynomials or by FC-Gram (2.0.0's `FCLegendre`,
 /// `FCGram`, and their base class `FourierContinuation`).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct FourierContinuation {
     /// The matching points at each end.
     d: usize,
     /// The points added along an extended axis.
     n_additional_pts: usize,
     boundary: Boundary,
+    /// The transposed extension matrices already uploaded, per axis length and device, so
+    /// that `extend` builds and uploads each once (shared by clones). Never evicted: one
+    /// matrix per distinct axis length and device.
+    uploaded: Arc<Mutex<Vec<(usize, Tensor<2>)>>>,
 }
 
 /// The map from the end values to the continuation values.
@@ -92,6 +99,7 @@ impl FourierContinuation {
             d,
             n_additional_pts,
             boundary: Boundary::Legendre(boundary),
+            uploaded: Arc::default(),
         }
     }
 
@@ -155,7 +163,13 @@ impl FourierContinuation {
                 ar_qr: ar_qr.slice_move(s![..c, ..]),
                 al_ql: al_ql.slice_move(s![..c, ..]),
             },
+            uploaded: Arc::default(),
         }
+    }
+
+    /// The points added along an extended axis (for `gram`, after rounding down).
+    pub fn n_additional_pts(&self) -> usize {
+        self.n_additional_pts
     }
 
     /// The extension along an axis of `n` points, `[n + n_additional_pts, n]`: the identity
@@ -208,19 +222,27 @@ impl FourierContinuation {
                 dim < R,
                 "FourierContinuation::extend: dim {dim} of rank {R}"
             );
-            let n = x.dims()[dim];
-            let m = self.extension_matrix(n);
-            let rows = m.nrows();
-            let m_t = Tensor::<2>::from_data(
-                TensorData::new(m.t().iter().copied().collect(), [n, rows]),
-                &x.device(),
-            );
-            let moved = x.swap_dims(dim, R - 1);
-            let mut shape = moved.dims();
-            shape[R - 1] = rows;
-            let flat: Tensor<2> = moved.reshape([-1, n as i32]);
-            flat.matmul(m_t).reshape(shape).swap_dims(dim, R - 1)
+            let (n, device) = (x.dims()[dim], x.device());
+            contract_axis(x, dim, &self.uploaded_matrix(n, &device))
         })
+    }
+
+    /// The transposed extension matrix for an axis of `n` points on `device`, `[n, n +
+    /// n_additional_pts]`, uploaded on its first use.
+    fn uploaded_matrix(&self, n: usize, device: &Device) -> Tensor<2> {
+        let mut uploaded = self
+            .uploaded
+            .lock()
+            .expect("extension matrix cache poisoned");
+        if let Some((_, m_t)) = uploaded
+            .iter()
+            .find(|(len, m_t)| *len == n && m_t.device() == *device)
+        {
+            return m_t.clone();
+        }
+        let m_t = upload_transposed(&self.extension_matrix(n), device);
+        uploaded.push((n, m_t.clone()));
+        m_t
     }
 
     /// `x` with the c = ⌊n_additional_pts / 2⌋ points at each end of each of `dims` removed
@@ -252,6 +274,7 @@ impl FourierContinuation {
 mod tests {
     use super::*;
     use burn::prelude::Device;
+    use burn::tensor::TensorData;
 
     /// The polynomial of degree 2d − 1 through the values at the fitting nodes is reproduced
     /// at the continuation nodes.
@@ -359,6 +382,26 @@ mod tests {
         assert_eq!(m.slice(s![n + c.., n - d..]), ar_qr.slice(s![..c, ..]));
         assert!(m.slice(s![..c, d..]).iter().all(|&v| v == 0.0));
         assert!(m.slice(s![n + c.., ..n - d]).iter().all(|&v| v == 0.0));
+    }
+
+    /// `extend` uploads each axis length's matrix once, and clones share the uploads.
+    #[test]
+    fn extension_matrices_are_uploaded_once() {
+        let device = Device::default();
+        let fc = FourierContinuation::legendre(3, 10);
+        let copy = fc.clone();
+        let x = sample([2, 12, 9], &device);
+        let first = fc.extend(x.clone(), &[1, 2]);
+        let again = copy.extend(x, &[1, 2]);
+        assert_eq!(first.into_data(), again.into_data());
+        let lengths: Vec<usize> = fc
+            .uploaded
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(n, _)| *n)
+            .collect();
+        assert_eq!(lengths, [12, 9]);
     }
 
     #[test]
