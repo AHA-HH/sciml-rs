@@ -1,0 +1,60 @@
+{
+  "config": "adamw",
+  "dtype": "f32",
+  "seed": 11,
+  "steps": 5,
+  "lr": 0.01,
+  "weight_decay": 0.1,
+  "optimizer": "neuralop.training.adamw.AdamW(lr, weight_decay, correct_bias), defaults otherwise",
+  "cases": {
+    "matrix": {
+      "shape": [
+        6,
+        5
+      ],
+      "grad_scale": 1.0
+    },
+    "bias": {
+      "shape": [
+        5
+      ],
+      "grad_scale": 1.0
+    },
+    "small": {
+      "shape": [
+        7
+      ],
+      "grad_scale": 1e-06
+    },
+    "weight4": {
+      "shape": [
+        3,
+        4,
+        5,
+        3
+      ],
+      "grad_scale": 1.0
+    },
+    "complex": {
+      "shape": [
+        3,
+        4,
+        5,
+        3
+      ],
+      "grad_scale": 1.0
+    }
+  },
+  "complex_split": "the complex case as torch.view_as_real: a real parameter",
+  "keys": "<case>.{param0, grads (steps, *shape), bias_on.params, bias_off.params (steps, *shape)}",
+  "complex_params": [
+    "complex"
+  ],
+  "versions": {
+    "python": "3.12.12",
+    "neuraloperator": "2.0.0",
+    "torch": "2.9.0",
+    "numpy": "2.3.4"
+  },
+  "platform": "Darwin arm64"
+}

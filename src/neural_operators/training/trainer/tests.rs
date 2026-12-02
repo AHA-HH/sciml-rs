@@ -646,7 +646,7 @@ fn gauss_newton_with_replicas_panics() {
 /// from Flex's process-wide RNG, which tests running in parallel reseed and draw from; so
 /// `build_components`' seed does not fix the model, and a test asserting that training
 /// makes progress fails for some of the inits it then gets.
-fn deterministic_weights(model: FNO<4>, device: &Device) -> FNO<4> {
+fn deterministic_weights<const R: usize>(model: FNO<R>, device: &Device) -> FNO<R> {
     use crate::neural_operators::optim::gauss_newton::{params, with_params};
     let p = params(&model);
     let values: Vec<f32> = (0..p.numel())
@@ -1403,6 +1403,44 @@ fn adamw_without_weight_decay_equals_adam() {
         5,
     );
     assert!(weights(&adamw) != weights(&adam), "AdamW trained as Adam");
+}
+
+/// Library CM1.7a: `OptimizerConfig::NeuralopAdamW` trains as its optimiser installed by
+/// hand in an Adam run's components (bit for bit on flex: the trainer built it with the
+/// config's settings), and not as Adam.
+#[test]
+fn neuralop_adamw_trains_as_built() {
+    use crate::neural_operators::optim::adamw::NeuralopAdamWConfig;
+    let adamw = NeuralopAdamWConfig::new().with_weight_decay(0.1);
+    let cfg = co1_1_cfg(OptimizerConfig::NeuralopAdamW(adamw.clone()), 0.0);
+    let adam_cfg = co1_1_cfg(OptimizerConfig::Adam, 0.0);
+    let device = Device::default().autodiff();
+    let build = |cfg: &TrainingConfig| {
+        let mut c = build_components::<FNO<3>, 3, 2, _>(
+            &tiny_model_cfg(),
+            cfg,
+            tiny_dataset(5),
+            tiny_dataset(3),
+            &device,
+        );
+        c.model = deterministic_weights(c.model, &device);
+        c
+    };
+    let mut by_hand = build(&adam_cfg);
+    by_hand.optim = adamw.init();
+    let run = |c, cfg: &TrainingConfig| training_loop(c, cfg, None, &mut |_, _| {}, None, None);
+    let (built, metrics) = run(build(&cfg), &cfg);
+    let (by_hand, _) = run(by_hand, &adam_cfg);
+    let (adam, _) = run(build(&adam_cfg), &adam_cfg);
+    assert!(
+        metrics.iter().all(|m| m.train_l2.is_finite()),
+        "{metrics:?}"
+    );
+    assert_same_weights(&built, &by_hand);
+    assert!(
+        weights(&built) != weights(&adam),
+        "2.0.0's AdamW trained as Adam"
+    );
 }
 
 /// The step schedule halves the learning rate every `every_epochs` epochs, at the

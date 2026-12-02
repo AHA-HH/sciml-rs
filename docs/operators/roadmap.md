@@ -40,7 +40,8 @@ map hook; test code only). CM1.5e done 2026-11-27 (the spectral layer split, the
 2026-12-02; CM2.4 split into CM2.4a–b; CM2.4a done 2026-12-02 (Fourier continuation,
 `FCLegendre` and `FCGram`; FNO outputs unchanged bit for bit). CM2.4b done 2026-12-02
 (`FourierDiff`'s Fourier continuation, low-pass filter and mixed derivatives; FNO outputs
-unchanged bit for bit). Next CM1.7.
+unchanged bit for bit). CM1.7 split 2026-12-02 into CM1.7a–e; CM1.7a done 2026-12-02
+(2.0.0's AdamW without GaLore; FNO outputs unchanged bit for bit). Next CM1.7b.
 
 ## How to read this file
 
@@ -335,9 +336,40 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
 - [ ] **CM1.7 Training features.** Incremental modes and resolution, AdamW as 2.0.0's,
   mixed precision, multigrid patching. *Needs:* CM0.3, CM1.5. AdamW's GaLore options take
   CM3.6's projector, and its refresh (CM3.6c's `with_refresh`) moves into the config the
-  optimiser holds (CM3.6c code-quality review, F4).
+  optimiser holds (CM3.6c code-quality review, F4). Split 2026-12-02 into CM1.7a–e:
+  - [x] **CM1.7a AdamW as 2.0.0's.** `neuralop/training/adamw.py` without GaLore: ε 1e-6,
+    `correct_bias`, the decay applied after the update to the updated weights, as Burn's
+    per-parameter `Optimizer`; offered to the trainer as an `OptimizerConfig` variant.
+    *Done when:* several steps on fixed parameters and gradients match a 2.0.0 fixture
+    within D3 (f32 and f64; `correct_bias` on and off; weight decay on); the trainer trains
+    an epoch with it; the FNO dumps (Adam, Gauss–Newton, L-BFGS) unchanged bit for bit.
+    *Needs:* CM0.3, CM0.5. Done 2026-12-02: plan `docs/operators/tasks/CM1.7a.md`;
+    `optim/adamw.rs`, `OptimizerConfig::NeuralopAdamW`; parity `tests/parity_adamw{,_f64}.rs`
+    (f32 ≤ 5.1e-8, f64 ≤ 8.8e-17). Complex weights per part, signed off 2026-12-02: (A), per-part second moments for `weights_re` and `weights_im`, as implemented (2.0.0's shared |g|² differs by rel. max 0.4 % after 1 step, 1.3 % after 5, 5.7 % without `correct_bias`); flagged for CM1.8: if training parity misses, (B) becomes its own task.
+  - [ ] **CM1.7b AdamW's GaLore options.** `galore_params`, `galore_rank`,
+    `galore_update_proj_gap`, `galore_scale` on CM1.7a's AdamW with CM3.6's projector; its
+    refresh (CM3.6c's `with_refresh`) moves into the config the optimiser holds (CM3.6c
+    F4). First one Adam core shared by `NeuralopAdamW` and SOAP (moments, bias-corrected
+    step, √v + ε, decay), each optimiser's outputs unchanged bit for bit (CM1.7a code-quality
+    review, F1). *Done when:* steps with GaLore match a 2.0.0 fixture within D3. *Needs:* CM1.7a,
+    CM3.6c.
+  - [ ] **CM1.7c Incremental modes and resolution.** `IncrementalFNOTrainer` (modes grown
+    by the gradient criterion or the loss gap) and `IncrementalDataProcessor` (resolution
+    schedule), on `SpectralConv::with_modes`. *Done when:* the mode and resolution
+    schedules match 2.0.0's on a fixed sequence of losses and gradients; default training
+    unchanged bit for bit. *Needs:* CM0.3, CM1.2.
+  - [ ] **CM1.7d Multigrid patching.** `MultigridPatching2D` (`make_patches`, stitching,
+    levels, padding fraction) and `MGPatchingDataProcessor`. *Done when:* patching and
+    stitching match 2.0.0 fixtures within D3. *Needs:* CM0.5.
+  - [ ] **CM1.7e Mixed precision.** `Trainer(mixed_precision=True)` and
+    `fno_block_precision` (`half`, `mixed`). First a spike on Burn's f16/bf16 on Flex,
+    metal and cuda. *Done when:* the spike's report, and if half precision works, the
+    FNO's `half` and `mixed` blocks against 2.0.0 within a tolerance the spike sets.
+    *Needs:* CM1.5. *Machines:* the VM (cuda).
 - [ ] **CM1.8 Training parity on the 2D Poisson baseline.** The protocol of proposal §5,
   2.0.0 configured to this crate's FNO and at its own defaults. *Needs:* CM1.5, D7.
+  2.0.0's AdamW here keeps a complex weight's second moment per part (CM1.7a, signed off
+  2026-12-02): if training parity misses, 2.0.0's shared |g|² becomes its own task.
   *Machines:* the VM.
 
 ## M2: New building blocks

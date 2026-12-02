@@ -1,0 +1,230 @@
+//! `neuraloperator` 2.0.0's `AdamW` (`neuralop/training/adamw.py`) without its GaLore
+//! options, as Burn's per-parameter [`Optimizer`] (library CM1.7a).
+//!
+//! For a parameter θ with gradient g at step t (from 1), in 2.0.0's order:
+//!
+//! - m ← β₁ m + (1 − β₁) g, v ← β₂ v + (1 − β₂) g²;
+//! - θ ← θ − s · m / (√v + ε), with s = lr · √(1 − β₂ᵗ) / (1 − β₁ᵗ), or s = lr without
+//!   `correct_bias`;
+//! - then, when the weight decay is positive, θ ← θ − lr · weight_decay · θ, on the updated
+//!   θ.
+//!
+//! Burn's `AdamWConfig` differs in all three places that matter here: it adds ε to the
+//! bias-corrected √v̂, decays the weights before the update, and always corrects the bias.
+//!
+//! A complex weight is two real parameters in this crate (`weights_re`, `weights_im`), each
+//! with its own second moment: 2.0.0's `AdamW` on `torch.view_as_real` of the weight. 2.0.0
+//! on the complex weight shares |g|² between the two parts.
+
+use burn::{
+    config::Config,
+    optim::{LearningRate, ModuleOptimizer, Optimizer, RecordState, StateSink, StateSource},
+    prelude::*,
+    store::burn_pack::Scalar,
+};
+
+/// 2.0.0's `AdamW` hyperparameters, at its defaults. The learning rate is not here: Burn
+/// passes it to every step (the trainer's schedule).
+#[derive(Config, Debug)]
+pub struct NeuralopAdamWConfig {
+    /// β₁ (first moment).
+    #[config(default = 0.9)]
+    pub beta_1: f64,
+    /// β₂ (second moment).
+    #[config(default = 0.999)]
+    pub beta_2: f64,
+    /// Added to the uncorrected √v.
+    #[config(default = 1e-6)]
+    pub epsilon: f64,
+    /// Decoupled weight decay: θ ← θ − lr · weight_decay · θ after each update; 0 for none.
+    #[config(default = 0.0)]
+    pub weight_decay: f64,
+    /// Scale the step by √(1 − β₂ᵗ) / (1 − β₁ᵗ).
+    #[config(default = true)]
+    pub correct_bias: bool,
+}
+
+impl NeuralopAdamWConfig {
+    /// The bare [`NeuralopAdamW`], for [`ModuleOptimizer::with_group`] or a step by hand;
+    /// [`init`](Self::init) is the whole-module optimiser.
+    ///
+    /// # Panics
+    /// If a β is outside [0, 1), or ε or the weight decay is negative (2.0.0 checks the
+    /// first two).
+    pub fn build(&self) -> NeuralopAdamW {
+        for (name, b) in [("beta_1", self.beta_1), ("beta_2", self.beta_2)] {
+            assert!(
+                (0.0..1.0).contains(&b),
+                "NeuralopAdamWConfig: {name} {b} not in [0, 1)"
+            );
+        }
+        assert!(
+            self.epsilon >= 0.0 && self.weight_decay >= 0.0,
+            "NeuralopAdamWConfig: epsilon and weight_decay must be non-negative"
+        );
+        NeuralopAdamW {
+            config: self.clone(),
+        }
+    }
+
+    /// The whole-module optimiser.
+    ///
+    /// # Panics
+    /// As [`build`](Self::build).
+    pub fn init(&self) -> ModuleOptimizer {
+        ModuleOptimizer::from(self.build())
+    }
+}
+
+/// 2.0.0's `AdamW` (see the [module documentation](self)).
+#[derive(Clone, Debug)]
+pub struct NeuralopAdamW {
+    config: NeuralopAdamWConfig,
+}
+
+/// The state of one parameter of rank D.
+#[derive(Clone, Debug)]
+pub struct NeuralopAdamWState<const D: usize> {
+    /// Steps taken, t.
+    pub step: usize,
+    /// The first moment m, the parameter's shape.
+    pub exp_avg: Tensor<D>,
+    /// The second moment v, the parameter's shape.
+    pub exp_avg_sq: Tensor<D>,
+}
+
+impl Optimizer for NeuralopAdamW {
+    type State<const D: usize> = NeuralopAdamWState<D>;
+
+    /// One step for `tensor` with gradient `grad`, both of any shape; no state is a first
+    /// step from zero moments.
+    ///
+    /// # Panics
+    /// Past `i32::MAX` steps (the bias correction's exponent).
+    fn step<const D: usize>(
+        &self,
+        lr: LearningRate,
+        tensor: Tensor<D>,
+        grad: Tensor<D>,
+        state: Option<Self::State<D>>,
+    ) -> (Tensor<D>, Option<Self::State<D>>) {
+        let c = &self.config;
+        let (step, exp_avg, exp_avg_sq) = match state {
+            Some(s) => (s.step, s.exp_avg, s.exp_avg_sq),
+            None => (0, grad.zeros_like(), grad.zeros_like()),
+        };
+        let step = step + 1;
+        let exp_avg = exp_avg
+            .mul_scalar(c.beta_1)
+            .add(grad.clone().mul_scalar(1.0 - c.beta_1));
+        let exp_avg_sq = exp_avg_sq
+            .mul_scalar(c.beta_2)
+            .add(grad.clone().mul_scalar(1.0 - c.beta_2).mul(grad));
+        let denom = exp_avg_sq.clone().sqrt().add_scalar(c.epsilon);
+        let mut step_size = lr;
+        if c.correct_bias {
+            let t = i32::try_from(step).expect("step count fits in i32");
+            step_size *= (1.0 - c.beta_2.powi(t)).sqrt() / (1.0 - c.beta_1.powi(t));
+        }
+        let mut tensor = tensor.sub(exp_avg.clone().div(denom).mul_scalar(step_size));
+        if c.weight_decay > 0.0 {
+            // θ + (−lr·wd)·θ, as torch's `p.add_(p, alpha=-lr*wd)` rounds, not θ·(1 − lr·wd)
+            tensor = tensor.clone().add(tensor.mul_scalar(-lr * c.weight_decay));
+        }
+        let state = NeuralopAdamWState {
+            step,
+            exp_avg,
+            exp_avg_sq,
+        };
+        (tensor, Some(state))
+    }
+
+    fn to_device<const D: usize>(state: Self::State<D>, device: &Device) -> Self::State<D> {
+        NeuralopAdamWState {
+            step: state.step,
+            exp_avg: state.exp_avg.to_device(device),
+            exp_avg_sq: state.exp_avg_sq.to_device(device),
+        }
+    }
+}
+
+/// By hand: Burn's derive works only inside `burn-optim` (as `SoapState`'s).
+impl<const D: usize> RecordState for NeuralopAdamWState<D> {
+    fn state_flatten(&self, prefix: &str, out: &mut StateSink) {
+        out.push_scalar(prefix, "step", Scalar::from(self.step));
+        out.push_tensor(prefix, "exp_avg", self.exp_avg.clone().into_data());
+        out.push_tensor(prefix, "exp_avg_sq", self.exp_avg_sq.clone().into_data());
+    }
+
+    fn state_unflatten(prefix: &str, src: &mut StateSource, device: &Device) -> Option<Self> {
+        Some(Self {
+            step: usize::try_from(src.take_scalar(prefix, "step")?).ok()?,
+            exp_avg: Tensor::from_data(src.take_tensor(prefix, "exp_avg")?, device),
+            exp_avg_sq: Tensor::from_data(src.take_tensor(prefix, "exp_avg_sq")?, device),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tensor(values: &[f32]) -> Tensor<1> {
+        Tensor::from_floats(values, &Device::default())
+    }
+
+    fn host(t: Tensor<1>) -> Vec<f32> {
+        t.into_data().try_to_vec().unwrap()
+    }
+
+    /// From zero moments m = (1 − β₁)g and v = (1 − β₂)g², so the corrected first step is
+    /// lr · g / (|g| + ε / √(1 − β₂)), before the decay on the updated weights.
+    #[test]
+    fn first_step_is_the_closed_form() {
+        let (lr, wd) = (0.1, 0.5);
+        let c = NeuralopAdamWConfig::new().with_weight_decay(wd);
+        let (theta, g) = ([1.0_f32, -2.0, 0.5], [0.3_f32, -1e-6, 2.0]);
+        let (out, state) = c.build().step(lr, tensor(&theta), tensor(&g), None);
+        assert_eq!(state.unwrap().step, 1);
+        let eps = c.epsilon / (1.0 - c.beta_2).sqrt();
+        for ((o, t), g) in host(out).iter().zip(theta).zip(g) {
+            let (t, g) = (f64::from(t), f64::from(g));
+            let updated = t - lr * g / (g.abs() + eps);
+            let want = updated * (1.0 - lr * wd);
+            assert!(
+                (f64::from(*o) - want).abs() <= 1e-6 * want.abs().max(1.0),
+                "{o} vs {want}"
+            );
+        }
+    }
+
+    /// Without `correct_bias` the first step is lr · m / (√v + ε), m and v uncorrected.
+    #[test]
+    fn first_step_without_bias_correction() {
+        let c = NeuralopAdamWConfig::new().with_correct_bias(false);
+        let (out, _) = c.build().step(0.1, tensor(&[0.0]), tensor(&[2.0]), None);
+        let (m, v) = (0.1 * 2.0, 0.001 * 4.0_f64);
+        let want = -0.1 * m / (v.sqrt() + c.epsilon);
+        assert!((f64::from(host(out)[0]) - want).abs() <= 1e-6, "{want}");
+    }
+
+    /// A state written and read back continues the run bit for bit.
+    #[test]
+    fn record_state_round_trip_continues_identically() {
+        let adamw = NeuralopAdamWConfig::new().with_weight_decay(0.1).build();
+        let device = Device::default();
+        let (theta, s1) = adamw.step(0.01, tensor(&[1.0, 2.0]), tensor(&[0.5, -0.25]), None);
+        let s1 = s1.unwrap();
+        let mut sink = StateSink::default();
+        s1.state_flatten("p", &mut sink);
+        let mut src = StateSource::new(sink.scalars.into_iter().collect());
+        for (name, data) in sink.tensors {
+            src.insert_tensor(name, data);
+        }
+        let back = NeuralopAdamWState::<1>::state_unflatten("p", &mut src, &device).unwrap();
+        let g = tensor(&[0.125, 0.75]);
+        let (a, _) = adamw.step(0.01, theta.clone(), g.clone(), Some(s1));
+        let (b, _) = adamw.step(0.01, theta, g, Some(back));
+        assert_eq!(host(a), host(b));
+    }
+}
