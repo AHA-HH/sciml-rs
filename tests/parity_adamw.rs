@@ -40,7 +40,8 @@ fn complex_split_f32_matches_2_0_0() {
 }
 
 /// The comparison can fail: 2.0.0 on the complex weight shares |g|² between its parts, so
-/// the per-part moments miss it by far more than D3 (rel. max 1.3e-2 after 5 steps in f64).
+/// the per-part moments miss it by far more than D3 (rel. max 5.6e-2 over the 5 steps,
+/// `correct_bias` on and off).
 #[test]
 fn complex_weight_with_shared_moment_fails_parity() {
     let err = worst_error::<5, 6>(F32, "complex", &Device::default(), f64::INFINITY);

@@ -98,6 +98,9 @@ impl Optimizer for NeuralopAdamW {
 
     /// One step for `tensor` with gradient `grad`, both of any shape; no state is a first
     /// step from zero moments.
+    ///
+    /// # Panics
+    /// Past `i32::MAX` steps (the bias correction's exponent).
     fn step<const D: usize>(
         &self,
         lr: LearningRate,

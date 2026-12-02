@@ -81,8 +81,10 @@ solver, optimisers CO1.1) stays as it is, and 2.0.0's is a new optimiser.
    within D3 of 2.0.0's. Trusted path: 2.0.0's `AdamW`.
 2. Unit tests in `optim/adamw.rs`: the first step from zero state against the closed form
    (m = (1 − β₁)g, v = (1 − β₂)g², so with `correct_bias` the step is lr · g/(|g| +
-   ε/√(1 − β₂)) before the decay); weight decay 0 adds nothing (bit for bit the same as
-   without the branch); a `RecordState` round trip continues identically (bit for bit).
+   ε/√(1 − β₂)) before the decay); without `correct_bias`, at weight decay 0, the first step
+   against its closed form; a `RecordState` round trip continues identically (bit for bit).
+   (The planned "weight decay 0 bit for bit as without the branch" was dropped at the plan
+   review: it would restate the same ops; the decay branch is skipped at 0 by `if`.)
 3. `training/trainer/tests.rs`: one epoch with `OptimizerConfig::NeuralopAdamW` on a tiny
    FNO with deterministic weights (`gauss_newton::params`/`with_params`) runs, its loss is
    finite, and its weights equal those from applying the same optimiser by hand to the same
