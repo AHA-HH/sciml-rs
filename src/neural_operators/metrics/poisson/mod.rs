@@ -398,18 +398,16 @@ pub fn evaluate(
     backend_features: Vec<String>,
     run_dir: &Path,
 ) -> PoissonEvaluation {
-    PoissonEvaluation {
-        plot_run_dir: Some(run_dir.to_path_buf()),
-        ..evaluate_core(
-            errors,
-            transfers,
-            sidecar,
-            last,
-            device,
-            backend_features,
-            ERROR1_QUOTE,
-        )
-    }
+    evaluate_core(
+        errors,
+        transfers,
+        sidecar,
+        last,
+        device,
+        backend_features,
+        ERROR1_QUOTE,
+        Some(run_dir),
+    )
 }
 
 /// [`evaluate`] for a 3D run, whose `errors` come from [`poisson_errors_nd`] on 3D fields
@@ -434,11 +432,14 @@ pub fn evaluate_3d(
         device,
         backend_features,
         ERROR1_QUOTE_3D,
+        None,
     )
 }
 
-/// [`evaluate`] and [`evaluate_3d`] but for the plot's run directory (`None` here): the
-/// record with error 1 quoted as `error1`, and both cross-checks.
+/// [`evaluate`] and [`evaluate_3d`]: the record with error 1 quoted as `error1`, both
+/// cross-checks, and the run directory for the report's `poisson_plot` command
+/// (`plot_run_dir`, `None` for a 3D run).
+#[allow(clippy::too_many_arguments)]
 fn evaluate_core(
     errors: &PoissonErrors,
     transfers: &Transfers,
@@ -447,6 +448,7 @@ fn evaluate_core(
     device: String,
     backend_features: Vec<String>,
     error1: &str,
+    plot_run_dir: Option<&Path>,
 ) -> PoissonEvaluation {
     let (n, s) = (transfers.n(), transfers.s());
     let n_test = errors.total.len();
@@ -521,7 +523,7 @@ fn evaluate_core(
         record,
         error2: e2_check,
         error3: e3_check,
-        plot_run_dir: None,
+        plot_run_dir: plot_run_dir.map(Path::to_path_buf),
     }
 }
 

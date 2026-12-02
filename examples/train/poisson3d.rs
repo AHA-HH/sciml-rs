@@ -19,10 +19,14 @@
 //! not needed for 3D yet): Gauss–Newton, `TRAIN_DEVICES`, training subsets, MLflow. The
 //! loader transfers every sample from the CGL grid to the uniform grid along each axis
 //! (CONVENTIONS §12); `data_cfg.json` is the 2D `PoissonConfig`, with the 3D split files.
-//! The run records `costs.json` as `train_poisson` does. `predict_poisson3d` evaluates the
-//! run. Needs the chosen set's dataset: see datasets/README.md.
+//! The run records `costs.json` as `train_poisson` does, through `examples/train/common.rs`
+//! (3D CL4.3): `OPTIMIZER` takes only `adam`, `WEIGHT_DECAY` overrides Adam's.
+//! `predict_poisson3d` evaluates the run. Needs the chosen set's dataset: see datasets/README.md.
+
+mod common;
 
 use burn::{config::Config, module::Module, tensor::Device};
+use common::{CHECKPOINT_EVERY, GnLiterals, Literals, Measured};
 use sciml_rs::neural_operators::{
     chebyshev::TRANSFER_DEGREE,
     data::{
@@ -36,12 +40,12 @@ use sciml_rs::neural_operators::{
         },
     },
     models::fno::{FNO, FNOConfig},
-    runs::{OperatorCheckpoint, RunCosts, RunDir},
+    runs::{RunCosts, RunDir},
     training::{
         config::TrainingConfig,
         trainer::{build_components, train_components},
     },
-    utils::backend::{backend_features, git_commit},
+    utils::backend::git_commit,
 };
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -64,8 +68,6 @@ const WEIGHT_DECAY: f32 = 1e-4;
 const MIN_LR: f64 = 1e-5;
 /// Zero cells appended to each spatial axis (CONVENTIONS §3), 2D Phase 4's choice.
 const PADDING: usize = 4;
-/// Epochs between checkpoints; the last epoch is always checkpointed.
-const CHECKPOINT_EVERY: usize = 25;
 
 /// The `i`-th command-line argument as a number, or `default` when it is absent.
 ///
@@ -107,11 +109,28 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     let s = arg(3, "s", n - 1);
     let default_seed = TrainingConfig::new().seed;
     let seed = arg(4, "seed", default_seed);
-    let epochs = std::env::var("EPOCHS").map_or(EPOCHS, |v| {
-        v.parse()
-            .unwrap_or_else(|e| panic!("EPOCHS must be an integer, got {v:?}: {e}"))
-    });
-    assert!(epochs > 0, "EPOCHS must be positive");
+    let lit = Literals {
+        epochs: common::env_var("EPOCHS").unwrap_or(EPOCHS),
+        batch_size: BATCH_SIZE,
+        learning_rate: LEARNING_RATE,
+        weight_decay: WEIGHT_DECAY,
+        min_lr: MIN_LR,
+        // placeholders, never read: OPTIMIZER takes only adam here (the author, 2026-12-02)
+        gn: GnLiterals {
+            batch_size: BATCH_SIZE,
+            cg_max_iters: 100,
+            lambda_init: 1.0,
+            weight_decay: 1e-4,
+            hutchinson: true,
+            hutchinson_probes: 10,
+            adjoint_check_every: 10,
+        },
+        hybrid_adam_epochs: None,
+        lbfgs: None,
+        soap: None,
+    };
+    let train_cfg = common::training_config(&["adam"], seed, &lit);
+    let epochs = train_cfg.epochs;
     let modes = MAX_MODES.min(s / 2);
 
     println!(
@@ -143,14 +162,6 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         .with_hidden_channels(WIDTH)
         .with_n_layers(N_LAYERS)
         .with_padding(Some(padding));
-    let train_cfg = TrainingConfig::new()
-        .with_epochs(epochs)
-        .with_batch_size(BATCH_SIZE)
-        .with_learning_rate(LEARNING_RATE)
-        .with_weight_decay(WEIGHT_DECAY)
-        .with_min_lr(MIN_LR)
-        .with_seed(seed);
-
     let seed_tag = if seed == default_seed {
         String::new()
     } else {
@@ -164,52 +175,12 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     (run, model_cfg, train_cfg, dataset_cfg)
 }
 
-/// Reopens the run at `dir` with its saved configs and checkpoint (on `device`), and
-/// truncates its `metrics.csv` to the checkpoint's epoch. The checkpoint counts this
-/// resume.
-fn reopen(
-    dir: &str,
-    device: &Device,
-) -> (
-    RunDir,
-    FNOConfig,
-    TrainingConfig,
-    PoissonConfig,
-    OperatorCheckpoint<FNO<5>>,
-) {
-    let run = RunDir::open(dir).unwrap_or_else(|e| panic!("could not open the run: {e}"));
-    let model_cfg = run.model_config().unwrap_or_else(|e| panic!("{e}"));
-    let train_cfg = run.training_config().unwrap_or_else(|e| panic!("{e}"));
-    let dataset_cfg: PoissonConfig = run.data_config().unwrap_or_else(|e| panic!("{e}"));
-    let mut ck = run
-        .checkpoint_of::<FNO<5>>(device)
-        .unwrap_or_else(|e| panic!("could not read the checkpoint: {e}"))
-        .unwrap_or_else(|| panic!("{dir} has no checkpoint to resume from"));
-    ck.state.resumes += 1;
-    run.truncate_metrics(ck.state.next_epoch)
-        .unwrap_or_else(|e| panic!("could not truncate metrics.csv: {e}"));
-    println!(
-        "device: {device:?}, resuming {dir} at epoch {} of {} (resume {})",
-        ck.state.next_epoch, train_cfg.epochs, ck.state.resumes
-    );
-    (run, model_cfg, train_cfg, dataset_cfg, ck)
-}
-
 fn main() {
+    // the commit at the start: the checkout may move during the run (CO0.4)
+    let git_commit = git_commit();
     let device = Device::default().autodiff();
-    let (run, model_cfg, train_cfg, dataset_cfg, resume) = match std::env::args().nth(1) {
-        Some(flag) if flag == "--resume" => {
-            let dir = std::env::args()
-                .nth(2)
-                .expect("--resume needs a run directory");
-            let (run, model_cfg, train_cfg, dataset_cfg, ck) = reopen(&dir, &device);
-            (run, model_cfg, train_cfg, dataset_cfg, Some(ck))
-        }
-        _ => {
-            let (run, model_cfg, train_cfg, dataset_cfg) = new_run(&device);
-            (run, model_cfg, train_cfg, dataset_cfg, None)
-        }
-    };
+    let (run, model_cfg, train_cfg, dataset_cfg, resume) =
+        common::session::<5, PoissonConfig>(&device, || new_run(&device));
     let set = set_3d(dataset_cfg.n).unwrap_or_else(|e| panic!("{e}"));
 
     let train_path = datasets().join(set.npz("train"));
@@ -262,26 +233,20 @@ fn main() {
         None,
     );
     let training_time_s = prior_time_s + train_start.elapsed().as_secs_f64();
-    // Adam: every planned step, one forward and one backward each
-    let steps = train_cfg.total_steps(n_train);
-
+    let measured = Measured {
+        load_time_s,
+        training_time_s,
+        host_to_device_bytes_train: train_bytes,
+        host_to_device_bytes_test: test_bytes,
+        device: format!("{device:?}"),
+        num_params: model.num_params(),
+        resumes,
+        git_commit,
+    };
     let costs = RunCosts {
         dataset_train_wall_time_s: Some(train_sidecar.wall_time_s),
         dataset_test_wall_time_s: Some(test_sidecar.wall_time_s),
-        load_time_s,
-        training_time_s,
-        inference_time_s: None,
-        host_to_device_bytes_train: train_bytes,
-        host_to_device_bytes_test: test_bytes,
-        peak_gpu_memory: "unavailable".to_string(),
-        backend_features: backend_features().into_iter().map(String::from).collect(),
-        device: format!("{device:?}"),
-        git_commit: git_commit(),
-        num_params: model.num_params(),
-        optimisation_steps: Some(steps),
-        resumes: Some(resumes),
-        forward_passes: Some(steps),
-        backward_passes: Some(steps),
+        ..common::run_costs(&run, &train_cfg, n_train, measured)
     };
 
     let metrics = run.metrics().expect("could not read metrics.csv");

@@ -1,7 +1,7 @@
 //! What `train_burgers`, `train_darcy` and `train_poisson` share (optimisers CO1.2, from
-//! CO1.1's code-quality review, F5): the training configuration from the example's
-//! literals and the environment, reopening a run to resume it, and `costs.json`. Each
-//! includes it as `mod common;`; it is not an example of its own.
+//! CO1.1's code-quality review, F5), and `train_poisson3d` since 3D CL4.3: the training
+//! configuration from the example's literals and the environment, reopening a run to
+//! resume it, and `costs.json`. Each includes it as `mod common;`; it is not an example of its own.
 //!
 //! Environment variables (unset, the example's literals):
 //! - `OPTIMIZER`: `adam` (the default, Adam with coupled weight decay and the cosine),

@@ -534,3 +534,33 @@ template:
 - 2D: not touched (no code).
 - Follow-ups: CL4.3 (placeholder Gauss–Newton values in the 3D example, the author's choice),
   then CL5.1a.
+
+## 2026-12-02: CL4.3 3D example cleanup
+- Done: the L4 gate review's steps 1–3. `train_poisson3d` on `examples/train/common.rs`
+  (`session`, `env_var("EPOCHS")`, `CHECKPOINT_EVERY`, `training_config(&["adam"], ..)`,
+  `run_costs`); its own `reopen`, resume match, `EPOCHS` parse and `RunCosts` literal
+  deleted; the commit read first in `main` (CO0.4), which closes optimisers CO0.5 part (2).
+  Gauss–Newton literals: placeholders in the 3D example, never read (the author,
+  2026-12-02). `evaluate_core` takes `error1` and `plot_run_dir` and builds the evaluation
+  once. `nd_boundary_at_rank_two_matches_2d` bitwise. `poisson_matrix` refuses a non-2D run;
+  `poisson_plot` and `poisson_resolution` already do (`FNOConfig::init`, their first load).
+  Plan `docs/laplace3d/tasks/CL4.3.md`, runs `docs/laplace3d/results/cl4-3.md`.
+- Tests: `nd_boundary_at_rank_two_matches_2d` now `to_bits` (was 1e-14), passing. Mac runs
+  (metal): a two-epoch n = 33 run before (7a737b2) and after, configs byte-identical,
+  `metrics.csv` losses identical, `costs.json` equal but for the times; a resume from the
+  last checkpoint and `predict_poisson3d` exit 0, the same errors. The before run recorded a
+  commit made during it, the drift fixed here.
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, datagen clippy,
+  `cargo doc`, `cargo test` (647 passed), `cargo test --features datagen` (736 passed);
+  example clippy and all-targets clippy again after the last code commit. Not run:
+  `gpu_parity` (no backend-sensitive code).
+- Decisions: none new (the placeholders: the author, 2026-12-02).
+- Review: plan review PASS (advisories: the plan's wording on `common.rs`'s doc, root
+  `CLAUDE.md` and `TIME_BUDGET_S`, fixed). Code quality APPROVE with findings, A−: G1 (the
+  plot and resolution guards repeat `FNOConfig::init`'s check) fixed by removing them; G2
+  and G3 to the roadmap; nits (an older over-long doc line in `common.rs`, `arg` in two
+  examples) left.
+- 2D: unchanged (no 2D test or oracle edited; `evaluate` builds the same record;
+  `poisson_matrix` gains a check every 2D run passes).
+- Follow-ups: CL4.3's roadmap line (G2, `Option<GnLiterals>`); CL5.1d's (G3, one 2D/3D
+  choice in `evaluate_core`).
