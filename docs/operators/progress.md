@@ -973,3 +973,33 @@ template:
   `MatrixDiff` bit for bit: the same op sequence, its tests unedited.
 - Matrix: `FourierDiff` row.
 - Follow-ups: CM2.4c (roadmap line).
+
+## 2026-12-02: CM1.7a AdamW as 2.0.0's
+- Done: CM1.7 split into CM1.7a–e (AdamW; its GaLore options; incremental modes and
+  resolution; multigrid patching; mixed precision, a spike first). `optim/adamw.rs`:
+  `NeuralopAdamWConfig` (2.0.0's defaults: β 0.9/0.999, ε 1e-6, decay 0, `correct_bias`),
+  `NeuralopAdamW` as Burn's per-parameter `Optimizer` in 2.0.0's order (ε on the uncorrected
+  √v, the decay after the update on the updated weights), `NeuralopAdamWState` with
+  `RecordState` by hand; `OptimizerConfig::NeuralopAdamW`, built by `build_components` on
+  Adam's path. Burn's `AdamWConfig` differs in ε's placement, the decay's order and has no
+  `correct_bias`, so it stays as optimisers CO1.1's arm. Generator
+  `tools/parity/generate_adamw.py`, fixtures `adamw_{f32,f64}`.
+- Tests: parity over 5 steps, `correct_bias` on and off, decay 0.1, cases matrix, bias,
+  small (|g| ≈ ε), rank-4 weight, complex as (re, im): f32 ≤ 5.1e-8, f64 ≤ 8.8e-17. Control:
+  2.0.0 on the complex weight (shared |g|²) misses by 5.6e-2. Unit: first steps against
+  closed forms, a `RecordState` round trip bit for bit. Trainer: the variant trains as the
+  optimiser installed by hand (bit for bit on flex) and not as Adam; the config round-trips.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, `--features datagen
+  --all-targets`), `cargo test`, `cargo test --features datagen`, `cargo doc --no-deps`, the
+  generator's `--check`, `parity_adamw` with `--features metal`; passed.
+- Decisions: question 1 of the PR (complex weights per part, recommended, or 2.0.0's shared
+  |g|²), open.
+- Review: plan review FAIL on two plan items: the feature-matrix row (written) and a
+  weight-decay-0 unit test (dropped from the plan: it restated the same ops); a wrong figure
+  in a test comment fixed. Code quality APPROVE with findings: F2, F6 (this file), F7 fixed;
+  F1 (one Adam core for `NeuralopAdamW` and SOAP) in CM1.7b's line; F3 (SOAP and
+  NeuralopAdamW ignore `TrainingConfig::weight_decay` silently), F5 (`trainer/tests.rs` over
+  1,000 lines) and F6 for the other `parity_*_f64.rs` files in the PR text.
+- FNO: no FNO code touched; `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (683a248).
+- Matrix: `AdamW` row.
+- Follow-ups: CM1.7b (F1 in its line).

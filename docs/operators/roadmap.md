@@ -40,7 +40,8 @@ map hook; test code only). CM1.5e done 2026-11-27 (the spectral layer split, the
 2026-12-02; CM2.4 split into CM2.4a–b; CM2.4a done 2026-12-02 (Fourier continuation,
 `FCLegendre` and `FCGram`; FNO outputs unchanged bit for bit). CM2.4b done 2026-12-02
 (`FourierDiff`'s Fourier continuation, low-pass filter and mixed derivatives; FNO outputs
-unchanged bit for bit). Next CM1.7.
+unchanged bit for bit). CM1.7 split 2026-12-02 into CM1.7a–e; CM1.7a done 2026-12-02
+(2.0.0's AdamW without GaLore; FNO outputs unchanged bit for bit). Next CM1.7b.
 
 ## How to read this file
 
@@ -336,13 +337,15 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
   mixed precision, multigrid patching. *Needs:* CM0.3, CM1.5. AdamW's GaLore options take
   CM3.6's projector, and its refresh (CM3.6c's `with_refresh`) moves into the config the
   optimiser holds (CM3.6c code-quality review, F4). Split 2026-12-02 into CM1.7a–e:
-  - [ ] **CM1.7a AdamW as 2.0.0's.** `neuralop/training/adamw.py` without GaLore: ε 1e-6,
+  - [x] **CM1.7a AdamW as 2.0.0's.** `neuralop/training/adamw.py` without GaLore: ε 1e-6,
     `correct_bias`, the decay applied after the update to the updated weights, as Burn's
     per-parameter `Optimizer`; offered to the trainer as an `OptimizerConfig` variant.
     *Done when:* several steps on fixed parameters and gradients match a 2.0.0 fixture
     within D3 (f32 and f64; `correct_bias` on and off; weight decay on); the trainer trains
     an epoch with it; the FNO dumps (Adam, Gauss–Newton, L-BFGS) unchanged bit for bit.
-    *Needs:* CM0.3, CM0.5.
+    *Needs:* CM0.3, CM0.5. Done 2026-12-02: plan `docs/operators/tasks/CM1.7a.md`;
+    `optim/adamw.rs`, `OptimizerConfig::NeuralopAdamW`; parity `tests/parity_adamw{,_f64}.rs`
+    (f32 ≤ 5.1e-8, f64 ≤ 8.8e-17). Complex weights per part (question 1 of the PR).
   - [ ] **CM1.7b AdamW's GaLore options.** `galore_params`, `galore_rank`,
     `galore_update_proj_gap`, `galore_scale` on CM1.7a's AdamW with CM3.6's projector; its
     refresh (CM3.6c's `with_refresh`) moves into the config the optimiser holds (CM3.6c
