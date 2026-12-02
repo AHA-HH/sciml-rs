@@ -245,7 +245,8 @@ Follow-up of the L4 gate (R), not part of its gate; it runs before CL5.1:
 
 - [ ] **CL4.3 3D example cleanup.** L4 gate review, steps 1–3: `train_poisson3d` onto
   `examples/train/common.rs` (`session`, `run_costs`, `training_config` with `&["adam"]`),
-  the commit read at the start of a run (CO0.4); one record built in `metrics::poisson`'s
+  the commit read at the start of a run (CO0.4; this closes optimisers CO0.5 part (2), which
+  CO0.5 (#196) left to this task); one record built in `metrics::poisson`'s
   `evaluate_core`, and `nd_boundary_at_rank_two_matches_2d` made bitwise or deleted;
   `poisson_matrix`, `poisson_plot` and `poisson_resolution` refusing a run whose model is not
   2D. `common.rs`'s Gauss–Newton literals: placeholder values in the 3D example, no 2D example
@@ -262,7 +263,8 @@ CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning 
 
 - [ ] **CL5.1a Face boundary family.** D7: the face draws, their closed-form harmonic
   extension (proposal §3.4), the ε_K table. *Done when:* the extension is harmonic and
-  equals g on ∂Ω to the f64 floor; ε_K measured per K. *Needs:* L4, D7.
+  equals g on ∂Ω to the f64 floor; ε_K measured per K. *Needs:* L4, D7, CL4.3 (the
+  author's condition on the L4 gate's sign-off).
 - [ ] **CL5.1b Discrete-lifting solver.** A3 with the boundary columns moved to the
   right-hand side. *Done when:* CL5.1a's closed form reached to the f64 floor from n = 33.
   *Needs:* CL5.1a.
