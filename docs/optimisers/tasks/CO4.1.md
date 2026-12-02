@@ -65,10 +65,12 @@ new.**
 
 The reused pilot cells ran exactly the matrix's settings (CO2.2 at `b223ca0`, CO3.3 at
 `23c787f`). Constraint 1 holds for every merge since, so the code path is the same; the
-plan checks it anyway with `git diff b223ca0 <matrix commit> --stat --
-src/neural_operators/training/lbfgs.rs src/neural_operators/training/trainer.rs src/neural_operators/optim/`; eight lines of `trainer.rs` and `optim/` have changed since `b223ca0`, to be read (and `23c787f` for
-`optim/soap/`, `training/trainer.rs`) and reruns the cell if anything on its path changed
-other than by a bit-identity-tested refactor. The SOAP pilot logged the first refresh's
+plan checks it anyway with `git diff b223ca0 <matrix commit> --
+src/neural_operators/training/{lbfgs,trainer}.rs src/neural_operators/optim/` (and from
+`23c787f` for `optim/soap/` and `trainer.rs`), and reruns the cell if anything on its path
+changed other than by a bit-identity-tested refactor. Since `b223ca0`, `optim/mod.rs`,
+`optim/soap/` and eight lines of `trainer.rs` have changed (to be read); since `23c787f`,
+nothing on SOAP's path. The SOAP pilot logged the first refresh's
 spectra (`SOAP_LOG_FIRST_REFRESH=1`, one extra host f64 Jacobi pass at step 10); the new
 SOAP runs keep it on, as the script does, so every SOAP run carries the same cost.
 
