@@ -26,8 +26,15 @@
 //! - `WEIGHT_DECAY` and `SUBSAMPLE` override those literals; `GN_WEIGHT_DECAY` (μ; 0 for
 //!   G0), `GN_BATCH_SIZE` (200 for G0-200), `GN_CG_MAX_ITERS` and `GN_PRECONDITIONER`
 //!   Gauss–Newton's (`examples/train/common.rs`).
+//! - `OPTIMIZER=lbfgs` (optimisers CO4.1, D14): Burn's L-BFGS on Gauss–Newton's objective,
+//!   one step per epoch on the full batch, D5's settings (history 10, `max_iter` 20,
+//!   `max_eval` 25, strong Wolfe, lr 1, μ = 0; `LBFGS_*` override them), the run name
+//!   gaining `_lbfgs`; `OPTIMIZER=soap` is SOAP on Adam's batch and cosine with D6's
+//!   settings (f = 10, decoupled `WEIGHT_DECAY`), the run name gaining `_soap`. Both train
+//!   on one device.
 //! - `SEED` (default 42, `_seed<n>` in the run name), `EPOCHS` (default 500) and, with
-//!   Gauss–Newton, `TIME_BUDGET_S` (stop after the first epoch that ends at or over it).
+//!   Gauss–Newton, L-BFGS or SOAP, `TIME_BUDGET_S` (stop after the first epoch that ends at
+//!   or over it).
 //!
 //! PETScML's reference A1, seed 42, and O1's G0 at a budget:
 //! RECIPE=petscml OPTIMIZER=adamw cargo run --release --features metal --example train_burgers
@@ -39,12 +46,16 @@
 //! cargo run --release --example train_burgers -- --resume runs/<run_dir>
 //!
 //! The run also writes `costs.json` (load and training time, steps and passes) and, with
-//! Gauss–Newton, `gn_steps.csv`.
+//! Gauss–Newton, `gn_steps.csv`; with L-BFGS, `lbfgs_steps.csv`.
 
 mod common;
 
 // Import the necessary modules for training a Fourier Neural Operator
-use burn::{module::Module, tensor::Device};
+use burn::{
+    module::Module,
+    optim::{LBFGSConfig, LineSearchFn},
+    tensor::Device,
+};
 use common::{CHECKPOINT_EVERY, GnLiterals, Literals, Measured};
 use sciml_rs::neural_operators::data::catalogue::BurgersFiles;
 use sciml_rs::neural_operators::{
@@ -53,9 +64,10 @@ use sciml_rs::neural_operators::{
         burgers::{BurgersConfig, load_burgers_uniform},
     },
     models::fno::{Activation, FNO, FNOConfig},
+    optim::soap::SoapConfig,
     runs::RunDir,
     training::{
-        config::{TrainLoss, TrainingConfig},
+        config::{LbfgsArm, TrainLoss, TrainingConfig},
         trainer::{build_components, train_components},
     },
 };
@@ -137,10 +149,23 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, BurgersConfig) {
             adjoint_check_every: 10,
         },
         hybrid_adam_epochs: None,
-        lbfgs: None,
-        soap: None,
+        // D5's settings on the full batch (D4), as train_poisson's (optimisers CO4.1, D14)
+        lbfgs: Some((
+            LbfgsArm::new(
+                LBFGSConfig::new()
+                    .with_history_size(10)
+                    .with_max_iter(20)
+                    .with_max_eval(Some(25))
+                    .with_line_search_fn(LineSearchFn::StrongWolfe),
+            ),
+            data_cfg.n_train,
+        )),
+        // D6's: β (0.95, 0.95) and f = 10, the config's defaults; the learning rate and the
+        // decoupled weight decay are the literals above
+        soap: Some(SoapConfig::new()),
     };
-    let mut train_cfg = common::training_config(&["adam", "adamw", "gauss-newton"], seed, &lit);
+    let allowed = ["adam", "adamw", "gauss-newton", "lbfgs", "soap"];
+    let mut train_cfg = common::training_config(&allowed, seed, &lit);
     if petscml {
         // PETScML's eq. 6
         train_cfg = train_cfg.with_loss(Some(TrainLoss::SquaredRelL2));
@@ -156,6 +181,10 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, BurgersConfig) {
     };
     let gn_tag = if train_cfg.gauss_newton().is_some() {
         "_gn"
+    } else if train_cfg.lbfgs().is_some() {
+        "_lbfgs"
+    } else if train_cfg.soap().is_some() {
+        "_soap"
     } else {
         ""
     };

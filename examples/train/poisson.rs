@@ -187,21 +187,21 @@ const HYBRID_ADAM_EPOCHS: usize = EPOCHS / 2;
 /// The adjoint check, every this many steps (`gn_steps.csv`'s `adjoint_error`).
 const GN_ADJOINT_CHECK_EVERY: usize = 10;
 
-// L-BFGS (`OPTIMIZER=lbfgs`, optimisers CO2.1): full batch (D4), strong Wolfe, lr 1 (D5's
-// recommendation; history and max_iter until CO2.2's pilot); `LBFGS_*` override these
+// L-BFGS (`OPTIMIZER=lbfgs`, optimisers CO2.1): full batch (D4), strong Wolfe, lr 1, and
+// D5's H10-I20 (signed off 2026-12-02 from CO2.2's pilot); `LBFGS_*` override these
 /// Curvature pairs kept.
-const LBFGS_HISTORY: usize = 100;
+const LBFGS_HISTORY: usize = 10;
 /// Inner iterations per step (per epoch).
 const LBFGS_MAX_ITER: usize = 20;
-/// Closure evaluations per step, the line search's included; `None` is Burn's
-/// ⌊1.25 `LBFGS_MAX_ITER`⌋, which leaves a strong Wolfe search at `max_iter` 1 or 2 too few
-/// to move (CO2.1's smoke run).
-const LBFGS_MAX_EVAL: Option<usize> = None;
+/// Closure evaluations per step, the line search's included; `None` would be Burn's
+/// ⌊1.25 `LBFGS_MAX_ITER`⌋ (the same 25 here), which leaves a strong Wolfe search at
+/// `max_iter` 1 or 2 too few to move (CO2.1's smoke run), so D5 names it.
+const LBFGS_MAX_EVAL: Option<usize> = Some(25);
 /// μ in the closure's Φ + ½μ‖θ‖² (D3, D13: 0 or 1e-4).
 const LBFGS_WEIGHT_DECAY: f64 = 0.0;
 
-// SOAP (`OPTIMIZER=soap`, optimisers CO3.3): D6's starting point, lr `LEARNING_RATE` on the
-// cosine and decoupled weight decay `WEIGHT_DECAY`, until CO3.3's pilot
+// SOAP (`OPTIMIZER=soap`, optimisers CO3.3): D6 (signed off 2026-12-02), lr `LEARNING_RATE`
+// on the cosine and decoupled weight decay `WEIGHT_DECAY`
 /// Adam's β₁ and β₂ in SOAP's bases, and the factors' rate (the reference's defaults).
 const SOAP_BETAS: (f32, f32) = (0.95, 0.95);
 /// Steps between basis refreshes, f (`SOAP_FREQUENCY`).
