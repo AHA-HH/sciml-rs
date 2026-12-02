@@ -33,8 +33,9 @@ placeholder values in the 3D example, no 2D example's literals edited (the autho
    ..common::run_costs(..) }`; `git_commit()` read first in `main`. Deleted: `reopen`, the
    resume match, the `EPOCHS` parse, `CHECKPOINT_EVERY`, the `RunCosts` literal.
    `train_cfg.json` stays as before: `training_config`'s extra fields are their defaults
-   under `adam`. New behaviour: `OPTIMIZER` other than `adam` is refused, `WEIGHT_DECAY`
-   overrides (validated), as in the 2D examples.
+   under `adam`. New behaviour: `OPTIMIZER` other than `adam` and `TIME_BUDGET_S` are
+   refused, `WEIGHT_DECAY` overrides (validated), as in the 2D examples. `common.rs`'s module
+   doc and root `CLAUDE.md` name the fourth includer (docs only).
 2. `metrics/poisson/mod.rs` (F4): `evaluate_core` takes `error1` and `plot_run_dir:
    Option<&Path>` and builds the value once; `evaluate` and `evaluate_3d` call it. Public
    API unchanged.
@@ -42,9 +43,11 @@ placeholder values in the 3D example, no 2D example's literals edited (the autho
    identity (`to_bits`); deleted instead if it is not bitwise (the whole-errors
    `nd_rank_two_is_bit_identical_to_2d` covers it). Only this 3D-vs-frozen test changes; the
    D2 oracle and the 2D tests are unedited.
-4. `poisson_matrix`, `poisson_plot`, `poisson_resolution` (F5): refuse a run whose
-   `model_config().modes.len() != 2`, before loading anything else. 2D runs pass the check
-   unchanged.
+4. `poisson_matrix` (F5): refuses a run whose `model_config().modes.len() != 2`, before
+   loading anything else. 2D runs pass the check unchanged. `poisson_plot` and
+   `poisson_resolution` already refuse a 3D run first thing: `load_model::<FNO<4>>` is their
+   first load, and `FNOConfig::init` asserts the modes' length ("FNO<4> needs 2 modes, config
+   has 3"); a guard there was added, then removed on the code-quality review's G1.
 
 Conventions: none.
 
@@ -70,7 +73,7 @@ None.
 ## Constraints and risks
 Constraint 1: no 2D output changes. `evaluate` builds the same record (same fields, same
 values); the 2D examples gain only a guard that 2D runs pass; no 2D test edited; no 2D
-example's literals or `common.rs` edited. `training/` not edited (optimisers CO3.3 holds it).
+example's literals or `common.rs` code edited (its module doc only). `training/` not edited (optimisers CO3.3 holds it).
 
 ## Pending runs
 None.
