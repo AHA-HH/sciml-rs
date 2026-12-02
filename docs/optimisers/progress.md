@@ -416,3 +416,22 @@ template:
 - Adam and Gauss–Newton: not touched (the script's `adam` and `gn` arms unchanged).
 - Follow-ups: CO4.1 sets `train_poisson`'s L-BFGS literals to D5 (D5's row). H100-I1 lost 24 % of B to checkpoints
   (1.9 GB every 25 epochs), recorded in the results; not a task unless D5 picks `max_iter` 1.
+
+## 2026-12-02: CO0.5 Provenance leftovers of CO0.4
+- Done: part (1). `RunDir::create` names a collided directory `<name>_<k>_<secs>` (the
+  author's choice, 2026-11-27), replacing CO0.4's `<name>_<secs>_<k>`, so the last `_`
+  segment is always the start second and `tracking::builder::start_ms` reads it unchanged;
+  `create_at` is `pub(crate)`. Part (2), `train_poisson3d` reading the commit at the start,
+  moved to laplace3d's CL4.3 (the author, 2026-12-02, at the L4 gate).
+- Tests: `tracking::builder::tests::collided_run_exports_its_true_start_time` (new; on the
+  old naming the start was 1,000 ms); `runs::tests::create_twice_in_one_second_gives_two_directories`
+  now expects `run_100`, `run_1_100`, `run_2_100`.
+- Checks: fmt, clippy (lib, examples, all targets, mlflow all targets, datagen all targets),
+  `cargo doc`, `cargo test` (635 passed), `cargo test --features mlflow` (648 passed),
+  `cargo test --features datagen` (724 passed); metal not run (no backend code).
+- Decisions: none.
+- Review: plan review PASS; code quality APPROVE with findings, no blockers (one owner for
+  the start-second rule, e.g. `RunDir::start_secs`, left in the PR text).
+- Adam and Gauss–Newton: not touched (directory names change only on a collision).
+- Follow-ups: none. Directories named `<name>_<secs>_<k>` between CO0.4 and this task keep
+  their names and still export a wrong start; none is known.
