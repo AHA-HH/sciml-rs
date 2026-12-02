@@ -52,16 +52,6 @@ fn main() {
     assert!(!ns.is_empty(), "{usage}");
     // Inference only: no autodiff, so forward passes record no backward graph.
     let device = Device::default();
-    // a 3D run saves the 2D configs (3D CL4.1): refuse it by its model, before loading it
-    let axes = run
-        .model_config()
-        .unwrap_or_else(|e| panic!("load the model config: {e}"))
-        .modes
-        .len();
-    assert_eq!(
-        axes, 2,
-        "not a 2D run ({axes} axes); poisson_resolution evaluates 2D runs only"
-    );
     let model = run
         .load_model::<FNO<4>>(&device)
         .unwrap_or_else(|e| panic!("load the model: {e}"));
