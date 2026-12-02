@@ -512,3 +512,25 @@ template:
   `files_round_trip`, `poisson_errors_frozen`). 3D: outputs unchanged (renames only).
 - Follow-ups: CL3.6b's roadmap line (the `_nd` test names, `poisson_errors_nd`, the
   `should_panic` pairs).
+
+## 2026-12-02: L4 gate
+- Done: gate report `docs/laplace3d/gates/L4.md`: a 3D Poisson baseline over seeds (n = 65,
+  seeds 42–44, error 4 mean 9.68e-3 at s = 32 and 64; s = 64 no gain at 5.5× the time;
+  §7's cost model within 1 %); met. The roadmap's L4 gate closed 2026-12-02.
+- Tests: none new or re-run; an independent agent checked the report's numbers against
+  `results/cl4-2.md`, the progress entries, the proposal and GitHub (three small mismatches,
+  fixed); `main`'s CI green at `6eec53c` (run 46876373152).
+- Checks: none beyond that (docs only: proposal §3.4, §7, §8, §12 and Appendix A, roadmap,
+  this log).
+- Decisions: signed off by the author 2026-12-02, all as recommended: the gate, C1 (§7's
+  whole-run times and inference), C2 (R3 retired on cuda), D6 (one channel, the linear blend
+  of the face data), D7 (face sine series, the 2D GRF's spectrum, stream 4), the Laplace
+  boundary norm relative to ‖g‖ on ∂Ω, s = 32 for L5, CL5.1 split into CL5.1a–e, CL4.3.
+- Review: thermo-nuclear review of #167 and #170 BLOCKED, B, on `train_poisson3d`'s copy of
+  `examples/train/common.rs` (drifted: the commit read at the end of a run); no correctness
+  or constraint 1 problem (report git-ignored,
+  `docs/code-quality/thermo-nuclear-review-2026-12-02-laplace3d-L4-gate.md`). The blocker
+  goes to CL4.3, not fixed here.
+- 2D: not touched (no code).
+- Follow-ups: CL4.3 (placeholder Gauss–Newton values in the 3D example, the author's choice),
+  then CL5.1a.
