@@ -105,7 +105,7 @@ X[k] = \sum_{n=0}^{N-1} x[n]\, e^{-2\pi i k n / N}, \qquad
 x[n] = \frac{1}{N} \sum_{k=0}^{N-1} X[k]\, e^{2\pi i k n / N}
 ```
 
-- Forward (`SpectralConv::fft_ctensor`): `signal::rfft` along the **last** spatial axis
+- Forward (`utils::fft::fft_ctensor`): `signal::rfft` along the **last** spatial axis
   (s_D → s_D/2 + 1 bins), then `signal::cfft` along the other spatial axes, from tensor
   axis R − 2 down to axis 2.
 - Inverse (`ifft_ctensor`): `icfft_full_spectrum` along axes 2..R − 2, then

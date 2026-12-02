@@ -16,8 +16,9 @@ written 2026-11-25; n = 65 generated on the Mac and uploaded to the VM), CL3.3 (
 loader, 2026-11-26; the N-D helpers in `chebyshev/tensor.rs`), CL3.4 (one sidecar writer
 for 2D and 3D, 2026-11-26), CL4.1 (`train_poisson3d`, `predict_poisson3d`, `evaluate_3d`,
 one per-sample error loop; a two-epoch n = 33 run on the Mac evaluated, 2026-11-26). CL3.5 (the
-exact 2D generator oracle, 2026-11-27; its *Needs* CL4.2 waived by the author). D8
-signed off at the L0 gate. Next: CL4.2 (the VM); CL3.6 (L3 gate Q1) after the author's go.
+exact 2D generator oracle, 2026-11-27; its *Needs* CL4.2 waived by the author). CL4.2 (the 3D
+baseline at s = 32 and 64, seeds 42–44, 2026-11-28, `docs/laplace3d/results/cl4-2.md`). D8
+signed off at the L0 gate. Next: the L4 gate; CL3.6 (L3 gate Q1) after the author's go.
 
 ## How to read this file
 
@@ -200,10 +201,11 @@ Follow-ups of the L3 gate (Q1), not part of its gate; they run after CL4.2:
   the D2 oracle, and passing max |u| to `boundary_errors_nd` (CL1.3 review F1, N2); it
   needs no 3D types (the generic loop already gives the 2D bits, L1 gate Q2), and first
   gains a D2 case with a prediction exactly zero on ∂Ω (a −0.0 sum).
-- [ ] **CL4.2 3D baseline.** Training at n = 65 over seeds. *Done when:* the results table
+- [x] **CL4.2 3D baseline.** (Plan `tasks/CL4.2.md`, results `results/cl4-2.md`.) Training at n = 65 over seeds. *Done when:* the results table
   with errors 2–5 against the 3D floor, and 2D Phase 5 at the same s as context (the
   input families differ, proposal §3.3). Before its first cuda run, CL0.2's cases run on
-  cuda: `cargo test --release --no-default-features --features cuda --test gpu_parity`.
+  cuda: `cargo test --release --no-default-features --features cuda,flex --test gpu_parity`
+  (`flex` for the Flex references).
   First commit (CL4.1 code-quality review F3): a 3D set lookup by n in
   `data/catalogue` (as `stage` for 2D), used by `train_poisson3d` and `predict_poisson3d`
   in place of their two inline `GENERATED_3D` searches.

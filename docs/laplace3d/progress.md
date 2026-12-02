@@ -426,3 +426,33 @@ template:
 - 2D: not touched (a test only); `files_round_trip` and the whole datagen suite unedited
   and passing.
 - Follow-ups: CL3.6's roadmap line (the shared primitives).
+
+## 2026-11-27: CL4.2 3D baseline, s = 32 pass (runs; the task stays open)
+- Done: the s = 32 pass at the author's go (s = 32 only, p = 0): n = 65, seeds 42–44, 500
+  epochs, one run per GPU on the VM at `69c05f6`. Error 4 mean 9.68e-3 [9.45e-3–1.01e-2],
+  error 2 (transfer floor) 1.99e-4, boundary ratio 0.012–0.013 (no hard-constraint
+  ablation); ~5,840 s per run. Results `docs/laplace3d/results/cl4-2.md`, with 2D Phase 5
+  at s = 32 (1.33e-2, n = 129) as context.
+- Tests: none new.
+- Checks: `gpu_parity` 9/9 on cuda with `flex`; `predict_poisson3d` cross-check of error 3
+  against `metrics.csv` (≤ 1.3e-7) on each run; run directories distinct.
+- Decisions: the author chose s = 32 first and p = 0 (plan Q1, Q2, 2026-11-27); s = 64 open.
+- Review: none (results and a plan fix only).
+- 2D: not touched.
+- Follow-ups: the plan's parity command lacked `flex` (4 of 9 failed: no Flex rfft without
+  `burn/flex`); fixed in the plan and the roadmap line. s = 64 on the author's decision.
+
+## 2026-11-28: CL4.2 3D baseline, s = 64 pass (task done)
+- Done: s = 64 at the author's go (to complete the task): n = 65, p = 0, seeds 42–44, 500
+  epochs, one run per GPU on the VM, the same `69c05f6` binaries. Error 4 mean 9.68e-3
+  [9.47e-3–9.84e-3], the same as s = 32; error 2 2.08e-5 (0.2 % of error 4); boundary ratio
+  0.013 (no hard-constraint ablation); ~32,100 s per run (5.5× s = 32). 2D Phase 5 at s = 64
+  (1.06e-2, n = 129) as context. Seeds 45, 46 not run (spread 3.8 %). Results
+  `docs/laplace3d/results/cl4-2.md`.
+- Tests: none new.
+- Checks: `predict_poisson3d` cross-checks on each run (error 3 against `metrics.csv`
+  ≤ 1.6e-7; error 2 against the sidecar ≤ 5.1e-13); run directories distinct.
+- Decisions: the author chose to run s = 64 (plan Q1, 2026-11-27).
+- Review: none (results only).
+- 2D: not touched.
+- Follow-ups: the L4 gate (a finer learning grid buys nothing at n = 65 with modes 12³).
