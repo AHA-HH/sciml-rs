@@ -325,9 +325,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
 - Examples are registered in `Cargo.toml`; hyperparameters are literals at the top of
   each file. Training writes `runs/<name>_<unix_secs>/`. `examples/train/common.rs`
   (optimisers CO1.2) is no example but `mod common;` of `train_burgers`, `train_darcy` and
-  `train_poisson`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
+  `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
   `GN_*` variables over each example's `Literals`), `session` (new run or `--resume`),
-  `run_costs`; every item must be used by all three (no `dead_code` allows).
+  `run_costs`; every item must be used by all four (no `dead_code` allows).
 - `datasets/` (.mat files and `datasets/poisson/`, see `datasets/README.md`) and `runs/` are
   git-ignored.
 - `Cargo.lock` is committed: CI builds from it, so a yanked dependency (e.g. `zip 6.0.0`)
