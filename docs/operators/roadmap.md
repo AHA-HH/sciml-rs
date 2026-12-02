@@ -347,9 +347,20 @@ The order of M2 and M3 is set at the M1 gate (D6).
   (CM0.4 review F4).
 - [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1.
 - [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
-- [ ] **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1. With it,
-  `FourierDiff`'s `use_fc`, and the two `FourierDiff` options CM1.6c left out:
-  `low_pass_filter_ratio` and the mixed `derivative` / `compute_multiple_derivatives`.
+- **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1, waived by the
+  author 2026-12-02 (no code dependency on CM1.7 or CM1.8; D6's order of M2 and M3 is
+  otherwise kept for the M1 gate). With it, `FourierDiff`'s `use_fc`, and the two
+  `FourierDiff` options CM1.6c left out: `low_pass_filter_ratio` and the mixed
+  `derivative` / `compute_multiple_derivatives`. Split 2026-12-02:
+  - [ ] **CM2.4a The continuation layer.** `FCLegendre` and `FCGram` (2.0.0's precomputed
+    matrices for d = 2–8, 50 points, vendored): the extension matrix, `extend` along any
+    axes, `restrict`. *Done when:* the extension matrices and `extend`/`restrict` in 1D–3D
+    against 2.0.0 fixtures within D3 (f32 and f64; no FFT involved). *Needs:* CM0.5, M1
+    waived as above.
+  - [ ] **CM2.4b `FourierDiff` options.** `use_fc` (Legendre or Gram, `fc_degree`,
+    `fc_n_additional_pts`), `low_pass_filter_ratio`, the mixed `derivative` and
+    `compute_multiple_derivatives`. *Done when:* each against 2.0.0 fixtures within D3
+    (f32; f64 `#[ignore]`d as CM1.6c's, Flex's f32 twiddles). *Needs:* CM2.4a.
 - [x] **CM2.5 Equation losses (PINO).** `equation_losses` on CM1.6's derivatives; the
   crate's Chebyshev differentiation as a second path. *Needs:* CM1.6a (2.0.0's
   `equation_losses` imports only `FiniteDiff`). Done 2026-11-26: plan
