@@ -66,8 +66,9 @@ impl PoissonDim for Ix3 {
 pub type Split3d = PoissonSplit<Ix3>;
 
 /// The 3D label check of one sample: the relative Clenshaw–Curtis L² discrepancy
-/// ‖u_a − u_series‖ / ‖u_series‖ (CONVENTIONS §12), [`cc_rel_l2_error`](crate::neural_operators::chebyshev::cc_rel_l2_error), with the 2D
-/// rule.
+/// ‖u_a − u_series‖ / ‖u_series‖ (CONVENTIONS §12), [`cc_rel_l2_error`], with the 2D rule.
+///
+/// [`cc_rel_l2_error`]: crate::neural_operators::chebyshev::cc_rel_l2_error
 ///
 /// `u_a` and `u_series` are `[n, n, n]`, 'ijk'. `sample` and `seed` only label the error.
 /// Returns the discrepancy; for n ≥ [`LABEL_CHECK_MIN_N`] a value above

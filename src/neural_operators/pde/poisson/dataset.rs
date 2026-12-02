@@ -339,7 +339,8 @@ pub(super) fn generate_split<D: PoissonDim>(
 }
 
 /// Writes a split to `dir` as `{stem}.npz` and `{stem}.json`, the stem
-/// [`PoissonSplit::stem`], `poisson_n{n}_K{K}_{name}` (design §5.1). Creates `dir` if needed and overwrites existing files.
+/// [`PoissonSplit::stem`], `poisson_n{n}_K{K}_{name}` (design §5.1). Creates `dir` if
+/// needed and overwrites existing files.
 ///
 /// The `.npz` holds `f` and `u` (`[N, n, n]`, f64, 'ij') and the CGL nodes `x` and `y`
 /// (`[n]`, both [`PoissonSplit::x`]), uncompressed. The JSON sidecar records n and s, K and

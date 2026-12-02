@@ -85,8 +85,12 @@ pub fn cc_norm_sq<D: Dimension>(v: ArrayView<f64, D>, ws: &[ArrayView1<f64>]) ->
 
 /// The 2D kernel of [`cc_norm_sq`]: Σ_{i,j} wx_i · wy_j · v[i, j]² for `v: [n_x, n_y]`.
 fn norm_sq_2d(v: ArrayView2<f64>, wx: ArrayView1<f64>, wy: ArrayView1<f64>) -> f64 {
-    assert_eq!(wx.len(), v.nrows(), "cc_norm_sq: wx must have n_x entries");
-    assert_eq!(wy.len(), v.ncols(), "cc_norm_sq: wy must have n_y entries");
+    // The callers check the shapes per axis; `[n_0, rest]` matches by construction.
+    debug_assert_eq!(
+        (wx.len(), wy.len()),
+        v.dim(),
+        "norm_sq_2d: weights per axis"
+    );
     let mut sum = 0.0;
     Zip::indexed(v).for_each(|(i, j), &x| sum += wx[i] * wy[j] * x * x);
     sum
@@ -160,7 +164,7 @@ fn rel_l2_weighted_2d(
     wx: ArrayView1<f64>,
     wy: ArrayView1<f64>,
 ) -> f64 {
-    assert_eq!(a.dim(), b.dim(), "cc_rel_l2_error_weighted: shapes differ");
+    debug_assert_eq!(a.dim(), b.dim(), "rel_l2_weighted_2d: shapes differ");
     // ‖a − b‖ / ‖b‖ = (sd / sb) · ‖(a − b)/sd‖ / ‖b/sb‖, with each scaled norm of unit
     // size. Dividing (not multiplying by 1/s) keeps a subnormal s finite. A scale of 0 or
     // infinity is replaced by 1, so ‖b‖ = 0 still gives NaN or infinity.

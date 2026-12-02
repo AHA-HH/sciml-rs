@@ -77,8 +77,7 @@ pub struct PoissonErrors {
 /// as a tensor product, and along each of the four edges of ∂Ω, so each corner node
 /// carries the end weights of both its edges; the boundary maximum visits it twice, which
 /// does not change the maximum. A sample with u ≡ 0 gives NaN or infinity, as
-/// [`cc_rel_l2_error_weighted`]
-/// does.
+/// [`cc_rel_l2_error_weighted`] does.
 ///
 /// # Panics
 /// If `pred` and `u` hold different numbers of samples, either is not square in its

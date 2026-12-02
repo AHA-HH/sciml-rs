@@ -9,10 +9,9 @@
 //!   `cheb_to_uniform`, `uniform_to_cheb`, `apply`, and the production pair `Transfers`
 //!   with its degree `TRANSFER_DEGREE`), and the closed-form Clenshaw–Curtis weights with
 //!   the norm and relative L² error built from them (`clencurt`, `cc_norm_sq`,
-//!   `cc_rel_l2_error`, `cc_rel_l2_error_weighted`). Each function on 2D fields has a
-//!   sibling for any rank (`apply_nd`, `Transfers::to_uniform` and the like,
-//!   `cc_norm_sq`, …; 3D CL1.2) that routes rank 2 to it unchanged; `_nd` here means any
-//!   rank from 1 (the N-D helpers are in `tensor`), unlike `metrics::poisson`'s 2D or 3D.
+//!   `cc_rel_l2_error`, `cc_rel_l2_error_weighted`). The transfers and the norms take
+//!   fields of any rank (3D CL1.2, CL3.6b) and reach the 2D code unchanged at rank 2;
+//!   only `apply` keeps an any-rank sibling, `apply_nd` (the N-D helpers are in `tensor`).
 //!   They depend on ndarray alone, so training and evaluation on Chebyshev data need no
 //!   RLST, BLAS or FFTW (design §12, decisions 13 and 15).
 //! - Behind the `datagen` feature: D and D² (`diff_matrix`, `diff2_matrix`), the only
