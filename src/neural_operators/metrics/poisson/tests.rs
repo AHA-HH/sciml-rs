@@ -573,7 +573,7 @@ fn nd_u_norm_is_the_cc_norm() {
 }
 
 // the general face formula at rank 2 against the frozen 2D one (four edges, 8 against 4),
-// to round-off; nd_rank_two_is_bit_identical_to_2d checks the whole errors bit for bit
+// bit for bit: the edges in the old order, a rank-1 face's weight kron(&[]) = 1 exact
 #[test]
 fn nd_boundary_at_rank_two_matches_2d() {
     let n = 17;
@@ -589,8 +589,8 @@ fn nd_boundary_at_rank_two_matches_2d() {
             cc_norm_sq(ui, &[w.view(), w.view()]),
             ui.iter().fold(0.0_f64, |m, v| m.max(v.abs())),
         );
-        assert_rel(ratio_nd, ratio, 1e-14, "ratio");
-        assert_rel(rms_nd, rms, 1e-14, "rms");
+        assert_eq!(ratio_nd.to_bits(), ratio.to_bits(), "ratio");
+        assert_eq!(rms_nd.to_bits(), rms.to_bits(), "rms");
     }
 }
 
