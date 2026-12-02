@@ -616,6 +616,30 @@ mod tests {
     }
 
     #[test]
+    fn collided_run_exports_its_true_start_time() {
+        let root =
+            std::env::temp_dir().join(format!("sciml_rs_tracking_collided_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let first = RunDir::create_at(&root, "poisson_fno", 1_793_188_648).unwrap();
+        let run = RunDir::create_at(&root, "poisson_fno", 1_793_188_648).unwrap();
+        assert_ne!(first.path(), run.path());
+        run.save_configs(&model(), &TrainingConfig::new(), &data(true))
+            .unwrap();
+        write_epochs(&run, 1);
+        write_costs(&run);
+
+        let requests = export_requests(&run, "1", 1_000).unwrap();
+        let create = json(&requests[0]);
+        assert_eq!(create["run_name"], "poisson_fno_1_1793188648");
+        assert_eq!(create["start_time"], 1_793_188_648_000_i64);
+        assert_eq!(
+            json(requests.last().unwrap())["end_time"],
+            1_793_188_748_000_i64
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn old_run_has_its_curve_and_no_summary() {
         let run = fresh_run("old", "poisson_fno_p0_1791906496");
         run.save_configs(&model(), &TrainingConfig::new(), &data(false))

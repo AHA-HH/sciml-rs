@@ -65,7 +65,7 @@ name lower-cased: `fno`, `tfno`, `sfno`, `localno`, `uqno`, `fnogno`, `gino`. `U
 
 | Item | Source | sciml-rs | Status | Task |
 | --- | --- | --- | --- | --- |
-| `FourierContinuation` (base), `FCLegendre`, `FCGram` (precomputed matrices in `layers/fcgram_matrices/`) | `layers/fourier_continuation.py` | – | missing | CM2.4 |
+| `FourierContinuation` (base), `FCLegendre`, `FCGram` (precomputed matrices in `layers/fcgram_matrices/`) | `layers/fourier_continuation.py` | `layers::fourier_continuation::FourierContinuation` (CM2.4a): `legendre(d, n)`, `gram(d, n)` (2.0.0's matrices for d = 2–8, 50 points, vendored), `gram_from_matrices` (2.0.0's `matrices_path`), `extension_matrix`, `extend` along listed axes, `restrict`; parity f32 ≤ 3.3e-7, f64 Gram ≤ 1.5e-16, Legendre f64 3.2e-12 against 2.0.0 (its `pinv`; ours within 5.9e-16 of exact arithmetic). Missing: `rcond` (no effect while cond(X) < 1e15; 8.2e6 at d = 8), 2.0.0's integer `dim` (list the axes) | have | CM2.4a |
 | `FiniteDifferenceConvolution` | `layers/differential_conv.py` | – | missing | CM2.3 |
 | `DiscreteContinuousConv` (base), `DiscreteContinuousConv2d`, `DiscreteContinuousConvTranspose2d`, `EquidistantDiscreteContinuousConv2d`, `EquidistantDiscreteContinuousConvTranspose2d` | `layers/discrete_continuous_convolution.py` | – | missing | CM2.3 |
 | `LocalNOBlocks` | `layers/local_no_block.py` | – | missing | CM2.3 |

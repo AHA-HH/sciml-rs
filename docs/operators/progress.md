@@ -897,3 +897,37 @@ template:
   `forward`, `phase5_epoch`, `gauss_newton_epoch`, `lbfgs_epoch` `cmp` same).
 - Matrix: no row changes (no behaviour added).
 - Follow-ups: CM1.5e's line (CONVENTIONS §4's reference, T1).
+
+## 2026-12-02: CM2.4a The continuation layer
+- Done: CM2.4's *Needs: M1* waived by the author 2026-12-02 (no code dependency on CM1.7 or
+  CM1.8; D6's order otherwise kept for the M1 gate); CM2.4 split into CM2.4a (this layer)
+  and CM2.4b (`FourierDiff`'s options). `layers/fourier_continuation.rs`:
+  `FourierContinuation` (`legendre`, `gram`, `gram_from_matrices`, `extension_matrix`,
+  `extend` along listed axes, `restrict`), 2.0.0's slice assignments in its order.
+  `FCLegendre`'s boundary map in closed form (the Lagrange basis of the fitting nodes),
+  exact where 2.0.0's `Q pinv(X)` carries cond(X) · ε; `rcond` not offered (no effect below
+  cond 1e15; 8.2e6 at d = 8). 2.0.0's FC-Gram matrices (d = 2–8, c = 25; git blob hashes
+  equal to tag 2.0.0's) vendored in `layers/fcgram_matrices/` with its MIT notice, read by
+  `include_bytes!` and `ndarray-npy`.
+- Tests: unit (a polynomial of degree 2d − 1 reproduced, 1e-10; `restrict ∘ extend` bit for
+  bit; the vendored matrices load; each Gram end reads its own values; the gradient through
+  `extend`; four panics). Parity `fourier_continuation_{f32,f64}` (`generate_losses.py`):
+  f32 ≤ 3.3e-7; f64 Gram ≤ 1.5e-16, Legendre 3.2e-12 against 2.0.0 and 5.9e-16 against the
+  exact matrix (`ext_mat_exact`, rational arithmetic). Control: d = 4 against d = 5 fails.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, `--features datagen
+  --all-targets`), `cargo test`, `cargo doc --no-deps`, the generator's `--check`, the
+  bit-identity dumps; `--features metal` for the layer's unit tests and `parity_losses`'
+  continuation tests: passed. `cargo test --features datagen` run by the plan review: passed.
+  `gpu_parity` with `--features metal`: passed (9 tests).
+- Decisions: the f64 bound on Legendre, signed off 2026-12-02: in f64, FCLegendre outputs
+  against 2.0.0 within 1e-11 (cond(X)·ε at d = 5), plus an exact-arithmetic matrix key in
+  the fixture checked within D3 (1e-12); FCGram stays at D3.
+- Review: plan review PASS (advisories: the bound's scope d ≤ 5 and the shapes in
+  `extend`/`restrict`'s docs, fixed; the plan's control text, fixed). Code quality APPROVE
+  with findings: F2 (Gram ends stored `[c, d]`), F3, F4 (one check path), F5 (a test that
+  each Gram end reads its own values), F7, F8 and the fixture size (629 kB) fixed; F1 (one
+  axis-contraction helper with `MatrixDiff`) and F6 (upload the matrix once) moved to CM2.4b.
+- FNO: not touched; `fno_bit_identity`'s four dumps (`forward`, `phase5_epoch`,
+  `gauss_newton_epoch`, `lbfgs_epoch`) `cmp` equal to `main`'s (e7735b6).
+- Matrix: `FourierContinuation` row.
+- Follow-ups: CM2.4b (roadmap line, with F1 and F6).
