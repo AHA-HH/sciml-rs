@@ -40,7 +40,7 @@ frozen in the rank-2 tests as the oracle (the CL4.1 precedent)".
    `load_poisson_uniform_3d`, `load_poisson3d_uniform_test` → `load_poisson_uniform_test_3d`,
    `load_poisson3d_cheb_field` → `load_poisson_cheb_field_3d`. Recorded in CLAUDE.md.
 5. CL3.6a leftovers: the `#[cfg(test)]` imports of `dataset.rs` and `dataset3d.rs` into
-   their test modules (a `use` line each, no test body edited); one route to a file name,
+   their test modules (`use` lines only, no test body edited); one route to a file name,
    `PoissonSplit::stem` over `PoissonDim::stem` (`PoissonDim::files` and the unused
    `split_stem` removed). With the twins merged, `PoissonDim::rel_l2` and `round_trip` go:
    the generator calls `cc_rel_l2_error` and `Transfers` directly at every rank.

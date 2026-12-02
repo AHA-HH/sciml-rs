@@ -170,8 +170,8 @@ impl Rows {
 
 /// Reads one split's `f` and `u` with the node fields `axes` (one per spatial axis),
 /// validated (at least [`Rows::required`] samples), and transfers the `rows` of each to the
-/// uniform grid with T_cu along every axis ([`Transfers::to_uniform_all`]): `([k, s, …, s], [k, s, …, s])` for k
-/// samples. `split` only labels the error messages.
+/// uniform grid with T_cu along every axis ([`Transfers::to_uniform_all`]):
+/// `([k, s, …, s], [k, s, …, s])` for k samples. `split` only labels the error messages.
 fn read_uniform_split(
     path: &Path,
     split: &str,

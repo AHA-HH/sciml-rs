@@ -405,6 +405,9 @@ mod tests {
         wy: ArrayView1<f64>,
     ) -> f64 {
         assert_eq!(a.dim(), b.dim(), "cc_rel_l2_error_weighted: shapes differ");
+        // ‖a − b‖ / ‖b‖ = (sd / sb) · ‖(a − b)/sd‖ / ‖b/sb‖, with each scaled norm of unit
+        // size. Dividing (not multiplying by 1/s) keeps a subnormal s finite. A scale of 0 or
+        // infinity is replaced by 1, so ‖b‖ = 0 still gives NaN or infinity.
         let (mut sd, mut sb) = (0.0_f64, 0.0_f64);
         Zip::from(a).and(b).for_each(|&ai, &bi| {
             sd = sd.max((ai - bi).abs());
