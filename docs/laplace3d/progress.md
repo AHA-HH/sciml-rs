@@ -564,3 +564,24 @@ template:
   `poisson_matrix` gains a check every 2D run passes).
 - Follow-ups: CL4.3's roadmap line (G2, `Option<GnLiterals>`); CL5.1d's (G3, one 2D/3D
   choice in `evaluate_core`).
+
+## 2026-12-02: CL5.1a Face boundary family
+- Done: `pde/poisson/laplace3d` (behind `datagen`): `draw_xi` (six faces' K_MAX² normals on
+  ChaCha8 stream 4, face-major, nested in K), `face_coeffs` (each face `grf::forcing_coeffs`:
+  τ = 3, α = 2, unit mean square), `extension` (the exact harmonic u, the sinh profile as
+  e^{κ(t − 2)}(1 − e^{−2κt})/(1 − e^{−4κ}), no overflow at any K), `eps_k_u` and `T_INF`.
+  Faces x = −1, +1, y = −1, +1, z = −1, +1, coordinates the other two axes ascending.
+  Plan `docs/laplace3d/tasks/CL5.1a.md`, measurements `docs/laplace3d/results/cl5-1a.md`.
+- Tests: ten in `laplace3d::tests`: u = g on all six faces at n = 33, K = 16 (1.1e-15
+  relative); Δu by CGL D² at n = 33, K = 4 (1.9e-13 relative) and by the stencil (2.0e-8,
+  O(h²)); the fast evaluation against the plain sinh sum (6.9e-16); m(κ) against Simpson;
+  draws (face-major order, nesting, stream 4 against streams 0 and 3); the ε_K table (g: the
+  2D table, 1.86e-2 at n = 33, 4.92e-3 at n = 65; u: 1.72e-3, 2.32e-4).
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, datagen clippy,
+  `cargo doc`, `cargo test` (660 passed), `cargo test --features datagen` (759 passed). Not
+  run: metal, `gpu_parity` (no backend code).
+- Decisions: none new (D7 as signed off at the L4 gate).
+- Review: see the PR (plan review and code quality).
+- 2D: not touched (new module; `grf` read, not edited; streams 0 and 3 unchanged).
+- Follow-ups: none new. For CL5.1c: ε_K of g at n = 33 is above 5e-3 (u's is within it);
+  n = 33 is for tests and Mac runs only.

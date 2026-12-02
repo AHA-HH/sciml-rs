@@ -23,7 +23,9 @@ label check, writer and set type for 2D and 3D, 2026-12-02), CL3.6b (the transfe
 of any rank under their plain names; 3D naming rule A, 2026-12-02). L4 gate closed 2026-12-02.
 CL4.3 (`train_poisson3d` on `examples/train/common.rs`, the commit read first; one
 evaluation record; `poisson_matrix` refuses a 3D run; 2026-12-02, `results/cl4-3.md`).
-Next: CL5.1a.
+CL5.1a (the Laplace face data on stream 4 and their exact harmonic extension, u = g on ∂Ω to
+1.1e-15, harmonic to the D² floor; ε_K of u 2.3e-4 at n = 65; 2026-12-02, `results/cl5-1a.md`).
+Next: CL5.1b.
 
 ## How to read this file
 
@@ -267,7 +269,8 @@ Follow-up of the L4 gate (R), not part of its gate; it runs before CL5.1:
 CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning grid s = 32
 (the L4 gate), s = 64 only if error 2 or error 5 dominates error 4.
 
-- [ ] **CL5.1a Face boundary family.** D7: the face draws, their closed-form harmonic
+- [x] **CL5.1a Face boundary family.** (2026-12-02, plan `tasks/CL5.1a.md`, measurements
+  `results/cl5-1a.md`; `pde/poisson/laplace3d`) D7: the face draws, their closed-form harmonic
   extension (proposal §3.4), the ε_K table. *Done when:* the extension is harmonic and
   equals g on ∂Ω to the f64 floor; ε_K measured per K. *Needs:* L4, D7, CL4.3 (the
   author's condition on the L4 gate's sign-off).
