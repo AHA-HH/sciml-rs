@@ -56,9 +56,7 @@ struct Checks {
 impl Checks {
     /// Asserts `actual` matches the fixture's `key` within D3, and keeps the worst error.
     fn check<const N: usize>(&mut self, actual: Tensor<N>, key: &str) {
-        let expected = self.fx.array(key);
-        let err = assert_parity(actual, &expected, self.fx.precision.d3(), key);
-        self.worst = self.worst.max(err);
+        self.check_within(actual, key, self.fx.precision.d3());
     }
 
     /// Asserts `actual` matches the fixture's `key` within `tol`, and keeps the worst error.
@@ -405,20 +403,21 @@ pub fn run_non_uniform(name: &str, ridge_reference: &str, device: &Device) {
 }
 
 /// The configurations of `fourier_continuation_*` (`generate_losses.py`): 2.0.0's
-/// `FCLegendre` and `FCGram` at their defaults, and each with an odd count of points.
-fn fc_configs() -> [(&'static str, FourierContinuation); 4] {
+/// `FCLegendre` and `FCGram` at their defaults, and each with an odd count of points; whether
+/// it is Legendre's.
+fn fc_configs() -> [(&'static str, FourierContinuation, bool); 4] {
     [
-        ("legendre", FourierContinuation::legendre(5, 50)),
-        ("legendre_odd", FourierContinuation::legendre(3, 21)),
-        ("gram", FourierContinuation::gram(5, 50)),
-        ("gram_odd", FourierContinuation::gram(3, 51)),
+        ("legendre", FourierContinuation::legendre(5, 50), true),
+        ("legendre_odd", FourierContinuation::legendre(3, 21), true),
+        ("gram", FourierContinuation::gram(5, 50), false),
+        ("gram_odd", FourierContinuation::gram(3, 51), false),
     ]
 }
 
 /// The `FourierContinuation` comparisons of `fourier_continuation_<precision>` (CM2.4a), on
 /// `device`: per configuration the extension matrix of an axis of 20 points, and `extend`
 /// and `restrict` of `x1` (2, 2, 20) along its last axis, `x2` (2, 1, 16, 13) along its last
-/// two, `x3` (1, 2, 12, 3, 11) along axes 2 and 4. Legendre's in f64 within
+/// two, `x3` (1, 1, 12, 3, 11) along axes 2 and 4. Legendre's in f64 within
 /// [`LEGENDRE_BOUND_F64`] of 2.0.0's and within D3 of the exact extension matrix.
 pub fn run_fourier_continuation(name: &str, device: &Device) {
     let mut fx = Fixture::open(name);
@@ -427,8 +426,7 @@ pub fn run_fourier_continuation(name: &str, device: &Device) {
     let x3: Tensor<5> = fx.tensor("x3", device);
     let precision = fx.precision;
     let mut c = Checks { fx, worst: 0.0 };
-    for (config, fc) in fc_configs() {
-        let legendre = config.starts_with("legendre");
+    for (config, fc, legendre) in fc_configs() {
         let tol = match (legendre, precision) {
             (true, Precision::F64) => LEGENDRE_BOUND_F64,
             _ => precision.d3(),
@@ -440,9 +438,10 @@ pub fn run_fourier_continuation(name: &str, device: &Device) {
             device,
         );
         if legendre {
-            c.check(m.clone(), &format!("{config}.ext_mat_exact"));
-            println!("{name} {config}: exact matrix {:.3e}", c.worst);
-            c.worst = 0.0;
+            let key = format!("{config}.ext_mat_exact");
+            let exact = c.fx.array(&key);
+            let err = assert_parity(m.clone(), &exact, precision.d3(), &key);
+            println!("{name} {config}: exact matrix {err:.3e}");
         }
         c.check_within(m, &format!("{config}.ext_mat"), tol);
         let key = |op: &str, x: &str| format!("{config}.{op}.{x}");

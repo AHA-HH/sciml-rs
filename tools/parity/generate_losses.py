@@ -70,7 +70,7 @@ FC = {
 }
 FC_AXIS = 20  # the extension matrix's axis length
 # name -> (input shape, dims 2.0.0's extend gets)
-FC_INPUTS = {"x1": ((2, 2, 20), 1), "x2": ((2, 1, 16, 13), 2), "x3": ((1, 2, 12, 3, 11), (2, 4))}
+FC_INPUTS = {"x1": ((2, 2, 20), 1), "x2": ((2, 1, 16, 13), 2), "x3": ((1, 1, 12, 3, 11), (2, 4))}
 # name -> (d, N points, non_uniform_fd kwargs); points uniform in [0, 1)^d
 NON_UNIFORM = {
     "nu2": (2, 40, {"derivative_indices": [0, 1]}),
@@ -297,6 +297,8 @@ def fc_arrays(dtype):
     for name, (cls, d, n) in FC.items():
         kw = {"matrices_path": FC_MATRICES} if cls is FCGram else {}
         fc = cls(d=d, n_additional_pts=n, **kw)
+        # 2.0.0's private members (`_get_extension_matrix_for_axis`, `ext_mat`): stable at the
+        # pinned 2.0.0.
         out[f"{name}.ext_mat"] = fc._get_extension_matrix_for_axis(out["x1"], -1)
         for k, (_, dim) in FC_INPUTS.items():
             ext = fc.extend(out[k], dim)

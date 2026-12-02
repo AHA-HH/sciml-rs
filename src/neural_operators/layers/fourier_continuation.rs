@@ -45,10 +45,11 @@ pub struct FourierContinuation {
 enum Boundary {
     /// 2.0.0's `FCLegendre.ext_mat`, `[n_additional_pts, 2d]`.
     Legendre(Array2<f64>),
-    /// 2.0.0's `FCGram.AlQl` (left end) and `ArQr` (right end), each `[≥ c, d]`.
+    /// The first c rows of 2.0.0's `FCGram.ArQr` (right end) and `AlQl` (left end), each
+    /// `[c, d]`.
     Gram {
-        al_ql: Array2<f64>,
         ar_qr: Array2<f64>,
+        al_ql: Array2<f64>,
     },
 }
 
@@ -150,7 +151,10 @@ impl FourierContinuation {
         Self {
             d,
             n_additional_pts,
-            boundary: Boundary::Gram { al_ql, ar_qr },
+            boundary: Boundary::Gram {
+                ar_qr: ar_qr.slice_move(s![..c, ..]),
+                al_ql: al_ql.slice_move(s![..c, ..]),
+            },
         }
     }
 
@@ -183,10 +187,9 @@ impl FourierContinuation {
                 m.slice_mut(s![rows - c.., n - d..])
                     .assign(&b.slice(s![..c, ..d]));
             }
-            Boundary::Gram { al_ql, ar_qr } => {
-                m.slice_mut(s![..c, ..d]).assign(&al_ql.slice(s![..c, ..]));
-                m.slice_mut(s![rows - c.., n - d..])
-                    .assign(&ar_qr.slice(s![..c, ..]));
+            Boundary::Gram { ar_qr, al_ql } => {
+                m.slice_mut(s![..c, ..d]).assign(al_ql);
+                m.slice_mut(s![rows - c.., n - d..]).assign(ar_qr);
             }
         }
         m
@@ -306,7 +309,7 @@ mod tests {
     #[test]
     fn vendored_gram_matrices_load() {
         for d in 2..=8 {
-            let Boundary::Gram { al_ql, ar_qr } = FourierContinuation::gram(d, 50).boundary else {
+            let Boundary::Gram { ar_qr, al_ql } = FourierContinuation::gram(d, 50).boundary else {
                 unreachable!()
             };
             assert_eq!(al_ql.dim(), (GRAM_C, d));
@@ -337,6 +340,23 @@ mod tests {
                 "{j}: {g} against {want}"
             );
         }
+    }
+
+    /// FC-Gram's left continuation reads only the first d values and its right one only the
+    /// last d (a swap of `ArQr` and `AlQl` would mirror them), each its matrix's first c rows.
+    #[test]
+    fn gram_ends_read_their_own_values() {
+        let (d, c, n) = (3, 2, 9);
+        let ar_qr = Array2::from_shape_fn((4, d), |(i, j)| (10 * i + j + 1) as f64);
+        let al_ql = ar_qr.mapv(|v| -v);
+        let fc =
+            FourierContinuation::gram_from_matrices(d, 2 * c + 1, ar_qr.clone(), al_ql.clone());
+        let m = fc.extension_matrix(n);
+        assert_eq!(m.dim(), (n + 2 * c, n));
+        assert_eq!(m.slice(s![..c, ..d]), al_ql.slice(s![..c, ..]));
+        assert_eq!(m.slice(s![n + c.., n - d..]), ar_qr.slice(s![..c, ..]));
+        assert!(m.slice(s![..c, d..]).iter().all(|&v| v == 0.0));
+        assert!(m.slice(s![n + c.., ..n - d]).iter().all(|&v| v == 0.0));
     }
 
     #[test]
