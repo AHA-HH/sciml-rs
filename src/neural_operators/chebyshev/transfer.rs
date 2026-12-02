@@ -15,8 +15,7 @@
 //! module needs only ndarray and is built without the `datagen` feature (decision 13).
 
 use ndarray::{
-    Array, Array1, Array2, Array3, ArrayView, ArrayView1, ArrayView2, ArrayView3, Axis, Dimension,
-    RemoveAxis,
+    Array, Array1, Array2, ArrayView, ArrayView1, ArrayView2, Axis, Dimension, RemoveAxis,
 };
 use std::f64::consts::PI;
 
@@ -256,58 +255,25 @@ impl Transfers {
         self.t_cu.nrows()
     }
 
-    /// `f: [n, n]` on the CGL grid, transferred to the uniform grid: T_cu · F · T_cuᵀ,
-    /// `[s, s]`.
-    ///
-    /// # Panics
-    /// If `f` is not `[n, n]`.
-    pub fn to_uniform(&self, f: ArrayView2<f64>) -> Array2<f64> {
-        apply(self.t_cu.view(), self.t_cu.view(), f)
-    }
-
-    /// Every sample of `f: [N, n, n]` on the CGL grid transferred to the uniform grid with
-    /// [`Transfers::to_uniform`]: `[N, s, s]`.
-    ///
-    /// # Panics
-    /// If `f` is not `[N, n, n]`.
-    pub fn to_uniform_all(&self, f: ArrayView3<f64>) -> Array3<f64> {
-        let s = self.s();
-        let mut out = Array3::zeros((f.len_of(Axis(0)), s, s));
-        for (mut dst, src) in out.axis_iter_mut(Axis(0)).zip(f.axis_iter(Axis(0))) {
-            dst.assign(&self.to_uniform(src));
-        }
-        out
-    }
-
-    /// `g: [s, s]` on the uniform grid, transferred to the CGL grid: T_uc · G · T_ucᵀ,
-    /// `[n, n]`.
-    ///
-    /// # Panics
-    /// If `g` is not `[s, s]`.
-    pub fn to_cheb(&self, g: ArrayView2<f64>) -> Array2<f64> {
-        apply(self.t_uc.view(), self.t_uc.view(), g)
-    }
-
     /// `f: [n, …, n]` on the CGL grid, of any rank, transferred to the uniform grid with
-    /// T_cu along every axis ([`apply_nd`]; CONVENTIONS §12): `[s, …, s]`. Rank 2 equals
-    /// [`Transfers::to_uniform`] bit for bit.
+    /// T_cu along every axis ([`apply_nd`]; CONVENTIONS §12): `[s, …, s]`. Rank 2 is
+    /// T_cu · F · T_cuᵀ, [`apply`] itself.
     ///
     /// # Panics
     /// If an axis of `f` has not n points, or `f` has rank 0.
-    pub fn to_uniform_nd<D: Dimension>(&self, f: ArrayView<f64, D>) -> Array<f64, D> {
+    pub fn to_uniform<D: Dimension>(&self, f: ArrayView<f64, D>) -> Array<f64, D> {
         apply_nd(&vec![self.t_cu.view(); f.ndim()], f)
     }
 
     /// Every sample of `f: [N, n, …, n]` (axis 0 the samples) transferred with
-    /// [`Transfers::to_uniform_nd`]: `[N, s, …, s]`. Rank 3 equals
-    /// [`Transfers::to_uniform_all`] bit for bit.
+    /// [`Transfers::to_uniform`]: `[N, s, …, s]`.
     ///
     /// # Panics
     /// If an axis of `f` other than the first has not n points, or `f` has rank below 2.
-    pub fn to_uniform_all_nd<D: RemoveAxis>(&self, f: ArrayView<f64, D>) -> Array<f64, D> {
+    pub fn to_uniform_all<D: RemoveAxis>(&self, f: ArrayView<f64, D>) -> Array<f64, D> {
         assert!(
             f.ndim() >= 2,
-            "Transfers::to_uniform_all_nd: f must be [N, n, ...], got rank {}",
+            "Transfers::to_uniform_all: f must be [N, n, ...], got rank {}",
             f.ndim()
         );
         let mut shape = f.raw_dim();
@@ -316,18 +282,18 @@ impl Transfers {
         }
         let mut out = Array::zeros(shape);
         for (mut dst, src) in out.axis_iter_mut(Axis(0)).zip(f.axis_iter(Axis(0))) {
-            dst.assign(&self.to_uniform_nd(src));
+            dst.assign(&self.to_uniform(src));
         }
         out
     }
 
     /// `g: [s, …, s]` on the uniform grid, of any rank, transferred to the CGL grid with
-    /// T_uc along every axis ([`apply_nd`]; CONVENTIONS §12): `[n, …, n]`. Rank 2 equals
-    /// [`Transfers::to_cheb`] bit for bit.
+    /// T_uc along every axis ([`apply_nd`]; CONVENTIONS §12): `[n, …, n]`. Rank 2 is
+    /// T_uc · G · T_ucᵀ, [`apply`] itself.
     ///
     /// # Panics
     /// If an axis of `g` has not s points, or `g` has rank 0.
-    pub fn to_cheb_nd<D: Dimension>(&self, g: ArrayView<f64, D>) -> Array<f64, D> {
+    pub fn to_cheb<D: Dimension>(&self, g: ArrayView<f64, D>) -> Array<f64, D> {
         apply_nd(&vec![self.t_uc.view(); g.ndim()], g)
     }
 }

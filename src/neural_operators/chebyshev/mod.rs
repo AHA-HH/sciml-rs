@@ -10,8 +10,8 @@
 //!   with its degree `TRANSFER_DEGREE`), and the closed-form Clenshaw–Curtis weights with
 //!   the norm and relative L² error built from them (`clencurt`, `cc_norm_sq`,
 //!   `cc_rel_l2_error`, `cc_rel_l2_error_weighted`). Each function on 2D fields has a
-//!   sibling for any rank (`apply_nd`, `Transfers::to_uniform_nd` and the like,
-//!   `cc_norm_sq_nd`, …; 3D CL1.2) that routes rank 2 to it unchanged; `_nd` here means any
+//!   sibling for any rank (`apply_nd`, `Transfers::to_uniform` and the like,
+//!   `cc_norm_sq`, …; 3D CL1.2) that routes rank 2 to it unchanged; `_nd` here means any
 //!   rank from 1 (the N-D helpers are in `tensor`), unlike `metrics::poisson`'s 2D or 3D.
 //!   They depend on ndarray alone, so training and evaluation on Chebyshev data need no
 //!   RLST, BLAS or FFTW (design §12, decisions 13 and 15).
@@ -34,10 +34,7 @@ mod quadrature;
 mod tensor;
 mod transfer;
 
-pub use clencurt::{
-    cc_norm_sq, cc_norm_sq_nd, cc_rel_l2_error, cc_rel_l2_error_nd, cc_rel_l2_error_weighted,
-    cc_rel_l2_error_weighted_nd, clencurt,
-};
+pub use clencurt::{cc_norm_sq, cc_rel_l2_error, cc_rel_l2_error_weighted, clencurt};
 #[cfg(feature = "datagen")]
 pub use differentiation::{diff_matrix, diff2_matrix};
 pub use tensor::apply_nd;
