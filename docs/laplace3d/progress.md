@@ -457,6 +457,62 @@ template:
 - 2D: not touched.
 - Follow-ups: the L4 gate (a finer learning grid buys nothing at n = 65 with modes 12³).
 
+## 2026-12-02: CL3.6a One split type and one set type
+- Done: CL3.6 split at its start (CL3.6a: L3 gate findings 1–3, 7; CL3.6b: finding 5 and
+  the naming pass), the author's go of 2026-12-02. `pde/poisson/dataset.rs`: `PoissonDim`
+  (on `Ix2`, and `Ix3` in `dataset3d.rs`), `PoissonSplit<D>` with the `Split` and `Split3d`
+  aliases, one generator, label check and writer, the 2D and 3D public functions one-line
+  wrappers; `SidecarFacts` and `write_sidecar` deleted. `data/catalogue.rs`:
+  `PoissonDataset<const D>`, `PoissonSet` and `Poisson3dSet` its aliases.
+  `generate_poisson3d` takes its spec from `SplitSpec::of_set` (finding 7). Plan
+  `docs/laplace3d/tasks/CL3.6a.md`.
+- Tests: none new, none edited: the three test modules are byte-identical to `main`'s.
+  The 2D `Ix2` impl calls the same primitives in the same order, so the 2D path is
+  identical by construction; CL3.5's `generate_is_bit_identical_to_frozen` and
+  `files_round_trip` pass.
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, datagen clippy,
+  `cargo doc` (also datagen with `-D warnings`), `cargo test` (635 passed), `cargo test
+  --features datagen` (724 passed), all on the final code. Not run: metal (host f64 code
+  only).
+- Decisions: the split of CL3.6 (roadmap).
+- Review: plan review PASS (advisories: a catalogue doc sentence, fixed; the 3D panic order
+  and messages, accepted; the test-only imports and the unsealed trait, to CL3.6b or
+  documented). Code quality APPROVE with findings, A−: F1 (a runtime cast, gone with a
+  `Larger: Dimension<Smaller = Self>` bound), F2 (`expect` on the shape), F3 (a doc), F4
+  (the trait documented as `Ix2`/`Ix3` only) fixed; F5 (test-only imports) to CL3.6b.
+- 2D: unchanged bit for bit (CL3.5's oracle, `files_round_trip`, the whole datagen suite
+  unedited). 3D: names and sidecars unchanged (`of_set` gives `k: None` at K(n)).
+- Follow-ups: CL3.6b's roadmap line (the test-only imports, one route to a file name).
+
+## 2026-12-02: CL3.6b The `_nd` twins and the naming pass
+- Done: stacked on CL3.6a (#194). `chebyshev`: `Transfers::to_uniform`, `to_cheb`,
+  `to_uniform_all`, `cc_norm_sq`, `cc_rel_l2_error`, `cc_rel_l2_error_weighted` take any
+  rank (the `_nd` bodies); the six `_nd` names gone; the 2D bodies of the norms are the
+  private rank-2 kernels; `cc_norm_sq` and `cc_rel_l2_error_weighted` take `&[wx, wy]`.
+  The 3D loaders renamed by rule A. CL3.6a's leftovers: test-only imports into the test
+  modules; one file-name route, `PoissonSplit::stem`; `split_stem` (unused) and
+  `PoissonDim::{rel_l2, round_trip, files}` removed. Plan `docs/laplace3d/tasks/CL3.6b.md`.
+- Tests: the rank-2 tests of `transfer` and `clencurt` compare against the e7735b6 2D
+  bodies frozen in the tests, by `to_bits`, on contiguous and transposed views (the norms
+  also at 1e±170). One `should_panic` message changed (`cc_norm_sq` at rank 2 now checks
+  per axis). The rest: renamed call sites only. CL3.5's oracle and `files_round_trip`
+  unedited (one `use` line in their module).
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, datagen clippy,
+  `cargo doc` (also datagen with `-D warnings`), `cargo test` (635 passed), `cargo test
+  --features datagen` (724 passed), `cargo check` of `spikes/transfer_floor`, all on the
+  final code. Not run: metal (host f64 code only).
+- Decisions: CL3.6b's *Done when* (renames allowed, the 2D bodies frozen) and naming rule
+  A, both the author's, 2026-12-02.
+- Review: plan review PASS (advisories: the frozen body's comment restored, a doc line
+  wrapped, the plan's wording; the `_nd` test names to the follow-ups). Code quality
+  APPROVE with findings, A−: F1 (unreachable kernel asserts, now `debug_assert`), F2, F3,
+  F6 (docs) fixed; F4 (test names ending `_nd`: CONVENTIONS §12 cites them) and F5 (2D/3D
+  `should_panic` pairs, optional) left for the objective's repo review.
+- 2D: unchanged bit for bit (the frozen-body rank-2 tests, CL3.5's oracle,
+  `files_round_trip`, `poisson_errors_frozen`). 3D: outputs unchanged (renames only).
+- Follow-ups: CL3.6b's roadmap line (the `_nd` test names, `poisson_errors_nd`, the
+  `should_panic` pairs).
+
 ## 2026-12-02: L4 gate
 - Done: gate report `docs/laplace3d/gates/L4.md`: a 3D Poisson baseline over seeds (n = 65,
   seeds 42–44, error 4 mean 9.68e-3 at s = 32 and 64; s = 64 no gain at 5.5× the time;
@@ -476,5 +532,5 @@ template:
   `docs/code-quality/thermo-nuclear-review-2026-12-02-laplace3d-L4-gate.md`). The blocker
   goes to CL4.3, not fixed here.
 - 2D: not touched (no code).
-- Follow-ups: CL4.3 (the `Literals::gn` choice at planning), CL3.6 (the author's go), then
-  CL5.1a.
+- Follow-ups: CL4.3 (placeholder Gauss–Newton values in the 3D example, the author's choice),
+  then CL5.1a.

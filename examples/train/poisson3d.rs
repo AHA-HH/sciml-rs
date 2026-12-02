@@ -31,7 +31,7 @@ use sciml_rs::neural_operators::{
         loaders::{
             base_dataset::DatasetConfig,
             poisson::{
-                DatasetSource, PoissonConfig, SidecarRecord, SplitSource, load_poisson3d_uniform,
+                DatasetSource, PoissonConfig, SidecarRecord, SplitSource, load_poisson_uniform_3d,
             },
         },
     },
@@ -225,7 +225,7 @@ fn main() {
 
     let load_start = Instant::now();
     let (train_data, test_data, normalizers) =
-        load_poisson3d_uniform::<f32>(&train_path, &test_path, &dataset_cfg)
+        load_poisson_uniform_3d::<f32>(&train_path, &test_path, &dataset_cfg)
             .unwrap_or_else(|e| panic!("could not load the 3D Poisson data: {e}"));
     let load_time_s = load_start.elapsed().as_secs_f64();
     // what device_loader uploads: inputs and targets as stored

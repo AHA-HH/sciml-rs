@@ -31,7 +31,11 @@ directory; its leftovers are CO0.5. CO2.1 done 2026-11-27: the L-BFGS arm
 done 2026-11-27: `trainer.rs`'s tests in `training/trainer/tests.rs`, the same 26 by name;
 `training/` free for CM0.6 and CO3.3 (and the optional CO1.6). CO0.3 done 2026-11-27: Adam's
 3.6× is host time issuing tensor work in Burn 0.23 (forward, backward and the update alike;
-TF32 not the cause); a fix would be a later task.
+TF32 not the cause); a fix would be a later task. CO2.2 done 2026-11-29 (VM runs 2026-11-28):
+`max_iter` 20 beats 1 and history 100 beats 10 at equal time, every cell about 2× Adam's
+error 4 (best 1.85e-2 against 9.64e-3, seed 42); D5 proposed (history 10, `max_iter` 20,
+`max_eval` 25), signed off 2026-12-02. CO0.5 done 2026-12-02: a collided run directory is
+`<name>_<k>_<secs>`, so it exports with its true start; its part (2) moved to laplace3d's CL4.3.
 
 ## How to read this file
 
@@ -66,7 +70,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D2 | Seeds and budgets | seeds 42–46; equal time (CO0.1's Adam mean) and 5,400 s, every arm at both | – | CO0.1 | signed off 2026-11-24: as recommended (seeds 42–46; equal time and 5,400 s, every arm at both); amended 2026-11-25 by the author: seeds 42–44 at 5,400 s, 42–46 at equal time; 2026-11-25, after Adam measured about 3.6× slower on Burn 0.23 (CO0.1): keep 5,400 s |
 | D3 | L-BFGS's objective and weight decay | Φ at μ = 0 | – | CO2.1 | signed off 2026-11-25: Φ, Gauss–Newton's objective, at μ ∈ {0, 1e-4} (widened by D13; ½μ‖θ‖² in the closure) |
 | D4 | L-BFGS's batch | one batch of 1,000; accumulation if memory requires | – | CO2.1 | signed off 2026-11-25: as recommended |
-| D5 | L-BFGS's settings | strong Wolfe, lr 1; history and `max_iter` from the pilot | CO2.2 | CO4.1 | open |
+| D5 | L-BFGS's settings | strong Wolfe, lr 1; history and `max_iter` from the pilot | CO2.2 | CO4.1 | signed off 2026-12-02: history 10, `max_iter` 20, `max_eval` 25 (H10-I20), strong Wolfe, lr 1, as proposed by the plan's rule, with the one-seed caveat recorded (`docs/optimisers/results/CO2.2.md`); `train_poisson`'s literals (history 100, `max_eval` unset) are CO4.1's to set |
 | D6 | SOAP's hyperparameters | lr 1e-3 cosine, wd 1e-4, β (0.95, 0.95), f = 10; pilot lr ∈ {1e-3, 3e-3}, f ∈ {10, 50} | CO3.3 | CO4.1 | open |
 | D7 | Pass accounting for the new arms | one forward and one backward per SOAP step and per L-BFGS closure evaluation; SOAP's preconditioner work as time | – | CO2.1, CO3.3 | signed off 2026-11-25: as recommended |
 | D8 | SOAP's handling of the spectral tensors | one factor per dimension; re and im separate; biases on Adam | – | CO3.2 | signed off 2026-11-25: option A as recommended (one factor per dimension; re and im separate; biases on Adam) |
@@ -116,15 +120,15 @@ set; D1 put to the author; where a Gauss–Newton step's time goes.
   examples read the commit before training; a test creates two run directories of one name
   in the same second and gets two directories. *Needs:* –. *Machines:* the Mac. Done
   2026-11-27: plan `docs/optimisers/tasks/CO0.4.md`; `train_darcy` fixed with them.
-- [ ] **CO0.5 Provenance leftovers of CO0.4.** (1) `tracking::builder::start_ms` reads a run
+- [x] **CO0.5 Provenance leftovers of CO0.4.** (2026-12-02, `docs/optimisers/tasks/CO0.5.md`) (1) `tracking::builder::start_ms` reads a run
   directory's last `_` segment as its start second, so a collided `<name>_<secs>_<k>`
   exports to MLflow with a start time k s after 1970; `_<k>` cannot be told from a
   stamp by its text. The author chose `<name>_<k>_<secs>` (2026-11-27, CO0.4's PR,
   question 1; the code-quality review's suggestion), so `start_ms` needs no change.
   (2) `train_poisson3d` (laplace3d) still reads the commit when it writes `costs.json`:
-  read it at the start, as CO0.4's examples do, once CL4.2 has merged (it runs that
-  example). *Done when:* a test exports a collided directory with its true start time;
-  `train_poisson3d` reads the commit before training. *Needs:* CO0.4, CL4.2.
+  moved to laplace3d's CL4.3 (the author, 2026-12-02, at the L4 gate: `train_poisson3d`
+  onto `examples/train/common.rs`, which reads the commit at the start). *Done when:* a
+  test exports a collided directory with its true start time. *Needs:* CO0.4.
   *Machines:* the Mac.
 
 ## O1: The Burgers replication and the Darcy extension
@@ -205,7 +209,7 @@ weight decay accounts for.
   run and its resume; constraint 1 shown. *Needs:* D3, D4, D7, D13, the library
   objective's CM0.3, and CO1.1 merged (both change `training/`; never at once). Plan and
   results: `docs/optimisers/tasks/CO2.1.md`.
-- [ ] **CO2.2 L-BFGS pilot.** Seed 42 at the equal-time budget: history ∈ {10, 100},
+- [x] **CO2.2 L-BFGS pilot.** Seed 42 at the equal-time budget: history ∈ {10, 100},
   `max_iter` ∈ {1, 20}, strong Wolfe. `max_eval` is set with each cell (`LBFGS_MAX_EVAL`):
   Burn's default ⌊1.25 `max_iter`⌋ leaves the line search 0 evaluations at `max_iter` 1
   and 1 at 2, and a run with too few stalls for good (CO2.1's smoke run). Burn's `LBFGS`
@@ -215,7 +219,9 @@ weight decay accounts for.
   every cell, and the uncounted inner iterations accepted (steps and passes are reported;
   updates can be estimated from closure evaluations if ever needed).
   *Done when:* the pilot table and D5 proposed.
-  *Needs:* CO2.1, CO0.1. *Machines:* the VM. *Sign-off:* D5.
+  *Needs:* CO2.1, CO0.1. *Machines:* the VM. *Sign-off:* D5. Plan:
+  `docs/optimisers/tasks/CO2.2.md` (`max_eval` 10 at `max_iter` 1, 25 at 20); results
+  `docs/optimisers/results/CO2.2.md` (D5 proposed: history 10, `max_iter` 20, `max_eval` 25).
 - [ ] **CO2.3 A deterministic L-BFGS resume test.**
   `training::trainer::tests::lbfgs_smoke_run_resumes_exactly` (CO2.1) failed once in a full
   `cargo test` (CM1.5c's agent, 2026-11-27) and passed alone 3 of 3 and in two later full

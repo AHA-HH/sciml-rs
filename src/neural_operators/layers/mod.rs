@@ -2,10 +2,11 @@
 //!
 //! Building blocks for spectral architectures: the spectral convolution layer, and the parts
 //! of `neuraloperator` 2.0.0's FNO block (channel MLP, skips, AdaIN), its positional embeddings,
-//! and its `resample`.
+//! its `resample`, and its Fourier continuation.
 
 pub mod channel_mlp;
 pub mod embedding;
+pub mod fourier_continuation;
 pub mod norm;
 pub(crate) mod pointwise;
 pub mod resample;

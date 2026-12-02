@@ -1,7 +1,8 @@
 //! Run directories: the one owner of what a training run writes and a predict example
 //! reads.
 //!
-//! A run directory `<root>/<name>_<unix_secs>/` holds:
+//! A run directory `<root>/<name>_<unix_secs>/` (`<name>_<k>_<unix_secs>` when runs of one
+//! name collide in a second; [`RunDir::create`]) holds:
 //! - `model_cfg.json`, `train_cfg.json`, `data_cfg.json`: the three configs;
 //! - `metrics.csv` (one row per epoch) and `plots.png` (only if gnuplot is installed);
 //! - `x_normalizer.json`, `y_normalizer.json`: Darcy and Poisson runs only;
@@ -114,8 +115,9 @@ pub struct RunDir {
 
 impl RunDir {
     /// Creates `root/<name>_<unix_secs>/` (and `root` if needed), a new directory: if
-    /// another run of `name` took that second, `root/<name>_<unix_secs>_<k>/` with the
-    /// first free k = 1, 2, …. `name` is also the title of the metrics plot.
+    /// another run of `name` took that second, `root/<name>_<k>_<unix_secs>/` with the
+    /// first free k = 1, 2, …, so the last `_` segment is always the start second (the
+    /// MLflow export reads it). `name` is also the title of the metrics plot.
     ///
     /// Examples pass `Path::new(env!("CARGO_MANIFEST_DIR")).join("runs")` as `root`.
     ///
@@ -129,8 +131,8 @@ impl RunDir {
         Self::create_at(root, name, stamp)
     }
 
-    /// [`create`](Self::create) at the second `stamp`.
-    fn create_at(root: &Path, name: &str, stamp: u64) -> io::Result<Self> {
+    /// [`create`](Self::create) at the second `stamp`; tests fix it.
+    pub(crate) fn create_at(root: &Path, name: &str, stamp: u64) -> io::Result<Self> {
         std::fs::create_dir_all(root)?;
         let mut path = root.join(format!("{name}_{stamp}"));
         let mut k = 0;
@@ -140,7 +142,7 @@ impl RunDir {
                 return Err(e);
             }
             k += 1;
-            path = root.join(format!("{name}_{stamp}_{k}"));
+            path = root.join(format!("{name}_{k}_{stamp}"));
         }
         Ok(Self {
             path,
@@ -629,7 +631,7 @@ mod tests {
             .iter()
             .map(|d| d.file_name().unwrap().to_str().unwrap())
             .collect();
-        assert_eq!(names, ["run_100", "run_100_1", "run_100_2"]);
+        assert_eq!(names, ["run_100", "run_1_100", "run_2_100"]);
         assert!(dirs.iter().all(|d| d.is_dir()));
         std::fs::remove_dir_all(&root).unwrap();
     }
