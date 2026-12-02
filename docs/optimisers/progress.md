@@ -399,3 +399,20 @@ template:
 - Follow-ups: the candidate fixes in `docs/optimisers/results/CO0.3.md` (kernel launch
   counts, fusion settings, a fused Adam, upstream report), none taken; each would move
   CO0.1's equal-time budget, so a new task needs the author's go.
+
+## 2026-11-29: CO2.2 L-BFGS pilot
+- Done: `docs/optimisers/co0_1_runs.sh` takes `lbfgs:<seed>:<history>:<max_iter>:<max_eval>:<budget_s>`
+  (merges cleanly with CO3.3's `soap` arm); the four cells (history {10, 100} × `max_iter`
+  {1, 20}, `max_eval` 10 and 25) ran on the VM 2026-11-28 at `b223ca0`, seed 42, B = 2,952 s.
+  Error 4: H10-I1 2.560e-2, H100-I1 2.257e-2, H10-I20 1.932e-2, H100-I20 1.845e-2, against
+  Adam 9.637e-3 and GN200-D 5.846e-3 at B. No stalls; Φ still falling at B everywhere.
+  `docs/optimisers/results/CO2.2.md`. No Rust changes.
+- Tests: none (no code); the script's parsing checked by hand, `bash -n`.
+- Checks: `bash -n`, `cargo fmt -- --check`; the four VM cells and `predict_poisson` on each.
+- Decisions: D5 signed off 2026-12-02: history 10, `max_iter` 20, `max_eval` 25 (H10-I20),
+  strong Wolfe, lr 1, as proposed by the plan's rule, with the one-seed caveat recorded (the
+  4.7 % to history 100 is unresolved).
+- Review: plan review PASS (five advisories fixed); code quality skipped (docs and a run script).
+- Adam and Gauss–Newton: not touched (the script's `adam` and `gn` arms unchanged).
+- Follow-ups: CO4.1 sets `train_poisson`'s L-BFGS literals to D5 (D5's row). H100-I1 lost 24 % of B to checkpoints
+  (1.9 GB every 25 epochs), recorded in the results; not a task unless D5 picks `max_iter` 1.
