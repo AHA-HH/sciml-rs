@@ -41,7 +41,8 @@ const RIDGE_BOUND_F64: f64 = 1e-9;
 
 /// The bound on 2.0.0's `FCLegendre` in f64: its boundary map `Q pinv(X)` is off by about
 /// cond(X) · ε, cond(X) = 5.2e4 at d = 5 (measured: 1.9e-12 against exact rational arithmetic,
-/// where ours is 5.9e-16); ours is checked against the exact map within D3.
+/// where ours is 5.9e-16); ours is checked against the exact map within D3. Valid for the
+/// fixture's d ≤ 5 (2.0.0's error is 3.6e-10 at d = 8). Signed off by the author 2026-12-02.
 const LEGENDRE_BOUND_F64: f64 = 1e-11;
 
 /// The Poisson point cloud's boundary points, first in the list (`generate_losses.py`).

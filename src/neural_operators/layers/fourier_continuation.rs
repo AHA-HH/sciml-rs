@@ -196,8 +196,9 @@ impl FourierContinuation {
     }
 
     /// `x` extended along each of `dims` in turn (2.0.0's `extend` with a tuple `dim`; its
-    /// integer form, the last k axes, is `dims = [R − k, …, R − 1]`): each listed axis of n
-    /// points becomes n + `n_additional_pts`. Differentiable in `x`.
+    /// integer form, the last k axes, is `dims = [R − k, …, R − 1]`): `x` of any shape
+    /// `[n_0, …, n_{R−1}]` gives the same shape with each listed `n_a` replaced by
+    /// `n_a + n_additional_pts`. Differentiable in `x`.
     ///
     /// # Panics
     /// If a dim is not below `R`, or an axis has fewer than d points.
@@ -223,7 +224,8 @@ impl FourierContinuation {
     }
 
     /// `x` with the c = ⌊n_additional_pts / 2⌋ points at each end of each of `dims` removed
-    /// (2.0.0's `restrict`): the inverse of [`extend`](Self::extend) for an even
+    /// (2.0.0's `restrict`): `[n_0, …, n_{R−1}]` gives each listed `n_a` replaced by
+    /// `n_a − 2c`; the inverse of [`extend`](Self::extend) for an even
     /// `n_additional_pts`.
     ///
     /// # Panics
