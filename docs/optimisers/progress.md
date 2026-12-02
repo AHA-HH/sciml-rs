@@ -409,9 +409,10 @@ template:
   `docs/optimisers/results/CO2.2.md`. No Rust changes.
 - Tests: none (no code); the script's parsing checked by hand, `bash -n`.
 - Checks: `bash -n`, `cargo fmt -- --check`; the four VM cells and `predict_poisson` on each.
-- Decisions: D5 proposed (history 10, `max_iter` 20, `max_eval` 25), for the author's
-  sign-off; the alternative history 100. One seed, so the 4.7 % between them is unresolved.
+- Decisions: D5 signed off 2026-12-02: history 10, `max_iter` 20, `max_eval` 25 (H10-I20),
+  strong Wolfe, lr 1, as proposed by the plan's rule, with the one-seed caveat recorded (the
+  4.7 % to history 100 is unresolved).
 - Review: plan review PASS (five advisories fixed); code quality skipped (docs and a run script).
 - Adam and Gauss–Newton: not touched (the script's `adam` and `gn` arms unchanged).
-- Follow-ups: D5's sign-off (its row in the roadmap). H100-I1 lost 24 % of B to checkpoints
+- Follow-ups: CO4.1 sets `train_poisson`'s L-BFGS literals to D5 (D5's row). H100-I1 lost 24 % of B to checkpoints
   (1.9 GB every 25 epochs), recorded in the results; not a task unless D5 picks `max_iter` 1.

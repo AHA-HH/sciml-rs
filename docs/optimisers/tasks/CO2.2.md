@@ -149,6 +149,6 @@ failures, `predict_poisson` on each: `docs/optimisers/results/CO2.2.md`. Error 4
 None.
 
 ## Open questions
-1. D5: proposed history 10, `max_iter` 20, `max_eval` 25 (H10-I20, within 5 % of H100-I20
+1. D5 (signed off 2026-12-02: (a), history 10, `max_iter` 20, `max_eval` 25). Proposed history 10, `max_iter` 20, `max_eval` 25 (H10-I20, within 5 % of H100-I20
    at less memory, by the plan's rule); the alternative is history 100 (the lowest error).
    One seed cannot resolve the 4.7 % between them.
