@@ -323,7 +323,12 @@ mod tests {
         let fc = FourierContinuation::legendre(3, 10);
         let x = Tensor::<2>::ones([1, 8], &device).require_grad();
         let grads = fc.extend(x.clone(), &[1]).sum().backward();
-        let got = x.grad(&grads).unwrap().into_data().to_vec::<f32>().unwrap();
+        let got = x
+            .grad(&grads)
+            .unwrap()
+            .into_data()
+            .try_to_vec::<f32>()
+            .unwrap();
         let m = fc.extension_matrix(8);
         for (j, g) in got.iter().enumerate() {
             let want = m.column(j).sum() as f32;
