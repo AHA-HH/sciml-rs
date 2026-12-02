@@ -21,7 +21,9 @@ baseline at s = 32 and 64, seeds 42–44, 2026-11-28, `docs/laplace3d/results/cl
 signed off at the L0 gate; D6 and D7 at the L4 gate. CL3.6a (one generic split, generator,
 label check, writer and set type for 2D and 3D, 2026-12-02), CL3.6b (the transfers and CC norms
 of any rank under their plain names; 3D naming rule A, 2026-12-02). L4 gate closed 2026-12-02.
-Next: CL4.3 (L4 gate R), then CL5.1a.
+CL4.3 (`train_poisson3d` on `examples/train/common.rs`, the commit read first; one
+evaluation record; `poisson_matrix` refuses a 3D run; 2026-12-02, `results/cl4-3.md`).
+Next: CL5.1a.
 
 ## How to read this file
 
@@ -243,7 +245,8 @@ all as recommended.
 
 Follow-up of the L4 gate (R), not part of its gate; it runs before CL5.1:
 
-- [ ] **CL4.3 3D example cleanup.** L4 gate review, steps 1–3: `train_poisson3d` onto
+- [x] **CL4.3 3D example cleanup.** (2026-12-02, plan `tasks/CL4.3.md`, runs
+  `results/cl4-3.md`) L4 gate review, steps 1–3: `train_poisson3d` onto
   `examples/train/common.rs` (`session`, `run_costs`, `training_config` with `&["adam"]`),
   the commit read at the start of a run (CO0.4; this closes optimisers CO0.5 part (2), which
   CO0.5 (#196) left to this task); one record built in `metrics::poisson`'s
@@ -252,7 +255,10 @@ Follow-up of the L4 gate (R), not part of its gate; it runs before CL5.1:
   2D. `common.rs`'s Gauss–Newton literals: placeholder values in the 3D example, no 2D example
   edited (the author, 2026-12-02). *Done when:* a two-epoch n = 33 run on the Mac, a resume and
   `predict_poisson3d` pass, `costs.json` matching a run before the change but for the
-  commit; the 2D suite unedited (constraint 1). *Needs:* CL4.2.
+  commit; the 2D suite unedited (constraint 1). *Needs:* CL4.2. Follow-up (CL4.3 review
+  G2): `Literals::gn` as `Option<GnLiterals>`, as `lbfgs` is, dropping the 3D placeholders,
+  in the next task of any objective that edits `examples/train/common.rs` (the 2D examples
+  wrap their values in `Some`, no output changes).
 
 ## L5: 3D Laplace
 
@@ -275,6 +281,7 @@ CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning 
 - [ ] **CL5.1d Laplace training and prediction.** The Laplace errors with the ‖g‖ boundary
   norm, reusing `train_poisson3d` / `predict_poisson3d`'s bodies (after CL4.3) rather than
   copying them. *Done when:* a short n = 33 run on the Mac is evaluated. *Needs:* CL5.1c,
-  CL4.3.
+  CL4.3. With it (CL4.3 review G3): `evaluate_core`'s `error1` and `plot_run_dir` as one
+  private 2D/3D (and Laplace) choice, dropping its `too_many_arguments` allow.
 - [ ] **CL5.1e Laplace baseline.** n = 65, s = 32, seeds 42–44, on the VM. *Done when:* the
   results table with errors 2–5. *Needs:* CL5.1d, D8. *Machines:* the VM.
