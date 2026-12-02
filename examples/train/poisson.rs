@@ -52,8 +52,9 @@
 //! and cosine, with the `SOAP_*` literals below (D6's starting point); `LEARNING_RATE`,
 //! `WEIGHT_DECAY` (SOAP's decoupled decay), `SOAP_FREQUENCY` and `SOAP_LOG_FIRST_REFRESH=1`
 //! override them. One device; the run name gains `_soap`, `TIME_BUDGET_S` stops it (the
-//! equal-time budget, its cosine then unfinished) and `EPOCHS` caps it:
-//! OPTIMIZER=soap TIME_BUDGET_S=2952 cargo run --release --no-default-features \
+//! equal-time budget) and `EPOCHS` sets its cosine, which the comparison sets so the
+//! schedule completes at the budget (the author, 2026-12-02):
+//! OPTIMIZER=soap TIME_BUDGET_S=2952 EPOCHS=269 cargo run --release --no-default-features \
 //!     --features cuda --example train_poisson -- 0 129 64 42
 //!
 //! `OPTIMIZER=hybrid` (Phase 10 T5's Hybrid arm) is Gauss–Newton whose first

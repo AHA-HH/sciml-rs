@@ -575,7 +575,7 @@ fn symmetric_eigenvalues_of_a_known_spectrum() {
             .collect();
         let a = with_spectrum(&q, &want, &q, n);
         let a = ndarray::Array2::from_shape_vec((n, n), a).unwrap();
-        let mut got = super::host::symmetric_eigenvalues(a);
+        let mut got = super::host::symmetric_eigen(a).0;
         got.sort_by(|x, y| y.total_cmp(x));
         assert!(max_abs_diff(&got, &want) < 1e-12, "n = {n}: {got:?}");
     }
@@ -588,4 +588,75 @@ fn spectrum_summary_counts_the_resolved_eigenvalues() {
     let (max, min, resolved, min_resolved) =
         super::host::spectrum_summary(vec![1e-9, 2.0, -1e-9, 0.5]);
     assert_eq!((max, min, resolved, min_resolved), (2.0, -1e-9, 2, 0.5));
+}
+
+/// Q of `host::eigenbasis(a)`: QᵀQ − I and the off-diagonal of QᵀAQ within `tol` (absolute,
+/// and relative to ‖A‖max), the diagonal of QᵀAQ not increasing.
+fn assert_eigenbasis(a: &ndarray::Array2<f64>, tol: f64, case: &str) {
+    let q = super::host::eigenbasis(a);
+    let n = a.nrows();
+    let scale = a.iter().fold(0f64, |m, x| m.max(x.abs()));
+    let gram = q.t().dot(&q) - ndarray::Array2::<f64>::eye(n);
+    let gram_err = gram.iter().fold(0f64, |m, x| m.max(x.abs()));
+    assert!(gram_err < tol, "{case}: QᵀQ − I {gram_err:e}");
+    let d = q.t().dot(a).dot(&q);
+    for i in 0..n {
+        for j in 0..n {
+            if i != j {
+                assert!(
+                    d[[i, j]].abs() <= tol * scale,
+                    "{case}: (QᵀAQ)[{i},{j}] = {:e}",
+                    d[[i, j]]
+                );
+            }
+        }
+        if i > 0 {
+            assert!(
+                d[[i, i]] <= d[[i - 1, i - 1]] + tol * scale,
+                "{case}: not descending at {i}"
+            );
+        }
+    }
+}
+
+/// Optimisers CO3.3: the first basis diagonalises a known spectrum (a spread of 1e10), its
+/// eigenvalues descending.
+#[test]
+fn eigenbasis_of_a_known_spectrum() {
+    let mut rng = Rng(11);
+    for n in [1, 2, 12, 32] {
+        let q = orthogonal(&mut rng, n);
+        let want: Vec<f64> = (0..n)
+            .map(|i| 10f64.powf(-10.0 * (n - 1 - i) as f64 / n as f64))
+            .collect();
+        let a = with_spectrum(&q, &want, &q, n);
+        let a = ndarray::Array2::from_shape_vec((n, n), a).unwrap();
+        assert_eigenbasis(&a, 1e-12, &format!("n = {n}"));
+    }
+}
+
+/// Optimisers CO3.3's pilot: a first factor 0.05 G Gᵀ (f32, on the device) where G has exact
+/// zero rows (hidden units inactive over the batch) at 128 × 1 and 128 × 32. Burn
+/// 0.23.0-pre.2's `linalg::svd` with `SVD_SWEEPS` failed to converge on every one of these
+/// eight (cases 7, 8, 9 and 14 of the probe recorded in `docs/optimisers/tasks/CO3.3.md`);
+/// the Jacobi eigenbasis gives an orthogonal Q that diagonalises each.
+#[test]
+fn eigenbasis_of_rank_deficient_factors_with_zero_rows() {
+    for (rows, cols) in [(128, 1), (128, 32)] {
+        for t in [7u64, 8, 9, 14] {
+            let mut rng = Rng(0x9e37_79b9_7f4a_7c15 ^ ((t + 1) * 7919));
+            let scale = 10f64.powi((t % 7) as i32 - 3);
+            let zero_share = (t % 10) as f64 / 10.0;
+            let mut g: Vec<f64> = rng.vec(rows * cols).iter().map(|v| v * scale).collect();
+            for r in 0..rows {
+                if (rng.next() + 1.0) / 2.0 < zero_share {
+                    g[r * cols..(r + 1) * cols].fill(0.0);
+                }
+            }
+            let g = tensor(&g, [rows, cols]);
+            let gram = g.clone().matmul(g.transpose()).mul_scalar(0.05);
+            let gram = super::host::read(&gram);
+            assert_eigenbasis(&gram, 1e-10, &format!("[{rows}, {cols}] case {t}"));
+        }
+    }
 }

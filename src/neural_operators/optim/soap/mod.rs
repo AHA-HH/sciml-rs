@@ -17,8 +17,9 @@
 //! and back in every step makes four). Its options `merge_dims`, `precondition_1d`, `normalize_grads`
 //! and `correct_bias` are at their defaults (off, off, off, on) and not offered.
 //!
-//! Linear algebra on the host for every backend (decision D9): the first basis by Burn's
-//! `linalg::svd` (host code), the refreshes by a Householder QR in f64 here
+//! Linear algebra on the host for every backend (decision D9): the first basis by a cyclic
+//! Jacobi eigendecomposition in f64 here (CO3.3: Burn's `linalg::svd` failed to converge on
+//! rank-deficient first factors), the refreshes by a Householder QR in f64 here
 //! (`spikes/linalg/REPORT.md`: Burn's device `qr` is 18–240× slower than a host round trip
 //! on metal and cuda at these sizes).
 
@@ -29,8 +30,6 @@ use burn::{
     store::burn_pack::Scalar,
     tensor::{Int, TensorData},
 };
-
-use super::SVD_SWEEPS;
 
 #[cfg(test)]
 mod tests;
@@ -131,9 +130,6 @@ impl Optimizer for Soap {
     /// `tensor` unchanged, as the reference does, so a gradient never enters its own
     /// projection. Later calls take Adam's step in the bases, then decay the weights, then
     /// update the factors, and every `precondition_frequency`-th step refresh the bases.
-    ///
-    /// # Panics
-    /// If Burn's `svd` does not converge on a first factor.
     fn step<const D: usize>(
         &self,
         lr: LearningRate,
@@ -213,9 +209,8 @@ impl Soap {
     }
 
     /// The state after the first call: zero moments, and for each dimension that gets one,
-    /// the factor (1 − β_s) Gₖ Gₖᵀ with its eigenbasis from Burn's host `svd` (decision D9;
-    /// for a symmetric positive semidefinite matrix the left singular vectors are
-    /// eigenvectors, in descending order).
+    /// the factor (1 − β_s) Gₖ Gₖᵀ with its eigenbasis, eigenvalues descending, by a host f64
+    /// Jacobi eigendecomposition (decision D9; the reference's `eigh`).
     fn first_state<const D: usize>(&self, grad: Tensor<D>) -> SoapState<D> {
         let c = &self.config;
         let beta_s = self.shampoo_beta();
@@ -224,7 +219,8 @@ impl Soap {
             .map(|k| {
                 (D >= 2 && dims[k] <= c.max_precond_dim).then(|| {
                     let gram = mode_gram(grad.clone(), k).mul_scalar(1.0 - beta_s);
-                    let (basis, _, _) = burn::linalg::svd::<2, 1>(gram.clone(), SVD_SWEEPS);
+                    let basis = host::eigenbasis(&host::read(&gram));
+                    let basis = host::write(basis, &gram);
                     Factor { gram, basis }
                 })
             })
@@ -276,8 +272,7 @@ fn refresh<const D: usize>(state: &mut SoapState<D>) {
         let Some(f) = f else { continue };
         let (order, basis) = host::sorted_power_qr(&host::read(&f.gram), &host::read(&f.basis));
         let n = order.len();
-        let basis = TensorData::new(basis.into_raw_vec_and_offset().0, [n, n]);
-        f.basis = Tensor::from_data(basis.convert_dtype(f.gram.dtype()), &device);
+        f.basis = host::write(basis, &f.gram);
         let order: Vec<i64> = order.into_iter().map(|i| i as i64).collect();
         let order = Tensor::<1, Int>::from_data(TensorData::new(order, [n]), &device);
         state.moment_2 = state.moment_2.clone().select(k, order);
@@ -294,7 +289,7 @@ fn log_spectra<const D: usize>(state: &SoapState<D>) {
     for (k, f) in state.factors.iter().enumerate() {
         let Some(f) = f else { continue };
         let (max, min, resolved, min_resolved) =
-            host::spectrum_summary(host::symmetric_eigenvalues(host::read(&f.gram)));
+            host::spectrum_summary(host::symmetric_eigen(host::read(&f.gram)).0);
         let ratio = |lo: f64| if lo > 0.0 { max / lo } else { f64::INFINITY };
         let n = f.gram.dims()[0];
         println!(
@@ -307,7 +302,7 @@ fn log_spectra<const D: usize>(state: &SoapState<D>) {
 
 /// The refresh's host arithmetic, in f64.
 mod host {
-    use burn::prelude::*;
+    use burn::{prelude::*, tensor::TensorData};
     use ndarray::{Array1, Array2, ArrayViewMut2, Axis, s};
 
     /// A matrix to the host, in f64.
@@ -320,6 +315,23 @@ mod host {
             .try_to_vec::<f64>()
             .expect("a float matrix");
         Array2::from_shape_vec((rows, cols), values).expect("the tensor's shape")
+    }
+
+    /// A square matrix to the device and dtype of `like`, row-major whatever `a`'s memory
+    /// layout (`select` along columns can return a column-major array).
+    pub(super) fn write(a: Array2<f64>, like: &Tensor<2>) -> Tensor<2> {
+        let n = a.nrows();
+        let data = TensorData::new(a.iter().copied().collect(), [n, n]);
+        Tensor::from_data(data.convert_dtype(like.dtype()), &like.device())
+    }
+
+    /// The eigenvectors of symmetric `a` as the columns of an orthogonal matrix, ordered by
+    /// descending eigenvalue.
+    pub(super) fn eigenbasis(a: &Array2<f64>) -> Array2<f64> {
+        let (values, vectors) = symmetric_eigen(a.clone());
+        let mut order: Vec<usize> = (0..values.len()).collect();
+        order.sort_by(|&i, &j| values[j].total_cmp(&values[i]));
+        vectors.select(Axis(1), &order)
     }
 
     /// For square `gram` (L) and `basis` (Q): the column order by descending diag(QᵀLQ), and
@@ -335,10 +347,13 @@ mod host {
         (order, householder_q(gram.dot(&sorted)))
     }
 
-    /// The eigenvalues of symmetric `a`, unordered, by cyclic Jacobi rotations until the
-    /// off-diagonal is negligible against the diagonal (at most 100 sweeps).
-    pub(super) fn symmetric_eigenvalues(mut a: Array2<f64>) -> Vec<f64> {
+    /// The eigenvalues of symmetric `a`, unordered, and their eigenvectors as the columns of
+    /// V (A = V diag(λ) Vᵀ), by cyclic Jacobi rotations until the off-diagonal is negligible
+    /// against the diagonal (at most 100 sweeps). V is orthogonal whatever the rank: a zero
+    /// row and column are left alone.
+    pub(super) fn symmetric_eigen(mut a: Array2<f64>) -> (Vec<f64>, Array2<f64>) {
         let n = a.nrows();
+        let mut v = Array2::<f64>::eye(n);
         for _ in 0..100 {
             let off: f64 = (0..n)
                 .flat_map(|p| (p + 1..n).map(move |q| (p, q)))
@@ -367,11 +382,14 @@ mod host {
                         let (apk, aqk) = (a[[p, k]], a[[q, k]]);
                         a[[p, k]] = c * apk - s * aqk;
                         a[[q, k]] = s * apk + c * aqk;
+                        let (vkp, vkq) = (v[[k, p]], v[[k, q]]);
+                        v[[k, p]] = c * vkp - s * vkq;
+                        v[[k, q]] = s * vkp + c * vkq;
                     }
                 }
             }
         }
-        (0..n).map(|i| a[[i, i]]).collect()
+        ((0..n).map(|i| a[[i, i]]).collect(), v)
     }
 
     /// Of the eigenvalues `eig` of an n × n f32 factor: the largest, the smallest, how many

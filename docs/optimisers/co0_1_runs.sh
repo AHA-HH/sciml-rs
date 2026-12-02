@@ -4,9 +4,11 @@
 #   adam:<seed>                   Adam, 500 epochs (Phase 5 settings)
 #   adam:<seed>:<epochs>          Adam, that many epochs (the long budget)
 #   gn:<seed>:<cap>:<budget_s>    GN200-D at mu = 0, CG cap <cap>, stopped by the budget
-#   soap:<seed>:<lr>:<f>:<budget_s>  SOAP (optimisers CO3.3's pilot): learning rate <lr>,
-#                                 refresh every <f> steps, weight decay 1e-4 (the literal),
-#                                 stopped by the budget, first refresh's spectra logged
+#   soap:<seed>:<lr>:<f>:<budget_s>[:<epochs>]  SOAP (optimisers CO3.3's pilot): learning
+#                                 rate <lr>, refresh every <f> steps, weight decay 1e-4 (the
+#                                 literal), stopped by the budget, first refresh's spectra
+#                                 logged; <epochs> sets EPOCHS, so the cosine ends near the
+#                                 budget (the author, 2026-12-02)
 #
 # From the run's worktree, inside tmux, with the Spack environment and CARGO_TARGET_DIR
 # set in the same command (a running tmux server does not pass the client's environment):
@@ -62,9 +64,10 @@ for spec in "$@"; do
     gn) [ -n "$b" ] && [ -z "$extra" ] || { echo "FAILED $spec: gn takes <seed>:<cap>:<budget_s>" | tee -a "$PROGRESS"; continue; }
         vars=(OPTIMIZER=gauss-newton GN_BATCH_SIZE=200 GN_PRECONDITIONER=hutchinson
               GN_WEIGHT_DECAY=0 GN_CG_MAX_ITERS="$a" TIME_BUDGET_S="$b") ;;
-    soap) [ -n "$extra" ] || { echo "FAILED $spec: soap takes <seed>:<lr>:<f>:<budget_s>" | tee -a "$PROGRESS"; continue; }
-          vars=(OPTIMIZER=soap LEARNING_RATE="$a" SOAP_FREQUENCY="$b" TIME_BUDGET_S="$extra"
-                SOAP_LOG_FIRST_REFRESH=1) ;;
+    soap) IFS=: read -r budget epochs more <<< "$extra"
+          [ -n "$budget" ] && [ -z "$more" ] || { echo "FAILED $spec: soap takes <seed>:<lr>:<f>:<budget_s>[:<epochs>]" | tee -a "$PROGRESS"; continue; }
+          vars=(OPTIMIZER=soap LEARNING_RATE="$a" SOAP_FREQUENCY="$b" TIME_BUDGET_S="$budget"
+                ${epochs:+EPOCHS=$epochs} SOAP_LOG_FIRST_REFRESH=1) ;;
     *) echo "FAILED $spec: unknown arm" | tee -a "$PROGRESS"; continue ;;
   esac
   log=$LOGDIR/${spec//:/_}.log
