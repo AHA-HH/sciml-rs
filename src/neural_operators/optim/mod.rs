@@ -1,5 +1,7 @@
 //! Optimisers that Burn does not provide.
 //!
+//! - [`adamw`]: `neuraloperator` 2.0.0's `AdamW` without GaLore, as Burn's per-parameter
+//!   `Optimizer` (library CM1.7a).
 //! - [`galore`]: Tensor GaLore's gradient projector, `neuraloperator` 2.0.0's
 //!   `TensorGaLoreProjector`, for real and complex tensors of any rank (library CM3.6a,
 //!   CM3.6b).
@@ -9,6 +11,7 @@
 //! - [`soap`]: SOAP, Adam in the eigenbasis of Shampoo's preconditioner, as Burn's
 //!   per-parameter `Optimizer` for tensors of any rank (optimisers CO3.2).
 
+pub mod adamw;
 pub mod galore;
 pub mod gauss_newton;
 pub mod soap;
