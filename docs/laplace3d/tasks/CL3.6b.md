@@ -34,9 +34,16 @@ frozen in the rank-2 tests as the oracle (the CL4.1 precedent)".
 3. Call sites renamed; the two 2D signatures that change (`cc_norm_sq` and
    `cc_rel_l2_error_weighted` take `&[wx, wy]`) are updated at their callers
    (`metrics/pod.rs` and tests).
-4. The naming pass: the rule the author picks (question sent 2026-12-02).
+4. The naming pass, rule A (the author, 2026-12-02): a 3D type or module takes the suffix
+   `3d`, a 3D function or constant `_3d`; data-format names (`poisson3d_` files, the
+   `*_poisson3d` examples, `AXES_3D`) unchanged. Renamed: `load_poisson3d_uniform` →
+   `load_poisson_uniform_3d`, `load_poisson3d_uniform_test` → `load_poisson_uniform_test_3d`,
+   `load_poisson3d_cheb_field` → `load_poisson_cheb_field_3d`. Recorded in CLAUDE.md.
 5. CL3.6a leftovers: the `#[cfg(test)]` imports of `dataset.rs` and `dataset3d.rs` into
-   their test modules; one route to a file name (`split_stem` through `PoissonDim::files`).
+   their test modules (a `use` line each, no test body edited); one route to a file name,
+   `PoissonSplit::stem` over `PoissonDim::stem` (`PoissonDim::files` and the unused
+   `split_stem` removed). With the twins merged, `PoissonDim::rel_l2` and `round_trip` go:
+   the generator calls `cc_rel_l2_error` and `Transfers` directly at every rank.
 
 ## Tests that prove it
 - CL3.5's `generate_is_bit_identical_to_frozen` and `files_round_trip`, unedited.
@@ -63,4 +70,4 @@ and weights; the frozen-body tests check it. `spikes/transfer_floor` calls `to_u
 None.
 
 ## Open questions
-- Q1 (sent to the author 2026-12-02): the naming rule for the 3D items.
+- Q1, the naming rule for the 3D items: answered 2026-12-02, rule A (Changes, item 4).

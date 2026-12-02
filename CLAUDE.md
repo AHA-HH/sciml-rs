@@ -252,7 +252,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   N-D helpers: `apply_nd` (one 1D matrix along each axis, any rank), `as_matrix`, `kron`,
   `rank2`, `check_per_axis`.
 - `chebyshev/clencurt` is ungated (ndarray only): `clencurt` (closed-form Clenshaw–Curtis
-  weights, Trefethen) and `cc_rel_l2_error` (relative CC-L² error on the CGL tensor grid).
+  weights, Trefethen) and `cc_rel_l2_error` (relative CC-L² error on the CGL tensor grid);
+  since 3D CL3.6b `cc_norm_sq`, `cc_rel_l2_error` and `cc_rel_l2_error_weighted` take any
+  rank (the `_nd` twins merged, as `Transfers::to_uniform`, `to_cheb`, `to_uniform_all`).
 - `src/neural_operators/pde/poisson/` (behind `datagen`): `collocation`
   (`CollocationSolver`, solver A, fast diagonalisation; `CollocationSolver3d`, A3, its 3D
   form, laplace3d CL2.1); `sparse` (`SparseSolver`, solver C, Q1 + unpreconditioned CG,
@@ -286,9 +288,13 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `.npz` files and applies T_cu at load time, giving Darcy-shaped datasets on the uniform
   grid of s points, so one dataset serves every s) and `cheb`
   (`load_poisson_cheb_field` reads one split's raw field, `PoissonField::F` or `U`, on the
-  CGL grid, untransferred); since 3D CL3.3 `uniform3d` (`load_poisson3d_uniform`,
-  `load_poisson3d_uniform_test`: the 3D splits, 'ijk', nodes `x`, `y`, `z`, T_cu along every
-  axis, the same `PoissonConfig`) and `load_poisson3d_cheb_field` in `cheb`.
+  CGL grid, untransferred); since 3D CL3.3 `uniform3d` (`load_poisson_uniform_3d`,
+  `load_poisson_uniform_test_3d`: the 3D splits, 'ijk', nodes `x`, `y`, `z`, T_cu along every
+  axis, the same `PoissonConfig`) and `load_poisson_cheb_field_3d` in `cheb`.
+  3D naming (laplace3d CL3.6b, the author's rule A, 2026-12-02): a 3D type or module takes
+  the suffix `3d` (`Split3d`, `Poisson3dSet`, `CollocationSolver3d`, `grf3d`, `uniform3d`),
+  a 3D function or constant `_3d` (`generate_3d`, `load_poisson_uniform_3d`,
+  `GENERATED_3D`); data-format names (`poisson3d_` files, the `*_poisson3d` examples) stay.
 - `metrics/poisson` is ungated (ndarray, f64): `poisson_errors` gives design §7's errors 2–5
   on the Chebyshev grid with the run's `Transfers` (any s since Phase 5 T6: error 2 is the
   transfer-only floor, 3 the coarse error, 4 the fine-grid error) and `check_error3` the
