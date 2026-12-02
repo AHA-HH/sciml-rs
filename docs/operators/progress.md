@@ -992,8 +992,7 @@ template:
 - Checks: fmt, clippy (default, `--examples`, `--all-targets`, `--features datagen
   --all-targets`), `cargo test`, `cargo test --features datagen`, `cargo doc --no-deps`, the
   generator's `--check`, `parity_adamw` with `--features metal`; passed.
-- Decisions: question 1 of the PR (complex weights per part, recommended, or 2.0.0's shared
-  |g|²), open.
+- Decisions: question 1, signed off 2026-12-02: (A), per-part second moments for `weights_re` and `weights_im`, as implemented (2.0.0's shared |g|² differs by rel. max 0.4 % after 1 step, 1.3 % after 5, 5.7 % without `correct_bias`); flagged for CM1.8: if training parity misses, (B) becomes its own task.
 - Review: plan review FAIL on two plan items: the feature-matrix row (written) and a
   weight-decay-0 unit test (dropped from the plan: it restated the same ops); a wrong figure
   in a test comment fixed. Code quality APPROVE with findings: F2, F6 (this file), F7 fixed;

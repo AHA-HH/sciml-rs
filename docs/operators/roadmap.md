@@ -345,7 +345,7 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     an epoch with it; the FNO dumps (Adam, Gauss–Newton, L-BFGS) unchanged bit for bit.
     *Needs:* CM0.3, CM0.5. Done 2026-12-02: plan `docs/operators/tasks/CM1.7a.md`;
     `optim/adamw.rs`, `OptimizerConfig::NeuralopAdamW`; parity `tests/parity_adamw{,_f64}.rs`
-    (f32 ≤ 5.1e-8, f64 ≤ 8.8e-17). Complex weights per part (question 1 of the PR).
+    (f32 ≤ 5.1e-8, f64 ≤ 8.8e-17). Complex weights per part, signed off 2026-12-02: (A), per-part second moments for `weights_re` and `weights_im`, as implemented (2.0.0's shared |g|² differs by rel. max 0.4 % after 1 step, 1.3 % after 5, 5.7 % without `correct_bias`); flagged for CM1.8: if training parity misses, (B) becomes its own task.
   - [ ] **CM1.7b AdamW's GaLore options.** `galore_params`, `galore_rank`,
     `galore_update_proj_gap`, `galore_scale` on CM1.7a's AdamW with CM3.6's projector; its
     refresh (CM3.6c's `with_refresh`) moves into the config the optimiser holds (CM3.6c
@@ -368,6 +368,8 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     *Needs:* CM1.5. *Machines:* the VM (cuda).
 - [ ] **CM1.8 Training parity on the 2D Poisson baseline.** The protocol of proposal §5,
   2.0.0 configured to this crate's FNO and at its own defaults. *Needs:* CM1.5, D7.
+  2.0.0's AdamW here keeps a complex weight's second moment per part (CM1.7a, signed off
+  2026-12-02): if training parity misses, 2.0.0's shared |g|² becomes its own task.
   *Machines:* the VM.
 
 ## M2: New building blocks

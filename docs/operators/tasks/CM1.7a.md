@@ -123,6 +123,9 @@ None.
 
 ## Open questions
 
+Question 1 signed off 2026-12-02: (A), per-part second moments for `weights_re` and `weights_im`, as implemented (2.0.0's shared |g|² differs by rel. max 0.4 % after 1 step, 1.3 % after 5, 5.7 % without `correct_bias`); flagged for CM1.8: if training parity misses, (B) becomes its own task.
+
+
 1. Complex parameters: (A, recommended) per component, as above; the departure recorded in
    the feature matrix and CM1.8's protocol. (B) 2.0.0's shared |g|²: needs an optimiser
    that sees `weights_re` and `weights_im` together, which Burn's per-parameter
