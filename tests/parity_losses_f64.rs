@@ -79,7 +79,8 @@ fn fourier_continuation_f64_match_2_0_0() {
 }
 
 /// CM2.4b: `FourierDiff`'s options against `fourier_diff_options_f64`. Ignored: Flex's f64
-/// `rfft` and `cfft` use f32 twiddles (D3 as amended), so this measures that error.
+/// `rfft` and `cfft` use f32 twiddles (D3 as amended). Run, it stops at its first key over
+/// D3, `low_pass1.dx1` (1.5e-7); the configurations with continuation take the f32 bound.
 #[cfg(feature = "flex")]
 #[test]
 #[ignore = "Flex's f64 FFTs use f32 twiddles"]

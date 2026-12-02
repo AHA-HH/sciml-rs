@@ -63,8 +63,8 @@ order, matching 2.0.0 on committed fixtures within D3.
 
 ## Tests that prove it
 
-- Parity (`fourier_diff_options_*`, fields `u<d>` (2, 2, *grid) on the CM1.6c grids 32,
-  16 × 15, 8 × 6 × 5, L = (2, 3, 1.5)), per D = 1–3: `use_fc="Legendre"` and `"Gram"`
+- Parity (`fourier_diff_options_*`, smooth fields `u<d>` (2, 2, *grid) on 32, 24 × 19,
+  10 × 9 × 8, L = (2, 3, 1.5)), per D = 1–3: `use_fc="Legendre"` and `"Gram"`
   (degree 4, 50 points): `dx` orders 1, 2, `dy`, the Laplacian; 1D Legendre degree 3, 21
   points; `low_pass_filter_ratio=0.5` alone and with Legendre; `derivative` at mixed orders
   ((2,), (1, 1), (1, 0, 2)) and `compute_multiple_derivatives` ((1, 2, 3); ((1, 0), (0, 2),

@@ -42,7 +42,8 @@ pub struct FourierContinuation {
     n_additional_pts: usize,
     boundary: Boundary,
     /// The transposed extension matrices already uploaded, per axis length and device, so
-    /// that `extend` builds and uploads each once (shared by clones).
+    /// that `extend` builds and uploads each once (shared by clones). Never evicted: one
+    /// matrix per distinct axis length and device.
     uploaded: Arc<Mutex<Vec<(usize, Tensor<2>)>>>,
 }
 
