@@ -104,7 +104,10 @@ None.
 
 ## Open questions
 
-- The f32 bound with Fourier continuation (sent to the author 2026-12-02). Measured on the
+- The f32 bound with Fourier continuation. Signed off 2026-12-02 by the author: in f32,
+  the use_fc configurations against 2.0.0's f32 fixture within 2e-3, with the control test
+  showing a one-point domain-scaling error fails it; every configuration without
+  continuation stays at D3; the f64 test `#[ignore]`d as in CM1.6c with its error recorded. Measured on the
   fixture: ours against 2.0.0's f32 at most 9.5e-4 (1D `low_pass_legendre` dx2), 2D 1.0e-4,
   3D 8.7e-4; 2.0.0's own f32 against its f64 on the same keys 2e-5 to 1.2e-3 (k² times f32
   rounding on n + 50 points). Recommended and implemented: those configurations within 2e-3

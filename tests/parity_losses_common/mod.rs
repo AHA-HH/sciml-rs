@@ -50,6 +50,7 @@ const LEGENDRE_BOUND_F64: f64 = 1e-11;
 /// points, f32 rounding grows with k² in a second derivative, and 2.0.0's own f32 and f64
 /// differ by up to 1.2e-3 on these keys (ours against its f32: 9.5e-4 at most). A domain
 /// scaled by one point too many is off by about 1e-2 (`fourier_fc_domain_scale_fails_parity`).
+/// Signed off by the author 2026-12-02.
 pub const FC_DIFF_BOUND: f64 = 2e-3;
 
 /// The Poisson point cloud's boundary points, first in the list (`generate_losses.py`).
