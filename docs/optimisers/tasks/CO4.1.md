@@ -1,6 +1,7 @@
 # CO4.1 The matrix
 
-Started 2026-12-02 on `optimisers/co4-1` (plan only so far: no code, no runs). Roadmap:
+Started 2026-12-02 on `optimisers/co4-1`. Plan approved by the author 2026-12-02 with D14
+taken (reduced form); code written the same day; runs pending (below). Roadmap:
 "**CO4.1 The matrix.** Adam, GN (D1), L-BFGS (D5), SOAP (D6), seeds 42–46 at equal time and
 42–44 at 5,400 s (D2) (reusing CO0.1's Adam and GN runs); `poisson_matrix --by-optimizer`
 extended to the new arms, and its arm labels to the CG cap and the budget …; each arm at
@@ -142,10 +143,10 @@ literals that exist (`WEIGHT_DECAY`, `GN_WEIGHT_DECAY`, `LBFGS_WEIGHT_DECAY`, `E
    as well, so the runs do not depend on the literals.
 2. **`examples/predict/poisson_matrix.rs`** (`--by-optimizer`): `optimizer_arm` labels
    L-BFGS and SOAP runs (today both fall through to "Adam", since only `gauss_newton()` is
-   checked), the CG cap, the weight decay and the budget: e.g. `Adam wd1e-4 E500`, `Adam
-   wd0 E915`, `GN200-D c150 μ0 2952s`, `L-BFGS H10-I20 μ1e-4 5400s`, `SOAP f10 wd0 E491`.
-   The budget is `time_budget_s` where the arm stops on it (GN, L-BFGS) and `epochs` where
-   a schedule spans them (Adam, SOAP), so CO0.1's runs group without separate calls. Its
+   checked), the CG cap, the weight decay and the budget: e.g. `Adam wd0.0001 E500`, `Adam
+   wd0 E915`, `GN200-D c150 wd0 2952s`, `L-BFGS H10-I20 wd0.0001 5400s`, `SOAP lr0.001
+   f10 wd0 5400s`. The budget is `time_budget_s` when set (GN, L-BFGS, SOAP), else the
+   epochs (Adam), so CO0.1's runs group without separate calls. Its
    `optimizer_arms` test extended with each new label. The table and the plots of error 4
    against time, updates and passes are otherwise the existing ones.
 3. **`docs/optimisers/co0_1_runs.sh`**: an optional last field per spec for the weight
@@ -156,9 +157,9 @@ literals that exist (`WEIGHT_DECAY`, `GN_WEIGHT_DECAY`, `LBFGS_WEIGHT_DECAY`, `E
 4. **Only with D14:** `examples/train/burgers.rs` takes `lbfgs` and `soap` (the allowed
    list, `Literals.lbfgs` with D5's settings at the full batch `data_cfg.n_train`,
    `Literals.soap` with D6's, the run-name tags `_lbfgs` and `_soap` as in
-   `train_poisson`); `docs/optimisers/co1_3_runs.sh` (on #169's branch) gains the cells
-   `l0`, `l1`, `s1`, `s0`. CO4.1's Burgers stage waits for #169's merge, or the script
-   change goes on that branch (question 4).
+   `train_poisson`); `docs/optimisers/co1_3_runs.sh` gains the cells `l0`, `l1`, `s1`,
+   `s0` on this branch after #169 merges (the author, question 4), so stage 3 waits for
+   that merge.
 5. **`docs/optimisers/results/CO4.1.md`**, from the runs: the matrix tables (by
    `poisson_matrix --by-optimizer`), the verdicts, the stability table (below), the D13
    split, and (D14) the Burgers table.
@@ -309,11 +310,34 @@ which arms O5 keeps (the author, after O4's gate).
   on Burgers all four untuned for that problem.
 - The 2D objective: no effect (examples' defaults and the library unchanged).
 
+## Outcome so far (2026-12-02)
+- Changes 1–4 written, but for `co1_3_runs.sh`'s Burgers cells, which wait for #169.
+- `poisson_matrix`'s `optimizer_arms` test passes with every new label.
+- The run script: `bash -n` and the dry run (stub `cargo`, binary and `nvidia-smi`) pass. Every spec's
+  variables reached the binary; `WEIGHT_DECAY`, `GN_CG_MAX_ITERS` and `LBFGS_WEIGHT_DECAY`
+  set in the calling shell did not; absent weight-decay fields left today's values; five
+  malformed specs were FAILED.
+- Constraint 1: release builds of this branch and `origin/main` (`683a248`) save
+  byte-identical `train_cfg.json`, `model_cfg.json` and `data_cfg.json` for
+  `train_poisson -- 0 129 64` with nothing set, `train_burgers` with nothing set and with
+  `RECIPE=petscml`. `OPTIMIZER=lbfgs` differs only in `history_size` 10 and `max_eval` 25 (D5).
+- Burgers flex smoke runs, `RECIPE=petscml EPOCHS=2`: L-BFGS (two steps, 25 and 22 closure
+  evaluations, Φ 0.511 → 0.0067, `lbfgs_steps.csv` written) and SOAP; a SOAP run (seed 43,
+  `EPOCHS=30`) stopped after its epoch-25 checkpoint and resumed to epoch 30.
+
 ## Pending runs
-None yet: plan only. The code (Changes 1–4) is written after the author's go on this plan
-and D14, then the stages run at the author's go.
+Stage 1 (Poisson at B), at the author's go; per the author, after CO1.4's stages 1–2 on the
+VM. Then stage 2 (question 2 first), then stage 3 once #169 is merged and its cells are
+added.
 
 ## Open questions
+Answered by the author 2026-12-02 (through the orchestrator): (1) D14 taken in the reduced
+form (roadmap D14); (2) the stage 2 trim is asked after stage 1; (3) CO1.4's stages 1–2 run
+on the VM first, then CO4.1; (4) the Burgers cells go on this branch after #169 merges;
+(5) the two pilot cells are reused. The author also asked for a follow-up line in the
+roadmap (CO0.6: `--resume` of a finished run panics at `save_weights`). The questions as
+put:
+
 1. **D14, Burgers in O4.** Recommendation: **take it, in the reduced form above**: L-BFGS
    and SOAP at μ / weight decay 0 and 1e-4, seeds 42–46, at T only, the Adam and GN arms
    reused from CO1.3's equal-time cells (C0, C1, G0, G1). Why: it costs about 7 GPU-h and

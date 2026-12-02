@@ -89,7 +89,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D11 | O1's Adam arms | AdamW, lr 1e-3 halved every 100 epochs, batch 20, 500 epochs, ε 1e-8, weight decay 1e-4 (A1) and 0 (A0); our Adam (coupled L2) at 0 and 1e-4 as two more cells | – | CO1.1 | signed off 2026-11-25: as recommended, the coupled-Adam cells included |
 | D12 | O1's Gauss–Newton arm | full batch, CG cap 100, Phase 10's damping, the Hutchinson diagonal (fixed, not D1's), μ = 0 (G0) and 1e-4 (G1); G0-200, G0 at batch 200 | – | CO1.2 | signed off 2026-11-25: as recommended, G0-200 included |
 | D13 | Weight decay as a factor in O4 | every arm at weight decay 0 and 1e-4 (D3 and D6 widened); doubles O4's cost | – | CO2.1, CO3.3, CO4.1 | signed off 2026-11-25: every arm at weight decay 0 and 1e-4 |
-| D14 | Burgers in O4 | the four arms on O1's Burgers setting, equal time, seeds 42–46 | – | CO4.1 | open |
+| D14 | Burgers in O4 | the four arms on O1's Burgers setting, equal time, seeds 42–46 | CO4.1 | CO4.1 | signed off 2026-12-02: taken in CO4.1's reduced form (its plan, question 1): L-BFGS and SOAP at weight decay 0 and 1e-4, seeds 42–46, at T = 1,198.9 s, the Adam and Gauss–Newton arms reused from CO1.3's equal-time cells (C0, C1, G0, G1) |
 
 ## O0: Re-baseline on Burn 0.23
 
@@ -140,6 +140,12 @@ set; D1 put to the author; where a Gauss–Newton step's time goes.
   onto `examples/train/common.rs`, which reads the commit at the start). *Done when:* a
   test exports a collided directory with its true start time. *Needs:* CO0.4.
   *Machines:* the Mac.
+- [ ] **CO0.6 Refuse `--resume` of a finished run.** `--resume` of a run that has already
+  trained all its epochs panics at `save_weights` (the weights file exists) in every training
+  example (found by laplace3d CL4.3, #203; recorded by the author 2026-12-02, no fix in
+  CO4.1). It should refuse with a clear message, or do nothing. *Done when:* a test resumes
+  a finished run directory and gets the message (or no change to the directory), not a
+  panic. *Needs:* –. *Machines:* the Mac.
 
 ## O1: The Burgers replication and the Darcy extension
 
