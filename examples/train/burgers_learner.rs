@@ -28,9 +28,9 @@ use sciml_rs::neural_operators::{
         base_dataset::DatasetConfig,
         burgers::{BurgersConfig, load_burgers_uniform},
     },
-    models::fno::FNOConfig,
+    models::fno::{FNO, FNOConfig},
     runs::RunDir,
-    training::{config::TrainingConfig, trainer::build_training_components},
+    training::{config::TrainingConfig, trainer::build_components},
 };
 use std::path::Path;
 
@@ -63,28 +63,15 @@ fn main() {
         train_data.inputs().shape()[1]
     );
 
-    let model_cfg = FNOConfig {
-        modes: vec![16],
-        hidden_channels: 64,
-        data_channels: 1,
-        out_channels: 1,
-        n_layers: 4,
+    let model_cfg = FNOConfig::new(vec![16], 1, 1)
+        .with_hidden_channels(64)
+        .with_n_layers(4)
         // None keeps the Li et al. U(0, 1/(I·O)) spectral init; the zero-mean
         // alternatives are SpectralInit::Normal and SpectralInit::SymmetricUniform
-        spectral_init: None,
+        .with_spectral_init(None)
         // No domain padding: Burgers is periodic, and Li et al.'s fourier_1d.py
         // does not pad either
-        padding: None,
-        activation: None,
-        // 2.0.0's block options (library CM1.3b); None keeps today's block
-        fno_skip: None,
-        channel_mlp: None,
-        norm: None,
-        preactivation: None,
-        lifting_channel_ratio: None,
-        projection_channel_ratio: None,
-        positional_embedding: None,
-    };
+        .with_padding(None);
 
     // 100 epochs, fewer than `train_burgers`' 500, so a TUI run finishes
     // quickly. Same metric as `train_burgers`, but after fewer epochs, so the
@@ -98,9 +85,8 @@ fn main() {
 
     // Same model, Adam optimizer, cosine schedule and loaders as the
     // hand-written loop.
-    let c = build_training_components::<3, 2, _>(
-        &model_cfg, &train_cfg, train_data, test_data, &device,
-    );
+    let c =
+        build_components::<FNO<3>, 3, 2, _>(&model_cfg, &train_cfg, train_data, test_data, &device);
 
     // The configs go in before training so a run stopped early is still described.
     let run = RunDir::create(

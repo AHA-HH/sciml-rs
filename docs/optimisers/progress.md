@@ -206,6 +206,79 @@ template:
 - Follow-ups: CO1.2 (the `SEED` and `TIME_BUDGET_S` variables and the shared example
   helpers, added to its line); CO1.5 (split `trainer.rs`'s tests).
 
+## 2026-11-25: CO0.1 Reference arms on Burn 0.23 (code and run plan; runs pending)
+- Done: the run plan (`docs/optimisers/tasks/CO0.1.md`): Adam on seeds 42–46 at 500
+  epochs (giving the equal-time budget B), Adam on 42–44 at the long budget, GN200-D at
+  μ = 0 with CG caps 50 and 150 on seed 42 at both budgets, then the chosen cap on 43–46
+  and 43–44; about 13.2 GPU-hours, 8 h wall on two A100s if the side-by-side checks hold.
+  `EPOCHS` in `train_poisson` for Adam runs only: Adam's long budget is E = round(5,400 ×
+  500 / B) epochs, the cosine schedule spanning them, since a time budget would cut the
+  schedule. The run script `docs/optimisers/co0_1_runs.sh` (Phase 7's pattern).
+- Tests: with `EPOCHS` unset, `train_cfg.json`, `model_cfg.json` and `data_cfg.json` byte
+  for byte equal to `origin/main`'s binary (flex, `-- 0 129 64`); `EPOCHS=3` saved as
+  `epochs: 3`; with `OPTIMIZER=gauss-newton` it panics.
+- Checks: ran fmt, clippy (lib, examples, all targets), `cargo test`, `cargo doc`, `bash -n`
+  on the script; pending: every VM run (stages 1–3 of the plan).
+- Decisions: none signed off; D1 is proposed after stage 2.
+- Review: plan review FAIL → fixed (the shared build cache could swap the binary between
+  specs: the script now runs its own copies); code quality APPROVE, findings 4.1, 4.2, 7.1,
+  7.2 fixed, the rest in the PR.
+- Adam and Gauss–Newton: unchanged bit for bit (configs identical with `EPOCHS` unset; the
+  example's configs are its only input to training).
+- Follow-ups: `poisson_matrix --by-optimizer` labels arms by batch and preconditioner only
+  (cap and budget merge); CO4.1's extension of the tool covers it.
+
+## 2026-11-26: CO0.1 stage 1 (Adam at equal time)
+- Done: Adam on seeds 42–46, 500 epochs, on the VM; `docs/optimisers/results/CO0.1.md`.
+  Error 4 1.029e-2 [9.637e-3–1.105e-2] (seeds 42–44: 1.055e-2 against the fork's 1.061e-2);
+  training 2,949 s against the fork's 859 s, 3.4× slower, which a bisect puts on the move
+  to Burn 0.23 (#119). B = 2,952 s, E = 915. Seed 46 data-parallel on both GPUs: 2.09× the
+  one-GPU time.
+- Tests: none new.
+- Checks: ran `poisson_matrix --by-optimizer` on the five runs (the table); pending stages
+  2 and 3.
+- Decisions: D2 amended 2026-11-25 by the author (keep 5,400 s); pairing accepted
+  2026-11-26 by the author; D1 after stage 2.
+- Review: –
+- Adam and Gauss–Newton: not touched.
+- Follow-ups: CO0.3 (the Adam step profile); `git_commit()` reads HEAD at the end of a run,
+  so a checkout moved mid-run records the wrong commit (seeds 42 and 44): a question for the
+  PR.
+
+## 2026-11-26: CO0.1 stage 2 (Gauss–Newton on seed 42; Adam at the long budget)
+- Done: GN200-D at μ = 0, seed 42, caps 50 and 150, at B and at 5,400 s; Adam at 915
+  epochs on seeds 42 and 43; `docs/optimisers/results/CO0.1.md`. Error 4 on seed 42:
+  at equal time Adam 9.637e-3, GN cap 50 6.129e-3, cap 150 5.846e-3; at the long budget
+  Adam 8.585e-3, cap 50 4.579e-3, cap 150 2.469e-3. The first long GN pair shared a run
+  directory (same name, same second) and was void; rerun at the author's go.
+- Tests: none new.
+- Checks: after merging `origin/main` (CO1.2's `common::training_config`; `EPOCHS` moved
+  into `Literals`): fmt, clippy (lib, examples, all targets), `cargo test`, `cargo doc` pass.
+- Decisions: D1 proposed (cap 150); the long GN rerun, the author, 2026-11-26.
+- Review: –
+- Adam and Gauss–Newton: not touched (the merge keeps main's code with `EPOCHS` unset).
+- Follow-ups: CO0.4 (the commit read at run start; one directory per run).
+
+## 2026-11-27: CO0.1 stage 3; CO0.1 done
+- Done: GN200-D at μ = 0, cap 150 (D1) on seeds 43–46 at B and 43–44 at 5,400 s; Adam
+  seed 44 at 915 epochs; the final tables in `docs/optimisers/results/CO0.1.md`. Error 4,
+  mean [min–max]: at equal time Adam 1.029e-2 [9.64e-3–1.105e-2], GN 6.341e-3
+  [4.48e-3–1.008e-2] (GN lower on 4 of 5 seeds, level on 45); at 5,400 s Adam 9.160e-3,
+  GN 4.044e-3 (lower on all three). No NaN in any valid run; three GN runs (cap 50 on
+  seed 42 at both budgets, cap 150 on seed 43 at 5,400 s) have trial points whose φ
+  overflowed to inf (1, 33 and 24 steps), all rejected (audit of 2026-11-27, results
+  "Stability, every run"). Same-seed GN runs on cuda
+  agree only to f32's last digits after the first step, and diverge from there (seed 43's
+  long run ended above its equal-time run).
+- Tests: none new.
+- Checks: none since the merge (docs only).
+- Decisions: D1 signed off 2026-11-26, cap 150 (given with stage 3's go through the
+  coordinating session; the PR asks the author to confirm); GN pairing accepted with it.
+- Review: –
+- Adam and Gauss–Newton: not touched.
+- Follow-ups: CO0.3, CO0.4 (roadmap lines); for CO4.1, GN's run-to-run spread on cuda
+  (results, stage 3).
+
 ## 2026-11-26: CO1.2 Gauss–Newton on Burgers and Darcy
 - Done: `train_burgers` and `train_darcy` take `OPTIMIZER=adam|adamw|gauss-newton`, the
   `GN_*` variables with D12's literals (full batch, CG cap 100, the Hutchinson diagonal, 10
@@ -237,6 +310,96 @@ template:
 - Follow-ups: CO1.3 (long-budget `EPOCHS`, G0-200's `EPOCHS` cap, grouping by config) and
   CO1.4 (full-batch Darcy on one A100), in their roadmap lines.
 
+## 2026-11-27: CO0.4 Run provenance: the commit at the start, one directory per run
+- Done: `train_burgers`, `train_darcy` and `train_poisson` read the commit first thing in
+  `main` (before the session, new or `--resume`) and carry it in `common::Measured` to
+  `costs.json`; a resumed run records the resuming session's commit, as before.
+  `RunDir::create` makes `<name>_<unix_secs>` with `create_dir` and on `AlreadyExists`
+  takes `<name>_<unix_secs>_<k>`, k = 1, 2, …; names are unchanged unless two collide.
+- Tests: `runs::tests::create_twice_in_one_second_gives_two_directories` (three creates
+  at one second: `run_100`, `run_100_1`, `run_100_2`).
+- Checks: fmt, clippy (lib, examples, all targets, datagen all targets), `cargo test` (533
+  passed), `cargo test --features datagen` (620 passed), `cargo doc` pass.
+- Decisions: none; question for sign-off: the collided name's form (CO0.5 (1)).
+- Review: plan review PASS with advisories (resume records the resuming commit, in the
+  PR; `start_ms` follow-up, CO0.5); code quality APPROVE with findings (F1 `start_ms`,
+  CO0.5 and the PR's question; F2 the full path to `git_commit` kept to leave
+  `poisson.rs`'s imports to CO2.1; F3 as the plan review's advisory; F4 CO0.5 (2)).
+- Adam and Gauss–Newton: unchanged bit for bit: `EPOCHS=2 train_burgers` on flex at
+  `655fabc` and `fd05eb9`: configs and `plots.png` equal, `metrics.csv` equal but
+  `epoch_time_s`, `costs.json` equal but the times and the commit, `model_weights.bpk`
+  equal but Burn's random `param_id`s in its header (bytes 97–1710).
+- Follow-ups: CO0.5 (`start_ms` on a collided name; `train_poisson3d`'s commit).
+
+## 2026-11-27: CO2.1 The L-BFGS arm
+- Done: `OptimizerConfig::Lbfgs(LbfgsArm)` (Burn's `LBFGSConfig`, lr 1, μ);
+  `training/lbfgs.rs`, `train_epoch_lbfgs`: one `LBFGS::step` per epoch on the full batch
+  (D4, more than one batch panics), its closure `FnoResidual`'s Φ plus ½μ‖θ‖² when μ > 0
+  (D3, D13); `lbfgs_steps.csv` (Φ before and after, passes = closure evaluations, D7);
+  the checkpoint's fifth section (Adam and Gauss–Newton files unchanged); `OPTIMIZER=lbfgs`
+  in `train_poisson` (strong Wolfe, history 100, `max_iter` 20, μ 0; `LBFGS_HISTORY`,
+  `LBFGS_MAX_ITER`, `LBFGS_MAX_EVAL`, `LBFGS_WEIGHT_DECAY`, `TIME_BUDGET_S`; run name
+  `_lbfgs`); `costs.json` steps and passes. Results in `docs/optimisers/tasks/CO2.1.md`.
+- Tests: eight new (convergence, pass counts, the μ term, mini-batch and replica refusals,
+  config round trip, step-file sums, a bit-exact resume through the training loop).
+- Checks: fmt, the three clippy runs, `cargo test`, `cargo doc`, datagen clippy and tests
+  pass; the new tests and `gpu_parity` with `--features metal` pass. Flex smoke run (Φ 0.54 →
+  0.019 in 3 epochs) and a `kill -9` resume of a 27-epoch run, bit for bit.
+- Decisions: none taken; questions for D5/CO2.2: `max_eval` (Burn's default stalls strong
+  Wolfe at `max_iter` ≤ 2) and the uncounted inner iterations.
+- Review: plan review PASS (advisories fixed: a doc line, the plan's record of the runs, the
+  constraint-1 comparison re-run on the final code); code quality APPROVE with findings
+  (F2, F5's shadowing, F6, F7, F9 fixed; F1, F3, F4, F8 deferred; F10 kept, as a named
+  struct would be dead code in two examples).
+- Adam and Gauss–Newton: unchanged bit for bit: `train_poisson` Adam and Gauss–Newton runs on
+  flex at `655fabc` and `bc1b290`, every run file compared (checkpoints decoded, `ParamId`s
+  aside).
+- Follow-ups: CO2.2's line (`max_eval` per cell; whether updates are needed); CO3.3's line
+  (the code-quality review's F1, F3, F4, F8).
+
+## 2026-11-27: CO1.5 Split `trainer.rs`'s tests
+- Done: `training/trainer.rs`'s inline `mod tests` moved to `training/trainer/tests.rs`
+  (`#[cfg(test)] mod tests;` left behind); `trainer.rs` 2,181 → 756 lines. The body is
+  unchanged but for the dedent and rustfmt's rejoined lines; the raw JSON string's bytes kept.
+- Tests: the 26 `training::trainer::tests` names, with and without `datagen`, equal before
+  and after (list in `docs/optimisers/tasks/CO1.5.md`); all 26 pass.
+- Checks: fmt, clippy (lib, examples, all targets, datagen all targets), `cargo test` (556
+  passed), `cargo test --features datagen` (643 passed), `cargo doc` pass; metal not run (no
+  backend-sensitive code).
+- Decisions: none.
+- Review: plan review PASS, no findings; code quality APPROVE, no blockers (F1–F3,
+  test-content changes outside "unchanged", in CO1.6).
+- Adam and Gauss–Newton: not touched (no code outside `#[cfg(test)]` changed).
+- Follow-ups: CO1.6 (optional: the tests' submodules, `train_built` into the tests,
+  shared fixtures).
+
+## 2026-11-27: CO0.3 Cost profile of an Adam step; CO0.3 done
+- Done: `examples/profile/adam_profile.rs`: CO0.1's Adam setting (stage 3, s = 64, p = 0,
+  batch 20), the library's `train_epoch`, `evaluate` and `save_checkpoint` timed, then a
+  copy of `train_epoch`'s loop timed by phase (loader, forward and loss, metrics, backward,
+  scheduler, optimiser update, the epoch's host reads), unsynced (host) and synced
+  (device). Its `bc26896` version builds on `main` and at `4541f02` (the fork); the fork
+  build copies it in on the VM (plan, "VM runs"); since CM0.6 the branch calls
+  `build_components`. VM runs A, B, C (alone, GPU 0): epoch 6.051 s on Burn 0.23 against
+  1.699 s on the fork (3.56×); no host–device overlap on either (host-bound, or blocking
+  per phase); forward 3.36×, backward 3.32×, update
+  4.13×, evaluation 2.97×, checkpoint 1.02×; TF32 on 5.766 s against 5.705 s off.
+  `docs/optimisers/results/CO0.3.md`.
+- Tests: `rows_by_hand` (the per-phase table), `create_output_makes_missing_parents`.
+- Checks: fmt, the three clippy runs, `cargo test`, `cargo doc` pass. Smoke on the Mac
+  (metal; not results): runs to its report on both builds; inline copy −5.3 % (Burn 0.23)
+  and −0.0 % (fork) against `train_epoch`.
+- Decisions: none.
+- Review: plan review FAIL on the VM commands (environment outside tmux; run C's
+  `cubek.toml` restored before the run), fixed; code quality APPROVE with findings (the
+  faithful line made conditional, phase arrays sized by `N_PHASES`, `Library` built once,
+  a comment; named phase indices and a shared `examples/profile/common.rs` left, the
+  latter because the fork build would need two files).
+- Adam and Gauss–Newton: not touched (no library code).
+- Follow-ups: the candidate fixes in `docs/optimisers/results/CO0.3.md` (kernel launch
+  counts, fusion settings, a fused Adam, upstream report), none taken; each would move
+  CO0.1's equal-time budget, so a new task needs the author's go.
+
 ## 2026-11-29: CO1.3 The Burgers 2 × 2 (stages 1 and 2 of 3)
 - Done: the plan and `docs/optimisers/co1_3_runs.sh` (#169, draft); stages 1 and 2 on the
   VM, 2026-11-27: the seven cells at equal time, seeds 42–46, 35 runs, T = 1,198.9 s
@@ -249,7 +412,8 @@ template:
   against its cell.
 - Checks: `bash -n` on the script; the side-by-side check 0.12 % (3 % allowed). Pending:
   stage 3, the long budget (seeds 42–44).
-- Decisions: open question 2 of the plan (drop G1 and C1 from stage 3?) for the author.
+- Decisions: stage 3 without G1 and C1 (the author, 2026-12-02; a departure from D2 and
+  §3.1, recorded in the roadmap's CO1.3 line), on their plateaus at equal time.
 - Review: plan review PASS with findings (fixed but two, in the PR); no code-quality
   review (no code).
 - Adam and Gauss–Newton: not touched (no library or example code).

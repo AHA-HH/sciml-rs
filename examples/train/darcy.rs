@@ -28,11 +28,11 @@ use sciml_rs::neural_operators::{
         base_dataset::DatasetConfig,
         darcy::{DarcyConfig, load_darcy_uniform},
     },
-    models::fno::FNOConfig,
+    models::fno::{FNO, FNOConfig},
     runs::RunDir,
     training::{
         config::TrainingConfig,
-        trainer::{build_training_components, train_components},
+        trainer::{build_components, train_components},
     },
 };
 use std::path::Path;
@@ -51,30 +51,21 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, DarcyConfig) {
     // back to Bluestein's algorithm.
     let dataset_cfg = DarcyConfig::new(data_cfg.clone(), 5);
 
-    let model_cfg = FNOConfig {
+    let model_cfg = FNOConfig::new(
         // Two entries so a 2D FNO model. Same code path as Burgers' vec![16]
-        modes: vec![12, 12],
-        hidden_channels: 32,
-        data_channels: 1,
-        out_channels: 1,
-        n_layers: 4,
-        // None keeps the Li et al. U(0, 1/(I·O)) spectral init; the zero-mean
-        // alternatives are SpectralInit::Normal and SpectralInit::SymmetricUniform
-        spectral_init: None,
-        // Darcy is non-periodic, so pad the domain with 9 zero cells at the end
-        // of each axis before the spectral layers (cropped after), as Li et al.'s
-        // fourier_2d.py does. The padded 94 x 94 grid is not a power of two
-        padding: Some(9),
-        activation: None,
-        // 2.0.0's block options (library CM1.3b); None keeps today's block
-        fno_skip: None,
-        channel_mlp: None,
-        norm: None,
-        preactivation: None,
-        lifting_channel_ratio: None,
-        projection_channel_ratio: None,
-        positional_embedding: None,
-    };
+        vec![12, 12],
+        1,
+        1,
+    )
+    .with_hidden_channels(32)
+    .with_n_layers(4)
+    // None keeps the Li et al. U(0, 1/(I·O)) spectral init; the zero-mean
+    // alternatives are SpectralInit::Normal and SpectralInit::SymmetricUniform
+    .with_spectral_init(None)
+    // Darcy is non-periodic, so pad the domain with 9 zero cells at the end
+    // of each axis before the spectral layers (cropped after), as Li et al.'s
+    // fourier_2d.py does. The padded 94 x 94 grid is not a power of two
+    .with_padding(Some(9));
 
     let default_seed = TrainingConfig::new().seed;
     let seed = common::env_var("SEED").unwrap_or(default_seed);
@@ -96,6 +87,7 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, DarcyConfig) {
             adjoint_check_every: 10,
         },
         hybrid_adam_epochs: None,
+        lbfgs: None,
     };
     let train_cfg = common::training_config(&["adam", "adamw", "gauss-newton"], seed, &lit);
 
@@ -123,6 +115,8 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, DarcyConfig) {
 }
 
 fn main() {
+    // the commit at the start: the checkout may move during the run (CO0.4)
+    let git_commit = sciml_rs::neural_operators::utils::backend::git_commit();
     let device = Device::default().autodiff();
     println!("device: {device:?}");
 
@@ -165,9 +159,8 @@ fn main() {
         .as_ref()
         .map_or((0.0, 0), |ck| (ck.state.training_time_s, ck.state.resumes));
     let train_start = Instant::now();
-    let components = build_training_components::<4, 3, _>(
-        &model_cfg, &train_cfg, train_data, test_data, &device,
-    );
+    let components =
+        build_components::<FNO<4>, 4, 3, _>(&model_cfg, &train_cfg, train_data, test_data, &device);
     let (model, _) = train_components(
         components,
         Some(&normalizers.y),
@@ -192,6 +185,7 @@ fn main() {
             device: format!("{device:?}"),
             num_params: model.num_params(),
             resumes,
+            git_commit,
         },
     );
 

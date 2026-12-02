@@ -7,12 +7,15 @@
 //! (real, imaginary). Each map entry names one such array, the Burn path it goes to (as
 //! `ModuleSnapshot::collect` names it) and which part of it to take.
 //!
-//! A parameter whose layout differs from the crate's is converted when the fixture is
-//! loaded, into `Fixture::replaced` (2.0.0's centred spectral weights: CM1.2's
-//! `centred_conv.rs`, D5).
+//! A parameter whose layout differs from the crate's is converted for one load: the caller
+//! passes [`load_into`] the [`Conversion`]s, the fixture itself is never changed (2.0.0's
+//! centred spectral weights: CM1.2's `centred_conv.rs`, D5).
 //!
-//! The reference models beside this file (`fno1d.rs`, `legacy_conv.rs`) are included only by
-//! the test binaries that use them, with `#[path]`, so no binary compiles dead code.
+//! The reference layers beside this file (`biased_conv.rs`, `legacy_conv.rs`,
+//! `centred_conv.rs`) are included only by the test binaries that use them, with `#[path]`,
+//! so no binary compiles dead code; the FNO family's shared map pieces are `fno_map.rs`,
+//! included the same way (library CM1.5a).
+//! 2.0.0's centred spectral weights as corners (`centred_to_corners`) are here.
 
 use std::{collections::BTreeMap, path::Path};
 
@@ -21,8 +24,7 @@ use burn::{
     store::{ModuleSnapshot, PathFilter, bridge},
     tensor::TensorData,
 };
-use ndarray::{ArrayD, Axis};
-use ndarray_npy::NpzReader;
+use ndarray::{ArrayD, Axis, Slice, concatenate};
 use sciml_rs::neural_operators::data::io::readers::npz::NpzFileReader;
 
 /// D3's bound in f32: relative max error ≤ 1e-5 (roadmap, signed off 2026-11-25).
@@ -71,20 +73,48 @@ impl Precision {
             Precision::F64 => D3_F64,
         }
     }
+
+    /// The fixture name's suffix, `f32` or `f64`.
+    pub fn suffix(self) -> &'static str {
+        match self {
+            Precision::F32 => "f32",
+            Precision::F64 => "f64",
+        }
+    }
+}
+
+/// A fixture parameter converted for one load (D5).
+pub struct Conversion {
+    /// Its 2.0.0 name, without `param.`.
+    pub from: String,
+    /// The parts that replace it, each a name the map can take (no other parameter's) and
+    /// its array.
+    pub parts: Vec<(String, ArrayD<f64>)>,
+}
+
+impl Conversion {
+    /// `from` replaced by one array under its own name (a layout change, no split).
+    #[allow(
+        dead_code,
+        reason = "every parity binary includes this harness; only layouts converted at load use it"
+    )]
+    pub fn whole(from: &str, array: ArrayD<f64>) -> Self {
+        Self {
+            from: from.to_owned(),
+            parts: vec![(from.to_owned(), array)],
+        }
+    }
 }
 
 /// An open fixture.
 pub struct Fixture {
     /// The fixture's file stem, `<config>_<dtype>`.
-    pub(crate) name: String,
+    name: String,
     reader: NpzFileReader,
-    /// The 2.0.0 parameter names, `param.` stripped (as replaced, if any).
-    pub(crate) params: Vec<String>,
+    /// The 2.0.0 parameter names, `param.` stripped.
+    params: Vec<String>,
     /// The fixture's precision.
     pub precision: Precision,
-    /// Converted arrays, by full key (`param.…`), read before the file's: a layout
-    /// converted at load (D5) is put here, with `params` updated to match.
-    pub(crate) replaced: BTreeMap<String, ArrayD<f64>>,
 }
 
 impl Fixture {
@@ -97,6 +127,18 @@ impl Fixture {
             .join("tests/fixtures/parity")
             .join(format!("{name}.npz"));
         Self::open_path(&path)
+    }
+
+    /// Opens `<stem>_f32` or `<stem>_f64`, by `precision`.
+    ///
+    /// # Panics
+    /// As [`open`](Self::open).
+    #[allow(
+        dead_code,
+        reason = "every parity binary includes this harness; some open fixtures by full name"
+    )]
+    pub fn open_as(stem: &str, precision: Precision) -> Self {
+        Self::open(&format!("{stem}_{}", precision.suffix()))
     }
 
     /// Opens the fixture at `path`; its precision comes from the file stem's suffix.
@@ -113,12 +155,8 @@ impl Fixture {
             panic!("fixture {name}: name must end in _f32 or _f64");
         };
         let reader = NpzFileReader::new(path).unwrap_or_else(|e| panic!("fixture {name}: {e}"));
-        // NpzFileReader keeps its names private; the index is cheap to read twice.
-        let params = std::fs::File::open(path)
-            .map_err(|e| e.to_string())
-            .and_then(|f| NpzReader::new(f).map_err(|e| e.to_string()))
-            .and_then(|mut npz| npz.names().map_err(|e| e.to_string()))
-            .unwrap_or_else(|e| panic!("fixture {name}: {e}"))
+        let params = reader
+            .names()
             .iter()
             .filter_map(|n| n.strip_prefix(PARAM_PREFIX).map(str::to_owned))
             .collect();
@@ -127,7 +165,6 @@ impl Fixture {
             reader,
             params,
             precision,
-            replaced: BTreeMap::new(),
         }
     }
 
@@ -136,9 +173,6 @@ impl Fixture {
     /// # Panics
     /// If the fixture has no such array.
     pub fn array(&mut self, key: &str) -> ArrayD<f64> {
-        if let Some(a) = self.replaced.get(key) {
-            return a.clone();
-        }
         self.reader
             .read_field(key)
             .unwrap_or_else(|e| panic!("fixture {}: {e}", self.name))
@@ -169,6 +203,35 @@ impl Fixture {
             a.ndim()
         );
         Tensor::from_data(self.data(&a), device)
+    }
+
+    /// The complex array `key` (a trailing (re, im) axis of 2) as its real and imaginary
+    /// parts, rank-`R` tensors on `device` in the fixture's precision.
+    ///
+    /// # Panics
+    /// As [`take`], or if the parts are not of rank `R`.
+    #[allow(
+        dead_code,
+        reason = "every parity binary includes this harness; only the GaLore ones read complex arrays"
+    )]
+    pub fn complex_tensor<const R: usize>(
+        &mut self,
+        key: &str,
+        device: &Device,
+    ) -> (Tensor<R>, Tensor<R>) {
+        let a = self.array(key);
+        let part = |t| {
+            let p = take(a.clone(), t);
+            assert_eq!(
+                p.ndim(),
+                R,
+                "fixture {}: {key} rank {} ≠ {R}",
+                self.name,
+                p.ndim()
+            );
+            Tensor::from_data(self.data(&p), device)
+        };
+        (part(Take::Re), part(Take::Im))
     }
 
     fn data(&self, a: &ArrayD<f64>) -> TensorData {
@@ -210,19 +273,26 @@ pub fn take(a: ArrayD<f64>, take: Take) -> ArrayD<f64> {
     a.index_axis(Axis(last), part).to_owned()
 }
 
-/// Loads `fixture`'s parameters into `module` through `map`.
+/// Loads `fixture`'s parameters into `module` through `map`, each parameter `converted`
+/// names replaced by its parts for this load.
 ///
 /// # Panics
-/// Unless the load is complete in both directions: every fixture parameter is taken by the
-/// map (a complex one by its `Re` and `Im` both, any other once, `Whole` or `Transposed`), every map entry names a
-/// fixture parameter and is applied without error (shapes included), and no module
-/// parameter is left out.
+/// Unless the load is complete in both directions: every fixture parameter (after
+/// conversion) is taken by the map (a complex one by its `Re` and `Im` both, any other
+/// once, `Whole` or `Transposed`), every map entry names such a parameter and is applied
+/// without error (shapes included), and no module parameter is left out; or if a
+/// conversion names a parameter the fixture lacks or gives a part another parameter's name.
 #[allow(
     dead_code,
     reason = "every parity binary includes this harness; some load only part of a module"
 )]
-pub fn load_into<M: ModuleSnapshot>(module: &mut M, fixture: &mut Fixture, map: &[MapEntry]) {
-    load_into_part(module, fixture, map, None);
+pub fn load_into<M: ModuleSnapshot>(
+    module: &mut M,
+    fixture: &mut Fixture,
+    map: &[MapEntry],
+    converted: &[Conversion],
+) {
+    load_into_part(module, fixture, map, converted, None);
 }
 
 /// As [`load_into`], but only the module parameters `filter` selects must be loaded (all of
@@ -235,15 +305,33 @@ pub fn load_into_part<M: ModuleSnapshot>(
     module: &mut M,
     fixture: &mut Fixture,
     map: &[MapEntry],
+    converted: &[Conversion],
     filter: Option<PathFilter>,
 ) {
     let name = fixture.name.clone();
+    let mut params = fixture.params.clone();
+    let mut arrays: BTreeMap<&str, &ArrayD<f64>> = BTreeMap::new();
+    for Conversion { from, parts } in converted {
+        let i = params
+            .iter()
+            .position(|p| p == from)
+            .unwrap_or_else(|| panic!("fixture {name}: no parameter `{from}` to convert"));
+        params.remove(i);
+        for (part, a) in parts {
+            assert!(
+                !params.contains(part),
+                "fixture {name}: conversion part `{part}` shadows a parameter"
+            );
+            arrays.insert(part, a);
+            params.push(part.clone());
+        }
+    }
+
     let mut parts: BTreeMap<&str, Vec<Take>> = BTreeMap::new();
     for &(from, _, part) in map {
         parts.entry(from).or_default().push(part);
     }
-    let unmapped: Vec<&str> = fixture
-        .params
+    let unmapped: Vec<&str> = params
         .iter()
         .map(String::as_str)
         .filter(|p| !parts.contains_key(p))
@@ -251,6 +339,15 @@ pub fn load_into_part<M: ModuleSnapshot>(
     assert!(
         unmapped.is_empty(),
         "fixture {name}: parameters the map leaves out: {unmapped:?}"
+    );
+    let unknown: Vec<&str> = parts
+        .keys()
+        .copied()
+        .filter(|from| !params.iter().any(|p| p == from))
+        .collect();
+    assert!(
+        unknown.is_empty(),
+        "fixture {name}: map names that are not fixture parameters: {unknown:?}"
     );
     for (from, parts) in &parts {
         let complete = matches!(
@@ -267,7 +364,11 @@ pub fn load_into_part<M: ModuleSnapshot>(
     let tensors: Vec<_> = map
         .iter()
         .map(|&(from, to, part)| {
-            let a = take(fixture.array(&format!("{PARAM_PREFIX}{from}")), part);
+            let a = match arrays.get(from) {
+                Some(&a) => a.clone(),
+                None => fixture.array(&format!("{PARAM_PREFIX}{from}")),
+            };
+            let a = take(a, part);
             bridge::from_data(fixture.data(&a), to.to_owned(), None)
         })
         .collect();
@@ -332,4 +433,74 @@ pub fn assert_parity<const R: usize>(
         "{what}: relative max error {err:.3e} > {tol:.0e}"
     );
     err
+}
+
+/// Asserts `actual` within D3 of `fixture`'s output for its precision, prints the error for
+/// the record and returns it.
+///
+/// # Panics
+/// As [`assert_parity`].
+#[allow(
+    dead_code,
+    reason = "every parity binary includes this harness; some compare parts of an output"
+)]
+pub fn check_d3<const R: usize>(actual: Tensor<R>, fixture: &mut Fixture) -> f64 {
+    let name = fixture.name.clone();
+    let err = assert_parity(actual, &fixture.output(), fixture.precision.d3(), &name);
+    println!("{name}: relative max error {err:.3e}");
+    err
+}
+
+/// 2.0.0's centred spectral weight `a`, `(lead.., K_0, .., K_{d−1}, 2)` with a trailing
+/// (re, im) axis, as the crate's `2^(d−1)` mode corners, in corner order (bit `j` of the
+/// index is axis `j`, CONVENTIONS §5), each `(lead.., m_0, .., m_{d−2}, K_{d−1}, 2)`
+/// (library CM1.2, D5).
+///
+/// On a non-last axis 2.0.0 keeps `K` modes around frequency 0 after `fftshift`: index `i`
+/// is frequency `i − K/2` (integer division), so `K/2` negative and `K − K/2` non-negative
+/// frequencies. Each corner gets `m = K − K/2`: the low corner indices `K/2..K` (frequencies
+/// `0..m`), the high corner indices `K/2 − m..K/2` (frequencies `−m..−1`); for odd `K` that
+/// starts one before 0, and the row is zero, a frequency 2.0.0 does not keep. The last axis
+/// (the real FFT's, frequencies `0..K`) is taken whole.
+///
+/// The corners reproduce 2.0.0 only where the grid's extent is even on every non-last
+/// axis: on an odd extent 2.0.0 applies `fftshift` (not `ifftshift`) again before the
+/// inverse, which moves its output spectrum by one bin.
+///
+/// # Panics
+/// If `a` has fewer than `d + 1` axes or no trailing axis of 2.
+#[allow(
+    dead_code,
+    reason = "every parity binary includes this harness; only the centred layer's use it"
+)]
+pub fn centred_to_corners(a: ArrayD<f64>, d: usize) -> Vec<ArrayD<f64>> {
+    assert!(
+        a.ndim() > d,
+        "centred_to_corners: {} axes for d = {d}",
+        a.ndim()
+    );
+    assert_eq!(a.shape()[a.ndim() - 1], 2, "no trailing (re, im) axis");
+    let lead = a.ndim() - 1 - d;
+    (0..1usize << (d - 1))
+        .map(|corner| {
+            let mut c = a.clone();
+            for j in 0..d - 1 {
+                let axis = Axis(lead + j);
+                let k = c.shape()[lead + j];
+                let half = k / 2;
+                c = if corner >> j & 1 == 0 {
+                    c.slice_axis(axis, Slice::from(half..k)).to_owned()
+                } else if k.is_multiple_of(2) {
+                    c.slice_axis(axis, Slice::from(0..half)).to_owned()
+                } else {
+                    let mut zero_shape = c.shape().to_vec();
+                    zero_shape[lead + j] = 1;
+                    let zero = ArrayD::zeros(zero_shape);
+                    let neg = c.slice_axis(axis, Slice::from(0..half));
+                    concatenate(axis, &[zero.view(), neg]).unwrap()
+                };
+            }
+            c
+        })
+        .collect()
 }

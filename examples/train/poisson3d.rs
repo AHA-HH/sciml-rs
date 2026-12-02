@@ -26,7 +26,7 @@ use burn::{config::Config, module::Module, tensor::Device};
 use sciml_rs::neural_operators::{
     chebyshev::TRANSFER_DEGREE,
     data::{
-        catalogue::{GENERATED_3D, Poisson3dSet},
+        catalogue::{Poisson3dSet, set_3d},
         dataset::OperatorDataset,
         loaders::{
             base_dataset::DatasetConfig,
@@ -35,11 +35,11 @@ use sciml_rs::neural_operators::{
             },
         },
     },
-    models::fno::FNOConfig,
-    runs::{Checkpoint, RunCosts, RunDir},
+    models::fno::{FNO, FNOConfig},
+    runs::{OperatorCheckpoint, RunCosts, RunDir},
     training::{
         config::TrainingConfig,
-        trainer::{build_training_components, train_components},
+        trainer::{build_components, train_components},
     },
     utils::backend::{backend_features, git_commit},
 };
@@ -88,19 +88,6 @@ fn datasets() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("datasets/poisson")
 }
 
-/// The 3D set with `n` CGL nodes per axis.
-///
-/// # Panics
-/// If `GENERATED_3D` has none.
-fn set(n: usize) -> Poisson3dSet {
-    GENERATED_3D
-        .into_iter()
-        .find(|set| set.n == n)
-        .unwrap_or_else(|| {
-            panic!("no 3D Poisson set with n = {n}; expected one of {GENERATED_3D:?}")
-        })
-}
-
 /// The sidecar of one split of `set`.
 ///
 /// # Panics
@@ -116,7 +103,7 @@ fn sidecar(set: &Poisson3dSet, split: &str) -> SidecarRecord {
 fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig) {
     let padding = arg(1, "padding", PADDING);
     let n = arg(2, "n", DEFAULT_N);
-    let set = set(n);
+    let set = set_3d(n).unwrap_or_else(|e| panic!("{e}"));
     let s = arg(3, "s", n - 1);
     let default_seed = TrainingConfig::new().seed;
     let seed = arg(4, "seed", default_seed);
@@ -152,23 +139,10 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         split("test", &test_sidecar),
     )));
 
-    let model_cfg = FNOConfig {
-        modes: vec![modes; 3],
-        hidden_channels: WIDTH,
-        data_channels: 1,
-        out_channels: 1,
-        n_layers: N_LAYERS,
-        spectral_init: None,
-        padding: Some(padding),
-        activation: None,
-        fno_skip: None,
-        channel_mlp: None,
-        norm: None,
-        preactivation: None,
-        lifting_channel_ratio: None,
-        projection_channel_ratio: None,
-        positional_embedding: None,
-    };
+    let model_cfg = FNOConfig::new(vec![modes; 3], 1, 1)
+        .with_hidden_channels(WIDTH)
+        .with_n_layers(N_LAYERS)
+        .with_padding(Some(padding));
     let train_cfg = TrainingConfig::new()
         .with_epochs(epochs)
         .with_batch_size(BATCH_SIZE)
@@ -201,14 +175,14 @@ fn reopen(
     FNOConfig,
     TrainingConfig,
     PoissonConfig,
-    Checkpoint<5>,
+    OperatorCheckpoint<FNO<5>>,
 ) {
     let run = RunDir::open(dir).unwrap_or_else(|e| panic!("could not open the run: {e}"));
     let model_cfg = run.model_config().unwrap_or_else(|e| panic!("{e}"));
     let train_cfg = run.training_config().unwrap_or_else(|e| panic!("{e}"));
     let dataset_cfg: PoissonConfig = run.data_config().unwrap_or_else(|e| panic!("{e}"));
     let mut ck = run
-        .checkpoint::<5>(device)
+        .checkpoint_of::<FNO<5>>(device)
         .unwrap_or_else(|e| panic!("could not read the checkpoint: {e}"))
         .unwrap_or_else(|| panic!("{dir} has no checkpoint to resume from"));
     ck.state.resumes += 1;
@@ -236,7 +210,7 @@ fn main() {
             (run, model_cfg, train_cfg, dataset_cfg, None)
         }
     };
-    let set = set(dataset_cfg.n);
+    let set = set_3d(dataset_cfg.n).unwrap_or_else(|e| panic!("{e}"));
 
     let train_path = datasets().join(set.npz("train"));
     let test_path = datasets().join(set.npz("test"));
@@ -275,9 +249,8 @@ fn main() {
         .as_ref()
         .map_or((0.0, 0), |ck| (ck.state.training_time_s, ck.state.resumes));
     let train_start = Instant::now();
-    let components = build_training_components::<5, 4, _>(
-        &model_cfg, &train_cfg, train_data, test_data, &device,
-    );
+    let components =
+        build_components::<FNO<5>, 5, 4, _>(&model_cfg, &train_cfg, train_data, test_data, &device);
     let (model, _) = train_components(
         components,
         Some(&normalizers.y),
