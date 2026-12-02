@@ -364,7 +364,7 @@ fn transpose(a: &DynArray<f64, 2>) -> DynArray<f64, 2> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::neural_operators::chebyshev::{cc_rel_l2_error, cc_rel_l2_error_nd, nodes};
+    use crate::neural_operators::chebyshev::{cc_rel_l2_error, nodes};
     use crate::neural_operators::pde::poisson::grf3d;
     use crate::neural_operators::pde::poisson::manufactured::{
         ANISO, ANISO_T, ANISO3, EXP, EXP3, MODES3, Manufactured, Manufactured3, POLY, SIN, SIN3,
@@ -608,10 +608,7 @@ mod tests {
     fn errors3(nx: usize, ny: usize, nz: usize, m: &Manufactured3) -> (f64, f64) {
         let u = CollocationSolver3d::new(nx, ny, nz).solve_full(sample3(nx, ny, nz, m.f).view());
         let exact = sample3(nx, ny, nz, m.u);
-        (
-            rel_max(&u, &exact),
-            cc_rel_l2_error_nd(u.view(), exact.view()),
-        )
+        (rel_max(&u, &exact), cc_rel_l2_error(u.view(), exact.view()))
     }
 
     #[test]
@@ -651,10 +648,7 @@ mod tests {
                 x.view(),
             );
             let u = CollocationSolver3d::new(n, n, n).solve_full(f.view());
-            let (e_max, e_l2) = (
-                rel_max(&u, &exact),
-                cc_rel_l2_error_nd(u.view(), exact.view()),
-            );
+            let (e_max, e_l2) = (rel_max(&u, &exact), cc_rel_l2_error(u.view(), exact.view()));
             println!("GRF K = {k:2}, n = {n}, seed {seed}: max {e_max:.1e}, L² {e_l2:.1e}");
             assert!(
                 e_max <= 1e-12 && e_l2 <= 1e-12,

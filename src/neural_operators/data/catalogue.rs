@@ -24,21 +24,38 @@ impl DarcyFiles {
     pub const TEST: &'static str = "piececonst_r421_N1024_smooth2.mat";
 }
 
-/// One Poisson dataset on disk, under `datasets/poisson/`: `n` CGL nodes per axis and the
-/// GRF truncation `k` (design §5.3). Its splits are files named by [`PoissonSet::stem`].
+/// One Poisson dataset on disk, under `datasets/poisson/`, on the `D`-dimensional CGL grid:
+/// `n` CGL nodes per axis and the GRF truncation `k` (design §5.3; 3D proposal §3.3, D5).
+/// Its splits are files named by [`PoissonDataset::stem`], whose prefix carries the
+/// dimension, so no 3D file takes a 2D name. Only D = 2 ([`PoissonSet`]) and D = 3
+/// ([`Poisson3dSet`]) name files; naming a file of any other D fails to compile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PoissonSet {
+pub struct PoissonDataset<const D: usize> {
     /// CGL nodes per axis; the model grid is s = n − 1.
     pub n: usize,
     /// The GRF truncation K.
     pub k: usize,
 }
 
-impl PoissonSet {
-    /// The file stem of one split, `poisson_n{n}_K{K}_{split}` (datasets/README.md), so
-    /// that sets differing only in K (stage 3 and the K = 32 set 3e) get distinct files.
+/// A 2D Poisson dataset, `poisson_n{n}_K{K}_{split}`.
+pub type PoissonSet = PoissonDataset<2>;
+
+/// A 3D Poisson dataset, `poisson3d_n{n}_K{K}_{split}` (D5).
+pub type Poisson3dSet = PoissonDataset<3>;
+
+impl<const D: usize> PoissonDataset<D> {
+    /// The file prefix of dimension `D`.
+    const PREFIX: &'static str = match D {
+        2 => "poisson",
+        3 => "poisson3d",
+        _ => panic!("Poisson datasets are 2D or 3D"),
+    };
+
+    /// The file stem of one split, `poisson_n{n}_K{K}_{split}` in 2D (datasets/README.md),
+    /// `poisson3d_n{n}_K{K}_{split}` in 3D, so that sets differing only in K (stage 3 and
+    /// the K = 32 set 3e) get distinct files.
     pub fn stem(&self, split: &str) -> String {
-        format!("poisson_n{}_K{}_{split}", self.n, self.k)
+        format!("{}_n{}_K{}_{split}", Self::PREFIX, self.n, self.k)
     }
 
     /// The `.npz` file of one split: `{stem}.npz`.
@@ -74,35 +91,6 @@ pub const GENERATED: [PoissonSet; 6] = [
     PoissonSet { n: 257, k: 32 },
 ];
 
-/// One 3D Poisson dataset on disk, under `datasets/poisson/` beside the 2D sets: `n` CGL
-/// nodes per axis and the GRF truncation `k` (3D proposal §3.3, D5). Its splits are files
-/// named by [`Poisson3dSet::stem`], which carries the dimension, so no 3D file takes a 2D
-/// name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Poisson3dSet {
-    /// CGL nodes per axis; the grid is n × n × n.
-    pub n: usize,
-    /// The GRF truncation K.
-    pub k: usize,
-}
-
-impl Poisson3dSet {
-    /// The file stem of one split, `poisson3d_n{n}_K{K}_{split}` (D5).
-    pub fn stem(&self, split: &str) -> String {
-        format!("poisson3d_n{}_K{}_{split}", self.n, self.k)
-    }
-
-    /// The `.npz` file of one split: `{stem}.npz`.
-    pub fn npz(&self, split: &str) -> String {
-        format!("{}.npz", self.stem(split))
-    }
-
-    /// The `.json` sidecar of one split: `{stem}.json`.
-    pub fn json(&self, split: &str) -> String {
-        format!("{}.json", self.stem(split))
-    }
-}
-
 /// Every 3D set `generate_poisson3d` writes, in its order, each as the [`SPLITS`] (D5):
 /// n = 33 (tests and Mac runs) and n = 65 (training), at K(n) = (n − 1)/2 (D3).
 pub const GENERATED_3D: [Poisson3dSet; 2] =
@@ -131,6 +119,34 @@ impl std::error::Error for NoStage {}
 /// [`NoStage`], whose message names the stages' n, if there is none.
 pub fn stage(n: usize) -> Result<PoissonSet, NoStage> {
     STAGES.into_iter().find(|set| set.n == n).ok_or(NoStage(n))
+}
+
+/// The error of [`set_3d`]: no 3D set has this n.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoSet3d(pub usize);
+
+impl fmt::Display for NoSet3d {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let ns: Vec<usize> = GENERATED_3D.iter().map(|set| set.n).collect();
+        write!(
+            f,
+            "no 3D Poisson set with n = {}; expected one of {ns:?}",
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for NoSet3d {}
+
+/// The 3D set in [`GENERATED_3D`] with `n` CGL nodes per axis: [`stage`] for 3D.
+///
+/// # Errors
+/// [`NoSet3d`], whose message names the sets' n, if there is none.
+pub fn set_3d(n: usize) -> Result<Poisson3dSet, NoSet3d> {
+    GENERATED_3D
+        .into_iter()
+        .find(|set| set.n == n)
+        .ok_or(NoSet3d(n))
 }
 
 #[cfg(test)]
@@ -171,5 +187,14 @@ mod tests {
         }
         let msg = stage(33).unwrap_err().to_string();
         assert!(msg.contains("[65, 129, 257]"), "{msg}");
+    }
+
+    #[test]
+    fn set_3d_finds_each_set_and_rejects_other_n() {
+        for set in GENERATED_3D {
+            assert_eq!(set_3d(set.n).unwrap(), set);
+        }
+        let msg = set_3d(129).unwrap_err().to_string();
+        assert!(msg.contains("n = 129") && msg.contains("[33, 65]"), "{msg}");
     }
 }

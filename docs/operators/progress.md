@@ -840,3 +840,94 @@ template:
   `forward`, `phase5_epoch`, `gauss_newton_epoch`, `lbfgs_epoch` `cmp` same).
 - Matrix: `FNO`, `DomainPadding` rows.
 - Follow-ups: CM1.5e, CM1.5f (roadmap lines).
+
+## 2026-11-27: CM1.5f The parity harness
+- Done: test code only. `tests/parity_common/biased_conv.rs`: `BiasedConv` (a
+  `SpectralConv` and a bias, 2.0.0's layer shape) and `run`, shared by `legacy_conv.rs` and
+  `centred_conv.rs` (CM1.2 M1), each `check` now `check_d3`. `load_into` and
+  `load_into_part` take the fixture's `Conversion`s for that load; `Fixture::replace` and its
+  map gone, `Fixture`'s fields private (CM1.2 B1); new checks: a map name the fixture lacks
+  after conversion, a conversion of a missing parameter, a part shadowing a parameter.
+  `fno::output`'s hook replaced by `fno::load` → `Load { map, converted }` and `Load::run`,
+  which a control edits (CM1.5a F6). `Fno1dRef` (`parity_common/fno1d.rs`,
+  `tests/parity_fno1d{,_f64}.rs`) deleted, its checks ported to the library `FNO` in
+  `tests/parity_fno.rs` (CM1.5a F4); the perturbed weight is now a converted bias + 1e-3.
+- Tests: every parity binary with `--include-ignored --nocapture` on `main` and the branch,
+  the printed errors diffed: identical but for the two deleted `Fno1dRef` lines, whose
+  fixtures give the same errors through `parity_fno` (3.514e-7) and `parity_fno_f64`
+  (1.211e-8). Every control still fails D3 with `main`'s error; `parity_fno` 21 → 31 tests
+  (7 ported, 3 new rejections).
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, `--features datagen
+  --all-targets`), `cargo test`, `cargo test --features datagen`, `cargo doc --no-deps`: all
+  passed (the plan review re-ran them in release on the final commit). Not run:
+  `--features metal`, `gpu_parity` (no `src/` change).
+- Decisions: none.
+- Review: plan review PASS (advisories: the plan's M1 label and its record of the review
+  fixes, fixed). Code quality APPROVE with findings: F1 (one biased pipeline), F2
+  (`Conversion` a struct), F3 (a part shadowing a parameter), F5 (doc line widths) fixed; F5's
+  path `conv_biases.0` is the library `FNO`'s, kept; F4 (the harness's own unit tests in
+  `parity_fno`) accepted as is.
+- FNO: not touched; `fno_bit_identity`'s four dumps (`forward`, `phase5_epoch`,
+  `gauss_newton_epoch`, `lbfgs_epoch`) `cmp` equal to `main`'s.
+- Matrix: no rows (test harness).
+- Follow-ups: none.
+
+## 2026-11-27: CM1.5e The spectral layer and the FFTs
+- Done: `layers/spectral_convolution.rs` (1,157 lines) split as `optim/soap/` is:
+  `spectral_convolution/mod.rs` (536) and `tests.rs` (CM1.5b F6). `fft_ctensor` and
+  `ifft_ctensor` free `pub(crate)` functions in `utils/fft.rs`, bodies unchanged; `resample`
+  no longer calls into `SpectralConv` (F2). `ifft_ctensor_to(re, im, in_dims, out_dims)`: the
+  inverse to `out_dims` scaled by `N_out / N_in`, called by `SpectralConv::forward_to` and
+  `resample`'s Fourier resize, each keeping its own spectrum resize and same-size early
+  return (F3). No public API change.
+- Tests: the spectral layer's tests moved unchanged in body; the FFT round trips and the host
+  DFT at Bluestein sizes moved to `utils/fft.rs` (one helper renamed
+  `fftn_round_trip_check`); new `ifft_ctensor_to_keeps_a_constant_and_is_the_inverse_at_the_same_size`.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, `--features datagen
+  --all-targets`), `cargo test`, `cargo test --features datagen`, `cargo doc --no-deps`, the
+  bit-identity dumps; `--features metal` for `gpu_parity`, `parity_fno`,
+  `parity_spectral_conv`, `parity_legacy_spectral_conv` and the spectral layer, FFT and
+  `resample` unit tests: all passed.
+- Decisions: none.
+- Review: plan review PASS (advisories: CLAUDE.md and the review fixes uncommitted at the
+  time, committed). Code quality APPROVE with findings: T2 (`ifft_ctensor_to`'s doc names
+  its callers), T3 (two round-trip helpers one underscore apart), T4 (an article) fixed; T1
+  (CONVENTIONS §4 names `SpectralConv::fft_ctensor`) a question in the PR.
+- FNO: unchanged bit for bit (`fno_bit_identity` dumps on `main` a9f0cde and the branch:
+  `forward`, `phase5_epoch`, `gauss_newton_epoch`, `lbfgs_epoch` `cmp` same).
+- Matrix: no row changes (no behaviour added).
+- Follow-ups: CM1.5e's line (CONVENTIONS §4's reference, T1).
+
+## 2026-12-02: CM2.4a The continuation layer
+- Done: CM2.4's *Needs: M1* waived by the author 2026-12-02 (no code dependency on CM1.7 or
+  CM1.8; D6's order otherwise kept for the M1 gate); CM2.4 split into CM2.4a (this layer)
+  and CM2.4b (`FourierDiff`'s options). `layers/fourier_continuation.rs`:
+  `FourierContinuation` (`legendre`, `gram`, `gram_from_matrices`, `extension_matrix`,
+  `extend` along listed axes, `restrict`), 2.0.0's slice assignments in its order.
+  `FCLegendre`'s boundary map in closed form (the Lagrange basis of the fitting nodes),
+  exact where 2.0.0's `Q pinv(X)` carries cond(X) · ε; `rcond` not offered (no effect below
+  cond 1e15; 8.2e6 at d = 8). 2.0.0's FC-Gram matrices (d = 2–8, c = 25; git blob hashes
+  equal to tag 2.0.0's) vendored in `layers/fcgram_matrices/` with its MIT notice, read by
+  `include_bytes!` and `ndarray-npy`.
+- Tests: unit (a polynomial of degree 2d − 1 reproduced, 1e-10; `restrict ∘ extend` bit for
+  bit; the vendored matrices load; each Gram end reads its own values; the gradient through
+  `extend`; four panics). Parity `fourier_continuation_{f32,f64}` (`generate_losses.py`):
+  f32 ≤ 3.3e-7; f64 Gram ≤ 1.5e-16, Legendre 3.2e-12 against 2.0.0 and 5.9e-16 against the
+  exact matrix (`ext_mat_exact`, rational arithmetic). Control: d = 4 against d = 5 fails.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, `--features datagen
+  --all-targets`), `cargo test`, `cargo doc --no-deps`, the generator's `--check`, the
+  bit-identity dumps; `--features metal` for the layer's unit tests and `parity_losses`'
+  continuation tests: passed. `cargo test --features datagen` run by the plan review: passed.
+  `gpu_parity` with `--features metal`: passed (9 tests).
+- Decisions: the f64 bound on Legendre, signed off 2026-12-02: in f64, FCLegendre outputs
+  against 2.0.0 within 1e-11 (cond(X)·ε at d = 5), plus an exact-arithmetic matrix key in
+  the fixture checked within D3 (1e-12); FCGram stays at D3.
+- Review: plan review PASS (advisories: the bound's scope d ≤ 5 and the shapes in
+  `extend`/`restrict`'s docs, fixed; the plan's control text, fixed). Code quality APPROVE
+  with findings: F2 (Gram ends stored `[c, d]`), F3, F4 (one check path), F5 (a test that
+  each Gram end reads its own values), F7, F8 and the fixture size (629 kB) fixed; F1 (one
+  axis-contraction helper with `MatrixDiff`) and F6 (upload the matrix once) moved to CM2.4b.
+- FNO: not touched; `fno_bit_identity`'s four dumps (`forward`, `phase5_epoch`,
+  `gauss_newton_epoch`, `lbfgs_epoch`) `cmp` equal to `main`'s (e7735b6).
+- Matrix: `FourierContinuation` row.
+- Follow-ups: CM2.4b (roadmap line, with F1 and F6).

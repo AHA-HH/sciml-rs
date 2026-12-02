@@ -7,9 +7,9 @@
 //! error 3 cross-check compares two backends' round-off).
 //!
 //! `predict_poisson` for 3D: loads the model (`FNO<5>`), both normalizers and the dataset
-//! config from the run directory, whose n picks the 3D set (`catalogue::GENERATED_3D`);
-//! the test inputs come from `load_poisson3d_uniform_test`, encoded with the run's x
-//! normalizer, the raw CGL solutions from `load_poisson3d_cheb_field`; predictions are
+//! config from the run directory, whose n picks the 3D set (`catalogue::set_3d`);
+//! the test inputs come from `load_poisson_uniform_test_3d`, encoded with the run's x
+//! normalizer, the raw CGL solutions from `load_poisson_cheb_field_3d`; predictions are
 //! decoded with the y normalizer and copied to the host as f64. `poisson_errors_nd` gives
 //! the per-sample errors and `metrics::poisson::evaluate_3d` the report: error 1 quoted
 //! from 3D CL2.1, error 2 cross-checked against the test sidecar (at s = n − 1 only), the
@@ -21,14 +21,14 @@ use std::path::Path;
 use std::time::Instant;
 
 use burn::{config::Config, tensor::Device};
-use ndarray::Axis;
+use ndarray::{Axis, Ix4};
 use sciml_rs::neural_operators::{
     chebyshev::Transfers,
     data::{
-        catalogue::GENERATED_3D,
+        catalogue::set_3d,
         loaders::poisson::{
-            PoissonConfig, PoissonField, SidecarRecord, load_poisson3d_cheb_field,
-            load_poisson3d_uniform_test,
+            PoissonConfig, PoissonField, SidecarRecord, load_poisson_cheb_field_3d,
+            load_poisson_uniform_test_3d,
         },
     },
     metrics::poisson::{ERRORS_JSON, evaluate_3d, poisson_errors_nd},
@@ -57,10 +57,7 @@ fn main() {
         .data_config::<PoissonConfig>()
         .unwrap_or_else(|e| panic!("load dataset config: {e}"));
     let n = dataset_cfg.n;
-    let set = GENERATED_3D
-        .into_iter()
-        .find(|set| set.n == n)
-        .unwrap_or_else(|| panic!("no 3D Poisson set with n = {n}"));
+    let set = set_3d(n).unwrap_or_else(|e| panic!("{e}"));
     let n_test = dataset_cfg.base.n_test;
 
     let normalizers = run
@@ -68,13 +65,13 @@ fn main() {
         .unwrap_or_else(|e| panic!("load the normalizers: {e}"))
         .unwrap_or_else(|| panic!("{}/y_normalizer.json not found", dir.display()));
     let datasets = Path::new(env!("CARGO_MANIFEST_DIR")).join("datasets/poisson");
-    let test_data = load_poisson3d_uniform_test::<f32>(
+    let test_data = load_poisson_uniform_test_3d::<f32>(
         datasets.join(set.npz("test")),
         &dataset_cfg,
         &normalizers,
     )
     .unwrap_or_else(|e| panic!("could not load the 3D Poisson data: {e}"));
-    let u = load_poisson3d_cheb_field(datasets.join(set.npz("test")), PoissonField::U, n, n_test)
+    let u = load_poisson_cheb_field_3d(datasets.join(set.npz("test")), PoissonField::U, n, n_test)
         .unwrap_or_else(|e| panic!("could not load the CGL solutions: {e}"));
 
     // Forward pass in batches, in sample order; outputs are normalized [N, s, s, s]. The
@@ -85,7 +82,11 @@ fn main() {
     let inference_time_s = start.elapsed().as_secs_f64();
     println!("inference on {n_test} test samples (warm): {inference_time_s:.3} s");
     // Decode to physical scale in f64; the test targets were never encoded
-    let pred = normalizers.y.decode(pred.into_dyn());
+    let pred = normalizers
+        .y
+        .decode(pred.into_dyn())
+        .into_dimensionality::<Ix4>()
+        .expect("predictions are [N, s, s, s]");
     assert_eq!(pred.len_of(Axis(0)), n_test);
 
     let transfers = Transfers::with_s(n, dataset_cfg.s());

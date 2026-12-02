@@ -33,7 +33,13 @@ tensors: host Jacobi SVD, gesdd's phase and tensorly's rule; parity up to phase 
 name is `OperatorConfig::KIND`; FNO outputs unchanged bit for bit). CM3.6c done 2026-11-27
 (the projector's periodic factor refresh, opt-in, off by default; 2.0.0's parity unchanged).
 CM1.5d split 2026-11-27 into CM1.5d–f; CM1.5d done 2026-11-27 (the FNO's config rule, one
-padding, one grid builder; FNO outputs unchanged bit for bit). Next CM1.5e.
+padding, one grid builder; FNO outputs unchanged bit for bit). CM1.5f done 2026-11-27 (the
+parity harness: one biased layer, conversions passed to `load_into`, `Fno1dRef` retired, no
+map hook; test code only). CM1.5e done 2026-11-27 (the spectral layer split, the FFTs in
+`utils/fft.rs`; FNO outputs unchanged bit for bit). CM2.4's *Needs: M1* waived by the author
+2026-12-02; CM2.4 split into CM2.4a–b; CM2.4a done 2026-12-02 (Fourier continuation,
+`FCLegendre` and `FCGram`; FNO outputs unchanged bit for bit). Next CM1.7; CM2.4b runnable
+once CM2.4a is merged.
 
 ## How to read this file
 
@@ -267,19 +273,28 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     scaling, `padding` changing no extent); `layers::embedding::coordinate_channels`; the
     literals outside `training/` (`training/fixtures.rs` keeps one, and `models/predict.rs`
     one struct update, `modes` having no `with_`); the dumps identical to `main`.
-  - [ ] **CM1.5e The spectral layer and the FFTs.** `layers/spectral_convolution.rs`
+  - [x] **CM1.5e The spectral layer and the FFTs.** `layers/spectral_convolution.rs`
     (over 1,000 lines with its tests) split as `optim/soap/` is, its tests in a file of
     their own (CM1.2; CM1.5b F6); `fft_ctensor` and `ifft_ctensor` moved to `utils/fft.rs`,
     with one inverse that resizes and scales for `SpectralConv::forward_to` and `resample`
     (CM1.5b F2, F3). *Done when:* the dumps equal `main`'s and `gpu_parity` passes on Metal.
-    *Needs:* CM1.5a.
-  - [ ] **CM1.5f The parity harness.** One shared biased test layer for `legacy_conv.rs`
+    *Needs:* CM1.5a. Done 2026-11-27: plan `docs/operators/tasks/CM1.5e.md`;
+    `layers/spectral_convolution/{mod,tests}.rs`; `utils/fft.rs`'s `fft_ctensor`,
+    `ifft_ctensor`, `ifft_ctensor_to` (the inverse and `N_out / N_in` scale, each caller
+    keeping its own spectrum resize); the dumps identical to `main`. CONVENTIONS §4's
+    reference to `fft_ctensor` follows it (no convention change; the author, the PR's
+    question 1).
+  - [x] **CM1.5f The parity harness.** One shared biased test layer for `legacy_conv.rs`
     and `centred_conv.rs`; converted arrays passed to `load_into` with `Fixture`'s fields
     private (CM1.2); CM0.5's test-only `Fno1dRef` (`tests/parity_common/fno1d.rs`,
     `tests/parity_fno1d*.rs`) retired, its harness self-checks ported to the library `FNO`
     (CM1.5a F4); `parity_common::fno::output`'s map hook replaced by a load step the control
     can corrupt (CM1.5a F6). *Done when:* every parity test passes at its recorded error,
-    and the dumps equal `main`'s. *Needs:* CM1.5a.
+    and the dumps equal `main`'s. *Needs:* CM1.5a. Done 2026-11-27: plan `docs/operators/tasks/CM1.5f.md`;
+    `tests/parity_common/biased_conv.rs` (`BiasedConv`, `run`); `load_into(.., converted)`
+    with `Conversion`, `Fixture`'s fields private; `fno::load` → `Load { map, converted }`,
+    `run`; `Fno1dRef` and `tests/parity_fno1d*.rs` deleted, their checks in
+    `tests/parity_fno.rs`; every printed error equal to `main`'s, the dumps identical.
 - **CM1.6 Losses.** H1, Hdiv, quantile, MSE; `WeightedSumLoss`,
   `FieldwiseAggregatorLoss`, SoftAdapt, Relobralo; the grid derivatives of
   `differentiation`. *Done when:* each against fixtures. *Needs:* CM0.5. Split 2026-11-25
@@ -335,9 +350,30 @@ The order of M2 and M3 is set at the M1 gate (D6).
   (CM0.4 review F4).
 - [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1.
 - [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
-- [ ] **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1. With it,
-  `FourierDiff`'s `use_fc`, and the two `FourierDiff` options CM1.6c left out:
-  `low_pass_filter_ratio` and the mixed `derivative` / `compute_multiple_derivatives`.
+- **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1, waived by the
+  author 2026-12-02 (no code dependency on CM1.7 or CM1.8; D6's order of M2 and M3 is
+  otherwise kept for the M1 gate). With it, `FourierDiff`'s `use_fc`, and the two
+  `FourierDiff` options CM1.6c left out: `low_pass_filter_ratio` and the mixed
+  `derivative` / `compute_multiple_derivatives`. Split 2026-12-02:
+  - [x] **CM2.4a The continuation layer.** `FCLegendre` and `FCGram` (2.0.0's precomputed
+    matrices for d = 2–8, 50 points, vendored): the extension matrix, `extend` along any
+    axes, `restrict`. *Done when:* the extension matrices and `extend`/`restrict` in 1D–3D
+    against 2.0.0 fixtures within D3 (f32 and f64; no FFT involved). *Needs:* CM0.5, M1
+    waived as above.
+    Done 2026-12-02: plan `docs/operators/tasks/CM2.4a.md`;
+    `layers/fourier_continuation.rs`, `layers/fcgram_matrices/`; parity
+    `tests/parity_losses{,_f64}.rs` (f32 ≤ 3.3e-7; f64 Gram ≤ 1.5e-16, Legendre within 1e-11
+    of 2.0.0's `pinv` and within D3 of exact arithmetic, signed off 2026-12-02: in f64,
+    FCLegendre outputs against 2.0.0 within 1e-11 (cond(X)·ε at d = 5), plus an
+    exact-arithmetic matrix key in the fixture checked within D3 (1e-12); FCGram stays at D3).
+  - [ ] **CM2.4b `FourierDiff` options.** `use_fc` (Legendre or Gram, `fc_degree`,
+    `fc_n_additional_pts`), `low_pass_filter_ratio`, the mixed `derivative` and
+    `compute_multiple_derivatives`. *Done when:* each against 2.0.0 fixtures within D3
+    (f32; f64 `#[ignore]`d as CM1.6c's, Flex's f32 twiddles). *Needs:* CM2.4a. Also
+    CM2.4a's code-quality findings: one helper for the contraction along an axis shared by
+    `FourierContinuation::extend` and `MatrixDiff::partial` (F1, `MatrixDiff` bit for bit
+    unchanged), and the extension matrix uploaded once per axis length rather than on every
+    `extend` (F6), as `FourierDiff` will call it every step.
 - [x] **CM2.5 Equation losses (PINO).** `equation_losses` on CM1.6's derivatives; the
   crate's Chebyshev differentiation as a second path. *Needs:* CM1.6a (2.0.0's
   `equation_losses` imports only `FiniteDiff`). Done 2026-11-26: plan

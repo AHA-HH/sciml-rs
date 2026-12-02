@@ -148,9 +148,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `model_cfg.json`, absent meaning `"fno"`; `ModelConfig` and `Model<R>`, one enum variant
   per kind, built by name; `RunDir::any_model_config`),
   `models/predict.rs` (`predict_host`: batched inference to host f64, any rank, any
-  `GridOperator`), `layers/spectral_convolution.rs`
+  `GridOperator`), `layers/spectral_convolution/`
   (SpectralConv, SpectralInit; since library CM1.2 `new_separable` and `with_modes`, modes
-  below the stored ones), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
+  below the stored ones; tests in `tests.rs` since CM1.5e), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
   2.0.0's `ChannelMlp`, `SkipKind`/`Skip<R>`, `AdaIn`; `layers/pointwise.rs`, the shared
   `conv1x1`; activations are Burn's `ActivationConfig`, instance and group norm Burn's;
   parity in `tests/parity_block_parts*.rs`; since CM1.3b `norm::{NormKind, Norm}`, the
@@ -164,7 +164,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `tests/parity_embeddings*.rs`; since CM1.5a `conv_bias`, `separable`, `max_modes`,
   `tanh_stabilizer`, and 2.0.0's whole `FNO` in `tests/parity_fno*.rs`; since CM1.5b
   `domain_padding`, `resolution_scaling_factor`, `FNO::forward_with_output_shape`,
-  `SpectralConv::forward_to` and `layers/resample.rs`, 2.0.0's `resample`), `losses/` (LpLoss; since library CM1.6a 2.0.0's
+  `SpectralConv::forward_to` and `layers/resample.rs`, 2.0.0's `resample`; since CM2.4a
+  `layers/fourier_continuation.rs`: `FourierContinuation` (2.0.0's `FCLegendre`, `FCGram`;
+  the Gram matrices vendored in `layers/fcgram_matrices/`), parity in `tests/parity_losses*.rs`), `losses/` (LpLoss; since library CM1.6a 2.0.0's
   `differentiation::FiniteDiff`, `sobolev::SobolevLoss` (H1, Hdiv) and
   `pointwise::{PointwiseQuantileLoss, mse_loss}`; since CM1.6b `meta_losses`:
   `WeightedSumLoss`, `FieldwiseAggregatorLoss`, `SoftAdapt`, `Relobralo`; since CM2.5
@@ -178,7 +180,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   npz/.mat, transforms: normalizers and `take_strided`; `host_oracle` is the test-only host
   batcher), `metrics/` (Poisson
   errors, `ErrorStats`; `pod`, behind `datagen`: `Pod`, the weighted POD of a snapshot set, by LAPACK `gesvd`
-  since Accelerate's `gesdd` returned wrong singular values), `utils/fft.rs` (icfft_full_spectrum), `utils/backend.rs`
+  since Accelerate's `gesdd` returned wrong singular values), `utils/fft.rs` (icfft_full_spectrum; since library CM1.5e the spectral layers' N-d
+  transforms `fft_ctensor`, `ifft_ctensor` and `ifft_ctensor_to`, the inverse to a new size at
+  2.0.0's forward-norm amplitude), `utils/backend.rs`
   (`backend_features`, `git_commit`).
 - `training/`: `config` (`TrainingConfig`; since Phase 10 T3 `optimizer`, an
   `OptimizerConfig`, `None` meaning Adam; since T5 `adam_epochs`, the Hybrid arm's Adam
@@ -254,7 +258,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   N-D helpers: `apply_nd` (one 1D matrix along each axis, any rank), `as_matrix`, `kron`,
   `rank2`, `check_per_axis`.
 - `chebyshev/clencurt` is ungated (ndarray only): `clencurt` (closed-form Clenshaw–Curtis
-  weights, Trefethen) and `cc_rel_l2_error` (relative CC-L² error on the CGL tensor grid).
+  weights, Trefethen) and `cc_rel_l2_error` (relative CC-L² error on the CGL tensor grid);
+  since 3D CL3.6b `cc_norm_sq`, `cc_rel_l2_error` and `cc_rel_l2_error_weighted` take any
+  rank (the `_nd` twins merged, as `Transfers::to_uniform`, `to_cheb`, `to_uniform_all`).
 - `src/neural_operators/pde/poisson/` (behind `datagen`): `collocation`
   (`CollocationSolver`, solver A, fast diagonalisation; `CollocationSolver3d`, A3, its 3D
   form, laplace3d CL2.1); `sparse` (`SparseSolver`, solver C, Q1 + unpreconditioned CG,
@@ -262,7 +268,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
 - `pde/poisson/grf3d` (3D laplace3d CL3.1): the 3D GRF, α = 3, ChaCha8 stream 3, separable
   evaluation; shares `grf::{TAU, K_MAX, sine_basis}`.
 - `pde/poisson/dataset3d` (laplace3d CL3.2): `generate_3d` / `write_split_3d`, the 3D splits
-  (`Split3d`, A3 labels, the 2D `SplitSpec` and `SidecarRecord`), named by
+  (`Split3d`, A3 labels, the 2D `SplitSpec` and `SidecarRecord`); since CL3.6a only the
+  `Ix3` `PoissonDim` and the 3D names, wrappers of `dataset`'s generic `PoissonSplit<D>`,
+  generator, label check and writer; named by
   `catalogue::Poisson3dSet` (`poisson3d_n{n}_K{K}_{split}`, `GENERATED_3D`), driven by
   `examples/generate/poisson3d.rs` (`generate_poisson3d [-- <n> ...]`).
 - `pde/poisson/grf` (GRF forcings, ChaCha8 draws, exact sine series) and `pde/poisson/dataset`
@@ -273,7 +281,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
 - `data/catalogue` (ungated, loads nothing) names the dataset files: `BurgersFiles`,
   `DarcyFiles`, and `PoissonSet { n, k }` for a Poisson dataset's split files
   (`poisson_n{n}_K{K}_{split}`); `STAGES` / `stage(n)` are the training stages and
-  `GENERATED` the sets `generate_poisson` writes. The loaders' callers and the generator
+  `GENERATED` the sets `generate_poisson` writes; in 3D `Poisson3dSet`, `GENERATED_3D`
+  and `set_3d(n)` (3D CL4.2). Since 3D CL3.6a `PoissonSet` and `Poisson3dSet` are aliases
+  of one `PoissonDataset<const D: usize>`. The loaders' callers and the generator
   take file names from here, not literals.
 - `data/loaders/poisson/` is ungated: `mod.rs` (`PoissonConfig` with the learning grid `s`,
   unset meaning n − 1, and since Phase 5 T4 K, d and the split files with their sidecar
@@ -284,9 +294,13 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `.npz` files and applies T_cu at load time, giving Darcy-shaped datasets on the uniform
   grid of s points, so one dataset serves every s) and `cheb`
   (`load_poisson_cheb_field` reads one split's raw field, `PoissonField::F` or `U`, on the
-  CGL grid, untransferred); since 3D CL3.3 `uniform3d` (`load_poisson3d_uniform`,
-  `load_poisson3d_uniform_test`: the 3D splits, 'ijk', nodes `x`, `y`, `z`, T_cu along every
-  axis, the same `PoissonConfig`) and `load_poisson3d_cheb_field` in `cheb`.
+  CGL grid, untransferred); since 3D CL3.3 `uniform3d` (`load_poisson_uniform_3d`,
+  `load_poisson_uniform_test_3d`: the 3D splits, 'ijk', nodes `x`, `y`, `z`, T_cu along every
+  axis, the same `PoissonConfig`) and `load_poisson_cheb_field_3d` in `cheb`.
+  3D naming (laplace3d CL3.6b, the author's rule A, 2026-12-02): a 3D type or module takes
+  the suffix `3d` (`Split3d`, `Poisson3dSet`, `CollocationSolver3d`, `grf3d`, `uniform3d`),
+  a 3D function or constant `_3d` (`generate_3d`, `load_poisson_uniform_3d`,
+  `GENERATED_3D`); data-format names (`poisson3d_` files, the `*_poisson3d` examples) stay.
 - `metrics/poisson` is ungated (ndarray, f64): `poisson_errors` gives design §7's errors 2–5
   on the Chebyshev grid with the run's `Transfers` (any s since Phase 5 T6: error 2 is the
   transfer-only floor, 3 the coarse error, 4 the fine-grid error) and `check_error3` the

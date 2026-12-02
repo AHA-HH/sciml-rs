@@ -73,7 +73,7 @@ pub fn load_poisson_uniform_test<T: HostFloat>(
 }
 
 /// [`load_poisson_uniform`] for the node fields `axes`, one per spatial axis: 2D with
-/// [`AXES_2D`], 3D with `AXES_3D` (`load_poisson3d_uniform`).
+/// [`AXES_2D`], 3D with `AXES_3D` (`load_poisson_uniform_3d`).
 pub(super) fn load_uniform<T: HostFloat>(
     train_path: &Path,
     test_path: &Path,
@@ -170,9 +170,8 @@ impl Rows {
 
 /// Reads one split's `f` and `u` with the node fields `axes` (one per spatial axis),
 /// validated (at least [`Rows::required`] samples), and transfers the `rows` of each to the
-/// uniform grid with T_cu along every axis ([`Transfers::to_uniform_all_nd`], in 2D
-/// [`Transfers::to_uniform_all`] bit for bit): `([k, s, …, s], [k, s, …, s])` for k
-/// samples. `split` only labels the error messages.
+/// uniform grid with T_cu along every axis ([`Transfers::to_uniform_all`]):
+/// `([k, s, …, s], [k, s, …, s])` for k samples. `split` only labels the error messages.
 fn read_uniform_split(
     path: &Path,
     split: &str,
@@ -185,7 +184,7 @@ fn read_uniform_split(
     check_nodes(&mut reader, split, n, &nodes(n), axes)?;
     let mut read = |field| -> Result<ArrayD<f64>, LoadError> {
         let values = read_samples(&mut reader, split, field, n, axes.len(), rows.required())?;
-        Ok(transfers.to_uniform_all_nd(rows.take(values).view()))
+        Ok(transfers.to_uniform_all(rows.take(values).view()))
     };
     let f = read(PoissonField::F)?;
     let u = read(PoissonField::U)?;
