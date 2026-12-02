@@ -335,7 +335,32 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
 - [ ] **CM1.7 Training features.** Incremental modes and resolution, AdamW as 2.0.0's,
   mixed precision, multigrid patching. *Needs:* CM0.3, CM1.5. AdamW's GaLore options take
   CM3.6's projector, and its refresh (CM3.6c's `with_refresh`) moves into the config the
-  optimiser holds (CM3.6c code-quality review, F4).
+  optimiser holds (CM3.6c code-quality review, F4). Split 2026-12-02 into CM1.7a–e:
+  - [ ] **CM1.7a AdamW as 2.0.0's.** `neuralop/training/adamw.py` without GaLore: ε 1e-6,
+    `correct_bias`, the decay applied after the update to the updated weights, as Burn's
+    per-parameter `Optimizer`; offered to the trainer as an `OptimizerConfig` variant.
+    *Done when:* several steps on fixed parameters and gradients match a 2.0.0 fixture
+    within D3 (f32 and f64; `correct_bias` on and off; weight decay on); the trainer trains
+    an epoch with it; the FNO dumps (Adam, Gauss–Newton, L-BFGS) unchanged bit for bit.
+    *Needs:* CM0.3, CM0.5.
+  - [ ] **CM1.7b AdamW's GaLore options.** `galore_params`, `galore_rank`,
+    `galore_update_proj_gap`, `galore_scale` on CM1.7a's AdamW with CM3.6's projector; its
+    refresh (CM3.6c's `with_refresh`) moves into the config the optimiser holds (CM3.6c
+    F4). *Done when:* steps with GaLore match a 2.0.0 fixture within D3. *Needs:* CM1.7a,
+    CM3.6c.
+  - [ ] **CM1.7c Incremental modes and resolution.** `IncrementalFNOTrainer` (modes grown
+    by the gradient criterion or the loss gap) and `IncrementalDataProcessor` (resolution
+    schedule), on `SpectralConv::with_modes`. *Done when:* the mode and resolution
+    schedules match 2.0.0's on a fixed sequence of losses and gradients; default training
+    unchanged bit for bit. *Needs:* CM0.3, CM1.2.
+  - [ ] **CM1.7d Multigrid patching.** `MultigridPatching2D` (`make_patches`, stitching,
+    levels, padding fraction) and `MGPatchingDataProcessor`. *Done when:* patching and
+    stitching match 2.0.0 fixtures within D3. *Needs:* CM0.5.
+  - [ ] **CM1.7e Mixed precision.** `Trainer(mixed_precision=True)` and
+    `fno_block_precision` (`half`, `mixed`). First a spike on Burn's f16/bf16 on Flex,
+    metal and cuda. *Done when:* the spike's report, and if half precision works, the
+    FNO's `half` and `mixed` blocks against 2.0.0 within a tolerance the spike sets.
+    *Needs:* CM1.5. *Machines:* the VM (cuda).
 - [ ] **CM1.8 Training parity on the 2D Poisson baseline.** The protocol of proposal §5,
   2.0.0 configured to this crate's FNO and at its own defaults. *Needs:* CM1.5, D7.
   *Machines:* the VM.
