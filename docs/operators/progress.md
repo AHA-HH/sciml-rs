@@ -918,7 +918,7 @@ template:
   --all-targets`), `cargo test`, `cargo doc --no-deps`, the generator's `--check`, the
   bit-identity dumps; `--features metal` for the layer's unit tests and `parity_losses`'
   continuation tests: passed. `cargo test --features datagen` run by the plan review: passed.
-  `gpu_parity` with `--features metal`: see the PR.
+  `gpu_parity` with `--features metal`: passed (9 tests).
 - Decisions: the f64 bound on Legendre, signed off 2026-12-02: in f64, FCLegendre outputs
   against 2.0.0 within 1e-11 (cond(X)·ε at d = 5), plus an exact-arithmetic matrix key in
   the fixture checked within D3 (1e-12); FCGram stays at D3.
