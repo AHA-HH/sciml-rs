@@ -207,8 +207,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   twiddles).
 - `optim/soap/` (optimisers CO3.2, any tensor rank; imports nothing from `models/` or
   `training/`): `SoapConfig` (reference defaults; `init` a `ModuleOptimizer`), `Soap`, Burn's
-  per-parameter `Optimizer` (one factor per dimension, D8; first basis by Burn's host `svd`,
-  refreshes by a host f64 Householder QR, D9; M kept in the original space, V in the bases),
+  per-parameter `Optimizer` (one factor per dimension, D8; first basis by a host f64 Jacobi
+  eigendecomposition (CO3.3; Burn's `svd` failed on rank-deficient factors), refreshes by a
+  host f64 Householder QR, D9; M kept in the original space, V in the bases),
   `SoapState` (`RecordState` by hand: Burn's derive works only inside `burn-optim`) and
   `Factor`; tests in `soap/tests.rs`; since CO3.3 `log_first_refresh` (the factors'
   eigenvalue ratios at the first refresh, f64 Jacobi). The trainer builds it for

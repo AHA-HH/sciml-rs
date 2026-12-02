@@ -214,12 +214,77 @@ singular value)`. The only `svd` call is the first basis in `Soap::first_state`,
   eigendecomposition in f64 (the method `log_spectra` already uses for eigenvalues) cannot
   fail to converge. Question 3.
 
-## Pending runs
-The pilot ran 2026-11-28 (above): two cells done, two failed. The rerun waits for the
-author's answer to question 3; with the fix, all four cells again at one commit (about
-1 h 45 min on both GPUs), the same commands.
+## After the pilot (the author's answers, 2026-12-02)
 
-## Open questions
+Questions 1–3 below, answered by the author on 2026-12-02 (through the coordinating session):
+1. Yes: the criterion is the ratio over the eigenvalues above f32's floor (n·ε·λ_max), with
+   the count below it; f32 factors with the f64 refresh stand.
+2. Yes: SOAP's `EPOCHS` matched to the budget, so its cosine completes at B.
+3. Yes: the first basis by a host f64 cyclic Jacobi eigendecomposition, sorted descending,
+   in place of Burn's `svd` (D9 amended); a test with exact zero rows that the old path
+   failed; then all four cells rerun at the fixed commit.
+
+Changes:
+- `optim/soap`: `host::symmetric_eigen` (the Jacobi of `log_spectra`, now accumulating the
+  eigenvectors), `host::eigenbasis` (columns by descending eigenvalue) and `host::write`
+  (row-major whatever the layout: `select` along columns returned a column-major array,
+  which `refresh_against_f64` caught); `first_state` uses them, and SOAP no longer calls
+  `svd` (`SVD_SWEEPS` is GaLore's alone).
+- Tests: `eigenbasis_of_rank_deficient_factors_with_zero_rows`, the probe's cases 7, 8, 9
+  and 14 at 128 × 1 and 128 × 32, on each of which Burn's `svd` failed (checked once on the
+  Mac before the change; the test does not call Burn's `svd`, so a Burn fix cannot break it);
+  `eigenbasis_of_a_known_spectrum`. QᵀQ = I and QᵀLQ diagonal and descending, to 1e-10
+  relative.
+- **EPOCHS for the rerun: 269** = ⌊0.98 · B / 10.74 s⌋, the pilot's slower median epoch
+  (f = 10) with 2 % for the start-up epoch (25 s) and checkpoints; f does not change the
+  epoch time (10.74 s against 10.70 s). `TIME_BUDGET_S` stays B as the stop, so a slow start
+  (the pilot's 159 s first epoch) cuts the last few epochs, at lr near 0.
+- `co0_1_runs.sh`: `soap:<seed>:<lr>:<f>:<budget_s>[:<epochs>]`.
+
+### The rerun (VM)
+
+Commit: the head of `origin/optimisers/co3-3` named in the report to the coordinating
+session. A new log folder keeps the pilot's logs and `progress.txt` apart. Both queues
+start after one build, so no cell starts while the other GPU's instance is building (the
+pilot's 159 s first epoch).
+
+```sh
+cd ~/sciml-rs && git fetch origin
+COMMIT=<the reported commit>
+if [ -d ~/sciml-rs-wt/co3-3 ]; then git -C ~/sciml-rs-wt/co3-3 checkout --detach "$COMMIT"
+else git worktree add --detach ~/sciml-rs-wt/co3-3 "$COMMIT"
+  find ~/sciml-rs/datasets -mindepth 1 -maxdepth 1 ! -name README.md -exec ln -s {} ~/sciml-rs-wt/co3-3/datasets/ \;
+fi
+cd ~/sciml-rs-wt/co3-3 && git rev-parse HEAD
+mkdir -p ~/sciml-rs/logs/co3-3/rerun
+tmux new -d -s co33-build "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-rs-target/co3-3; \
+  cd ~/sciml-rs-wt/co3-3 && cargo build --release --no-default-features --features cuda \
+  --example train_poisson --example predict_poisson 2>&1 | tee ~/sciml-rs/logs/co3-3/rerun/build.log"
+# when co33-build has exited without errors:
+tmux new -d -s co33-g0 "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-rs-target/co3-3; \
+  cd ~/sciml-rs-wt/co3-3; LOGDIR=~/sciml-rs/logs/co3-3/rerun GPU=0 bash docs/optimisers/co0_1_runs.sh \
+  soap:42:1e-3:10:2952:269 soap:42:1e-3:50:2952:269 2>&1 | tee ~/sciml-rs/logs/co3-3/rerun/g0.log"
+tmux new -d -s co33-g1 "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-rs-target/co3-3; \
+  cd ~/sciml-rs-wt/co3-3; LOGDIR=~/sciml-rs/logs/co3-3/rerun GPU=1 bash docs/optimisers/co0_1_runs.sh \
+  soap:42:3e-3:10:2952:269 soap:42:3e-3:50:2952:269 2>&1 | tee ~/sciml-rs/logs/co3-3/rerun/g1.log"
+# when both queues have exited:
+cd ~/sciml-rs-wt/co3-3 && source ~/sciml-gpu.sh && export CARGO_TARGET_DIR=~/sciml-rs-target/co3-3
+for d in $(sed -n 's/^done soap[^ ]* \([^ ]*\) .*/\1/p' ~/sciml-rs/logs/co3-3/rerun/progress.txt); do
+  CUDA_VISIBLE_DEVICES=0 cargo run --release --no-default-features --features cuda \
+    --example predict_poisson -- "$d" 2>&1 | tee -a ~/sciml-rs/logs/co3-3/rerun/predict.log
+done
+grep -h "first refresh" ~/sciml-rs/logs/co3-3/rerun/soap_*.log | sort -u > ~/sciml-rs/logs/co3-3/rerun/spectra.txt
+```
+
+About 2 × 50 min (two cells a GPU, side by side). What comes back: as the pilot (run
+directories, logs, `progress.txt`, `predict.log`, `spectra.txt`); then the pilot table at
+the fixed commit, D6 proposed, CO3.3 ticked.
+
+## Pending runs
+The rerun above: four cells at the fixed commit, tmux `co33-g0` and `co33-g1`, logs in
+`~/sciml-rs/logs/co3-3/rerun/`; decides D6.
+
+## Open questions (answered 2026-12-02, above)
 1. The first-refresh criterion (CO3.2's questions: "ratios near 1e7–1e8 bring an f64
    eigenbasis back"): early factors are rank-deficient, so λ_max/λ_min is infinite whatever
    the precision. Proposed: judge by the ratio over the eigenvalues above f32's floor

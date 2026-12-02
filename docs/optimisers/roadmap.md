@@ -34,8 +34,9 @@ done 2026-11-27: `trainer.rs`'s tests in `training/trainer/tests.rs`, the same 2
 TF32 not the cause); a fix would be a later task. CO3.3's code done
 2026-11-27 (draft PR): the SOAP arm (`OPTIMIZER=soap`), resumed bit for bit on flex; its
 pilot ran 2026-11-28: lr 3e-3 beat Adam at equal time on seed 42 (error 4 −10 % and −13 %),
-both lr 1e-3 cells failed in the first basis's SVD; the rerun waits for the fix (question 3),
-then D6.
+both lr 1e-3 cells failed in the first basis's SVD. 2026-12-02: the author's answers taken
+(the first basis by host f64 Jacobi, D9 amended; SOAP's `EPOCHS` matched to the budget); the
+rerun of all four cells on the VM, then D6.
 
 ## How to read this file
 
@@ -74,7 +75,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D6 | SOAP's hyperparameters | lr 1e-3 cosine, wd 1e-4, β (0.95, 0.95), f = 10; pilot lr ∈ {1e-3, 3e-3}, f ∈ {10, 50} | CO3.3 | CO4.1 | open |
 | D7 | Pass accounting for the new arms | one forward and one backward per SOAP step and per L-BFGS closure evaluation; SOAP's preconditioner work as time | – | CO2.1, CO3.3 | signed off 2026-11-25: as recommended |
 | D8 | SOAP's handling of the spectral tensors | one factor per dimension; re and im separate; biases on Adam | – | CO3.2 | signed off 2026-11-25: option A as recommended (one factor per dimension; re and im separate; biases on Adam) |
-| D9 | Where SOAP's linear algebra runs | `linalg` enabled; first basis by host `svd`, refreshes by device `qr` if CO3.1 passes, else host | CO3.1 | CO3.2 | signed off 2026-11-25: host `svd` for the first basis and host QR for the refreshes, on every backend (one code path; CO3.1, `spikes/linalg/REPORT.md`) |
+| D9 | Where SOAP's linear algebra runs | `linalg` enabled; first basis by host `svd`, refreshes by device `qr` if CO3.1 passes, else host | CO3.1 | CO3.2 | signed off 2026-11-25: host `svd` for the first basis and host QR for the refreshes, on every backend (one code path; CO3.1, `spikes/linalg/REPORT.md`); amended 2026-12-02 (CO3.3's question 3): the first basis by a host f64 cyclic Jacobi eigendecomposition, sorted descending, in place of Burn's `svd` (which failed to converge on rank-deficient first factors in CO3.3's pilot); f32 factors with the f64 refresh stand (question 1) |
 | D10 | O1's fidelity to PETScML | their data, model (GELU option), loss (eq. 6, squared-loss option for Adam), metric and reference recipe; f32, our Levenberg–Marquardt GN; reproduced if A1's mean is within a factor 2 of 0.0014 | – | CO1.1 | signed off 2026-11-25: as recommended |
 | D11 | O1's Adam arms | AdamW, lr 1e-3 halved every 100 epochs, batch 20, 500 epochs, ε 1e-8, weight decay 1e-4 (A1) and 0 (A0); our Adam (coupled L2) at 0 and 1e-4 as two more cells | – | CO1.1 | signed off 2026-11-25: as recommended, the coupled-Adam cells included |
 | D12 | O1's Gauss–Newton arm | full batch, CG cap 100, Phase 10's damping, the Hutchinson diagonal (fixed, not D1's), μ = 0 (G0) and 1e-4 (G1); G0-200, G0 at batch 200 | – | CO1.2 | signed off 2026-11-25: as recommended, G0-200 included |
@@ -270,7 +271,12 @@ f32's floor). No reference fixtures (proposal
   (each with constraint 1 shown, nothing waits for it): the per-optimiser lists (one device,
   `TIME_BUDGET_S`, the run-name tag, `run_costs`' branches) as methods on
   `OptimizerConfig` before another arm is added (F2), with SOAP's and Adam's cost branches
-  merged (F3); `log_first_refresh` removed once D6 and D9 are settled (F4).
+  merged (F3); `log_first_refresh` removed once D6 and D9 are settled (F4). The pilot ran
+  2026-11-28: both lr 1e-3 cells failed in the first basis's `svd`. The author, 2026-12-02:
+  question 1 as proposed (the ratio over the eigenvalues above f32's floor, with the count
+  below it; f32 factors and the f64 refresh stand); question 2, SOAP's `EPOCHS` matched to
+  the budget so its cosine completes at B; question 3, the first basis by host f64 Jacobi (D9
+  amended); then all four cells rerun at the fixed commit.
 
 ## O4: The 2D comparison
 
@@ -287,7 +293,8 @@ results written.
   minimiser (full-batch GN and L-BFGS) or is stochastic first-order (Adam, SOAP); per run a
   stability table as CO0.1's: NaN and inf (non-finite trial losses) reported separately,
   and a step counted wild at |ρ| > 1e3, non-finite ρ included (the author, 2026-11-27,
-  CO0.1 audit #179). *Needs:* CO0.1, CO2.2, CO3.3, D1, D5, D6, D13, D14
+  CO0.1 audit #179). SOAP's `EPOCHS` set so its cosine completes at the budget (the author,
+  2026-12-02, CO3.3's question 2). *Needs:* CO0.1, CO2.2, CO3.3, D1, D5, D6, D13, D14
   (CO1.3 if D14 is taken). *Machines:* the VM.
 
 ## O5: The 3D arms
