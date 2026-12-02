@@ -1,4 +1,4 @@
-//! Library CM1.6a–c and CM2.5 in f32: `parity_losses_common` on the f32 fixtures (D3: 1e-5). The f64
+//! Library CM1.6a–c, CM2.5 and CM2.4a in f32: `parity_losses_common` on the f32 fixtures (D3: 1e-5). The f64
 //! fixtures are `tests/parity_losses_f64.rs`.
 
 // Each test binary uses part of the shared harness.
@@ -8,7 +8,10 @@ mod parity_losses_common;
 
 use burn::prelude::*;
 use parity_common::{Fixture, rel_max_error};
-use parity_losses_common::{run, run_equation, run_fourier, run_meta, run_non_uniform};
+use parity_losses_common::{
+    run, run_equation, run_fourier, run_fourier_continuation, run_meta, run_non_uniform,
+};
+use sciml_rs::neural_operators::layers::fourier_continuation::FourierContinuation;
 use sciml_rs::neural_operators::losses::{
     differentiation::{FiniteDiff, FourierDiff, GridDiff},
     equation_losses::BurgersEqnLoss,
@@ -92,4 +95,21 @@ fn fourier_swapped_axes_fail_parity() {
 #[test]
 fn non_uniform_fd_f32_match_2_0_0() {
     run_non_uniform("derivatives_f32", "derivatives_f64", &Device::default());
+}
+
+/// CM2.4a: `FCLegendre` and `FCGram` against `fourier_continuation_f32`.
+#[test]
+fn fourier_continuation_f32_match_2_0_0() {
+    run_fourier_continuation("fourier_continuation_f32", &Device::default());
+}
+
+/// The comparison can fail: Legendre continuation with d = 4 against 2.0.0's d = 5.
+#[test]
+fn fourier_continuation_wrong_degree_fails_parity() {
+    let device = Device::default();
+    let mut fx = Fixture::open("fourier_continuation_f32");
+    let x: Tensor<3> = fx.tensor("x1", &device);
+    let out = FourierContinuation::legendre(4, 50).extend(x, &[2]);
+    let err = rel_max_error(out, &fx.array("legendre.extend.x1"));
+    assert!(err > 1e-2, "a wrong degree went unnoticed: {err:.3e}");
 }
