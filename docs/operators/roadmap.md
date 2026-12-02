@@ -35,7 +35,8 @@ name is `OperatorConfig::KIND`; FNO outputs unchanged bit for bit). CM3.6c done 
 CM1.5d split 2026-11-27 into CM1.5d–f; CM1.5d done 2026-11-27 (the FNO's config rule, one
 padding, one grid builder; FNO outputs unchanged bit for bit). CM1.5f done 2026-11-27 (the
 parity harness: one biased layer, conversions passed to `load_into`, `Fno1dRef` retired, no
-map hook; test code only). Next CM1.5e.
+map hook; test code only). CM1.5e done 2026-11-27 (the spectral layer split, the FFTs in
+`utils/fft.rs`; FNO outputs unchanged bit for bit). Next CM1.7.
 
 ## How to read this file
 
@@ -269,12 +270,17 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     scaling, `padding` changing no extent); `layers::embedding::coordinate_channels`; the
     literals outside `training/` (`training/fixtures.rs` keeps one, and `models/predict.rs`
     one struct update, `modes` having no `with_`); the dumps identical to `main`.
-  - [ ] **CM1.5e The spectral layer and the FFTs.** `layers/spectral_convolution.rs`
+  - [x] **CM1.5e The spectral layer and the FFTs.** `layers/spectral_convolution.rs`
     (over 1,000 lines with its tests) split as `optim/soap/` is, its tests in a file of
     their own (CM1.2; CM1.5b F6); `fft_ctensor` and `ifft_ctensor` moved to `utils/fft.rs`,
     with one inverse that resizes and scales for `SpectralConv::forward_to` and `resample`
     (CM1.5b F2, F3). *Done when:* the dumps equal `main`'s and `gpu_parity` passes on Metal.
-    *Needs:* CM1.5a.
+    *Needs:* CM1.5a. Done 2026-11-27: plan `docs/operators/tasks/CM1.5e.md`;
+    `layers/spectral_convolution/{mod,tests}.rs`; `utils/fft.rs`'s `fft_ctensor`,
+    `ifft_ctensor`, `ifft_ctensor_to` (the inverse and `N_out / N_in` scale, each caller
+    keeping its own spectrum resize); the dumps identical to `main`. CONVENTIONS §4's
+    reference to `fft_ctensor` follows it (no convention change; the author, the PR's
+    question 1).
   - [x] **CM1.5f The parity harness.** One shared biased test layer for `legacy_conv.rs`
     and `centred_conv.rs`; converted arrays passed to `load_into` with `Fixture`'s fields
     private (CM1.2); CM0.5's test-only `Fno1dRef` (`tests/parity_common/fno1d.rs`,
