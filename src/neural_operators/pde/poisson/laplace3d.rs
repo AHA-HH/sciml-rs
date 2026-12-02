@@ -11,7 +11,7 @@
 //! dataset format: see [`draw_xi`].
 
 use super::grf::{K_MAX, forcing_coeffs, lambda, mu, sine_basis};
-use ndarray::{Array2, Array3, ArrayView1, ArrayView3, Axis};
+use ndarray::{Array2, Array3, ArrayView1, ArrayView3};
 use rand_chacha::ChaCha8Rng;
 use rand_chacha::rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
@@ -163,7 +163,7 @@ mod tests {
     use super::*;
     use crate::neural_operators::chebyshev::{apply_nd, diff2_matrix, nodes};
     use crate::neural_operators::pde::poisson::{grf, grf3d};
-    use ndarray::{Array1, s};
+    use ndarray::{Array1, Axis, s};
     use std::f64::consts::PI;
 
     /// The one-dimensional sine values sin(kπ(x + 1)/2), k = 1..K, at one point.
