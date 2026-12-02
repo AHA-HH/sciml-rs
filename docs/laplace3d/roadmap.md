@@ -6,7 +6,7 @@ proposal differ, the proposal wins. Progress is logged in `docs/laplace3d/progre
 each task's plan is `docs/laplace3d/tasks/<ID>.md`, written when it starts; each
 milestone's gate report is `docs/laplace3d/gates/<milestone>.md`.
 
-Status: **L0, L1 and L2 closed 2026-11-25, L3 2026-11-26 (`gates/L0.md` to `gates/L3.md`).** Draft 0.2 of the proposal
+Status: **L0, L1 and L2 closed 2026-11-25, L3 2026-11-26, L4 2026-12-02 (`gates/L0.md` to `gates/L4.md`).** Draft 0.2 of the proposal
 is the plan of record (D0–D3 signed off 2026-11-11, #117). Done: CL0.1 (rank-5 cost on the
 Mac and cuda, #123; D5 signed off 2026-11-24, D4 2026-11-25 on the cuda figures), CL0.2
 (rank-5 parity on metal), CL1.1–CL1.3 (CONVENTIONS version 3, N-D transfers, norms and
@@ -18,7 +18,8 @@ for 2D and 3D, 2026-11-26), CL4.1 (`train_poisson3d`, `predict_poisson3d`, `eval
 one per-sample error loop; a two-epoch n = 33 run on the Mac evaluated, 2026-11-26). CL3.5 (the
 exact 2D generator oracle, 2026-11-27; its *Needs* CL4.2 waived by the author). CL4.2 (the 3D
 baseline at s = 32 and 64, seeds 42–44, 2026-11-28, `docs/laplace3d/results/cl4-2.md`). D8
-signed off at the L0 gate. Next: the L4 gate; CL3.6 (L3 gate Q1) after the author's go.
+signed off at the L0 gate; D6 and D7 at the L4 gate. Next: CL4.3 (L4 gate R), CL3.6 (L3 gate Q1)
+after the author's go, then CL5.1a.
 
 ## How to read this file
 
@@ -52,8 +53,8 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D3 | GRF parameters and K in 3D | τ = 3, α = 3, K(n) = (n − 1)/2, ε_K ≤ 5e-3 on f; alternative α = 2 with the tolerance on u | CL3.1 | CL3.2 | signed off 2026-11-11: τ = 3, α = 3; confirmed 2026-11-24 on CL3.1's measured ε_K table (#132), as recommended |
 | D4 | Model size and batch at s = 32 and 64 | width 32, 4 layers, modes 8³ unless 12³ fits; batch 20 unless memory says less | CL0.1 | CL4.1 | signed off 2026-11-25: width 32, 4 layers, modes 12³, batch 20 at s = 32 and 64, as proposed and confirmed by the cuda run (#123) |
 | D5 | Stages, sizes, names and storage | n = 33 (tests), 65 (training); 129 test-only if needed; 1000/200; `poisson3d_n{n}_K{K}_{split}`; precision and zip64 from CL0.1 | CL0.1 | CL3.2 | signed off 2026-11-24 (#123): n = 33 (tests and Mac runs), 65 (training), 129 test-only if the resolution study needs it; 1000 train / 200 test; `poisson3d_n{n}_K{K}_{split}`; f64, one `.npz` per split (zip64 verified on the Mac) |
-| D6 | Laplace input representation | – | L4 gate | CL5.1 | open |
-| D7 | Laplace boundary data family | face sine series (proposal §3.4) | L4 gate | CL5.1 | open |
+| D6 | Laplace input representation | – | L4 gate | CL5.1 | signed off 2026-12-02 (L4 gate): as recommended; one input channel, the linear blend of the six faces' g along each face's normal (exact on ∂Ω since D7's data vanish on the edges), the target u; and the Laplace boundary norm relative to ‖g‖ on ∂Ω (deferred from CL1.1), a CONVENTIONS change in CL5.1 |
+| D7 | Laplace boundary data family | face sine series (proposal §3.4) | L4 gate | CL5.1 | signed off 2026-12-02 (L4 gate): as recommended; the face sine series, each face an independent draw with the 2D GRF's spectrum (τ = 3, α = 2, K = (n − 1)/2), ChaCha8 stream 4 |
 | D8 | Where runs happen | n = 33 on the Mac, n = 65 generation and training on one A100 80 GB | L0 gate | CL4.2 | signed off 2026-11-25 (L0 gate, Q1): as proposed; n = 33 on the Mac for CL4.1's short runs and tests, any n = 33 baseline over seeds and n = 65 generation and training on one A100 80 GB each |
 
 ## L0: Sizing
@@ -189,7 +190,10 @@ Follow-ups of the L3 gate (Q1), not part of its gate; they run after CL4.2:
 
 ## L4: 3D Poisson training and evaluation
 
-**Gate:** a 3D Poisson baseline with errors 2–5 over seeds; D6 and D7 put to the author.
+**Gate (closed 2026-12-02):** a 3D Poisson baseline with errors 2–5 over seeds; D6 and D7 put to the author.
+Met (`gates/L4.md`): error 4 mean 9.68e-3 at s = 32 and 64, seeds 42–44. The author signed off
+the gate, C1, C2, D6, D7, the boundary norm, s = 32 for L5, CL5.1's split (P) and CL4.3 (R),
+all as recommended.
 
 - [x] **CL4.1 3D training and prediction examples.** (Plan `tasks/CL4.1.md`, with its
   short run.) `train_poisson3d` and the 3D predict
@@ -216,10 +220,39 @@ Follow-ups of the L3 gate (Q1), not part of its gate; they run after CL4.2:
   and loads it back with the 3D loader, and `load_poisson3d_cheb_field` returning `Array4`.
   *Needs:* CL4.1, D8. *Machines:* the VM.
 
+Follow-up of the L4 gate (R), not part of its gate; it runs before CL5.1:
+
+- [ ] **CL4.3 3D example cleanup.** L4 gate review, steps 1–3: `train_poisson3d` onto
+  `examples/train/common.rs` (`session`, `run_costs`, `training_config` with `&["adam"]`),
+  the commit read at the start of a run (CO0.4); one record built in `metrics::poisson`'s
+  `evaluate_core`, and `nd_boundary_at_rank_two_matches_2d` made bitwise or deleted;
+  `poisson_matrix`, `poisson_plot` and `poisson_resolution` refusing a run whose model is not
+  2D. `common.rs`'s Gauss–Newton literals: `Literals::gn` an `Option` (edits the three 2D
+  training examples, the author's go) or placeholder values in the 3D example; the author's
+  choice, at planning. *Done when:* a two-epoch n = 33 run on the Mac, a resume and
+  `predict_poisson3d` pass, `costs.json` matching a run before the change but for the
+  commit; the 2D suite unedited (constraint 1). *Needs:* CL4.2.
+
 ## L5: 3D Laplace
 
 **Gate:** a 3D Laplace baseline.
 
-- [ ] **CL5.1 Boundary data and lifting.** Planned at the L4 gate (D6, D7) and split there
-  into sub-tasks (data family, discrete-lifting solver, loader, training, baseline).
-  *Needs:* L4, D6, D7.
+CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning grid s = 32
+(the L4 gate), s = 64 only if error 2 or error 5 dominates error 4.
+
+- [ ] **CL5.1a Face boundary family.** D7: the face draws, their closed-form harmonic
+  extension (proposal §3.4), the ε_K table. *Done when:* the extension is harmonic and
+  equals g on ∂Ω to the f64 floor; ε_K measured per K. *Needs:* L4, D7.
+- [ ] **CL5.1b Discrete-lifting solver.** A3 with the boundary columns moved to the
+  right-hand side. *Done when:* CL5.1a's closed form reached to the f64 floor from n = 33.
+  *Needs:* CL5.1a.
+- [ ] **CL5.1c Laplace datasets and loader.** Generation, label check against CL5.1a,
+  sidecar, catalogue names `laplace3d_n{n}_K{K}_{split}`, the loader with D6's input; the
+  boundary norm relative to ‖g‖ in CONVENTIONS (a version bump, the author's sign-off).
+  Built on CL3.6's single split and set types. *Needs:* CL5.1b, CL3.6, D6.
+- [ ] **CL5.1d Laplace training and prediction.** The Laplace errors with the ‖g‖ boundary
+  norm, reusing `train_poisson3d` / `predict_poisson3d`'s bodies (after CL4.3) rather than
+  copying them. *Done when:* a short n = 33 run on the Mac is evaluated. *Needs:* CL5.1c,
+  CL4.3.
+- [ ] **CL5.1e Laplace baseline.** n = 65, s = 32, seeds 42–44, on the VM. *Done when:* the
+  results table with errors 2–5. *Needs:* CL5.1d, D8. *Machines:* the VM.
