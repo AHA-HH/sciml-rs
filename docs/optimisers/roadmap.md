@@ -39,8 +39,10 @@ error 4 (best 1.85e-2 against 9.64e-3, seed 42); D5 proposed (history 10, `max_i
 2026-11-27 (draft PR): the SOAP arm (`OPTIMIZER=soap`), resumed bit for bit on flex; its
 pilot ran 2026-11-28: lr 3e-3 beat Adam at equal time on seed 42 (error 4 −10 % and −13 %),
 both lr 1e-3 cells failed in the first basis's SVD. 2026-12-02: the author's answers taken
-(the first basis by host f64 Jacobi, D9 amended; SOAP's `EPOCHS` matched to the budget); the
-rerun of all four cells on the VM, then D6.
+(the first basis by host f64 Jacobi, D9 amended; SOAP's `EPOCHS` matched to the budget).
+CO3.3 done 2026-12-02: the rerun at `23c787f` completed every cell; lr 1e-3, f = 10 best (error
+4 5.36e-3, 44 % below Adam at equal time, seed 42); D6 proposed. Next for O4, CO4.1 once D6
+(and D14) are signed off.
 
 ## How to read this file
 
@@ -76,7 +78,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D3 | L-BFGS's objective and weight decay | Φ at μ = 0 | – | CO2.1 | signed off 2026-11-25: Φ, Gauss–Newton's objective, at μ ∈ {0, 1e-4} (widened by D13; ½μ‖θ‖² in the closure) |
 | D4 | L-BFGS's batch | one batch of 1,000; accumulation if memory requires | – | CO2.1 | signed off 2026-11-25: as recommended |
 | D5 | L-BFGS's settings | strong Wolfe, lr 1; history and `max_iter` from the pilot | CO2.2 | CO4.1 | signed off 2026-12-02: history 10, `max_iter` 20, `max_eval` 25 (H10-I20), strong Wolfe, lr 1, as proposed by the plan's rule, with the one-seed caveat recorded (`docs/optimisers/results/CO2.2.md`); `train_poisson`'s literals (history 100, `max_eval` unset) are CO4.1's to set |
-| D6 | SOAP's hyperparameters | lr 1e-3 cosine, wd 1e-4, β (0.95, 0.95), f = 10; pilot lr ∈ {1e-3, 3e-3}, f ∈ {10, 50} | CO3.3 | CO4.1 | open |
+| D6 | SOAP's hyperparameters | lr 1e-3 cosine, wd 1e-4, β (0.95, 0.95), f = 10; pilot lr ∈ {1e-3, 3e-3}, f ∈ {10, 50} | CO3.3 | CO4.1 | proposed 2026-12-02 (CO3.3, `docs/optimisers/results/CO3.3.md`): lr 1e-3 cosine, f = 10, wd 1e-4, β (0.95, 0.95), `EPOCHS` matched to the budget; awaiting sign-off |
 | D7 | Pass accounting for the new arms | one forward and one backward per SOAP step and per L-BFGS closure evaluation; SOAP's preconditioner work as time | – | CO2.1, CO3.3 | signed off 2026-11-25: as recommended |
 | D8 | SOAP's handling of the spectral tensors | one factor per dimension; re and im separate; biases on Adam | – | CO3.2 | signed off 2026-11-25: option A as recommended (one factor per dimension; re and im separate; biases on Adam) |
 | D9 | Where SOAP's linear algebra runs | `linalg` enabled; first basis by host `svd`, refreshes by device `qr` if CO3.1 passes, else host | CO3.1 | CO3.2 | signed off 2026-11-25: host `svd` for the first basis and host QR for the refreshes, on every backend (one code path; CO3.1, `spikes/linalg/REPORT.md`); amended 2026-12-02 (CO3.3's question 3): the first basis by a host f64 cyclic Jacobi eigendecomposition, sorted descending, in place of Burn's `svd` (which failed to converge on rank-deficient first factors in CO3.3's pilot); f32 factors with the f64 refresh stand (question 1) |
@@ -253,7 +255,7 @@ piloted.
   `Optimizer`, any tensor rank. *Done when:* the SOAP tests of proposal §9 pass (the
   identity-basis reduction to Adam, the quadratic, ranks 1–5, the refresh, record round
   trip). *Needs:* CO3.1, D8, D9.
-- [ ] **CO3.3 The SOAP arm and pilot.** `OptimizerConfig::Soap`, `OPTIMIZER=soap`; resume
+- [x] **CO3.3 The SOAP arm and pilot.** (`docs/optimisers/results/CO3.3.md`) `OptimizerConfig::Soap`, `OPTIMIZER=soap`; resume
   exact; then the pilot of D6 on seed 42 at the equal-time budget. *Done when:* a flex smoke
   run and its resume, constraint 1 shown, the pilot table, D6 proposed. *Needs:* CO3.2,
   CO0.1, D7, D13, the library objective's CM0.3 (`training/` changes are serial; not at
@@ -282,7 +284,9 @@ f32's floor). No reference fixtures (proposal
   question 1 as proposed (the ratio over the eigenvalues above f32's floor, with the count
   below it; f32 factors and the f64 refresh stand); question 2, SOAP's `EPOCHS` matched to
   the budget so its cosine completes at B; question 3, the first basis by host f64 Jacobi (D9
-  amended); then all four cells rerun at the fixed commit.
+  amended); then all four cells rerun at the fixed commit. Done 2026-12-02 (the rerun at
+  `23c787f`): every cell completed its cosine inside B; lr 1e-3, f = 10 best (error 4
+  5.364e-3 against Adam's 9.637e-3, seed 42); D6 proposed.
 
 ## O4: The 2D comparison
 

@@ -282,9 +282,17 @@ About 2 × 50 min (two cells a GPU, side by side). What comes back: as the pilot
 directories, logs, `progress.txt`, `predict.log`, `spectra.txt`); then the pilot table at
 the fixed commit, D6 proposed, CO3.3 ticked.
 
+## The rerun's outcome (2026-12-02, commit `23c787f`)
+
+All four cells finished their 269 epochs inside B, none failed; results, spectra and D6's
+proposal in `docs/optimisers/results/CO3.3.md`. Error 4 mean: 5.364e-3 (1e-3, f = 10),
+6.048e-3 (3e-3, 10), 6.868e-3 (1e-3, 50), 7.863e-3 (3e-3, 50), against Adam's 9.637e-3 at
+equal time (seed 42). The largest ratio above f32's floor, 6.99e5, below 1e7. **D6 proposed:
+lr 1e-3 cosine, f = 10** (the lowest error 4), weight decay 1e-4, β (0.95, 0.95), `EPOCHS`
+matched to the budget; for the author's sign-off.
+
 ## Pending runs
-The rerun above: four cells at the fixed commit, tmux `co33-g0` and `co33-g1`, logs in
-`~/sciml-rs/logs/co3-3/rerun/`; decides D6.
+None.
 
 ## Open questions (answered 2026-12-02, above)
 1. The first-refresh criterion (CO3.2's questions: "ratios near 1e7–1e8 bring an f64

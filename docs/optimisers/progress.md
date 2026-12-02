@@ -460,3 +460,28 @@ template:
 - Adam and Gauss–Newton: not touched (directory names change only on a collision).
 - Follow-ups: none. Directories named `<name>_<secs>_<k>` between CO0.4 and this task keep
   their names and still export a wrong start; none is known.
+
+## 2026-12-02: CO3.3 The SOAP arm and pilot; CO3.3 done
+- Done: the pilot (2026-11-28, `3773f50`) lost both lr 1e-3 cells to Burn's host `svd`
+  (no convergence on rank-deficient first factors with exact zero rows). The author's answers
+  (2026-12-02): the first-refresh criterion over the eigenvalues above f32's floor; SOAP's
+  `EPOCHS` matched to the budget (269 = ⌊0.98 · 2,952 / 10.74⌋); the first basis by a host f64
+  cyclic Jacobi eigendecomposition, sorted descending (D9 amended). `co0_1_runs.sh` takes
+  `soap:<seed>:<lr>:<f>:<budget_s>[:<epochs>]`. The rerun at `23c787f` (VM, 2026-12-02):
+  every cell 269 epochs inside B, none failed; error 4 5.364e-3 (1e-3, f 10), 6.048e-3
+  (3e-3, 10), 6.868e-3 (1e-3, 50), 7.863e-3 (3e-3, 50), Adam 9.637e-3; largest ratio above
+  f32's floor 6.99e5. `docs/optimisers/results/CO3.3.md`.
+- Tests: `eigenbasis_of_rank_deficient_factors_with_zero_rows` (eight Grams on which Burn's
+  `svd` failed), `eigen_of_a_known_spectrum` (replacing the eigenvalue-only test).
+- Checks: fmt, clippy (lib, examples, all targets), `cargo doc`, `cargo test` (637) at
+  `23c787f`; after merging `origin/main` (`8387943`), fmt, clippy all targets and `cargo test` (653) again;
+  the four VM cells and `predict_poisson` on each. `--features datagen` not rerun (no
+  `datagen` code changed).
+- Decisions: D9 amended 2026-12-02 (the first basis by host f64 Jacobi); D6 proposed (lr 1e-3
+  cosine, f 10, wd 1e-4, β (0.95, 0.95), `EPOCHS` matched to the budget), for sign-off.
+- Review: plan review PASS (advisories fixed); code quality r2 APPROVE with findings, all
+  fixed.
+- Adam, Gauss–Newton and L-BFGS: unchanged bit for bit: `tests/fno_bit_identity.rs`'s four
+  release dumps equal on `6eec53c` (main) and the branch.
+- Follow-ups: CO4.1's line (SOAP's `EPOCHS` matched to the budget); CO3.3's line (F2, F3,
+  F4: `log_first_refresh` removed once D6 is signed off).
