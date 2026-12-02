@@ -182,7 +182,10 @@ Follow-ups of the L3 gate (Q1), not part of its gate; they run after CL4.2:
   go given 2026-12-02. CL3.5's oracle shares `draw_xi`, `forcing_coeffs`, `evaluate`,
   `solution_coeffs` and `CollocationSolver::solve_full` with `generate()`: CL3.6 leaves
   them untouched, or freezes them in the oracle first (CL3.5 plan review). *Needs:* CL3.5.
-  Split when it started (2026-12-02, three modules and two concerns):
+  Split when it started (2026-12-02, three modules and two concerns); the split and
+  CL3.6b's *Done when* signed off 2026-12-02 by the author: "approves the split into CL3.6a
+  and CL3.6b, and CL3.6b may rename call sites in tests, the 2D bodies frozen in the rank-2
+  tests as the oracle (the CL4.1 precedent)".
   - [x] **CL3.6a One split type and one set type.** Findings 1–3, 7: one `Split` (generic
     over the dimension), one generator, label check and writer, and one catalogue set type,
     the 2D and 3D names kept as wrappers; `SidecarFacts` deleted. *Done when:* CL3.5's
