@@ -15,17 +15,13 @@ const LR: f64 = 1e-2;
 const WEIGHT_DECAY: f64 = 0.1;
 
 /// Runs `case` of `adamw_<precision>` on `device` with `correct_bias` on and off; asserts
-/// every step within D3 and returns the largest error. `D` is the parameter's rank, `E` =
+/// every step within D3 and prints the largest error. `D` is the parameter's rank, `E` =
 /// `D + 1` the gradients' (steps first).
 ///
 /// # Panics
 /// If a step is outside D3, or the fixture lacks the case.
-pub fn run<const D: usize, const E: usize>(
-    precision: Precision,
-    case: &str,
-    device: &Device,
-) -> f64 {
-    worst_error::<D, E>(precision, case, device, precision.d3())
+pub fn run<const D: usize, const E: usize>(precision: Precision, case: &str, device: &Device) {
+    worst_error::<D, E>(precision, case, device, precision.d3());
 }
 
 /// As [`run`], each step asserted within `tol`; the largest error.

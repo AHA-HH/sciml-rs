@@ -128,6 +128,7 @@ impl Optimizer for NeuralopAdamW {
         }
         let mut tensor = tensor.sub(exp_avg.clone().div(denom).mul_scalar(step_size));
         if c.weight_decay > 0.0 {
+            // θ + (−lr·wd)·θ, as torch's `p.add_(p, alpha=-lr*wd)` rounds, not θ·(1 − lr·wd)
             tensor = tensor.clone().add(tensor.mul_scalar(-lr * c.weight_decay));
         }
         let state = NeuralopAdamWState {

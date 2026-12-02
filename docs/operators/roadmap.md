@@ -346,7 +346,9 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
   - [ ] **CM1.7b AdamW's GaLore options.** `galore_params`, `galore_rank`,
     `galore_update_proj_gap`, `galore_scale` on CM1.7a's AdamW with CM3.6's projector; its
     refresh (CM3.6c's `with_refresh`) moves into the config the optimiser holds (CM3.6c
-    F4). *Done when:* steps with GaLore match a 2.0.0 fixture within D3. *Needs:* CM1.7a,
+    F4). First one Adam core shared by `NeuralopAdamW` and SOAP (moments, bias-corrected
+    step, √v + ε, decay), each optimiser's outputs unchanged bit for bit (CM1.7a code-quality
+    review, F1). *Done when:* steps with GaLore match a 2.0.0 fixture within D3. *Needs:* CM1.7a,
     CM3.6c.
   - [ ] **CM1.7c Incremental modes and resolution.** `IncrementalFNOTrainer` (modes grown
     by the gradient criterion or the loss gap) and `IncrementalDataProcessor` (resolution
