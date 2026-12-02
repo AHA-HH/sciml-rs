@@ -68,13 +68,17 @@ order, matching 2.0.0 on committed fixtures within D3.
   (degree 4, 50 points): `dx` orders 1, 2, `dy`, the Laplacian; 1D Legendre degree 3, 21
   points; `low_pass_filter_ratio=0.5` alone and with Legendre; `derivative` at mixed orders
   ((2,), (1, 1), (1, 0, 2)) and `compute_multiple_derivatives` ((1, 2, 3); ((1, 0), (0, 2),
-  (1, 1))). f32 within D3; f64 `#[ignore]`d, its error recorded. Control: the 2D filter
-  with the cutoffs not exchanged fails D3 (the mirrored swap is what the fixture holds).
-- Unit: `derivative` with one nonzero order equals `partial` without options (within f32
-  rounding); `derivatives` equals `derivative` one by one; with Legendre continuation the
-  derivative of a non-periodic polynomial (degree < 2d) is accurate (an error bound against
-  the closed form, far below the periodic path's); the cache uploads once (a second
-  `extend` at the same length reuses the matrix: one cache entry).
+  (1, 1))). f32 within D3, the configurations with continuation within the bound of
+  "Open questions"; f64 `#[ignore]`d, its error recorded (1.5e-7, Flex's f32 twiddles).
+  Control: the 1D Legendre derivative on a domain scaled by one point too many fails the
+  bound. Inputs: smooth non-periodic fields (sums of products of sines at non-periodic
+  frequencies) on grids of at least 2d points per axis, 32, 24 × 19, 10 × 9 × 8: on random
+  inputs the continuation extrapolates noise and 2.0.0's own f32 and f64 differ by O(1).
+- Unit: `derivative` with one nonzero order equals `partial` without options (1e-5), order
+  (0, 0) the identity; `derivatives` equals `derivative` one by one, bit for bit; the 1D
+  low-pass filter removes a high mode (closed form); Legendre continuation differentiates
+  t² on [0, 1) within 5e-3 (measured 2.2e-3) where the periodic path is off by more than 1;
+  `extend` uploads each length once, clones sharing the uploads.
 - Bit identity: the existing `FourierDiff` and `MatrixDiff` tests and parity tests pass
   unedited but for the five `FourierDiff { l }` literals; `fno_bit_identity`'s dumps against
   `main`.
@@ -99,6 +103,13 @@ None.
 None.
 
 ## Open questions
+
+- The f32 bound with Fourier continuation (sent to the author 2026-12-02). Measured on the
+  fixture: ours against 2.0.0's f32 at most 9.5e-4 (1D `low_pass_legendre` dx2), 2D 1.0e-4,
+  3D 8.7e-4; 2.0.0's own f32 against its f64 on the same keys 2e-5 to 1.2e-3 (k² times f32
+  rounding on n + 50 points). Recommended and implemented: those configurations within 2e-3
+  (`FC_DIFF_BOUND`); a domain one point too long gives about 1e-2. The rest within D3
+  (≤ 1.0e-6).
 
 - The departure above (Gram with an odd count: the actual added points scale the domain).
 - 2.0.0's 2D/3D low-pass filter is mirrored as written (exchanged cutoffs, a one-sided mask
