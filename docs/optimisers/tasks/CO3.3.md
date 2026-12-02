@@ -211,8 +211,8 @@ singular value)`. The only `svd` call is the first basis in `Soap::first_state`,
   failures line up with lr only because both 1e-3 cells ran on GPU 0.
 - **Fixes, probed on the same inputs**: the same SVD on the f64 Gram still fails 1/200
   (`[128, 32]`); the Gram shifted by n·ε·λ_max·I fails 0/800; a cyclic Jacobi
-  eigendecomposition in f64 (the method `log_spectra` already uses for eigenvalues) cannot
-  fail to converge. Question 3.
+  eigendecomposition in f64 (the method `log_spectra` already uses for eigenvalues)
+  converges quadratically and keeps an orthogonal basis even if stopped early. Question 3.
 
 ## After the pilot (the author's answers, 2026-12-02)
 
@@ -233,8 +233,9 @@ Changes:
 - Tests: `eigenbasis_of_rank_deficient_factors_with_zero_rows`, the probe's cases 7, 8, 9
   and 14 at 128 × 1 and 128 × 32, on each of which Burn's `svd` failed (checked once on the
   Mac before the change; the test does not call Burn's `svd`, so a Burn fix cannot break it);
-  `eigenbasis_of_a_known_spectrum`. QᵀQ = I and QᵀLQ diagonal and descending, to 1e-10
-  relative.
+  and `eigen_of_a_known_spectrum` (the eigenvalues, and the basis putting them on the
+  diagonal; the earlier `symmetric_eigenvalues_of_a_known_spectrum` folded in). QᵀQ = I and
+  QᵀLQ diagonal and descending, to 1e-10 relative (1e-12 on the known spectrum).
 - **EPOCHS for the rerun: 269** = ⌊0.98 · B / 10.74 s⌋, the pilot's slower median epoch
   (f = 10) with 2 % for the start-up epoch (25 s) and checkpoints; f does not change the
   epoch time (10.74 s against 10.70 s). `TIME_BUDGET_S` stays B as the stop, so a slow start
@@ -268,12 +269,13 @@ tmux new -d -s co33-g1 "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-r
   cd ~/sciml-rs-wt/co3-3; LOGDIR=~/sciml-rs/logs/co3-3/rerun GPU=1 bash docs/optimisers/co0_1_runs.sh \
   soap:42:3e-3:10:2952:269 soap:42:3e-3:50:2952:269 2>&1 | tee ~/sciml-rs/logs/co3-3/rerun/g1.log"
 # when both queues have exited:
-cd ~/sciml-rs-wt/co3-3 && source ~/sciml-gpu.sh && export CARGO_TARGET_DIR=~/sciml-rs-target/co3-3
-for d in $(sed -n 's/^done soap[^ ]* \([^ ]*\) .*/\1/p' ~/sciml-rs/logs/co3-3/rerun/progress.txt); do
-  CUDA_VISIBLE_DEVICES=0 cargo run --release --no-default-features --features cuda \
-    --example predict_poisson -- "$d" 2>&1 | tee -a ~/sciml-rs/logs/co3-3/rerun/predict.log
-done
-grep -h "first refresh" ~/sciml-rs/logs/co3-3/rerun/soap_*.log | sort -u > ~/sciml-rs/logs/co3-3/rerun/spectra.txt
+tmux new -d -s co33-predict "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-rs-target/co3-3; \
+  cd ~/sciml-rs-wt/co3-3; \
+  for d in \$(sed -n 's/^done soap[^ ]* \\([^ ]*\\) .*/\\1/p' ~/sciml-rs/logs/co3-3/rerun/progress.txt); do \
+    CUDA_VISIBLE_DEVICES=0 cargo run --release --no-default-features --features cuda \
+      --example predict_poisson -- \"\$d\"; \
+  done 2>&1 | tee -a ~/sciml-rs/logs/co3-3/rerun/predict.log; \
+  grep -h 'first refresh' ~/sciml-rs/logs/co3-3/rerun/soap_*.log | sort -u > ~/sciml-rs/logs/co3-3/rerun/spectra.txt"
 ```
 
 About 2 × 50 min (two cells a GPU, side by side). What comes back: as the pilot (run

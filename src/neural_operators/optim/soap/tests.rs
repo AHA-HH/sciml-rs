@@ -563,10 +563,11 @@ fn zero_frequency_panics() {
     SoapConfig::new().with_precondition_frequency(0).build();
 }
 
-/// Optimisers CO3.3: the first refresh's log reads the eigenvalues of Q diag(λ) Qᵀ, a
-/// spread of 1e10 included, to 1e-12 relative to the largest.
+/// Optimisers CO3.3: Q diag(λ) Qᵀ, a spread of 1e10 included: the log's eigenvalues to
+/// 1e-12 relative to the largest, and the first basis puts them on the diagonal of QᵀAQ in
+/// descending order.
 #[test]
-fn symmetric_eigenvalues_of_a_known_spectrum() {
+fn eigen_of_a_known_spectrum() {
     let mut rng = Rng(7);
     for n in [1, 2, 12, 32] {
         let q = orthogonal(&mut rng, n);
@@ -575,9 +576,14 @@ fn symmetric_eigenvalues_of_a_known_spectrum() {
             .collect();
         let a = with_spectrum(&q, &want, &q, n);
         let a = ndarray::Array2::from_shape_vec((n, n), a).unwrap();
-        let mut got = super::host::symmetric_eigen(a).0;
+        let mut got = super::host::symmetric_eigen(a.clone()).0;
         got.sort_by(|x, y| y.total_cmp(x));
         assert!(max_abs_diff(&got, &want) < 1e-12, "n = {n}: {got:?}");
+        let diagonal = assert_eigenbasis(&a, 1e-12, &format!("n = {n}"));
+        assert!(
+            max_abs_diff(&diagonal, &want) < 1e-12,
+            "n = {n}: {diagonal:?}"
+        );
     }
 }
 
@@ -591,9 +597,9 @@ fn spectrum_summary_counts_the_resolved_eigenvalues() {
 }
 
 /// Q of `host::eigenbasis(a)`: QᵀQ − I and the off-diagonal of QᵀAQ within `tol` (absolute,
-/// and relative to ‖A‖max), the diagonal of QᵀAQ not increasing.
-fn assert_eigenbasis(a: &ndarray::Array2<f64>, tol: f64, case: &str) {
-    let q = super::host::eigenbasis(a);
+/// and relative to ‖A‖max), the diagonal of QᵀAQ not increasing; returns that diagonal.
+fn assert_eigenbasis(a: &ndarray::Array2<f64>, tol: f64, case: &str) -> Vec<f64> {
+    let q = super::host::eigenbasis(a.clone());
     let n = a.nrows();
     let scale = a.iter().fold(0f64, |m, x| m.max(x.abs()));
     let gram = q.t().dot(&q) - ndarray::Array2::<f64>::eye(n);
@@ -617,22 +623,7 @@ fn assert_eigenbasis(a: &ndarray::Array2<f64>, tol: f64, case: &str) {
             );
         }
     }
-}
-
-/// Optimisers CO3.3: the first basis diagonalises a known spectrum (a spread of 1e10), its
-/// eigenvalues descending.
-#[test]
-fn eigenbasis_of_a_known_spectrum() {
-    let mut rng = Rng(11);
-    for n in [1, 2, 12, 32] {
-        let q = orthogonal(&mut rng, n);
-        let want: Vec<f64> = (0..n)
-            .map(|i| 10f64.powf(-10.0 * (n - 1 - i) as f64 / n as f64))
-            .collect();
-        let a = with_spectrum(&q, &want, &q, n);
-        let a = ndarray::Array2::from_shape_vec((n, n), a).unwrap();
-        assert_eigenbasis(&a, 1e-12, &format!("n = {n}"));
-    }
+    (0..n).map(|i| d[[i, i]]).collect()
 }
 
 /// Optimisers CO3.3's pilot: a first factor 0.05 G Gᵀ (f32, on the device) where G has exact
@@ -644,6 +635,7 @@ fn eigenbasis_of_a_known_spectrum() {
 fn eigenbasis_of_rank_deficient_factors_with_zero_rows() {
     for (rows, cols) in [(128, 1), (128, 32)] {
         for t in [7u64, 8, 9, 14] {
+            // The probe's generator: seed, scale 10^(t mod 7 − 3), zero-row share (t mod 10)/10.
             let mut rng = Rng(0x9e37_79b9_7f4a_7c15 ^ ((t + 1) * 7919));
             let scale = 10f64.powi((t % 7) as i32 - 3);
             let zero_share = (t % 10) as f64 / 10.0;

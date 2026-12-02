@@ -219,7 +219,7 @@ impl Soap {
             .map(|k| {
                 (D >= 2 && dims[k] <= c.max_precond_dim).then(|| {
                     let gram = mode_gram(grad.clone(), k).mul_scalar(1.0 - beta_s);
-                    let basis = host::eigenbasis(&host::read(&gram));
+                    let basis = host::eigenbasis(host::read(&gram));
                     let basis = host::write(basis, &gram);
                     Factor { gram, basis }
                 })
@@ -300,7 +300,7 @@ fn log_spectra<const D: usize>(state: &SoapState<D>) {
     }
 }
 
-/// The refresh's host arithmetic, in f64.
+/// SOAP's host arithmetic, in f64: the first basis, the refreshes and the logged spectra.
 mod host {
     use burn::{prelude::*, tensor::TensorData};
     use ndarray::{Array1, Array2, ArrayViewMut2, Axis, s};
@@ -317,21 +317,26 @@ mod host {
         Array2::from_shape_vec((rows, cols), values).expect("the tensor's shape")
     }
 
-    /// A square matrix to the device and dtype of `like`, row-major whatever `a`'s memory
-    /// layout (`select` along columns can return a column-major array).
+    /// A matrix to the device and dtype of `like`, row-major whatever `a`'s memory layout
+    /// (`select` along columns can return a column-major array).
     pub(super) fn write(a: Array2<f64>, like: &Tensor<2>) -> Tensor<2> {
-        let n = a.nrows();
-        let data = TensorData::new(a.iter().copied().collect(), [n, n]);
+        let shape = [a.nrows(), a.ncols()];
+        let data = TensorData::new(a.iter().copied().collect(), shape);
         Tensor::from_data(data.convert_dtype(like.dtype()), &like.device())
     }
 
     /// The eigenvectors of symmetric `a` as the columns of an orthogonal matrix, ordered by
     /// descending eigenvalue.
-    pub(super) fn eigenbasis(a: &Array2<f64>) -> Array2<f64> {
-        let (values, vectors) = symmetric_eigen(a.clone());
-        let mut order: Vec<usize> = (0..values.len()).collect();
-        order.sort_by(|&i, &j| values[j].total_cmp(&values[i]));
-        vectors.select(Axis(1), &order)
+    pub(super) fn eigenbasis(a: Array2<f64>) -> Array2<f64> {
+        let (values, vectors) = symmetric_eigen(a);
+        vectors.select(Axis(1), &descending(&values))
+    }
+
+    /// The indices of `keys` in descending order of their values.
+    fn descending(keys: &[f64]) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..keys.len()).collect();
+        order.sort_by(|&i, &j| keys[j].total_cmp(&keys[i]));
+        order
     }
 
     /// For square `gram` (L) and `basis` (Q): the column order by descending diag(QᵀLQ), and
@@ -341,16 +346,17 @@ mod host {
         basis: &Array2<f64>,
     ) -> (Vec<usize>, Array2<f64>) {
         let estimate = (basis * &gram.dot(basis)).sum_axis(Axis(0));
-        let mut order: Vec<usize> = (0..estimate.len()).collect();
-        order.sort_by(|&a, &b| estimate[b].total_cmp(&estimate[a]));
+        let order = descending(estimate.as_slice().expect("a contiguous sum"));
         let sorted = basis.select(Axis(1), &order);
         (order, householder_q(gram.dot(&sorted)))
     }
 
     /// The eigenvalues of symmetric `a`, unordered, and their eigenvectors as the columns of
     /// V (A = V diag(λ) Vᵀ), by cyclic Jacobi rotations until the off-diagonal is negligible
-    /// against the diagonal (at most 100 sweeps). V is orthogonal whatever the rank: a zero
-    /// row and column are left alone.
+    /// against the diagonal. After 100 sweeps it stops where it is: V is then still
+    /// orthogonal (a product of rotations) but may not diagonalise A fully; Jacobi converges
+    /// quadratically, so SOAP's factors (at most 128 here) need far fewer. A zero row and
+    /// column are left alone, so any rank works.
     pub(super) fn symmetric_eigen(mut a: Array2<f64>) -> (Vec<f64>, Array2<f64>) {
         let n = a.nrows();
         let mut v = Array2::<f64>::eye(n);

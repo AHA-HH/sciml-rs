@@ -65,7 +65,8 @@ for spec in "$@"; do
         vars=(OPTIMIZER=gauss-newton GN_BATCH_SIZE=200 GN_PRECONDITIONER=hutchinson
               GN_WEIGHT_DECAY=0 GN_CG_MAX_ITERS="$a" TIME_BUDGET_S="$b") ;;
     soap) IFS=: read -r budget epochs more <<< "$extra"
-          [ -n "$budget" ] && [ -z "$more" ] || { echo "FAILED $spec: soap takes <seed>:<lr>:<f>:<budget_s>[:<epochs>]" | tee -a "$PROGRESS"; continue; }
+          [ -n "$budget" ] && [ -z "$more" ] && [[ $extra != *: ]] \
+            && { [ -z "$epochs" ] || [[ $epochs =~ ^[1-9][0-9]*$ ]]; } || { echo "FAILED $spec: soap takes <seed>:<lr>:<f>:<budget_s>[:<epochs>]" | tee -a "$PROGRESS"; continue; }
           vars=(OPTIMIZER=soap LEARNING_RATE="$a" SOAP_FREQUENCY="$b" TIME_BUDGET_S="$budget"
                 ${epochs:+EPOCHS=$epochs} SOAP_LOG_FIRST_REFRESH=1) ;;
     *) echo "FAILED $spec: unknown arm" | tee -a "$PROGRESS"; continue ;;
