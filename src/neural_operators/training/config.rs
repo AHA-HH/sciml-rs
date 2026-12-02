@@ -2,7 +2,9 @@
 
 use burn::{config::Config, optim::LBFGSConfig};
 
-use crate::neural_operators::optim::{gauss_newton::GaussNewtonConfig, soap::SoapConfig};
+use crate::neural_operators::optim::{
+    adamw::NeuralopAdamWConfig, gauss_newton::GaussNewtonConfig, soap::SoapConfig,
+};
 
 /// Which optimiser trains the model (Phase 10 T3).
 #[derive(Config, Debug)]
@@ -28,6 +30,12 @@ pub enum OptimizerConfig {
     /// its weight decay is the [`SoapConfig`]'s own (decoupled), and
     /// [`TrainingConfig::weight_decay`] is unused (optimisers CO3.3).
     Soap(SoapConfig),
+    /// `neuraloperator` 2.0.0's AdamW
+    /// ([`NeuralopAdamW`](crate::neural_operators::optim::adamw::NeuralopAdamW)) in place of
+    /// Adam, on Adam's path: [`TrainingConfig`]'s learning rate, schedule and batch size
+    /// drive it; its weight decay is the config's own (decoupled), and
+    /// [`TrainingConfig::weight_decay`] is unused (library CM1.7a).
+    NeuralopAdamW(NeuralopAdamWConfig),
 }
 
 /// The L-BFGS arm (optimisers CO2.1): Burn's settings and the objective's.
@@ -153,7 +161,8 @@ impl TrainingConfig {
                 OptimizerConfig::Adam
                 | OptimizerConfig::AdamW
                 | OptimizerConfig::Lbfgs(_)
-                | OptimizerConfig::Soap(_),
+                | OptimizerConfig::Soap(_)
+                | OptimizerConfig::NeuralopAdamW(_),
             )
             | None => None,
         }
@@ -259,6 +268,25 @@ mod tests {
         assert_eq!(arm.lbfgs.line_search_fn, LineSearchFn::StrongWolfe);
         assert_eq!((arm.learning_rate, arm.weight_decay), (1.0, 1e-4));
         assert!(back.gauss_newton().is_none() && TrainingConfig::new().lbfgs().is_none());
+    }
+
+    /// Library CM1.7a: 2.0.0's AdamW round-trips with its settings, and is no other arm.
+    #[test]
+    fn neuralop_adamw_round_trips() {
+        let adamw = NeuralopAdamWConfig::new()
+            .with_weight_decay(1e-4)
+            .with_correct_bias(false);
+        let cfg = TrainingConfig::new().with_optimizer(Some(OptimizerConfig::NeuralopAdamW(adamw)));
+        let back: TrainingConfig =
+            TrainingConfig::load_binary(burn::config::config_to_json(&cfg).as_bytes()).unwrap();
+        let Some(OptimizerConfig::NeuralopAdamW(a)) = back.optimizer.as_ref() else {
+            panic!("not 2.0.0's AdamW: {:?}", back.optimizer);
+        };
+        assert_eq!(
+            (a.weight_decay, a.correct_bias, a.epsilon),
+            (1e-4, false, 1e-6)
+        );
+        assert!(back.gauss_newton().is_none() && back.lbfgs().is_none() && back.soap().is_none());
     }
 
     /// Optimisers CO3.3: a SOAP arm round-trips, and is no other arm.
