@@ -961,7 +961,10 @@ template:
   2.0.0's f32 fixture within 2e-3, with the control test showing a one-point domain-scaling
   error fails it; every configuration without continuation stays at D3; the f64 test
   `#[ignore]`d as in CM1.6c with its error recorded.
-- Review: plan review (see the PR). Code quality APPROVE with findings: 2 (`cfft_axes`,
+- Review: plan review PASS (advisories: the f64 test's record and the cache's growth
+  documented, the plan's grids fixed; it confirmed by recomputation that the fixture fails
+  without the exchanged cutoffs, 4.2e-1, and that the cache serves an autodiff device and its
+  inner one correctly). Code quality APPROVE with findings: 2 (`cfft_axes`,
   `icfft_axes`), 3 (one wavenumber table), 4 (axis helpers in `utils/`), 7, 8, 9 fixed; 5
   (the cache in a value type) accepted; 1 (one 1D kernel, which replaces CM1.6c's code) and
   6 (split the file) are CM2.4c. My `derivatives` test asserted bit equality, which Metal's
