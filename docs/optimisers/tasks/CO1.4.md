@@ -9,7 +9,7 @@ gives the go. Roadmap: "CO1.4 The Darcy 2 × 2. The same four cells on Darcy at
 "Darcy adds 20 at equal time"), §10; decisions D2, D11, D12 (signed off).
 
 ## Goal
-Run A0, A1, G0 and G1 on Li et al.'s Darcy data at `train_darcy`'s setting, seeds 42–46, at
+Run A0, A1, G0, G1 and G0-200 (added by the author, 2026-12-02) on Li et al.'s Darcy data at `train_darcy`'s setting, seeds 42–46, at
 equal time on the VM, write `docs/optimisers/results/CO1.4.md`, and, once CO1.3 is done,
 say whether the Burgers verdict carries over.
 
@@ -42,7 +42,7 @@ of two, so every FFT is Bluestein), `FNOConfig` modes [12, 12], width 32, 4 laye
 et al.'s spectral init, target normaliser decoded in the loss. The Adam path trains on
 `LpLoss` (the unsquared relative L², Li et al.'s): Darcy has no `RECIPE`, unlike Burgers,
 where the A cells trained on the squared loss (D10). Gauss–Newton minimises Φ, the squared
-one, as on Burgers and Poisson (open question 2).
+one, as on Burgers and Poisson (kept by the author, 2026-12-02: question 2).
 
 | cell | variables (besides `SEED=<seed>`) |
 | --- | --- |
@@ -50,13 +50,13 @@ one, as on Burgers and Poisson (open question 2).
 | A0 | `OPTIMIZER=adamw WEIGHT_DECAY=0` |
 | G1 | `OPTIMIZER=gauss-newton GN_WEIGHT_DECAY=1e-4 TIME_BUDGET_S=<T> EPOCHS=100000` (full batch, CG cap 100, Hutchinson, λ₀ 1; D12) |
 | G0 | `OPTIMIZER=gauss-newton GN_WEIGHT_DECAY=0 TIME_BUDGET_S=<T> EPOCHS=100000` |
-| G0-200 (if added, question 1) | G0 and `GN_BATCH_SIZE=200` |
+| G0-200 | G0 and `GN_BATCH_SIZE=200` (added by the author, 2026-12-02: question 1) |
 
 T = A1's mean `training_time_s` over seeds 42–46 (`costs.json`), as in CO1.3.
 
 ## Changes
 - `docs/optimisers/co1_4_runs.sh` (new): CO1.3's script adapted to `train_darcy` (cells
-  `a1|a0:<seed>[:<epochs>]`, `g1|g0|g0b200:<seed>:<budget_s>`; no `RECIPE`, which it now
+  `a1|a0:<seed>[:<epochs>]`, `g1|g0|g0b200|g1b200:<seed>:<budget_s>`, `g1b200` being the out-of-memory fallback's G1; no `RECIPE`, which it now
   clears with the rest; its collision check dropped, since CO0.4 made run directories
   unique; a failed run's line gives its peak memory, so an out-of-memory shows).
 - `docs/optimisers/results/CO1.4.md` (after the runs).
@@ -69,7 +69,7 @@ T = A1's mean `training_time_s` over seeds 42–46 (`costs.json`), as in CO1.3.
 - No Rust code, so no new tests. The script: `bash -n`, and a dry run on the Mac
   (2026-12-02) with a stub `cargo`, `nvidia-smi` and binary: each cell's variables reach
   the binary (`EPOCHS` only when given for A, `EPOCHS=100000` and `TIME_BUDGET_S` for G,
-  `GN_BATCH_SIZE=200` for G0-200, `CUDA_VISIBLE_DEVICES` = `GPU`); `WEIGHT_DECAY`,
+  `GN_BATCH_SIZE=200` for G0-200 and `g1b200`, `CUDA_VISIBLE_DEVICES` = `GPU`); `WEIGHT_DECAY`,
   `GN_CG_MAX_ITERS` and `RECIPE` set in the caller's environment do not; an unknown cell
   and a G spec without a budget are marked FAILED; a done spec is skipped on rerun.
 - The results: every run's `train_cfg.json` checked against its cell (optimizer, weight
@@ -108,12 +108,14 @@ epochs:
 ```sh
 tmux new -d -s co14-s0 "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-rs-target/co1-4; cd ~/sciml-rs-wt/co1-4; GPU=0 bash docs/optimisers/co1_4_runs.sh g0:42:1 a1:42:5 2>&1 | tee -a ~/sciml-rs/logs/co1-4-s0.log"
 ```
-It decides three things, reported to the author before stage 1:
+**Only stage 0 is approved** (the author, 2026-12-02), queued after CO1.3's stage 3. It
+decides three things, reported to the author, whose go stages 1 and 2 wait for:
 1. **Memory (the roadmap's check):** `g0:42:1`'s line in `progress.txt` gives its peak
    (whole device). Done with a peak under about 75,000 MiB: D12's full batch fits, go on.
-   FAILED (out of memory; the peak near 81,920 MiB, the log says so): stop; the batch is
-   a question for the author (e.g. G0/G1 at `GN_BATCH_SIZE=500`, or G0-200 as the
-   Gauss–Newton cell), a departure from D12. Rough estimate: 30–60 GB (each activation
+   FAILED (out of memory; the peak near 81,920 MiB, the log says so): G0 and G1 run at
+   batch 200 (the author, 2026-12-02: question 3), a departure from D12 recorded in the
+   roadmap's CO1.4 line and the results; G0 is then G0-200, so stage 2 runs only the
+   `g0b200` and `g1b200` specs (stage 2 below, "if the probe fails"). Rough estimate: 30–60 GB (each activation
    of the batch at 32 × 94² is 1.1 GB in f32, five to ten kept per Fourier layer, the
    128-channel projection 3.7 GB each).
 2. **The GN step time** (the run's `training_time_s`, less about 70 s of kernel compilation
@@ -135,14 +137,16 @@ Then T = mean `training_time_s` of the five A1 runs, rounded to 0.1 s. Side-by-s
 (as CO1.3's): the median `epoch_time_s` of the A1 runs on GPU 1 within 3 % of those on
 GPU 0; if it fails, the author decides whether the G runs go one at a time.
 
-**Stage 2: the G cells at T** (10 runs; each ends after the first step at or over T):
+**Stage 2: the G cells at T** (15 runs, G0, G1 and G0-200; each ends after the first step
+at or over T; GPU 0 takes 8, GPU 1 7):
 ```sh
-tmux new -d -s co14-s2g0 "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-rs-target/co1-4; cd ~/sciml-rs-wt/co1-4; GPU=0 bash docs/optimisers/co1_4_runs.sh g0:42:<T> g1:42:<T> g0:43:<T> g1:43:<T> g0:44:<T> 2>&1 | tee -a ~/sciml-rs/logs/co1-4-s2-g0.log"
+tmux new -d -s co14-s2g0 "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-rs-target/co1-4; cd ~/sciml-rs-wt/co1-4; GPU=0 bash docs/optimisers/co1_4_runs.sh g0:42:<T> g1:42:<T> g0b200:42:<T> g0:43:<T> g1:43:<T> g0b200:43:<T> g0:44:<T> g0b200:44:<T> 2>&1 | tee -a ~/sciml-rs/logs/co1-4-s2-g0.log"
 sleep 60
-tmux new -d -s co14-s2g1 "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-rs-target/co1-4; cd ~/sciml-rs-wt/co1-4; GPU=1 bash docs/optimisers/co1_4_runs.sh g0:45:<T> g1:45:<T> g0:46:<T> g1:46:<T> g1:44:<T> 2>&1 | tee -a ~/sciml-rs/logs/co1-4-s2-g1.log"
+tmux new -d -s co14-s2g1 "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-rs-target/co1-4; cd ~/sciml-rs-wt/co1-4; GPU=1 bash docs/optimisers/co1_4_runs.sh g0:45:<T> g1:45:<T> g0b200:45:<T> g0:46:<T> g1:46:<T> g0b200:46:<T> g1:44:<T> 2>&1 | tee -a ~/sciml-rs/logs/co1-4-s2-g1.log"
 ```
-If G0-200 is added (question 1), five more specs, `g0b200:<seed>:<T>` for seeds 42–46,
-appended: GPU 0 takes 42–44, GPU 1 45–46 (one session ends about T later than the other).
+If the probe fails (out of memory at the full batch), stage 2 is 10 runs instead, G0 and
+G1 at batch 200 (question 3): the same two sessions with every `g0:` and `g1:` spec
+removed and each `g0b200:<seed>` joined by a `g1b200:<seed>:<T>`.
 
 A stage's session on a GPU starts only after that GPU's previous session has ended (never
 two runs on one GPU). Runs checkpoint every 25 epochs; rerunning a stage's command skips the
@@ -160,16 +164,15 @@ continues it).
 | --- | --- | --- | --- |
 | 0 probe | 2 (not results) | ~0.01T + one GN step | same |
 | 1 A1, A0 × 42–46 | 10 | ≈ 9.3T (A0 ran at 0.86 × A1's time on Burgers) | ≈ 5T |
-| 2 G0, G1 × 42–46 | 10 | 10 (T + one step) | ≈ 5T |
-| (G0-200 × 42–46, question 1) | (5) | (5T) | (+3T) |
-| **total** | **20** (25) | **≈ 20T** (25T) | **≈ 10T** (13T) |
+| 2 G0, G1, G0-200 × 42–46 | 15 | 15 (T + one step) | ≈ 8T |
+| **total** | **25** | **≈ 25T** | **≈ 13T** |
 
 T is unknown for Darcy on Burn 0.23: CO0.3's Poisson Adam epoch (64², 50 steps of batch
 20, width 32) is 6.05 s on the A100, host-bound; Darcy has the same steps and width at 94²
 through Bluestein, which on the fork cost about 20× at p > 0 (Phase 3–4), and has not been
 timed since #5757 and #119. At 6–30 s an epoch, T ≈ 3,000–15,000 s: **about 17–83 GPU-h,
-8–42 h of wall time** for the 20 runs (central guess 12 s an epoch: T ≈ 6,000 s, 33 GPU-h,
-17 h of wall time). The probe pins it before stage 1.
+8–42 h of wall time** for 20T, so **21–104 GPU-h and 11–54 h of wall time** for the 25
+runs (central guess 12 s an epoch: T ≈ 6,000 s, 42 GPU-h, 22 h of wall time). The probe pins it before stage 1.
 
 ## The results (after the runs)
 `docs/optimisers/results/CO1.4.md`, as CO1.3's: final test L² (`metrics.csv`'s `test_l2`,
@@ -180,7 +183,7 @@ check's backward); median epoch time; peak memory; the mean test L² at 0.1, 0.2
 and 1 × T; time and oracle calls to reach A1's final mean; `gn_steps.csv` diagnostics
 (rejections, NaNs, CG iterations, λ's range); the side-by-side check. Verdicts at equal
 time: A1 → A0 (weight decay), A0 → G0 (the optimiser), G1 against G0 (Phase 10's trap),
-and G0-200 against G0 if run. **Then, after CO1.3**: whether each of the Burgers verdicts
+and G0-200 against G0. **Then, after CO1.3**: whether each of the Burgers verdicts
 (CO1.3's equal-time and long-budget ones) holds on Darcy.
 
 ## Constraints and risks
@@ -195,16 +198,14 @@ and G0-200 against G0 if run. **Then, after CO1.3**: whether each of the Burgers
   stage 1's check covers the A1 runs.
 
 ## Pending runs
-All (stages 0–2), after CO1.3's stage 3 and the author's go.
+Stage 0 (the probe): approved by the author 2026-12-02, queued after CO1.3's stage 3
+(tmux `co14-s0`, log `~/sciml-rs/logs/co1-4-s0.log`; decides memory, the step time and T).
+Stages 1–2: wait for the author's go after the probe.
 
 ## Open questions
-1. **G0-200 on Darcy?** The roadmap names "the same four cells"; CO1.3 ran G0-200 too
-   (equal to G0 there at a fifth of the oracle calls, because a Burgers step is overhead-
-   bound). On Darcy at 94² a step is likely compute-bound, so batch 200 would take about
-   5× the steps of G0 in T, and it is the natural fallback if the full batch does not fit.
-   Recommendation: add it (5 runs, about 5T GPU time); the verdict on the gap still uses G0.
-2. **The A cells' loss.** `train_darcy` trains Adam on `LpLoss` (unsquared, Li et al.'s);
-   CO1.3's A cells used the squared loss (`RECIPE=petscml`). Recommendation: keep
-   `LpLoss` ("at `train_darcy`'s setting"), and say so beside the carry-over verdict; the
-   squared loss on Darcy would be a change to `examples/train/darcy.rs` (not `training/`),
-   a separate small task.
+Answered by the author, 2026-12-02 (relayed by the coordinating session):
+1. G0-200 on Darcy: **added** (5 runs, about 5T); the verdict on the gap still uses G0.
+2. The A cells' loss: **`LpLoss` kept** (`train_darcy`'s setting), noted beside the
+   carry-over verdict.
+3. If the probe runs out of memory at the full batch: **Gauss–Newton at batch 200**,
+   recorded as a departure from D12.

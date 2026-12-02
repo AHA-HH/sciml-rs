@@ -7,7 +7,9 @@
 #   a0:<seed>[:<epochs>]        AdamW, weight decay 0
 #   g1:<seed>:<budget_s>        Gauss-Newton (D12), full batch, mu = 1e-4
 #   g0:<seed>:<budget_s>        Gauss-Newton, full batch, mu = 0
-#   g0b200:<seed>:<budget_s>    Gauss-Newton, batch 200, mu = 0 (G0-200, if the author adds it)
+#   g0b200:<seed>:<budget_s>    Gauss-Newton, batch 200, mu = 0 (G0-200)
+#   g1b200:<seed>:<budget_s>    Gauss-Newton, batch 200, mu = 1e-4 (G1 if the full batch does
+#                               not fit: the author's fallback, a departure from D12)
 # The A cells run 500 epochs unless <epochs> is given (a multiple of 5). Gauss-Newton runs
 # stop at the budget; EPOCHS is set far above what any budget reaches, since a run also
 # stops at EPOCHS.
@@ -62,11 +64,11 @@ for spec in "$@"; do
       [ -n "$seed" ] && [ -z "$extra" ] || { echo "FAILED $spec: $cell takes <seed>[:<epochs>]" | tee -a "$PROGRESS"; continue; }
       case $cell in a1) wd=1e-4 ;; a0) wd=0 ;; esac
       vars=(OPTIMIZER=adamw WEIGHT_DECAY=$wd ${a:+EPOCHS=$a}) ;;
-    g1|g0|g0b200)
+    g1|g0|g0b200|g1b200)
       [ -n "$seed" ] && [ -n "$a" ] && [ -z "$extra" ] || { echo "FAILED $spec: $cell takes <seed>:<budget_s>" | tee -a "$PROGRESS"; continue; }
-      case $cell in g1) mu=1e-4 ;; *) mu=0 ;; esac
+      case $cell in g1*) mu=1e-4 ;; *) mu=0 ;; esac
       vars=(OPTIMIZER=gauss-newton GN_WEIGHT_DECAY=$mu TIME_BUDGET_S="$a" EPOCHS=100000)
-      [ "$cell" = g0b200 ] && vars+=(GN_BATCH_SIZE=200) ;;
+      case $cell in *b200) vars+=(GN_BATCH_SIZE=200) ;; esac ;;
     *) echo "FAILED $spec: unknown cell" | tee -a "$PROGRESS"; continue ;;
   esac
   log=$LOGDIR/${spec//:/_}.log
