@@ -72,9 +72,10 @@ Proposal: §10; §1.4, §2, §5, §6.4. D1, D2, D3 (as amended 2026-11-25), D8.
 - Parity (fixtures `fourier_continuation_{f32,f64}`): per configuration (Legendre d = 5,
   n = 50 (2.0.0's defaults); Legendre d = 3, 21 points (odd); Gram d = 5, 50; Gram d = 3,
   51 (rounded down)) the extension matrix for an axis of 20, `extend`/`restrict` on (2, 2,
-  20) along the last axis, on (2, 1, 16, 13) along the last two, and on (2, 3, 12, 10, 11)
-  along axes 2 and 4. D3 in f32 and f64. Control: the 2D extension along swapped axes fails
-  D3.
+  20) along the last axis, on (2, 1, 16, 13) along the last two, and on (1, 1, 12, 3, 11)
+  along axes 2 and 4. D3 in f32 and f64 (Legendre in f64: within 1e-11 of 2.0.0 and D3 of
+  the exact matrix, signed off). Control: Legendre with d = 4 against 2.0.0's d = 5 fails
+  D3. FC-Gram's two ends read their own values (`gram_from_matrices`, review F5).
 
 ## Checks
 
@@ -101,4 +102,12 @@ None.
 
 ## Open questions
 
+- The f64 bound on Legendre against 2.0.0. Signed off 2026-12-02 by the author: in f64,
+  FCLegendre outputs against 2.0.0 within 1e-11 (cond(X)·ε at d = 5), plus an
+  exact-arithmetic matrix key in the fixture checked within D3 (1e-12); FCGram stays at D3. Measured: ours
+  against 2.0.0 3.2e-12 on the outputs (1.9e-12 on the matrix), over D3's 1e-12; against
+  the matrix in exact rational arithmetic (a fixture key, `ext_mat_exact`) ours is 5.9e-16
+  and 2.0.0's 1.9e-12 (d = 5; 6.2e-13 at d = 4, 3.6e-10 at d = 8): the gap is 2.0.0's
+  `pinv`, cond(X) · ε. Recommended and implemented: Legendre in f64 within 1e-11 of 2.0.0
+  (`LEGENDRE_BOUND_F64`) and within D3 of the exact matrix; Gram and all f32 at D3.
 - Vendoring 2.0.0's seven Gram matrix files (17 kB, MIT, notice kept beside them) in `src/`.

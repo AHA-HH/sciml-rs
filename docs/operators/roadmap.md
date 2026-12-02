@@ -36,7 +36,10 @@ CM1.5d split 2026-11-27 into CM1.5d–f; CM1.5d done 2026-11-27 (the FNO's confi
 padding, one grid builder; FNO outputs unchanged bit for bit). CM1.5f done 2026-11-27 (the
 parity harness: one biased layer, conversions passed to `load_into`, `Fno1dRef` retired, no
 map hook; test code only). CM1.5e done 2026-11-27 (the spectral layer split, the FFTs in
-`utils/fft.rs`; FNO outputs unchanged bit for bit). Next CM1.7.
+`utils/fft.rs`; FNO outputs unchanged bit for bit). CM2.4's *Needs: M1* waived by the author
+2026-12-02; CM2.4 split into CM2.4a–b; CM2.4a done 2026-12-02 (Fourier continuation,
+`FCLegendre` and `FCGram`; FNO outputs unchanged bit for bit). Next CM1.7; CM2.4b runnable
+once CM2.4a is merged.
 
 ## How to read this file
 
@@ -352,15 +355,25 @@ The order of M2 and M3 is set at the M1 gate (D6).
   otherwise kept for the M1 gate). With it, `FourierDiff`'s `use_fc`, and the two
   `FourierDiff` options CM1.6c left out: `low_pass_filter_ratio` and the mixed
   `derivative` / `compute_multiple_derivatives`. Split 2026-12-02:
-  - [ ] **CM2.4a The continuation layer.** `FCLegendre` and `FCGram` (2.0.0's precomputed
+  - [x] **CM2.4a The continuation layer.** `FCLegendre` and `FCGram` (2.0.0's precomputed
     matrices for d = 2–8, 50 points, vendored): the extension matrix, `extend` along any
     axes, `restrict`. *Done when:* the extension matrices and `extend`/`restrict` in 1D–3D
     against 2.0.0 fixtures within D3 (f32 and f64; no FFT involved). *Needs:* CM0.5, M1
     waived as above.
+    Done 2026-12-02: plan `docs/operators/tasks/CM2.4a.md`;
+    `layers/fourier_continuation.rs`, `layers/fcgram_matrices/`; parity
+    `tests/parity_losses{,_f64}.rs` (f32 ≤ 3.3e-7; f64 Gram ≤ 1.5e-16, Legendre within 1e-11
+    of 2.0.0's `pinv` and within D3 of exact arithmetic, signed off 2026-12-02: in f64,
+    FCLegendre outputs against 2.0.0 within 1e-11 (cond(X)·ε at d = 5), plus an
+    exact-arithmetic matrix key in the fixture checked within D3 (1e-12); FCGram stays at D3).
   - [ ] **CM2.4b `FourierDiff` options.** `use_fc` (Legendre or Gram, `fc_degree`,
     `fc_n_additional_pts`), `low_pass_filter_ratio`, the mixed `derivative` and
     `compute_multiple_derivatives`. *Done when:* each against 2.0.0 fixtures within D3
-    (f32; f64 `#[ignore]`d as CM1.6c's, Flex's f32 twiddles). *Needs:* CM2.4a.
+    (f32; f64 `#[ignore]`d as CM1.6c's, Flex's f32 twiddles). *Needs:* CM2.4a. Also
+    CM2.4a's code-quality findings: one helper for the contraction along an axis shared by
+    `FourierContinuation::extend` and `MatrixDiff::partial` (F1, `MatrixDiff` bit for bit
+    unchanged), and the extension matrix uploaded once per axis length rather than on every
+    `extend` (F6), as `FourierDiff` will call it every step.
 - [x] **CM2.5 Equation losses (PINO).** `equation_losses` on CM1.6's derivatives; the
   crate's Chebyshev differentiation as a second path. *Needs:* CM1.6a (2.0.0's
   `equation_losses` imports only `FiniteDiff`). Done 2026-11-26: plan
