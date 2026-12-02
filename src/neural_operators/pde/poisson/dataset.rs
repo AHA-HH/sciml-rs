@@ -13,8 +13,15 @@
 //!
 //! [`write_split`] writes the split as one `.npz` and one JSON sidecar. Labels come from
 //! solver A only; solver C never enters this path (design §4.2).
+//!
+//! The 3D splits ([`dataset3d`](super::dataset3d)) share this code: [`PoissonSplit`] and
+//! the generator, label check and writer behind [`generate`], [`label_check`] and
+//! [`write_split`] are generic over the [`PoissonDim`] of the field, 2D or 3D.
 
-use ndarray::{Array1, Array3, ArrayView2, Axis};
+use ndarray::{Array, Array1, ArrayView, ArrayView1, ArrayView2, Axis, Dimension, Ix2};
+// The CL3.5 oracle in `tests` names it through `use super::*` (tests unedited, CL3.6a).
+#[cfg(test)]
+use ndarray::Array3;
 use ndarray_npy::NpzWriter;
 use std::fmt;
 use std::fs::{self, File};
@@ -28,7 +35,7 @@ use super::grf::{
 };
 use crate::CONVENTION_VERSION;
 use crate::neural_operators::chebyshev::{TRANSFER_DEGREE, Transfers, cc_rel_l2_error, nodes};
-use crate::neural_operators::data::catalogue::PoissonSet;
+use crate::neural_operators::data::catalogue::{PoissonDataset, PoissonSet};
 use crate::neural_operators::data::loaders::poisson::{
     SidecarError2, SidecarLabelCheck, SidecarRecord,
 };
@@ -45,7 +52,7 @@ pub const LABEL_CHECK_MIN_N: usize = 65;
 /// What to generate for one split (design §5.1, §5.3).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SplitSpec {
-    /// CGL nodes per axis; the grid is `[n, n]`.
+    /// CGL nodes per axis, the same on every axis: `[n, n]` in 2D, `[n, n, n]` in 3D.
     pub n: usize,
     /// An explicit truncation K, or `None` for [`k_default`]`(n)`. Used only for the K = 32
     /// evaluation sets (design §3.3, §5.3).
@@ -57,12 +64,13 @@ pub struct SplitSpec {
 }
 
 impl SplitSpec {
-    /// One split of the catalogued `set`, its K explicit only where it isn't
-    /// [`k_default`]`(n)` (the K = 32 sets 3e and 4e), as `generate_poisson` writes it.
+    /// One split of the catalogued `set`, 2D or 3D, its K explicit only where it isn't
+    /// [`k_default`]`(n)` (the K = 32 sets 3e and 4e), as `generate_poisson` and
+    /// `generate_poisson3d` write it.
     ///
     /// # Panics
     /// If `set.n < 3`.
-    pub fn of_set(set: PoissonSet, base_seed: u64, count: usize) -> Self {
+    pub fn of_set<const D: usize>(set: PoissonDataset<D>, base_seed: u64, count: usize) -> Self {
         Self {
             n: set.n,
             k: (set.k != k_default(set.n)).then_some(set.k),
@@ -80,19 +88,91 @@ impl SplitSpec {
     }
 }
 
-/// One generated split (design §5.1).
+/// The dimension of one sample's field, `Ix2` (design §5.1) or `Ix3` (3D proposal §6):
+/// the GRF, the solver and the file names of that dimension, for the one generator and
+/// writer. Every method takes and returns fields on the CGL grid of n nodes per axis,
+/// stored 'ij' or 'ijk' (CONVENTIONS §12); the GRF coefficients are `[K, K]` or `[K, K, K]`.
+pub trait PoissonDim: Dimension {
+    /// The GRF's α (design §3.3; 3D proposal §3.3).
+    const ALPHA: f64;
+    /// The GRF's RNG stream, as the sidecar records it.
+    const RNG: &'static str;
+    /// The names of the node fields in the `.npz`, one per axis, each holding the CGL nodes.
+    const AXES: &'static [&'static str];
+    /// The solver of a split: solver A or A3.
+    type Solver;
+
+    /// The GRF's truncation error ε_K.
+    fn eps_k(k: usize) -> f64;
+    /// The solver for n nodes per axis.
+    fn solver(n: usize) -> Self::Solver;
+    /// The forcing coefficients of the sample with this seed, at truncation `k`.
+    fn forcing_coeffs(seed: u64, k: usize) -> Array<f64, Self>;
+    /// The sine series of coefficients `c` at the nodes `x` on every axis.
+    fn evaluate(c: ArrayView<f64, Self>, x: ArrayView1<f64>) -> Array<f64, Self>;
+    /// The exact solution's coefficients of the forcing coefficients `c`.
+    fn solution_coeffs(c: ArrayView<f64, Self>) -> Array<f64, Self>;
+    /// The solver's u for the forcing `f` on the whole grid, zero on the boundary.
+    fn solve(solver: &Self::Solver, f: ArrayView<f64, Self>) -> Array<f64, Self>;
+    /// The relative Clenshaw–Curtis L² discrepancy ‖a − b‖ / ‖b‖ (CONVENTIONS §12).
+    fn rel_l2(a: ArrayView<f64, Self>, b: ArrayView<f64, Self>) -> f64;
+    /// The transfer round trip T_uc(T_cu u) along every axis.
+    fn round_trip(transfers: &Transfers, u: ArrayView<f64, Self>) -> Array<f64, Self>;
+    /// The catalogue's `.npz` and `.json` file names of a split of n and K.
+    fn files(n: usize, k: usize, split: &str) -> [String; 2];
+}
+
+impl PoissonDim for Ix2 {
+    const ALPHA: f64 = ALPHA;
+    const RNG: &'static str = RNG;
+    const AXES: &'static [&'static str] = &["x", "y"];
+    type Solver = CollocationSolver;
+
+    fn eps_k(k: usize) -> f64 {
+        eps_k(k)
+    }
+    fn solver(n: usize) -> CollocationSolver {
+        CollocationSolver::new(n, n)
+    }
+    fn forcing_coeffs(seed: u64, k: usize) -> Array<f64, Ix2> {
+        forcing_coeffs(draw_xi(seed).view(), k)
+    }
+    fn evaluate(c: ArrayView2<f64>, x: ArrayView1<f64>) -> Array<f64, Ix2> {
+        evaluate(c, x, x)
+    }
+    fn solution_coeffs(c: ArrayView2<f64>) -> Array<f64, Ix2> {
+        solution_coeffs(c)
+    }
+    fn solve(solver: &CollocationSolver, f: ArrayView2<f64>) -> Array<f64, Ix2> {
+        solver.solve_full(f)
+    }
+    fn rel_l2(a: ArrayView2<f64>, b: ArrayView2<f64>) -> f64 {
+        cc_rel_l2_error(a, b)
+    }
+    fn round_trip(transfers: &Transfers, u: ArrayView2<f64>) -> Array<f64, Ix2> {
+        transfers.to_cheb(transfers.to_uniform(u).view())
+    }
+    fn files(n: usize, k: usize, split: &str) -> [String; 2] {
+        let set = PoissonSet { n, k };
+        [set.npz(split), set.json(split)]
+    }
+}
+
+/// One generated split of dimension `D` (design §5.1; 3D proposal §6): [`Split`] in 2D,
+/// [`Split3d`](super::dataset3d::Split3d) in 3D.
 #[derive(Clone, Debug)]
-pub struct Split {
+pub struct PoissonSplit<D: PoissonDim> {
     /// What was generated.
     pub spec: SplitSpec,
     /// The truncation K in effect ([`SplitSpec::truncation`]).
     pub k: usize,
-    /// The forcings, `[N, n, n]`, each sample stored 'ij' (CONVENTIONS §12).
-    pub f: Array3<f64>,
-    /// The solver-A solutions, `[N, n, n]`, 'ij', zero on the boundary.
-    pub u: Array3<f64>,
-    /// The ascending CGL nodes, `[n]`, on both axes; [`write_split`] stores them as both
-    /// `x` and `y`.
+    /// The forcings, `[N, n, n]` or `[N, n, n, n]`, each sample stored 'ij' or 'ijk'
+    /// (CONVENTIONS §12).
+    pub f: Array<f64, D::Larger>,
+    /// The solver's solutions (A or A3), shaped as `f`, zero on the boundary.
+    pub u: Array<f64, D::Larger>,
+    /// The ascending CGL nodes, `[n]`, on every axis; [`write_split`] stores them once per
+    /// axis, as `x`, `y` (and `z`).
     pub x: Array1<f64>,
     /// The label check ‖u_A − u_series‖ / ‖u_series‖ over the samples.
     pub label_check: ErrorStats,
@@ -100,9 +180,12 @@ pub struct Split {
     pub label_check_enforced: bool,
     /// Error 2, ‖T_uc(T_cu u_A) − u_A‖ / ‖u_A‖ over the samples.
     pub error2: ErrorStats,
-    /// Wall time of [`generate`].
+    /// Wall time of the generation.
     pub wall_time: Duration,
 }
+
+/// One generated 2D split (design §5.1): f and u `[N, n, n]`, 'ij'.
+pub type Split = PoissonSplit<Ix2>;
 
 /// A sample whose label check exceeded [`LABEL_CHECK_TOL`] (design §5.1).
 #[derive(Clone, Debug, PartialEq)]
@@ -150,9 +233,28 @@ pub fn label_check(
     sample: usize,
     seed: u64,
 ) -> Result<f64, LabelCheckError> {
-    let error = cc_rel_l2_error(u_a, u_series);
-    let n = u_a.nrows();
-    assert_eq!(n, u_a.ncols(), "label_check: fields must be square");
+    check_label(u_a, u_series, sample, seed)
+}
+
+/// [`label_check`] in dimension `D`: [`PoissonDim::rel_l2`], then the rule of
+/// [`LABEL_CHECK_MIN_N`] and [`LABEL_CHECK_TOL`].
+///
+/// # Panics
+/// If the fields differ in shape, an axis differs from the first, or an axis has fewer
+/// than 2 nodes.
+pub(super) fn check_label<D: PoissonDim>(
+    u_a: ArrayView<f64, D>,
+    u_series: ArrayView<f64, D>,
+    sample: usize,
+    seed: u64,
+) -> Result<f64, LabelCheckError> {
+    let error = D::rel_l2(u_a.view(), u_series);
+    let n = u_a.shape()[0];
+    assert!(
+        u_a.shape().iter().all(|&m| m == n),
+        "label_check: every axis must have n nodes, got {:?}",
+        u_a.shape()
+    );
     if n >= LABEL_CHECK_MIN_N && (error.is_nan() || error > LABEL_CHECK_TOL) {
         return Err(LabelCheckError {
             sample,
@@ -178,17 +280,35 @@ pub fn label_check(
 /// # Panics
 /// If `count` is 0, `n < 3`, K is 0 or above [`K_MAX`], or `base_seed + i` overflows.
 pub fn generate(spec: &SplitSpec) -> Result<Split, LabelCheckError> {
+    generate_split(spec)
+}
+
+/// [`generate`] in dimension `D`, the one generator of 2D and 3D splits.
+///
+/// # Errors
+/// [`LabelCheckError`] for the first sample whose label check fails, when
+/// n ≥ [`LABEL_CHECK_MIN_N`].
+///
+/// # Panics
+/// As [`generate`].
+pub(super) fn generate_split<D: PoissonDim>(
+    spec: &SplitSpec,
+) -> Result<PoissonSplit<D>, LabelCheckError> {
     let start = Instant::now();
     let n = spec.n;
     assert!(spec.count > 0, "generate: count must be > 0");
     assert!(n >= 3, "generate: n must be >= 3, got {n}");
     let k = spec.truncation();
     let x = nodes(n);
-    let solver = CollocationSolver::new(n, n);
+    let solver = D::solver(n);
     let transfers = Transfers::new(n);
 
-    let mut f = Array3::zeros((spec.count, n, n));
-    let mut u = Array3::zeros((spec.count, n, n));
+    // [N, n, ..., n]
+    let mut shape = D::Larger::zeros(D::Larger::NDIM.expect("PoissonDim is a fixed rank"));
+    shape.slice_mut().fill(n);
+    shape[0] = spec.count;
+    let mut f = Array::zeros(shape.clone());
+    let mut u = Array::zeros(shape);
     let mut label = Vec::with_capacity(spec.count);
     let mut err2 = Vec::with_capacity(spec.count);
     for (i, (mut f_i, mut u_i)) in f
@@ -200,16 +320,17 @@ pub fn generate(spec: &SplitSpec) -> Result<Split, LabelCheckError> {
             .base_seed
             .checked_add(i as u64)
             .expect("generate: base_seed + i overflows u64");
-        let c = forcing_coeffs(draw_xi(seed).view(), k);
-        f_i.assign(&evaluate(c.view(), x.view(), x.view()));
-        u_i.assign(&solver.solve_full(f_i.view()));
-        let u_series = evaluate(solution_coeffs(c.view()).view(), x.view(), x.view());
-        label.push(label_check(u_i.view(), u_series.view(), i, seed)?);
-        let round_trip = transfers.to_cheb(transfers.to_uniform(u_i.view()).view());
-        err2.push(cc_rel_l2_error(round_trip.view(), u_i.view()));
+        let c = D::forcing_coeffs(seed, k);
+        f_i.assign(&D::evaluate(c.view(), x.view()));
+        u_i.assign(&D::solve(&solver, sample_view::<D, _>(f_i.view())));
+        let u_i = sample_view::<D, _>(u_i.view());
+        let u_series = D::evaluate(D::solution_coeffs(c.view()).view(), x.view());
+        label.push(check_label(u_i.view(), u_series.view(), i, seed)?);
+        let round_trip = D::round_trip(&transfers, u_i.view());
+        err2.push(D::rel_l2(round_trip.view(), u_i));
     }
 
-    Ok(Split {
+    Ok(PoissonSplit {
         spec: spec.clone(),
         k,
         f,
@@ -222,25 +343,28 @@ pub fn generate(spec: &SplitSpec) -> Result<Split, LabelCheckError> {
     })
 }
 
+/// One sample of a batch, `[N, n, ...]` indexed on axis 0, as a field of dimension `D`
+/// (the same view, no copy).
+fn sample_view<'a, D: PoissonDim, E: Dimension>(v: ArrayView<'a, f64, E>) -> ArrayView<'a, f64, D> {
+    v.into_dimensionality()
+        .expect("a sample of [N, n, ...] has the rank of D")
+}
+
 /// The file stem of a split, `poisson_n{n}_K{K}_{name}`: [`PoissonSet::stem`] of its n
 /// and K in effect.
 pub fn split_stem(split: &Split, name: &str) -> String {
-    split_set(split).stem(name)
-}
-
-/// The catalogue set a split belongs to: its n and the K in effect.
-fn split_set(split: &Split) -> PoissonSet {
     PoissonSet {
         n: split.spec.n,
         k: split.k,
     }
+    .stem(name)
 }
 
 /// Writes a split to `dir` as `{stem}.npz` and `{stem}.json`, with the stem from
 /// [`split_stem`] (design §5.1). Creates `dir` if needed and overwrites existing files.
 ///
 /// The `.npz` holds `f` and `u` (`[N, n, n]`, f64, 'ij') and the CGL nodes `x` and `y`
-/// (`[n]`, both [`Split::x`]), uncompressed. The JSON sidecar records n and s, K and
+/// (`[n]`, both [`PoissonSplit::x`]), uncompressed. The JSON sidecar records n and s, K and
 /// whether it was explicit, τ, α, K_MAX, the RNG, the base seed and count, ε_K, the label
 /// check (max, mean, enforced, tolerance), error 2 (max, mean, d, s),
 /// [`CONVENTION_VERSION`], the crate version, `git_commit` and the wall time in seconds. `name` is the split's name, e.g.
@@ -254,106 +378,71 @@ pub fn write_split(
     split: &Split,
     git_commit: &str,
 ) -> io::Result<(PathBuf, PathBuf)> {
+    write_split_files(dir, name, split, git_commit)
+}
+
+/// [`write_split`] in dimension `D`, the one writer of 2D and 3D splits: the files named by
+/// [`PoissonDim::files`], one node field per [`PoissonDim::AXES`], and the sidecar with
+/// `D`'s α, RNG and ε_K.
+///
+/// # Errors
+/// Any I/O error from creating `dir` or writing either file.
+pub(super) fn write_split_files<D: PoissonDim>(
+    dir: &Path,
+    name: &str,
+    split: &PoissonSplit<D>,
+    git_commit: &str,
+) -> io::Result<(PathBuf, PathBuf)> {
     fs::create_dir_all(dir)?;
-    let set = split_set(split);
-    let npz_path = dir.join(set.npz(name));
-    let json_path = dir.join(set.json(name));
+    let n = split.spec.n;
+    let [npz_file, json_file] = D::files(n, split.k, name);
+    let npz_path = dir.join(npz_file);
+    let json_path = dir.join(json_file);
 
     let mut npz = NpzWriter::new(File::create(&npz_path)?);
     for (field, array) in [("f", &split.f), ("u", &split.u)] {
         npz.add_array(field, array).map_err(io::Error::other)?;
     }
-    // `y` repeats `x`: the file format keeps both axes (design §5.1), and the loader checks
-    // both against the CGL nodes.
-    for (field, array) in [("x", &split.x), ("y", &split.x)] {
-        npz.add_array(field, array).map_err(io::Error::other)?;
+    // Every axis repeats x: the file format keeps each axis (design §5.1), and the loader
+    // checks each against the CGL nodes.
+    for field in D::AXES {
+        npz.add_array(*field, &split.x).map_err(io::Error::other)?;
     }
     npz.finish().map_err(io::Error::other)?;
 
-    let facts = SidecarFacts {
-        spec: &split.spec,
-        k: split.k,
-        label_check: split.label_check,
-        label_check_enforced: split.label_check_enforced,
-        error2: split.error2,
-        wall_time: split.wall_time,
-        alpha: ALPHA,
-        rng: RNG,
-        eps_k,
-    };
-    write_sidecar(&json_path, name, git_commit, &facts)?;
-    Ok((npz_path, json_path))
-}
-
-/// What a sidecar records of one generated split, 2D or 3D, besides its name and commit:
-/// the split's own figures and its GRF's α, RNG and ε_K. [`write_sidecar`] derives the rest.
-pub(super) struct SidecarFacts<'a> {
-    /// What was generated.
-    pub spec: &'a SplitSpec,
-    /// The truncation K in effect.
-    pub k: usize,
-    /// The label check over the samples.
-    pub label_check: ErrorStats,
-    /// Whether [`LABEL_CHECK_TOL`] was enforced.
-    pub label_check_enforced: bool,
-    /// Error 2 over the samples, at s = n − 1.
-    pub error2: ErrorStats,
-    /// Wall time of the generation.
-    pub wall_time: Duration,
-    /// The GRF's α.
-    pub alpha: f64,
-    /// The GRF's RNG stream.
-    pub rng: &'static str,
-    /// The GRF's ε_K, evaluated at `k` by [`write_sidecar`].
-    pub eps_k: fn(usize) -> f64,
-}
-
-/// Writes the [`SidecarRecord`] of a split to `path`, pretty JSON and a newline, the one
-/// sidecar writer of [`write_split`] and [`write_split_3d`](super::dataset3d::write_split_3d).
-/// Records s = n − 1, d = [`TRANSFER_DEGREE`], [`LABEL_CHECK_TOL`], τ, K_MAX,
-/// [`CONVENTION_VERSION`] and the crate version beside `facts`.
-///
-/// # Errors
-/// Any I/O error from writing the file.
-pub(super) fn write_sidecar(
-    path: &Path,
-    name: &str,
-    git_commit: &str,
-    facts: &SidecarFacts,
-) -> io::Result<()> {
-    let n = facts.spec.n;
     let sidecar = SidecarRecord {
-        k: facts.k,
-        k_explicit: facts.spec.k.is_some(),
+        k: split.k,
+        k_explicit: split.spec.k.is_some(),
         k_max: K_MAX,
-        alpha: facts.alpha,
-        base_seed: facts.spec.base_seed,
+        alpha: D::ALPHA,
+        base_seed: split.spec.base_seed,
         convention_version: CONVENTION_VERSION,
-        count: facts.spec.count,
+        count: split.spec.count,
         crate_version: env!("CARGO_PKG_VERSION").to_string(),
-        eps_k: (facts.eps_k)(facts.k),
+        eps_k: D::eps_k(split.k),
         error2: SidecarError2 {
             d: TRANSFER_DEGREE,
-            max: facts.error2.max,
-            mean: facts.error2.mean,
+            max: split.error2.max,
+            mean: split.error2.mean,
             s: n - 1,
         },
         git_commit: git_commit.to_string(),
         label_check: SidecarLabelCheck {
-            enforced: facts.label_check_enforced,
-            max: facts.label_check.max,
-            mean: facts.label_check.mean,
+            enforced: split.label_check_enforced,
+            max: split.label_check.max,
+            mean: split.label_check.mean,
             tolerance: LABEL_CHECK_TOL,
         },
         n,
-        rng: facts.rng.to_string(),
+        rng: D::RNG.to_string(),
         s: n - 1,
         split: name.to_string(),
         tau: TAU,
-        wall_time_s: facts.wall_time.as_secs_f64(),
+        wall_time_s: split.wall_time.as_secs_f64(),
     };
     let text = serde_json::to_string_pretty(&sidecar).map_err(io::Error::other)?;
-    fs::write(path, text + "\n")
+    fs::write(&json_path, text + "\n")?;
+    Ok((npz_path, json_path))
 }
 
 #[cfg(test)]
