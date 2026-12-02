@@ -12,10 +12,9 @@
 use burn::prelude::Device;
 use burn::tensor::{Tensor, TensorData, signal};
 
-use crate::neural_operators::layers::fourier_continuation::{
-    FourierContinuation, contract_axis, upload_transposed,
-};
-use crate::neural_operators::utils::fft::icfft_full_spectrum;
+use crate::neural_operators::layers::fourier_continuation::FourierContinuation;
+use crate::neural_operators::utils::axis::{contract_axis, upload_transposed};
+use crate::neural_operators::utils::fft::{cfft_axes, icfft_axes};
 use ndarray::Array2;
 use std::f64::consts::TAU;
 
@@ -356,65 +355,47 @@ impl<const D: usize> FourierDiff<D> {
         l: [f64; D],
         orders: &[[usize; D]],
     ) -> Vec<Tensor<R>> {
-        let last = R - 1;
         let device = u.device();
-        let (mut re, mut im) = (u.clone(), u.zeros_like());
-        for (&dim, &len) in spatial.iter().zip(&n) {
-            let (r, i) = signal::cfft(
-                re.swap_dims(dim, last),
-                im.swap_dims(dim, last),
-                last,
-                Some(len),
-            );
-            (re, im) = (r.swap_dims(dim, last), i.swap_dims(dim, last));
-        }
+        let zeros = u.zeros_like();
+        let (re, im) = cfft_axes(u, zeros, spatial, &n);
         // 2.0.0's cutoffs: x at ⌊n_y r⌋, y at ⌊n_x r⌋, z at ⌊n_z r⌋.
         let cutoffs: [usize; D] = std::array::from_fn(|a| match a {
             0 => self.cutoff(n[1]),
             1 => self.cutoff(n[0]),
             _ => self.cutoff(n[a]),
         });
+        // Per axis the wavenumbers at the `fftfreq` frequencies, None where the filter zeroes.
+        let k: [Vec<Option<f64>>; D] = std::array::from_fn(|a| {
+            (0..n[a])
+                .map(|i| {
+                    let f = if 2 * i < n[a] {
+                        i as f64
+                    } else {
+                        i as f64 - n[a] as f64
+                    };
+                    (i < cutoffs[a]).then_some(TAU * f / l[a])
+                })
+                .collect()
+        });
         orders
             .iter()
             .map(|p| {
-                let mut factor: Option<Tensor<R>> = None;
-                for a in 0..D {
-                    let values: Vec<f64> = (0..n[a])
-                        .map(|i| match i >= cutoffs[a] {
-                            true => 0.0,
-                            false => {
-                                let f = if 2 * i < n[a] {
-                                    i as f64
-                                } else {
-                                    i as f64 - n[a] as f64
-                                };
-                                (TAU * f / l[a]).powi(p[a] as i32)
-                            }
-                        })
-                        .collect();
-                    let mut shape = [1; R];
-                    shape[spatial[a]] = n[a];
-                    let axis = Tensor::<1>::from_data(TensorData::new(values, [n[a]]), &device)
-                        .reshape(shape);
-                    factor = Some(match factor {
-                        Some(f) => f * axis,
-                        None => axis,
-                    });
-                }
-                let factor = factor.expect("D ≥ 2 axes");
+                let factor = (0..D)
+                    .map(|a| {
+                        let values: Vec<f64> = k[a]
+                            .iter()
+                            .map(|k| k.map_or(0.0, |k| k.powi(p[a] as i32)))
+                            .collect();
+                        let mut shape = [1; R];
+                        shape[spatial[a]] = n[a];
+                        Tensor::<1>::from_data(TensorData::new(values, [n[a]]), &device)
+                            .reshape(shape)
+                    })
+                    .reduce(|f, axis| f * axis)
+                    .expect("D ≥ 2 axes");
                 let total: usize = p.iter().sum();
-                let (mut re, mut im) =
-                    times_i_pow(re.clone() * factor.clone(), im.clone() * factor, total);
-                for (&dim, &len) in spatial.iter().zip(&n) {
-                    let (r, i) = icfft_full_spectrum(
-                        re.swap_dims(dim, last),
-                        im.swap_dims(dim, last),
-                        last,
-                        len,
-                    );
-                    (re, im) = (r.swap_dims(dim, last), i.swap_dims(dim, last));
-                }
-                re
+                let (re, im) = times_i_pow(re.clone() * factor.clone(), im.clone() * factor, total);
+                icfft_axes(re, im, spatial, &n).0
             })
             .collect()
     }
@@ -781,14 +762,16 @@ mod tests {
         assert!(identity < 1e-6, "order (0, 0): {identity:.3e}");
     }
 
-    /// `derivatives` is `derivative` entry by entry, bit for bit (one forward transform).
+    /// `derivatives` is `derivative` entry by entry (one forward transform): bit for bit on
+    /// Flex, within f32 rounding where a GPU backend fuses the two differently.
     #[test]
     fn derivatives_are_derivative_one_by_one() {
         let fd = FourierDiff::new([1.0, 2.0]);
         let u = field_2d(8, 7);
         let orders = [[1, 0], [0, 2], [1, 1]];
         for (t, o) in fd.derivatives(u.clone(), &orders).into_iter().zip(orders) {
-            assert_eq!(t.into_data(), fd.derivative(u.clone(), o).into_data());
+            let err = rel_diff(t, fd.derivative(u.clone(), o));
+            assert!(err < 1e-6, "{o:?}: {err:.3e}");
         }
     }
 

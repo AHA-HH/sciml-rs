@@ -394,7 +394,8 @@ def fd_options_sidecar(dtype_name):
         "input_seed": FD_OPTIONS_SEED,
         "grids": {d: list(g) for d, g in FD_OPTIONS_GRIDS.items()},
         "L": list(FOURIER_L),
-        "inputs": smooth_field.__doc__.split(":")[0].strip() + ", in f32, then cast",
+        "inputs": "per batch and channel a sum of products of sines at non-periodic frequencies "
+        "(smooth_field), in f32, then cast",
         "configs": {k: {"kwargs": kw, "dims": list(ds)} for k, (kw, ds) in FD_OPTIONS.items()},
         "mixed": {d: {"derivative": list(o), "multiple": [list(m) if isinstance(m, tuple) else [m] for m in ms]}
                   for d, (o, ms) in FD_MIXED.items()},

@@ -21,7 +21,7 @@
     3.0,
     1.5
   ],
-  "inputs": "(2, 2, *grid) in f32, in f32, then cast",
+  "inputs": "per batch and channel a sum of products of sines at non-periodic frequencies (smooth_field), in f32, then cast",
   "configs": {
     "legendre": {
       "kwargs": {

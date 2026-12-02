@@ -484,21 +484,26 @@ pub fn fourier_options<const D: usize>() -> Vec<(&'static str, FourierDiff<D>)> 
         ..FourierDiff::<D>::new(std::array::from_fn(|a| FOURIER_L[a]))
     };
     let legendre = || Some(FourierContinuation::legendre(4, 50));
-    let mut configs = vec![
-        ("legendre", with(legendre(), None)),
-        ("gram", with(Some(FourierContinuation::gram(4, 50)), None)),
-        ("low_pass", with(None, Some(0.5))),
-    ];
-    if D == 1 {
-        configs.push((
+    // name, configuration, the largest D it is in (`FD_OPTIONS` in `generate_losses.py`)
+    [
+        ("legendre", with(legendre(), None), 3),
+        (
+            "gram",
+            with(Some(FourierContinuation::gram(4, 50)), None),
+            3,
+        ),
+        ("low_pass", with(None, Some(0.5)), 3),
+        (
             "legendre3_21",
             with(Some(FourierContinuation::legendre(3, 21)), None),
-        ));
-    }
-    if D <= 2 {
-        configs.push(("low_pass_legendre", with(legendre(), Some(0.5))));
-    }
-    configs
+            1,
+        ),
+        ("low_pass_legendre", with(legendre(), Some(0.5)), 2),
+    ]
+    .into_iter()
+    .filter(|&(_, _, max_d)| D <= max_d)
+    .map(|(name, fd, _)| (name, fd))
+    .collect()
 }
 
 /// The comparisons of `fourier_diff_options_<precision>` (CM2.4b) in `D` dimensions, on
