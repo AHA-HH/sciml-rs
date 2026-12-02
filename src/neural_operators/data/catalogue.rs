@@ -28,7 +28,7 @@ impl DarcyFiles {
 /// `n` CGL nodes per axis and the GRF truncation `k` (design §5.3; 3D proposal §3.3, D5).
 /// Its splits are files named by [`PoissonDataset::stem`], whose prefix carries the
 /// dimension, so no 3D file takes a 2D name. Only D = 2 ([`PoissonSet`]) and D = 3
-/// ([`Poisson3dSet`]) name files; any other D fails to compile.
+/// ([`Poisson3dSet`]) name files; naming a file of any other D fails to compile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PoissonDataset<const D: usize> {
     /// CGL nodes per axis; the model grid is s = n − 1.

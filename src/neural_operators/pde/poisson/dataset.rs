@@ -92,7 +92,9 @@ impl SplitSpec {
 /// the GRF, the solver and the file names of that dimension, for the one generator and
 /// writer. Every method takes and returns fields on the CGL grid of n nodes per axis,
 /// stored 'ij' or 'ijk' (CONVENTIONS §12); the GRF coefficients are `[K, K]` or `[K, K, K]`.
-pub trait PoissonDim: Dimension {
+/// Only `Ix2` and `Ix3` implement it. A batch `[N, n, ...]` is `Self::Larger`, and one of
+/// its samples is `Self` again.
+pub trait PoissonDim: Dimension<Larger: Dimension<Smaller = Self>> {
     /// The GRF's α (design §3.3; 3D proposal §3.3).
     const ALPHA: f64;
     /// The GRF's RNG stream, as the sidecar records it.
@@ -304,7 +306,7 @@ pub(super) fn generate_split<D: PoissonDim>(
     let transfers = Transfers::new(n);
 
     // [N, n, ..., n]
-    let mut shape = D::Larger::zeros(D::Larger::NDIM.expect("PoissonDim is a fixed rank"));
+    let mut shape = D::Larger::default();
     shape.slice_mut().fill(n);
     shape[0] = spec.count;
     let mut f = Array::zeros(shape.clone());
@@ -322,12 +324,11 @@ pub(super) fn generate_split<D: PoissonDim>(
             .expect("generate: base_seed + i overflows u64");
         let c = D::forcing_coeffs(seed, k);
         f_i.assign(&D::evaluate(c.view(), x.view()));
-        u_i.assign(&D::solve(&solver, sample_view::<D, _>(f_i.view())));
-        let u_i = sample_view::<D, _>(u_i.view());
+        u_i.assign(&D::solve(&solver, f_i.view()));
         let u_series = D::evaluate(D::solution_coeffs(c.view()).view(), x.view());
         label.push(check_label(u_i.view(), u_series.view(), i, seed)?);
         let round_trip = D::round_trip(&transfers, u_i.view());
-        err2.push(D::rel_l2(round_trip.view(), u_i));
+        err2.push(D::rel_l2(round_trip.view(), u_i.view()));
     }
 
     Ok(PoissonSplit {
@@ -343,13 +344,6 @@ pub(super) fn generate_split<D: PoissonDim>(
     })
 }
 
-/// One sample of a batch, `[N, n, ...]` indexed on axis 0, as a field of dimension `D`
-/// (the same view, no copy).
-fn sample_view<'a, D: PoissonDim, E: Dimension>(v: ArrayView<'a, f64, E>) -> ArrayView<'a, f64, D> {
-    v.into_dimensionality()
-        .expect("a sample of [N, n, ...] has the rank of D")
-}
-
 /// The file stem of a split, `poisson_n{n}_K{K}_{name}`: [`PoissonSet::stem`] of its n
 /// and K in effect.
 pub fn split_stem(split: &Split, name: &str) -> String {
@@ -360,8 +354,8 @@ pub fn split_stem(split: &Split, name: &str) -> String {
     .stem(name)
 }
 
-/// Writes a split to `dir` as `{stem}.npz` and `{stem}.json`, with the stem from
-/// [`split_stem`] (design §5.1). Creates `dir` if needed and overwrites existing files.
+/// Writes a split to `dir` as `{stem}.npz` and `{stem}.json`, the stem
+/// [`PoissonSet::stem`] of the split's n and K in effect, as [`split_stem`] (design §5.1). Creates `dir` if needed and overwrites existing files.
 ///
 /// The `.npz` holds `f` and `u` (`[N, n, n]`, f64, 'ij') and the CGL nodes `x` and `y`
 /// (`[n]`, both [`PoissonSplit::x`]), uncompressed. The JSON sidecar records n and s, K and
