@@ -485,3 +485,36 @@ template:
   release dumps equal on `6eec53c` (main) and the branch.
 - Follow-ups: CO4.1's line (SOAP's `EPOCHS` matched to the budget); CO3.3's line (F2, F3,
   F4: `log_first_refresh` removed once D6 is signed off).
+
+## 2026-12-02: D6 signed off
+- Done: D6 signed off by the author 2026-12-02 as proposed in #189 (CO3.3): lr 1e-3 cosine,
+  f = 10, decoupled weight decay 1e-4, β (0.95, 0.95), `EPOCHS` matched to the budget (269 at
+  B = 2,952 s). Caveat: one seed (42); the margin to lr 3e-3, f = 10 is 11 % (error 4
+  5.364e-3 against 6.048e-3). Recorded in the roadmap's D6 row and status line (in CO2.3's PR).
+- Decisions: D6 signed off. CO4.1 now waits only for D14.
+- Follow-ups: CO3.3's F4 (`log_first_refresh` removed once D6 and D9 are settled) is
+  unblocked.
+
+## 2026-12-02: CO2.3 A deterministic L-BFGS resume test
+- Done: the cause. Burn's `Linear` and `Conv1d` initialise their parameters lazily, at the
+  first forward, from Flex's one process-wide RNG; parallel tests reseed it and draw from it,
+  so `build_components`' seed does not fix the model. The resume equality never failed (the
+  clones of a lazy parameter share one init); the check that three L-BFGS epochs lower the
+  train L² fails for 9 of 40 forced inits, and failed once in 9 full parallel runs of the
+  unchanged lib tests. The test's model now gets deterministic weights 0.3 sin(0.37 i + 0.2)
+  (`params`/`with_params`, as `tiny_fno`). Plan and evidence `docs/optimisers/tasks/CO2.3.md`.
+- Tests: `lbfgs_smoke_run_resumes_exactly` unchanged but for its start (no assertion
+  weakened); 0 of 40 forced inits fail.
+- Checks: fmt, clippy (lib, examples, all targets), `cargo doc` pass; 50 consecutive full
+  `cargo test` runs at `df24659`, all passed (653 tests each); after F1, 5 more (653 each),
+  fmt and clippy all targets. `--features datagen` and metal not run (test-only change, no
+  `datagen` or backend code).
+- Decisions: none.
+- Review: plan review PASS with advisories (the tick after the 50 runs, done; `inner()`
+  simplified; `grid_controls_1d` named in the PR); code quality APPROVE with findings, no
+  blockers (F1 applied; F2–F5 notes, left).
+- Adam, Gauss–Newton, L-BFGS and SOAP: not touched (no code outside `#[cfg(test)]`).
+- Follow-ups: `models::fno::tests::grid::grid_controls_1d` (seen failing once) seeds the same
+  RNG before a lazy init and checks the init's effect, so it likely shares the cause; the
+  FNO's, for the library objective (CO2.3's roadmap line). Other tests that seed Flex's RNG
+  and assert on an init's quality may share it.

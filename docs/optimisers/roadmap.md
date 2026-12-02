@@ -41,8 +41,11 @@ pilot ran 2026-11-28: lr 3e-3 beat Adam at equal time on seed 42 (error 4 −10 
 both lr 1e-3 cells failed in the first basis's SVD. 2026-12-02: the author's answers taken
 (the first basis by host f64 Jacobi, D9 amended; SOAP's `EPOCHS` matched to the budget).
 CO3.3 done 2026-12-02: the rerun at `23c787f` completed every cell; lr 1e-3, f = 10 best (error
-4 5.36e-3, 44 % below Adam at equal time, seed 42); D6 proposed. Next for O4, CO4.1 once D6
-(and D14) are signed off.
+4 5.36e-3, 44 % below Adam at equal time, seed 42); D6 proposed, signed off 2026-12-02 as
+proposed (one seed; margin 11 % to lr 3e-3, f = 10). CO2.3 done 2026-12-02: the L-BFGS resume
+test's random failures were its init (Burn's lazy parameters draw from Flex's process-wide
+RNG, which parallel tests share), now deterministic weights; `training/` free again (library
+CM1.7 next). Next for O4, CO4.1 once D14 is signed off.
 
 ## How to read this file
 
@@ -78,7 +81,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D3 | L-BFGS's objective and weight decay | Φ at μ = 0 | – | CO2.1 | signed off 2026-11-25: Φ, Gauss–Newton's objective, at μ ∈ {0, 1e-4} (widened by D13; ½μ‖θ‖² in the closure) |
 | D4 | L-BFGS's batch | one batch of 1,000; accumulation if memory requires | – | CO2.1 | signed off 2026-11-25: as recommended |
 | D5 | L-BFGS's settings | strong Wolfe, lr 1; history and `max_iter` from the pilot | CO2.2 | CO4.1 | signed off 2026-12-02: history 10, `max_iter` 20, `max_eval` 25 (H10-I20), strong Wolfe, lr 1, as proposed by the plan's rule, with the one-seed caveat recorded (`docs/optimisers/results/CO2.2.md`); `train_poisson`'s literals (history 100, `max_eval` unset) are CO4.1's to set |
-| D6 | SOAP's hyperparameters | lr 1e-3 cosine, wd 1e-4, β (0.95, 0.95), f = 10; pilot lr ∈ {1e-3, 3e-3}, f ∈ {10, 50} | CO3.3 | CO4.1 | proposed 2026-12-02 (CO3.3, `docs/optimisers/results/CO3.3.md`): lr 1e-3 cosine, f = 10, wd 1e-4, β (0.95, 0.95), `EPOCHS` matched to the budget; awaiting sign-off |
+| D6 | SOAP's hyperparameters | lr 1e-3 cosine, wd 1e-4, β (0.95, 0.95), f = 10; pilot lr ∈ {1e-3, 3e-3}, f ∈ {10, 50} | CO3.3 | CO4.1 | signed off 2026-12-02: lr 1e-3 cosine, f = 10, decoupled weight decay 1e-4, β (0.95, 0.95), `EPOCHS` matched to the budget (269 at B = 2,952 s), as proposed in #189 (CO3.3, `docs/optimisers/results/CO3.3.md`); one seed (42), margin 11 % to lr 3e-3, f = 10 |
 | D7 | Pass accounting for the new arms | one forward and one backward per SOAP step and per L-BFGS closure evaluation; SOAP's preconditioner work as time | – | CO2.1, CO3.3 | signed off 2026-11-25: as recommended |
 | D8 | SOAP's handling of the spectral tensors | one factor per dimension; re and im separate; biases on Adam | – | CO3.2 | signed off 2026-11-25: option A as recommended (one factor per dimension; re and im separate; biases on Adam) |
 | D9 | Where SOAP's linear algebra runs | `linalg` enabled; first basis by host `svd`, refreshes by device `qr` if CO3.1 passes, else host | CO3.1 | CO3.2 | signed off 2026-11-25: host `svd` for the first basis and host QR for the refreshes, on every backend (one code path; CO3.1, `spikes/linalg/REPORT.md`); amended 2026-12-02 (CO3.3's question 3): the first basis by a host f64 cyclic Jacobi eigendecomposition, sorted descending, in place of Burn's `svd` (which failed to converge on rank-deficient first factors in CO3.3's pilot); f32 factors with the f64 refresh stand (question 1) |
@@ -230,7 +233,7 @@ weight decay accounts for.
   *Needs:* CO2.1, CO0.1. *Machines:* the VM. *Sign-off:* D5. Plan:
   `docs/optimisers/tasks/CO2.2.md` (`max_eval` 10 at `max_iter` 1, 25 at 20); results
   `docs/optimisers/results/CO2.2.md` (D5 proposed: history 10, `max_iter` 20, `max_eval` 25).
-- [ ] **CO2.3 A deterministic L-BFGS resume test.**
+- [x] **CO2.3 A deterministic L-BFGS resume test.** (`docs/optimisers/tasks/CO2.3.md`)
   `training::trainer::tests::lbfgs_smoke_run_resumes_exactly` (CO2.1) failed once in a full
   `cargo test` (CM1.5c's agent, 2026-11-27) and passed alone 3 of 3 and in two later full
   runs: likely Flex's process-wide RNG shared with tests running in parallel, which can
@@ -240,7 +243,14 @@ weight decay accounts for.
   `tests/spectral_init.rs` has. The author asked for it 2026-11-27. *Done when:* the cause
   is stated, and the test passes in 50 consecutive full `cargo test` runs (or the
   reproduction no longer fails). *Needs:* CO2.1; `training/` free (serial with CO3.3).
-  *Machines:* the Mac.
+  *Machines:* the Mac. Done 2026-12-02: the cause is the model's init, not the resume. Burn's
+  `Linear` and `Conv1d` initialise lazily at the first forward from Flex's process-wide RNG,
+  which parallel tests reseed and draw from, so `build_components`' seed does not fix the
+  model; the check that three L-BFGS epochs lower the train L² fails for 9 of 40 inits. The
+  test's model now gets deterministic weights (`params`/`with_params`, as `tiny_fno`).
+  `models::fno::tests::grid::grid_controls_1d` (seen failing once) seeds the same RNG before
+  a lazy init and checks the init's effect, so it likely shares the cause; it is the FNO's,
+  left to the library objective.
 
 ## O3: SOAP
 

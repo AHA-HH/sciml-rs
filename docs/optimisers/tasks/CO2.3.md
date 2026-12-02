@@ -45,7 +45,8 @@ Evidence (debug build, flex, this Mac):
 ## Changes
 `training/trainer/tests.rs` only: a helper `deterministic_weights` gives the test's model the
 weights 0.3 sin(0.37 i + 0.2) (as `tiny_fno`) through `optim::gauss_newton::{params,
-with_params}`, after `build()` and before the clone. No public API, no conventions, no code
+with_params}`, inside the test's `build` closure (the code-quality review's F1), so both
+runs start from the same weights without the clone. No public API, no conventions, no code
 outside `#[cfg(test)]`.
 
 ## Tests that prove it
@@ -66,6 +67,13 @@ quality may share this cause: `models::fno::tests::grid::grid_controls_1d` (seed
 lazily initialised model; its "wrong grid differs by ≥ 1e-3" check depends on the init),
 seen failing once by the author. Not fixed here (the FNO is the library objective's); named
 in the PR.
+
+## Outcome (2026-12-02)
+- Forced-seed loop on the fix: 0 of 40 fail (9 of 40 before).
+- 50 consecutive full `cargo test` runs (debug, flex, this Mac, `df24659`): 50 of 50 passed,
+  653 tests each, the L-BFGS test ok in every run.
+- After F1 (`deterministic_weights` moved into `build`, the same weights): the test alone, 5
+  further full `cargo test` runs (653 passed each), fmt and clippy all targets.
 
 ## Pending runs
 None.
