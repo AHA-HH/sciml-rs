@@ -34,7 +34,8 @@ done 2026-11-27: `trainer.rs`'s tests in `training/trainer/tests.rs`, the same 2
 TF32 not the cause); a fix would be a later task. CO2.2 done 2026-11-29 (VM runs 2026-11-28):
 `max_iter` 20 beats 1 and history 100 beats 10 at equal time, every cell about 2× Adam's
 error 4 (best 1.85e-2 against 9.64e-3, seed 42); D5 proposed (history 10, `max_iter` 20,
-`max_eval` 25), signed off 2026-12-02.
+`max_eval` 25), signed off 2026-12-02. CO0.5 done 2026-12-02: a collided run directory is
+`<name>_<k>_<secs>`, so it exports with its true start; its part (2) moved to laplace3d's CL4.3.
 
 ## How to read this file
 
@@ -119,15 +120,15 @@ set; D1 put to the author; where a Gauss–Newton step's time goes.
   examples read the commit before training; a test creates two run directories of one name
   in the same second and gets two directories. *Needs:* –. *Machines:* the Mac. Done
   2026-11-27: plan `docs/optimisers/tasks/CO0.4.md`; `train_darcy` fixed with them.
-- [ ] **CO0.5 Provenance leftovers of CO0.4.** (1) `tracking::builder::start_ms` reads a run
+- [x] **CO0.5 Provenance leftovers of CO0.4.** (2026-12-02, `docs/optimisers/tasks/CO0.5.md`) (1) `tracking::builder::start_ms` reads a run
   directory's last `_` segment as its start second, so a collided `<name>_<secs>_<k>`
   exports to MLflow with a start time k s after 1970; `_<k>` cannot be told from a
   stamp by its text. The author chose `<name>_<k>_<secs>` (2026-11-27, CO0.4's PR,
   question 1; the code-quality review's suggestion), so `start_ms` needs no change.
   (2) `train_poisson3d` (laplace3d) still reads the commit when it writes `costs.json`:
-  read it at the start, as CO0.4's examples do, once CL4.2 has merged (it runs that
-  example). *Done when:* a test exports a collided directory with its true start time;
-  `train_poisson3d` reads the commit before training. *Needs:* CO0.4, CL4.2.
+  moved to laplace3d's CL4.3 (the author, 2026-12-02, at the L4 gate: `train_poisson3d`
+  onto `examples/train/common.rs`, which reads the commit at the start). *Done when:* a
+  test exports a collided directory with its true start time. *Needs:* CO0.4.
   *Machines:* the Mac.
 
 ## O1: The Burgers replication and the Darcy extension
