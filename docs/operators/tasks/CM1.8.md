@@ -184,7 +184,7 @@ for arm in a b; do CUDA_VISIBLE_DEVICES=1 uv run --project tools/parity/train py
 rm -rf runs/poisson_fno_* runs/smoke_*
 
 # memory log, then the two queues
-tmux new -d -s cm1-8-dmon "nvidia-smi dmon -s um -o T > ~/sciml-rs/logs/cm1-8-dmon.log"
+tmux new -d -s cm1-8-dmon "nvidia-smi dmon -s um -o DT > ~/sciml-rs/logs/cm1-8-dmon.log"
 tmux new -d -s cm1-8-gpu0 "export CUDA_VISIBLE_DEVICES=0; { \
   for s in 42 43 44; do cargo run $F --example train_poisson -- 0 129 64 \$s; done; \
   for s in 42 43; do FNO_PRESET=neuralop OPTIMIZER=neuralop-adamw cargo run $F --example train_poisson -- 0 129 64 \$s; done; \
@@ -199,8 +199,10 @@ tmux new -d -s cm1-8-gpu1 "export CUDA_VISIBLE_DEVICES=1; { \
 for d in runs/poisson_fno_*; do cargo run $F --example predict_poisson -- $d; done
 for d in runs/neuralop_*; do cargo run $F --example poisson_parity -- score $d; done
 tmux kill-session -t cm1-8-dmon
-uv run --project tools/parity/train python tools/parity/train/summarise.py \
-  --dmon ~/sciml-rs/logs/cm1-8-dmon.log runs/poisson_fno_* runs/neuralop_* > ~/sciml-rs/logs/cm1-8-table.md
+P=runs/poisson_fno_n129_s64_p0
+uv run --project tools/parity/train python tools/parity/train/summarise.py --dmon ~/sciml-rs/logs/cm1-8-dmon.log \
+  --gpu0 ${P}_[0-9]* ${P}_seed4[34]_[0-9]* ${P}_neuralop_* ${P}_seed43_neuralop_* \
+  --gpu1 runs/neuralop_* ${P}_seed44_neuralop_* > ~/sciml-rs/logs/cm1-8-table.md
 ```
 
 Then (step 1 of `/next-task`): copy `runs/poisson_fno_*`, `runs/neuralop_*` to
@@ -231,6 +233,42 @@ not the optimiser, and a same-initial-weights run (the crate's initial weights l
   the CUDA build of torch.
 - Initialisation: the seeds give each library its own draws; the arms compare
   distributions over seeds, not trajectories.
+
+## Implementation notes (CM1.8a, 2026-12-03)
+
+Where the code departs from the plan above, and why:
+
+1. **The loss is the batch sum, not the mean.** The crate's trainer back-propagates
+   `LpLoss::new(2, Reduction::Sum)`, the relative L² summed over the batch
+   (`training/step.rs::forward_loss`), not the mean the protocol states. The script follows
+   the crate (2.0.0's `LpLoss` default is also the sum). Question 1 of the PR.
+2. **Arm A's 2.0.0 side is not `FNOBlocks`.** 2.0.0's linear FNO skip has no bias and the
+   crate's 1×1 skip has one, so `CrateFNO` (`generate.py`) is 2.0.0's legacy corner
+   `SpectralConv` with torch's `Linear` and `Conv1d`; `fno2d_crate_f32` proves it equal to the
+   crate's default FNO (2.7e-7, D3).
+3. **`poisson_parity predict <run_dir>`**, a third command: a crate run's decoded test
+   predictions as `predictions.npz`, so `score` can be checked against `predict_poisson`
+   on the same run.
+4. **Memory by GPU and time window.** `summarise.py` attributes `nvidia-smi dmon`'s
+   framebuffer to a run by the GPU its queue ran on (`--gpu0`, `--gpu1`) and its time window
+   (the crate's run-name timestamp plus load and training time; the script's
+   `started_unix` plus training time), so dmon runs with `-o DT` (date and time).
+5. **Arm B's initialisation differs by library.** `FNO_PRESET=neuralop` sets what the
+   forward depends on; the crate's arm B keeps the crate's initialisers (Li's spectral
+   U(0, 1/(I·O)), Burn's Linear), 2.0.0's arm B its own. Question 2 of the PR.
+6. `WEIGHT_DECAY` is an f32 literal, so the crate's decays are 1.0000000475e-4 (arm A's
+   Adam as before; `NeuralopAdamW` takes it as f64); the script uses 1e-4. A relative
+   difference of 5e-8, left as is.
+
+## Smoke (Mac, flex and torch CPU, 2026-12-03)
+
+`EPOCHS=2` / `--epochs 2`, seed 42, stage 3 at s = 64, padding 0: the crate's arm A test L²
+0.338 → 0.258, arm B 0.506 → 0.346; 2.0.0's arm a 0.293 → 0.241, arm b 0.508 → 0.288. The
+`current_lr` columns of all four are identical (5.205483257436735e-4, then
+1.0244252618962858e-5). `poisson_parity predict` then `score` on the crate's arm A run gives
+`predict_poisson`'s `errors.json` with identical values (`jq -S` after deleting `device` and
+`backend_features`, which `score` takes from the run's `config.json` or leaves empty); both
+2.0.0 runs score with their cross-checks passed.
 
 ## Pending runs
 

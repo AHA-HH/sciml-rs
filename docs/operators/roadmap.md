@@ -42,7 +42,10 @@ map hook; test code only). CM1.5e done 2026-11-27 (the spectral layer split, the
 (`FourierDiff`'s Fourier continuation, low-pass filter and mixed derivatives; FNO outputs
 unchanged bit for bit). CM1.7 split 2026-12-02 into CM1.7a–e; CM1.7a done 2026-12-02
 (2.0.0's AdamW without GaLore; FNO outputs unchanged bit for bit). CM1.7b done 2026-12-03
-(AdamW's GaLore options; FNO, SOAP and AdamW outputs unchanged bit for bit). Next CM1.7c.
+(AdamW's GaLore options; FNO, SOAP and AdamW outputs unchanged bit for bit). CM1.8 split
+2026-12-03 into CM1.8a–b; CM1.8a done 2026-12-03 (the training-parity harness; FNO outputs
+unchanged bit for bit). Next CM1.7c (waits for CM1.8a's merge: `training/` is serial), and
+CM1.8b's VM runs on the author's go.
 
 ## How to read this file
 
@@ -382,7 +385,8 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
   2026-12-02): if training parity misses, 2.0.0's shared |g|² becomes its own task.
   *Machines:* the VM.
   Plan `docs/operators/tasks/CM1.8.md` (2026-12-03); split signed off 2026-12-03: CM1.8a and CM1.8b, approved:
-  - [ ] **CM1.8a The parity harness for training.** `FNOConfig::with_neuralop_defaults`,
+  - [x] **CM1.8a The parity harness for training.** Done 2026-12-03: plan's
+    "Implementation notes" and "Smoke" in `docs/operators/tasks/CM1.8.md`. `FNOConfig::with_neuralop_defaults`,
     `OPTIMIZER=neuralop-adamw` and `FNO_PRESET=neuralop` in `train_poisson`, the
     `poisson_parity` example (`export`, `score`), the `fno2d_crate` fixture, and
     `tools/parity/train/` (a CUDA torch environment, the training script, the summary).
