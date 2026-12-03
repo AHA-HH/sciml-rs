@@ -58,21 +58,28 @@ the stored count on the last), `parity_common::centred_to_corners`.
   - `IncrementalAlgorithm::{LossGap { eps }, Grad { eps, buffer, max_iter }}`, 2.0.0's
     defaults as constructors.
   - `IncrementalModes`: `new(algorithm, n_modes, max_n_modes)` in 2.0.0's terms (the FNO's
-    arguments); `loss_gap(loss)`, `grad_explained(weights_re, weights_im) -> Option<f64>`
-    (the ratio when it decides), `n_modes()` (2.0.0's stored form), `modes()` (ours, for
-    `with_modes`), `max_modes()` (ours, for `FNOConfig::max_modes`); `step_fno(model,
-    loss)`: runs the configured algorithm on layer 0 and returns the FNO with layer 0's
-    modes set.
+    arguments), each algorithm's state in a private enum; `update(loss, weights) ->
+    Option<f64>` (2.0.0's `incremental_update`: the loss gap reads the loss, the gradient
+    criterion layer 0's `(re, im)` corners, returning the ratio when it decides),
+    `n_modes()` (2.0.0's stored form), `modes()` (ours, for `with_modes`), `max_modes()`
+    (ours, for `FNOConfig::max_modes`); `step_fno(model, loss)`: `update` on layer 0 and
+    the FNO with layer 0's modes set.
   - `IncrementalResolution`: `new(subsampling_rates, dataset_resolution, axes, epoch_gap)`,
     `step(epoch)`, `rate()`, `resolution()`, `regularize(x, y)` (`select` with a stepped
     `arange` on each axis).
   - Reproduced as 2.0.0, each documented: layer 0 only; the weight, not the gradient; the
     1D halving. Departures: one schedule per algorithm (2.0.0 asserts the same);
     `with_modes` panics where 2.0.0 would index past its weight (last axis m // 2 + 1 above
-    the stored count); a separable layer panics in the gradient criterion (2.0.0's
+    the stored count); `regularize` panics where y is shorter than x on an axis (2.0.0's
+    `index_select` raises too); a separable layer panics in the gradient criterion (2.0.0's
     `weight[:, j]` is then a mode axis, layout-dependent); `epoch_gap = 0` panics.
 - `src/neural_operators/models/fno/mod.rs`: `FNO::with_layer_modes(layer, modes)` (a
-  `SpectralConv::with_modes` on one layer). Away from `with_neuralop_defaults` (CM1.8c).
+  `SpectralConv::with_modes` on one layer) and `pub(crate) FNO::layer(i)`. Away from
+  `with_neuralop_defaults` (CM1.8c).
+- `src/neural_operators/layers/spectral_convolution/mod.rs` (CM1.8c's module; a scoped
+  exception agreed with the orchestrator 2026-12-03, getters only): `corner_weights()` no
+  longer `#[cfg(test)]`, and `pub(crate) is_separable()`. From the code-quality review's
+  F1–F2, replacing a read of the weights by record path names and a separable guess.
 - `tools/parity/generate_incremental.py`, fixture `tests/fixtures/parity/incremental_f32.npz`
   (+ `.json`); `tests/parity_incremental.rs`.
 - Conventions: none.
@@ -88,9 +95,12 @@ the stored count on the last), `parity_common::centred_to_corners`.
     centred weights converted by `centred_to_corners`.
   - `resolution` (rates [4, 2, 1], resolution 17, gap 3, two batches per epoch): rate and
     resolution per epoch, and `x`, `y` after `preprocess` bit for bit.
-  - Control: the gradient (instead of the weight) or ε = 0 changes the schedule.
+  - Control: `grad_2d` with ε 0.5 instead of 0.1 changes the schedule (the fixture tells
+    the threshold apart).
 - Unit (in `incremental.rs`): `with_layer_modes` equals building with those modes (bit for
-  bit forward); `step_fno` changes layer 0 only; the panics.
+  bit forward); `step_fno` changes layer 0 only; `step_fno`'s gradient path reads every
+  corner of layer 0 and decides as `grad_explained`; Python's slices in the explained
+  variance; the resolution steps; the panics.
 
 ## Checks
 `/verify` (fmt, clippy default/`--examples`/`--all-targets`, `cargo test`, `cargo doc`,

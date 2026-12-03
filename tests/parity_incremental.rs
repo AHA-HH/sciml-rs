@@ -45,7 +45,10 @@ fn loss_gap_case(case: &str, n: &[usize], max: &[usize]) {
     let mut fx = fixture();
     let losses = fx.array(&format!("{case}.loss"));
     let mut schedule = IncrementalModes::new(IncrementalAlgorithm::loss_gap(), n, max);
-    let got = run(&mut schedule, |s, e| s.loss_gap(losses[e]));
+    // the loss gap reads no weights
+    let got = run(&mut schedule, |s, e| {
+        s.update::<3>(losses[e], &[]);
+    });
     assert_eq!(got, n_modes(&mut fx, case), "{case}");
 }
 
@@ -60,43 +63,50 @@ fn loss_gap_1d_matches_2_0_0() {
     loss_gap_case("loss_gap_1d", &[16], &[24]);
 }
 
-/// Epoch `e`'s centred weight as the crate's corners: real and imaginary parts, row-major.
-fn corners(
+/// Epoch `e`'s centred weight as the crate's `(re, im)` corners.
+fn corners<const R: usize>(
     weights: &ArrayD<f64>,
     e: usize,
-    d: usize,
-) -> (Vec<usize>, Vec<Vec<f32>>, Vec<Vec<f32>>) {
+    device: &Device,
+) -> Vec<(Tensor<R>, Tensor<R>)> {
     let w = weights.index_axis(Axis(0), e).to_owned();
-    let parts = centred_to_corners(w, d);
-    let shape = parts[0].shape()[..parts[0].ndim() - 1].to_vec();
-    let last = Axis(parts[0].ndim() - 1);
-    let part =
-        |c: &ArrayD<f64>, k: usize| c.index_axis(last, k).iter().map(|&v| v as f32).collect();
-    let re = parts.iter().map(|c| part(c, 0)).collect();
-    let im = parts.iter().map(|c| part(c, 1)).collect();
-    (shape, re, im)
+    let part = |c: &ArrayD<f64>, k: usize| {
+        let p = c.index_axis(Axis(R), k);
+        let values: Vec<f32> = p.iter().map(|&v| v as f32).collect();
+        Tensor::from_data(TensorData::new(values, p.shape().to_vec()), device)
+    };
+    centred_to_corners(w, R - 2)
+        .iter()
+        .map(|c| (part(c, 0), part(c, 1)))
+        .collect()
 }
 
 /// Runs a gradient case; returns its schedule and ratios.
-fn grad_case(
+fn grad_case<const R: usize>(
     case: &str,
     algorithm: IncrementalAlgorithm,
     n: &[usize],
     max: &[usize],
 ) -> (Vec<Vec<usize>>, Vec<f64>) {
+    let device = Device::default();
     let mut fx = fixture();
     let weights = fx.array(&format!("{case}.weight"));
     let mut schedule = IncrementalModes::new(algorithm, n, max);
     let mut ratios = Vec::new();
+    // the gradient criterion reads no loss
     let got = run(&mut schedule, |s, e| {
-        let (shape, re, im) = corners(&weights, e, n.len());
-        ratios.extend(s.grad_explained(&shape, &re, &im));
+        ratios.extend(s.update(f64::NAN, &corners::<R>(&weights, e, &device)));
     });
     (got, ratios)
 }
 
-fn check_grad_case(case: &str, algorithm: IncrementalAlgorithm, n: &[usize], max: &[usize]) {
-    let (got, ratios) = grad_case(case, algorithm, n, max);
+fn check_grad_case<const R: usize>(
+    case: &str,
+    algorithm: IncrementalAlgorithm,
+    n: &[usize],
+    max: &[usize],
+) {
+    let (got, ratios) = grad_case::<R>(case, algorithm, n, max);
     let mut fx = fixture();
     assert_eq!(got, n_modes(&mut fx, case), "{case}");
     // 2.0.0 computes each decision once per axis, the same value
@@ -119,7 +129,7 @@ fn grad_2d_matches_2_0_0() {
         buffer: 2,
         max_iter: 2,
     };
-    check_grad_case("grad_2d", algorithm, &[4, 4], &[8, 8]);
+    check_grad_case::<4>("grad_2d", algorithm, &[4, 4], &[8, 8]);
 }
 
 #[test]
@@ -130,7 +140,7 @@ fn grad_1d_matches_2_0_0() {
         buffer: 5,
         max_iter: 1,
     };
-    check_grad_case("grad_1d", algorithm, &[8], &[12]);
+    check_grad_case::<3>("grad_1d", algorithm, &[8], &[12]);
 }
 
 /// The control: the fixture tells another ε apart, so the parity above is not vacuous.
@@ -141,7 +151,7 @@ fn grad_2d_control_with_another_eps_differs() {
         buffer: 2,
         max_iter: 2,
     };
-    let (got, _) = grad_case("grad_2d", algorithm, &[4, 4], &[8, 8]);
+    let (got, _) = grad_case::<4>("grad_2d", algorithm, &[4, 4], &[8, 8]);
     assert_ne!(got, n_modes(&mut fixture(), "grad_2d"));
 }
 

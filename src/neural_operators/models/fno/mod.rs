@@ -550,6 +550,14 @@ impl<const R: usize> FNO<R> {
         self
     }
 
+    /// Fourier layer `layer`'s spectral convolution (library CM1.7c).
+    ///
+    /// # Panics
+    /// If `layer` is not below [`FNOConfig::n_layers`].
+    pub(crate) fn layer(&self, layer: usize) -> &SpectralConv<R> {
+        &self.conv[layer]
+    }
+
     /// [`FNO::forward`] with an `embedding` (`[embed_dim]`) for the AdaIN norms
     /// ([`FNOConfig::norm`]); the other norms ignore it.
     ///

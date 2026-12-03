@@ -204,7 +204,10 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `evaluate`: the per-sample mean test loss), `trainer` (components, `train_epoch`,
   `training_loop` with its `EpochObserver<'_, M>`, `train`), `gn` (Phase 10 T3:
   `GridResidual`, any `GridOperator`'s Gauss–Newton residual, and `train_epoch_gn`, the epoch the loop
-  runs when the config asks for Gauss–Newton), `lbfgs` (optimisers CO2.1:
+  runs when the config asks for Gauss–Newton), `incremental` (library CM1.7c: 2.0.0's
+  `IncrementalModes`, the mode schedule of layer 0 applied by `FNO::with_layer_modes`, and
+  `IncrementalResolution`; parity `tests/parity_incremental.rs`; not called by the trainer
+  until CM1.7f), `lbfgs` (optimisers CO2.1:
   `train_epoch_lbfgs`, one Burn `LBFGS::step` per epoch on the full batch, its closure Φ +
   ½μ‖θ‖², for `OptimizerConfig::Lbfgs(LbfgsArm)`), `learner` (Burn `Learner` impls).
 - `optim/gauss_newton/` (Phase 10 T1, generic over any Burn `Module`; imports nothing from

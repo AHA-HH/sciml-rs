@@ -12,7 +12,7 @@
 //!   sets every axis from the first one's stored count, so in 1D the modes shrink.
 
 use burn::prelude::*;
-use burn::store::ModuleSnapshot;
+use ndarray::{ArrayD, Axis, IxDyn};
 
 use crate::neural_operators::models::fno::FNO;
 
@@ -54,21 +54,33 @@ impl IncrementalAlgorithm {
     }
 }
 
+/// An algorithm with its own state.
+#[derive(Clone, Debug)]
+enum Criterion {
+    LossGap {
+        eps: f64,
+        previous: Option<f64>,
+    },
+    Grad {
+        eps: f64,
+        buffer: usize,
+        max_iter: usize,
+        /// 2.0.0's `grad_iter`, from 1.
+        iter: usize,
+        /// The summed weight: the corners' real parts, then their imaginary ones, in f32
+        /// as 2.0.0's complex64.
+        accumulated: Option<Vec<ArrayD<f32>>>,
+    },
+}
+
 /// 2.0.0's incremental mode schedule of Fourier layer 0.
 #[derive(Clone, Debug)]
 pub struct IncrementalModes {
-    algorithm: IncrementalAlgorithm,
     /// 2.0.0's stored `n_modes`: the last axis as `k // 2 + 1`.
     n_modes: Vec<usize>,
     /// 2.0.0's `max_n_modes`, as given (the last axis not halved).
     max_n_modes: Vec<usize>,
-    previous_loss: Option<f64>,
-    /// 2.0.0's `grad_iter`, from 1.
-    grad_iter: usize,
-    /// The accumulated weight, the corners' real parts then their imaginary ones, in f32
-    /// as 2.0.0's complex64; each of `shape`, `[in, out, stored..]`.
-    accumulated: Vec<Vec<f32>>,
-    shape: Vec<usize>,
+    criterion: Criterion,
 }
 
 impl IncrementalModes {
@@ -83,17 +95,28 @@ impl IncrementalModes {
             !n_modes.is_empty() && n_modes.len() == max_n_modes.len(),
             "n_modes and max_n_modes need one entry per spatial axis"
         );
+        let (last, leading) = n_modes.split_last().expect("checked non-empty");
+        let criterion = match algorithm {
+            IncrementalAlgorithm::LossGap { eps } => Criterion::LossGap {
+                eps,
+                previous: None,
+            },
+            IncrementalAlgorithm::Grad {
+                eps,
+                buffer,
+                max_iter,
+            } => Criterion::Grad {
+                eps,
+                buffer,
+                max_iter,
+                iter: 1,
+                accumulated: None,
+            },
+        };
         Self {
-            algorithm,
-            n_modes: stored(
-                n_modes[..n_modes.len() - 1].to_vec(),
-                n_modes[n_modes.len() - 1],
-            ),
+            n_modes: stored(leading, *last),
             max_n_modes: max_n_modes.to_vec(),
-            previous_loss: None,
-            grad_iter: 1,
-            accumulated: Vec::new(),
-            shape: Vec::new(),
+            criterion,
         }
     }
 
@@ -116,167 +139,133 @@ impl IncrementalModes {
         crate_count(&self.max_n_modes)
     }
 
-    /// 2.0.0's `loss_gap(loss)`, once per epoch with the epoch's training loss: one more
-    /// mode on the first axis when `|loss − previous| ≤ eps` and the first axis is below
-    /// its maximum; then every axis set from the first (the last halved).
+    /// One epoch of 2.0.0's `incremental_update(loss)`, after the epoch's training, with
+    /// its mean training `loss` and layer 0's `(re, im)` weight per corner (`[in, out,
+    /// stored..]`, non-separable). Returns the explained-variance ratio when the gradient
+    /// criterion decides.
+    ///
+    /// - Loss gap (`loss_gap`; the weights unused): one more mode on the first axis when
+    ///   `|loss − previous| ≤ eps` and the first axis is below its maximum; then every axis
+    ///   set from the first (the last halved), every epoch.
+    /// - Gradient (`grad_explained`; the loss unused): the first `max_iter` calls of each
+    ///   round add the weight to the accumulator (in f32), the next decides and starts a
+    ///   new round. A decision takes the strengths `‖acc[:, j]‖_F`, `j < min(out, modes)`,
+    ///   their explained variance keeping `modes − buffer` leading entries (Python's
+    ///   negative slice below 0), and adds a mode when it is below `eps`. The strengths are
+    ///   layout-free: each sums over the corners and stored modes, which partition 2.0.0's
+    ///   centred weight (CM1.2's D5; the odd counts' extra row is 0 in a converted weight).
+    ///   With nothing accumulated (`max_iter` 0) there are no strengths and the ratio is
+    ///   NaN, as 2.0.0's zero strengths give.
     ///
     /// # Panics
-    /// If the schedule is not [`IncrementalAlgorithm::LossGap`].
-    pub fn loss_gap(&mut self, loss: f64) {
-        let IncrementalAlgorithm::LossGap { eps } = self.algorithm else {
-            panic!("the schedule is not the loss gap");
+    /// For the gradient criterion, if the weight's shapes change between calls or a real
+    /// and an imaginary part differ in shape.
+    pub fn update<const R: usize>(
+        &mut self,
+        loss: f64,
+        weights: &[(Tensor<R>, Tensor<R>)],
+    ) -> Option<f64> {
+        let first = self.n_modes[0];
+        let below_max = first < self.max_n_modes[0];
+        let (grow, ratio) = match &mut self.criterion {
+            Criterion::LossGap { eps, previous } => {
+                let gap = previous.is_some_and(|p| (loss - p).abs() <= *eps);
+                *previous = Some(loss);
+                (gap, None)
+            }
+            Criterion::Grad {
+                eps,
+                buffer,
+                max_iter,
+                iter,
+                accumulated,
+            } => {
+                if *iter <= *max_iter {
+                    *iter += 1;
+                    accumulate(accumulated, weights);
+                    return None;
+                }
+                let s = strengths(accumulated.take().as_deref(), first);
+                let ratio = explained_variance(first as i64 - *buffer as i64, &s);
+                *iter = 1;
+                (ratio < *eps, Some(ratio))
+            }
         };
-        let mut m = self.n_modes[0];
-        if let Some(previous) = self.previous_loss
-            && (loss - previous).abs() <= eps
-            && m < self.max_n_modes[0]
-        {
-            m += 1;
-        }
-        self.previous_loss = Some(loss);
-        self.set_all(m);
+        self.set_all(if grow && below_max { first + 1 } else { first });
+        ratio
     }
 
-    /// 2.0.0's `grad_explained()`, once per epoch with layer 0's weight: per corner its
-    /// real and imaginary parts, row-major `[in, out, stored..]` of `shape`. The first
-    /// `max_iter` calls of each round add the weight to the accumulator (in f32, as 2.0.0's
-    /// complex64), the next decides and starts a new round. A decision returns the
-    /// explained-variance ratio of the strengths `‖acc[:, j]‖_F`, `j < min(out, modes)`,
-    /// keeping `modes − buffer` leading entries (Python's negative slice below 0), and adds
-    /// a mode when it is below `eps`.
-    ///
-    /// The strengths are layout-free: each is a sum over the corners and stored modes,
-    /// which partition 2.0.0's centred weight (CM1.2's D5; the odd counts' extra row is 0
-    /// in a converted weight).
+    /// [`IncrementalModes::update`] on `model`'s layer 0: the model with layer 0's modes
+    /// set to [`IncrementalModes::modes`].
     ///
     /// # Panics
-    /// If the schedule is not [`IncrementalAlgorithm::Grad`], the parts do not have
-    /// `shape`'s length, `shape` changes between calls, or the weight is separable (`[1,
-    /// channels, ..]`; 2.0.0's `weight[:, j]` then indexes a mode axis, which depends on
+    /// As [`FNO::with_layer_modes`], e.g. when the halved last axis exceeds the stored
+    /// count (2.0.0 then indexes past its weight); for the gradient criterion on a
+    /// separable layer (2.0.0's `weight[:, j]` then indexes a mode axis, which depends on
     /// the layout).
-    pub fn grad_explained(
-        &mut self,
-        shape: &[usize],
-        re: &[Vec<f32>],
-        im: &[Vec<f32>],
-    ) -> Option<f64> {
-        let IncrementalAlgorithm::Grad {
-            eps,
-            buffer,
-            max_iter,
-        } = self.algorithm
-        else {
-            panic!("the schedule is not the gradient criterion");
-        };
-        let len: usize = shape.iter().product();
+    pub fn step_fno<const R: usize>(&mut self, model: FNO<R>, loss: f64) -> FNO<R> {
+        let conv = model.layer(0);
         assert!(
-            re.len() == im.len() && re.iter().chain(im).all(|p| p.len() == len),
-            "every corner's parts must have the shape {shape:?}"
-        );
-        // shortcut: a separable weight is told by its leading 1, so a 1-wide FNO passes too
-        assert!(
-            shape[0] > 1 || shape[1] == 1,
+            !(matches!(self.criterion, Criterion::Grad { .. }) && conv.is_separable()),
             "the gradient criterion needs a non-separable spectral weight"
         );
-        if self.grad_iter <= max_iter {
-            self.grad_iter += 1;
-            self.accumulate(shape, re.iter().chain(im));
-            return None;
-        }
-        let m = self.n_modes[0];
-        let ratio = explained_variance(m as i64 - buffer as i64, &self.strengths(m));
-        self.grad_iter = 1;
-        self.accumulated.clear();
-        let grown = if ratio < eps && m < self.max_n_modes[0] {
-            m + 1
-        } else {
-            m
-        };
-        self.set_all(grown);
-        Some(ratio)
-    }
-
-    /// One epoch of the configured algorithm on `model`'s layer 0, after the epoch's
-    /// training with its mean training `loss` (2.0.0's `incremental_update(avg_loss)`):
-    /// the model with layer 0's modes set to [`IncrementalModes::modes`].
-    ///
-    /// # Panics
-    /// As [`IncrementalModes::grad_explained`] and [`FNO::with_layer_modes`], e.g. when the
-    /// halved last axis exceeds the stored count (2.0.0 then indexes past its weight).
-    pub fn step_fno<const R: usize>(&mut self, model: FNO<R>, loss: f64) -> FNO<R> {
-        match self.algorithm {
-            IncrementalAlgorithm::LossGap { .. } => self.loss_gap(loss),
-            IncrementalAlgorithm::Grad { .. } => {
-                let (shape, re, im) = layer0_weight(&model);
-                self.grad_explained(&shape, &re, &im);
-            }
-        }
+        self.update(loss, &conv.corner_weights());
         model.with_layer_modes(0, &self.modes())
     }
 
     /// 2.0.0's `n_modes = (m,) * d` through its setter.
     fn set_all(&mut self, m: usize) {
-        let d = self.n_modes.len();
-        self.n_modes = stored(vec![m; d - 1], m);
-    }
-
-    /// Adds the parts, the corners' real parts then their imaginary ones, to the
-    /// accumulator.
-    fn accumulate<'a>(&mut self, shape: &[usize], parts: impl Iterator<Item = &'a Vec<f32>>) {
-        if self.accumulated.is_empty() {
-            self.accumulated = parts.cloned().collect();
-            self.shape = shape.to_vec();
-            return;
-        }
-        assert_eq!(self.shape, shape, "the spectral weight changed shape");
-        for (acc, part) in self.accumulated.iter_mut().zip(parts) {
-            acc.iter_mut().zip(part).for_each(|(a, p)| *a += p);
-        }
-    }
-
-    /// `‖acc[:, j]‖_F` for `j < min(out, m)`; all zero before any accumulation.
-    fn strengths(&self, m: usize) -> Vec<f64> {
-        let out = self.shape.get(1).copied().unwrap_or(0);
-        let inner: usize = self.shape.iter().skip(2).product();
-        let mut sq = vec![0.0_f64; out];
-        for acc in &self.accumulated {
-            for (k, &v) in acc.iter().enumerate() {
-                sq[(k / inner) % out] += f64::from(v) * f64::from(v);
-            }
-        }
-        sq.into_iter().take(m).map(f64::sqrt).collect()
+        self.n_modes = stored(&vec![m; self.n_modes.len() - 1], m);
     }
 }
 
-/// Layer 0's spectral weight on the host: its shape and, per corner in order, the real and
-/// the imaginary parts (`conv.0.weights_{re,im}.<corner>`).
-fn layer0_weight<const R: usize>(model: &FNO<R>) -> (Vec<usize>, Vec<Vec<f32>>, Vec<Vec<f32>>) {
-    let mut parts: Vec<(String, Vec<usize>, Vec<f32>)> = model
-        .collect(None, None, false)
-        .into_iter()
-        .filter(|t| t.name.starts_with("conv.0.weights_"))
-        .map(|t| {
-            let bytes = t.to_bytes().expect("a parameter's bytes");
-            let data = TensorData::from_bytes(bytes, t.shape.clone(), t.dtype);
-            (
-                t.name.clone(),
-                t.shape.to_vec(),
-                data.iter::<f32>().collect(),
-            )
+/// Adds the weights, the real parts then the imaginary ones, to `acc`.
+fn accumulate<const R: usize>(
+    acc: &mut Option<Vec<ArrayD<f32>>>,
+    weights: &[(Tensor<R>, Tensor<R>)],
+) {
+    let host = |t: &Tensor<R>| {
+        ArrayD::from_shape_vec(IxDyn(&t.dims()), t.to_data().iter::<f32>().collect())
+            .expect("a tensor's values fill its shape")
+    };
+    let parts = weights
+        .iter()
+        .map(|(re, _)| host(re))
+        .chain(weights.iter().map(|(_, im)| host(im)));
+    match acc {
+        None => *acc = Some(parts.collect()),
+        Some(sum) => {
+            for (s, p) in sum.iter_mut().zip(parts) {
+                assert_eq!(s.shape(), p.shape(), "the spectral weight changed shape");
+                *s += &p;
+            }
+        }
+    }
+}
+
+/// `‖acc[:, j]‖_F` for `j < min(out, m)`; none before any accumulation.
+fn strengths(acc: Option<&[ArrayD<f32>]>, m: usize) -> Vec<f64> {
+    let Some(parts) = acc else {
+        return Vec::new();
+    };
+    let out = parts[0].shape()[1];
+    (0..out.min(m))
+        .map(|j| {
+            parts
+                .iter()
+                .flat_map(|p| p.index_axis(Axis(1), j).into_iter().copied())
+                .map(|v| f64::from(v).powi(2))
+                .sum::<f64>()
+                .sqrt()
         })
-        .collect();
-    // fewer than ten corners (2^(D-1), D ≤ 4), so the names sort by corner
-    parts.sort_by(|a, b| a.0.cmp(&b.0));
-    let shape = parts[0].1.clone();
-    let (im, re): (Vec<_>, Vec<_>) = parts.into_iter().partition(|p| p.0.contains("weights_im"));
-    let values = |v: Vec<(String, Vec<usize>, Vec<f32>)>| v.into_iter().map(|p| p.2).collect();
-    (shape, values(re), values(im))
+        .collect()
 }
 
 /// 2.0.0's setter: the leading axes as given, the last as `last // 2 + 1`.
-fn stored(mut leading: Vec<usize>, last: usize) -> Vec<usize> {
-    leading.push(last / 2 + 1);
-    leading
+fn stored(leading: &[usize], last: usize) -> Vec<usize> {
+    let mut modes = leading.to_vec();
+    modes.push(last / 2 + 1);
+    modes
 }
 
 /// 2.0.0's counts in the crate's: `k − k/2` on a non-last axis, the last as is.
@@ -373,24 +362,25 @@ impl IncrementalResolution {
     /// 2.0.0's `current_res`, `int(dataset_resolution / rate)`. It is not the subsampled
     /// extent when the rate does not divide the resolution (17 at rate 2: 8, the extent 9).
     pub fn resolution(&self) -> usize {
-        (self.dataset_resolution as f64 / self.rate() as f64) as usize
+        self.dataset_resolution / self.rate()
     }
 
-    /// 2.0.0's `regularize_input_res`: indices `0, rate, 2·rate, …` along each axis.
+    /// 2.0.0's `regularize_input_res`: indices `0, rate, 2·rate, …` along each axis, from
+    /// `x`'s extent there, in `x` and `y` alike.
     ///
     /// # Panics
-    /// If an axis is not below the tensors' ranks.
+    /// If an axis is not below the tensors' ranks, an index is past `y`'s extent, or the
+    /// two are on different devices.
     pub fn regularize<const RX: usize, const RY: usize>(
         &self,
         mut x: Tensor<RX>,
         mut y: Tensor<RY>,
     ) -> (Tensor<RX>, Tensor<RY>) {
-        let keep = |n: usize, device: &Device| {
-            Tensor::<1, Int>::arange_step(0..n as i64, self.rate(), device)
-        };
         for &axis in &self.axes {
-            x = x.clone().select(axis, keep(x.dims()[axis], &x.device()));
-            y = y.clone().select(axis, keep(y.dims()[axis], &y.device()));
+            let keep =
+                Tensor::<1, Int>::arange_step(0..x.dims()[axis] as i64, self.rate(), &x.device());
+            y = y.select(axis, keep.clone());
+            x = x.select(axis, keep);
         }
         (x, y)
     }
@@ -475,15 +465,12 @@ mod tests {
     }
 
     #[test]
-    fn layer0_weight_reads_every_corner_of_layer_0() {
+    fn step_fno_decides_from_layer_0s_weight() {
         let model: FNO<4> = cfg(Some(vec![4, 5]), vec![2, 3]).init(&Device::default());
-        let (shape, re, im) = layer0_weight(&model);
+        let weights = model.layer(0).corner_weights();
         // [in, out, stored..], 2^(D-1) = 2 corners
-        assert_eq!(shape, [3, 3, 4, 5]);
-        assert_eq!((re.len(), im.len()), (2, 2));
-        assert!(re.iter().chain(&im).all(|p| p.len() == 3 * 3 * 4 * 5));
-        assert!(re[0] != re[1] && re[0] != im[0]);
-        // step_fno decides from them as grad_explained does
+        assert_eq!(weights.len(), 2);
+        assert_eq!(weights[0].0.dims(), [3, 3, 4, 5]);
         let algorithm = IncrementalAlgorithm::Grad {
             eps: 2.0,
             buffer: 1,
@@ -493,11 +480,24 @@ mod tests {
         let mut by_hand = IncrementalModes::new(algorithm, &[4, 4], &[8, 5]);
         let model = by_model.step_fno(model, 0.0);
         let _ = by_model.step_fno(model, 0.0);
-        by_hand.grad_explained(&shape, &re, &im);
-        let ratio = by_hand.grad_explained(&shape, &re, &im);
+        assert_eq!(by_hand.update(0.0, &weights), None);
+        let ratio = by_hand.update(0.0, &weights);
         assert!(ratio.is_some_and(f64::is_finite));
         assert_eq!(by_model.n_modes(), by_hand.n_modes());
         assert_eq!(by_model.n_modes(), &[5, 3]);
+    }
+
+    #[test]
+    fn nothing_accumulated_gives_nan_and_no_mode() {
+        let algorithm = IncrementalAlgorithm::Grad {
+            eps: 1.0,
+            buffer: 1,
+            max_iter: 0,
+        };
+        let mut s = IncrementalModes::new(algorithm, &[4, 4], &[8, 8]);
+        let ratio = s.update::<4>(0.0, &[]);
+        assert!(ratio.is_some_and(f64::is_nan));
+        assert_eq!(s.n_modes(), &[4, 3]);
     }
 
     #[test]
@@ -535,10 +535,12 @@ mod tests {
 
     #[test]
     #[should_panic(expected = "non-separable")]
-    fn separable_weight_panics() {
-        let w = vec![0.0; 12];
+    fn separable_layer_panics_in_the_gradient_criterion() {
+        let model: FNO<4> = cfg(None, vec![2, 3])
+            .with_separable(Some(true))
+            .init(&Device::default());
         let mut s = IncrementalModes::new(IncrementalAlgorithm::grad(), &[4, 4], &[4, 4]);
-        s.grad_explained(&[1, 3, 2, 2], &[w.clone()], &[w]);
+        let _ = s.step_fno(model, 0.0);
     }
 
     #[test]

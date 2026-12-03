@@ -94,18 +94,20 @@ def mode_case(name, n_modes, max_n_modes, hidden, kwargs, gen):
 
         incremental.compute_explained_variance = record
     weights, modes = [], []
-    # per-output-channel scales that change every epoch, so decisions go both ways
-    for e in range(EPOCHS):
-        if grad:
-            scale = torch.rand(hidden, generator=gen) ** 3 * 4
-            w = torch.randn(conv.weight.shape, dtype=torch.cfloat, generator=gen)
-            w = w * scale.view(1, hidden, *([1] * len(n_modes)))
-            with torch.no_grad():
-                conv.weight.tensor.copy_(w)
-            weights.append(torch.view_as_real(w))
-        trainer.incremental_update(LOSSES[e])
-        modes.append(list(conv.n_modes))
-    incremental.compute_explained_variance = EXPLAINED_VARIANCE
+    try:
+        # per-output-channel scales that change every epoch, so decisions go both ways
+        for e in range(EPOCHS):
+            if grad:
+                scale = torch.rand(hidden, generator=gen) ** 3 * 4
+                w = torch.randn(conv.weight.shape, dtype=torch.cfloat, generator=gen)
+                w = w * scale.view(1, hidden, *([1] * len(n_modes)))
+                with torch.no_grad():
+                    conv.weight.tensor.copy_(w)
+                weights.append(torch.view_as_real(w))
+            trainer.incremental_update(LOSSES[e])
+            modes.append(list(conv.n_modes))
+    finally:
+        incremental.compute_explained_variance = EXPLAINED_VARIANCE
     out = {f"{name}.n_modes": torch.tensor(modes, dtype=torch.float32)}
     if not grad:
         losses = torch.tensor(LOSSES, dtype=torch.float64)
