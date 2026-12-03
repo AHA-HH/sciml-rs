@@ -46,8 +46,10 @@ unchanged bit for bit). CM1.7 split 2026-12-02 into CM1.7a–e; CM1.7a done 2026
 2026-12-03 into CM1.8a–b; CM1.8a done 2026-12-03 (the training-parity harness; FNO outputs
 unchanged bit for bit). CM1.8a's questions answered 2026-12-03: the batch-sum loss signed
 off; arm B's initialisation by option (B), CM1.8c added before CM1.8b. CM1.7d done
-2026-12-03 (multigrid patching, bit for bit as 2.0.0; new code only). Next CM1.7c and
-CM1.8c, then CM1.8b's VM runs on the author's go.
+2026-12-03 (multigrid patching, bit for bit as 2.0.0; new code only). CM1.8c done
+2026-12-03 (2.0.0's spectral initialisation, set by the neuralop preset; the only parameter
+whose initial distribution differed; FNO outputs unchanged bit for bit). Next CM1.7c, then
+CM1.8b's VM runs on the author's go.
 
 ## How to read this file
 
@@ -403,7 +405,8 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     Signed off 2026-12-03 (the author): the loss is the batch sum of the relative L²
     (`LpLoss` `Reduction::Sum`) in both libraries, CM1.8b confirming 2.0.0's `LpLoss`
     reduction from its source; arm B's initialisation by option (B), CM1.8c.
-  - [ ] **CM1.8c 2.0.0's spectral initialisation.** Added 2026-12-03 (the author's option
+  - [x] **CM1.8c 2.0.0's spectral initialisation.** Done 2026-12-03: plan and the table of
+    2.0.0's initialisers in `docs/operators/tasks/CM1.8c.md`. Added 2026-12-03 (the author's option
     (B) for arm B; listed before CM1.8b, which needs it, as CM1.5f ran before CM1.5e). A
     `SpectralInit` variant for 2.0.0's `SpectralConv` (`init_std="auto"`: the complex weight
     `normal_(0, √(2/(I+O)))`, so each part N(0, 1/(I+O)); the bias `init_std · randn`), the
