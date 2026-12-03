@@ -325,4 +325,132 @@ mod tests {
         let (b, _) = adamw.step(0.01, theta, g, Some(back));
         assert_eq!(host(a), host(b));
     }
+
+    // --- CM1.7b: GaLore ---
+
+    use burn::module::{Module, Param};
+    use burn::optim::GradientsParams;
+
+    /// Deterministic values: no RNG (Burn's lazy init draws from Flex's shared RNG).
+    fn wave<const D: usize>(shape: [usize; D], phase: f64, device: &Device) -> Tensor<D> {
+        let n = shape.iter().product::<usize>();
+        let values: Vec<f32> = (0..n)
+            .map(|i| (0.5 * (i as f64 * 0.73 + phase).sin()) as f32)
+            .collect();
+        Tensor::from_data(TensorData::new(values, shape), device)
+    }
+
+    /// Two weights, `a` and `b`, by `Param::from_tensor` (no lazy init).
+    #[derive(Module, Debug)]
+    struct Pair {
+        a: Param<Tensor<2>>,
+        b: Param<Tensor<3>>,
+    }
+
+    impl Pair {
+        fn new(device: &Device) -> Self {
+            Self {
+                a: Param::from_tensor(wave([6, 5], 0.1, device)),
+                b: Param::from_tensor(wave([4, 3, 5], 0.7, device)),
+            }
+        }
+
+        /// Σ sin(a ⊙ w) + Σ b² ⊙ w': generic, full-rank gradients.
+        fn loss(&self) -> Tensor<1> {
+            let device = self.a.val().device();
+            let (a, b) = (self.a.val(), self.b.val());
+            let wa = wave([6, 5], 1.3, &device).add_scalar(1.0);
+            let wb = wave([4, 3, 5], 2.1, &device);
+            (a.mul(wa).sin().sum() + b.clone().mul(b).mul(wb).sum()).reshape([1])
+        }
+    }
+
+    fn train(optim: &mut ModuleOptimizer, mut model: Pair, steps: usize) -> Pair {
+        for _ in 0..steps {
+            let grads = GradientsParams::from_grads(model.loss().backward(), &model);
+            model = optim.step(1e-2, model, grads);
+        }
+        model
+    }
+
+    fn bits<const D: usize>(p: &Param<Tensor<D>>) -> Vec<u32> {
+        let v: Vec<f32> = p.val().inner().into_data().try_to_vec().unwrap();
+        v.iter().map(|x| x.to_bits()).collect()
+    }
+
+    fn galore_config() -> NeuralopAdamWConfig {
+        NeuralopAdamWConfig::new()
+            .with_weight_decay(0.1)
+            .with_galore_params(vec!["a".into()])
+            .with_galore_rank(GaLoreRank::Uniform(2))
+    }
+
+    /// `galore_params` selects by path: `a` is projected, and `b` steps exactly as without
+    /// GaLore (bit for bit), while `a` does not.
+    #[test]
+    fn galore_params_select_by_path() {
+        let device = Device::default().autodiff();
+        let with = train(&mut galore_config().init(), Pair::new(&device), 3);
+        let plain_config = galore_config().with_galore_params(vec![]);
+        let without = train(&mut plain_config.init(), Pair::new(&device), 3);
+        assert_eq!(bits(&with.b), bits(&without.b));
+        assert_ne!(bits(&with.a), bits(&without.a));
+    }
+
+    /// The factors are kept (2.0.0) unless `galore_refresh`, which recomputes them at every
+    /// multiple of `galore_update_proj_gap`.
+    #[test]
+    fn galore_refresh_recomputes_factors_at_the_gap() {
+        let device = Device::default();
+        let run = |refresh: bool| {
+            let adamw = NeuralopAdamWConfig::new()
+                .with_galore_rank(GaLoreRank::Uniform(2))
+                .with_galore_update_proj_gap(2)
+                .with_galore_refresh(refresh)
+                .build_galore();
+            let (mut theta, mut state) = (wave([6, 5], 0.1, &device), None);
+            let mut factors = Vec::new();
+            for i in 0..3 {
+                let grad = wave([6, 5], 1.0 + i as f64, &device);
+                (theta, state) = adamw.step(1e-2, theta, grad, state);
+                let f = state.as_ref().unwrap().factors.clone().unwrap();
+                factors.push(f.map(|f| f.into_data().try_to_vec::<f32>().unwrap()));
+            }
+            factors
+        };
+        let kept = run(false);
+        assert!(kept[1] == kept[0] && kept[2] == kept[0]);
+        let refreshed = run(true);
+        assert!(
+            refreshed[1] == refreshed[0],
+            "step 1 is not a multiple of the gap"
+        );
+        assert!(refreshed[2] != refreshed[0], "step 2 should refresh");
+    }
+
+    /// Three steps, the optimiser saved to bytes and reloaded, three more: the same weights
+    /// bit for bit as without the reload, the factors carried in the record.
+    #[test]
+    fn galore_record_round_trip() {
+        let device = Device::default().autodiff();
+        let mut optim = galore_config().init();
+        let model = train(&mut optim, Pair::new(&device), 3);
+        let mut reloaded = galore_config()
+            .init()
+            .from_bytes(optim.into_bytes().unwrap())
+            .unwrap();
+        let twin = train(&mut reloaded, model.clone(), 3);
+        let model = train(&mut optim, model, 3);
+        assert_eq!(bits(&model.a), bits(&twin.a));
+        assert_eq!(bits(&model.b), bits(&twin.b));
+    }
+
+    /// A CM1.7a config (no GaLore fields) loads with GaLore off.
+    #[test]
+    fn cm1_7a_config_loads_without_galore() {
+        let json = r#"{"beta_1":0.9,"beta_2":0.999,"epsilon":1e-6,"weight_decay":0.1,"correct_bias":true}"#;
+        let c = NeuralopAdamWConfig::load_binary(json.as_bytes()).unwrap();
+        assert!(c.galore_params.is_empty() && !c.galore_refresh);
+        assert_eq!((c.weight_decay, c.galore_update_proj_gap), (0.1, 50));
+    }
 }
