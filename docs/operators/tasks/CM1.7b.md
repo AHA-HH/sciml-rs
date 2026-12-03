@@ -118,6 +118,21 @@ None.
 - Risk: f32 rounding changing the HOOI's stop on the first gradient (CM3.6a's risk); the
   structured first gradient avoids it.
 
+## Findings while implementing
+
+- **The matrix case in f32.** The factors are the first gradient's own singular vectors, so
+  step 1's projected gradient is the Tucker core, which for a matrix is diagonal; its
+  off-diagonal zeros are round-off (~1e-7 in f32), and Adam's m / (√v + ε) turns round-off
+  near ε into O(0.1) normalised steps. 2.0.0's own f32 run is 1.4e-5 from its f64 run on
+  that case, above D3; ours 8.3e-6. So the f32 matrix test compares with 2.0.0's f64 run
+  (the inputs are the same values) within D3; the f64 test and the higher-order cases
+  (non-diagonal cores, ≤ 1.2e-7) compare as planned. The first draw at rank 3 also had
+  σ₃ = 0.247 against σ₄ = 0.193, a third factor defined only to ~2e-5 in f32; the case uses
+  rank 2.
+- **F1** shared `ema` and `bias_corrections`; SOAP's and `NeuralopAdamW`'s trajectories
+  (SOAP 8 steps across two refreshes; AdamW both `correct_bias`) dumped on `main` and the
+  branch: identical bytes (a throwaway probe, not committed).
+
 ## Pending runs
 
 None.

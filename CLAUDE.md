@@ -226,14 +226,20 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   the uncorrected √v, the decay after the update; complex weights per part, as `weights_re`
   and `weights_im` are two parameters), `NeuralopAdamWState`; parity
   `tests/parity_adamw*.rs`. The trainer builds it for `OptimizerConfig::NeuralopAdamW`.
+  Since CM1.7b 2.0.0's GaLore options: `galore_params` (path substrings; `init` adds a
+  `with_group` of `build_galore`'s optimiser), `galore_rank`, `galore_update_proj_gap`,
+  `galore_scale`, `galore_refresh`; the moments in the low-rank space, the factors in the
+  state's record; a real projector per part of a complex weight. `optim/mod.rs`: `ema` and
+  `bias_corrections`, shared with SOAP bit for bit (CM1.7b F1).
 - `optim/galore.rs` (library CM3.6a, real tensors of any rank; CM3.6b complex ones; imports
   nothing from `models/` or `training/`): 2.0.0's `TensorGaLoreProjector<D, T>` (`T` a
   `Tensor<D>` or a `ComplexTensor<D>`, through the sealed `GaLoreTensor`; `TensorGaLoreConfig`,
   `GaLoreRank`; factors computed once, on the first `project`, as 2.0.0), `tucker_factors`
   (tensorly's HOOI, Burn's host `svd`, `svd_flip` signs; `SVD_SWEEPS` in `optim/mod.rs`;
   complex: a host f64 Jacobi SVD on `num-complex`, gesdd's phase, then tensorly's sgn rule); tests in
-  `galore/tests.rs`, parity in `tests/parity_galore*.rs`. Nothing calls it yet (the wiring
-  into an AdamW: `docs/operators/tasks/CM3.6a.md`).
+  `galore/tests.rs`, parity in `tests/parity_galore*.rs`. Since CM1.7b `TensorGaLoreConfig`
+  is a Burn `Config` with the refresh as its field `refresh` (`with_refresh` retired),
+  `init_with` (saved factors) and `into_factors`; `NeuralopAdamW` uses it.
 - `runs` (`RunDir`, `EpochMetrics`, `RunCosts`) owns the run directory:
   `create(root, name)`, `save_configs`, `append_metrics` (the only `metrics.csv` writer,
   one row per epoch, with `epoch_time_s` since Phase 5 T4; old five-column files still
