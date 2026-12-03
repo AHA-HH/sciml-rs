@@ -157,7 +157,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `models/predict.rs` (`predict_host`: batched inference to host f64, any rank, any
   `GridOperator`), `layers/spectral_convolution/`
   (SpectralConv, SpectralInit; since library CM1.2 `new_separable` and `with_modes`, modes
-  below the stored ones; tests in `tests.rs` since CM1.5e), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
+  below the stored ones; tests in `tests.rs` since CM1.5e; since CM1.8c
+  `SpectralInit::NeuralopAuto`, 2.0.0's `init_std="auto"`, set by `with_neuralop_defaults`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
   2.0.0's `ChannelMlp`, `SkipKind`/`Skip<R>`, `AdaIn`; `layers/pointwise.rs`, the shared
   `conv1x1`; activations are Burn's `ActivationConfig`, instance and group norm Burn's;
   parity in `tests/parity_block_parts*.rs`; since CM1.3b `norm::{NormKind, Norm}`, the

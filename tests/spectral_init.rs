@@ -129,10 +129,11 @@ fn default_spectral_init_is_bit_identical() {
 
 // --- distributions ---
 
-const ALL_INITS: [SpectralInit; 3] = [
+const ALL_INITS: [SpectralInit; 4] = [
     SpectralInit::LiUniform,
     SpectralInit::Normal,
     SpectralInit::SymmetricUniform,
+    SpectralInit::NeuralopAuto,
 ];
 
 /// `(I, O)` pairs. The asymmetric ones catch an `in`/`out` swap in
@@ -207,6 +208,14 @@ fn expected(init: &SpectralInit, i: usize, o: usize) -> Expected {
             support: None,
         },
         SpectralInit::SymmetricUniform => uniform(-1.0 / i.sqrt(), 1.0 / i.sqrt()),
+        // 2.0.0's `init_std="auto"`: torch's complex `normal_(0, √(2/(I+O)))` gives each
+        // part half the variance (measured in 2.0.0: (8, 8) → 0.0635, 0.0634 vs 1/16).
+        SpectralInit::NeuralopAuto => Expected {
+            mean: 0.0,
+            var: 1.0 / (i + o),
+            kurtosis: 3.0,
+            support: None,
+        },
     }
 }
 
@@ -285,17 +294,19 @@ fn init_moments_and_support_match_formulas() {
 fn init_normal_has_gaussian_shape() {
     let _rng = rng();
     let (i, o) = (4, 4);
-    let sigma = (1.0 / (i * o) as f64).sqrt();
-    let (re, im) = pooled(i, o, SpectralInit::Normal);
-    for (label, xs) in [("re", &re), ("im", &im)] {
-        let n = xs.len() as f64;
-        let p = 0.682_689_492;
-        let tol = 6.0 * (p * (1.0 - p) / n).sqrt();
-        let frac = xs.iter().filter(|x| x.abs() <= sigma).count() as f64 / n;
-        assert!(
-            (frac - p).abs() <= tol,
-            "Normal {label}: P(|x| <= σ) = {frac:.4}, expected {p:.4} ± {tol:.4}"
-        );
+    for init in [SpectralInit::Normal, SpectralInit::NeuralopAuto] {
+        let sigma = expected(&init, i, o).var.sqrt();
+        let (re, im) = pooled(i, o, init.clone());
+        for (label, xs) in [("re", &re), ("im", &im)] {
+            let n = xs.len() as f64;
+            let p = 0.682_689_492;
+            let tol = 6.0 * (p * (1.0 - p) / n).sqrt();
+            let frac = xs.iter().filter(|x| x.abs() <= sigma).count() as f64 / n;
+            assert!(
+                (frac - p).abs() <= tol,
+                "{init:?} {label}: P(|x| <= σ) = {frac:.4}, expected {p:.4} ± {tol:.4}"
+            );
+        }
     }
 }
 
