@@ -52,12 +52,13 @@ the normalisers are the same by construction.
 | --- | --- | --- |
 | Model | the Phase 5 baseline: modes [12, 12] (corners), width 32, 4 layers, linear lift, ReLU, 1×1 skip with bias, projection 128, the crate's grid (linspace 0 to 1, endpoints included) | 2.0.0's `FNO(n_modes=(24, 22), in_channels=1, out_channels=1, hidden_channels=32)`, every other argument at its default (GELU, channel MLP 0.5 with soft-gating skip, linear FNO skip, lifting and projection ratio 2, the spectral bias, `GridEmbeddingND` on the unit square); the same frequency set as arm A (CM1.5a's map: 24 − 12 = 12 rows per corner, 22 // 2 + 1 = 12) |
 | Crate side | `train_poisson` as on `main` | `FNOConfig::with_neuralop_defaults` (new, below), `FNO_PRESET=neuralop` |
-| 2.0.0 side | 2.0.0's parts: `FNOBlocks` with the legacy (corner) convolution, `use_channel_mlp=False`, `fno_skip="linear"`, ReLU, as `generate.py`'s `FNOBlocksRun`, plus the crate's lift, grid and projection; initialised from the crate's distributions (spectral U(0, 1/(I·O)), Linear and 1×1 U(±1/√fan_in)) | `neuralop.models.FNO` as written, its own initialisation |
+| 2.0.0 side | 2.0.0's parts: `FNOBlocks` with the legacy (corner) convolution, `use_channel_mlp=False`, `fno_skip="linear"`, ReLU, as `generate.py`'s `FNOBlocksRun`, plus the crate's lift, grid and projection (as built: `CrateFNO`, 2.0.0's legacy convolution with torch layers, implementation note 2); initialised from the crate's distributions (spectral U(0, 1/(I·O)), Linear and 1×1 U(±1/√fan_in)) | `neuralop.models.FNO` as written, its own initialisation |
 | Optimiser | Adam, lr 1e-3, coupled L2 decay 1e-4 (Burn's `Adam`; `torch.optim.Adam(weight_decay=1e-4)`, which also treats a complex weight per part) | 2.0.0's AdamW, lr 1e-3, decay 1e-4 (decoupled), ε 1e-6, `correct_bias` (crate: `OPTIMIZER=neuralop-adamw`, CM1.7a's `NeuralopAdamW`; 2.0.0: `neuralop.training.AdamW`) (decision 1) |
 
 Shared by both arms: the relative L² loss, mean over the batch, on decoded outputs in
 physical units (the crate's `LpLoss`; 2.0.0's `LpLoss` sums by default, so the script uses
-the mean: with coupled decay the scale is not neutral); batch 20, shuffled each epoch by
+the mean: with coupled decay the scale is not neutral) (as built: the batch sum, the crate's
+actual objective, implementation note 1); batch 20, shuffled each epoch by
 the seed, 50 steps per epoch; cosine annealing per step from 1e-3 to 1e-5 over 25,000
 steps, the script's rate sequence checked against Burn's `CosineAnnealingLrScheduler`
 values (the `lr` column of the crate's `metrics.csv`); 500 epochs; each epoch ends with the
@@ -209,8 +210,9 @@ Then (step 1 of `/next-task`): copy `runs/poisson_fno_*`, `runs/neuralop_*` to
 `~/sciml-rs/runs/`, fetch the table and the logs, remove the worktree.
 
 **What it decides.** Per arm, parity met or missed (decision 2). If arm A meets and arm B
-misses, the likely cause is the optimiser's complex second moment, and 2.0.0's shared |g|²
-becomes its own task (roadmap note); if arm A misses, the cause is in the loop or the data,
+misses, the likely causes are the optimiser's complex second moment, in which case 2.0.0's
+shared |g|² becomes its own task (roadmap note), and arm B's initialisation, which differs
+by library (implementation note 5, PR question 2); if arm A misses, the cause is in the loop or the data,
 not the optimiser, and a same-initial-weights run (the crate's initial weights loaded into
 2.0.0) is the next step.
 

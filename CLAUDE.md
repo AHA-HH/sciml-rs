@@ -358,6 +358,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
   `GN_*` variables over each example's `Literals`), `session` (new run or `--resume`),
   `run_costs`; every item must be used by all four (no `dead_code` allows).
+  `examples/predict/poisson_score.rs` (library CM1.8a) is no example either: the scoring tail
+  (`poisson_errors`, `evaluate`, `errors.json`) that `predict_poisson` and `poisson_parity`
+  include with `#[path]`.
 - `datasets/` (.mat files and `datasets/poisson/`, see `datasets/README.md`) and `runs/` are
   git-ignored.
 - `Cargo.lock` is committed: CI builds from it, so a yanked dependency (e.g. `zip 6.0.0`)

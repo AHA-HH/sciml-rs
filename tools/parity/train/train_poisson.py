@@ -138,7 +138,8 @@ def main():
         sync()
         epoch_start = time.perf_counter()
         model.train()
-        mse_sum, l2_sum = 0.0, 0.0
+        # summed on the device, as the crate's trainer, so no step waits for the host
+        mse_sum, l2_sum = torch.zeros((), device=device), torch.zeros((), device=device)
         for idx in torch.randperm(n_train, generator=shuffle).split(BATCH_SIZE):
             idx = idx.to(device)
             lr = cosine(step, total)
@@ -150,8 +151,9 @@ def main():
             loss.backward()
             optimiser.step()
             step += 1
-            mse_sum += ((out.detach() - y_train[idx]) ** 2).mean().item()
-            l2_sum += loss.item()
+            mse_sum += ((out.detach() - y_train[idx]) ** 2).mean()
+            l2_sum += loss.detach()
+        mse_sum, l2_sum = mse_sum.item(), l2_sum.item()
         model.eval()
         with torch.no_grad():
             test_l2 = sum(

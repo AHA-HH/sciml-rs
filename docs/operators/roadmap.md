@@ -391,7 +391,7 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     `poisson_parity` example (`export`, `score`), the `fno2d_crate` fixture, and
     `tools/parity/train/` (a CUDA torch environment, the training script, the summary).
     *Done when:* `fno2d_crate_f32` within D3 with its control; `score` reproduces a crate
-    run's `errors.json` bit for bit; a 2-epoch smoke of both arms and both libraries; the
+    run's `errors.json` (identical values; `device` and `backend_features` differ by design); a 2-epoch smoke of both arms and both libraries; the
     FNO's dumps equal `main`'s. *Needs:* CM1.5, CM1.7a.
   - [ ] **CM1.8b The runs and the report.** The plan's 12 runs (2 arms × 2 libraries × 3
     seeds) on the VM, scored by `poisson_errors`; `docs/operators/results/cm1-8.md`.
