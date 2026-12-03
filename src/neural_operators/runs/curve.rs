@@ -1,0 +1,364 @@
+//! A run's training curve on PETScML's four axes (replication CP0.3): epochs, optimiser
+//! steps, oracle calls and wall clock, read from either code base's run directory
+//! ([`RunDir::curve`](super::RunDir::curve)).
+//!
+//! **The shared layout** (`docs/replication/roadmap.md`), a run with `steps.csv`, as
+//! `tools/petscml/` writes it:
+//! - `metrics.csv`: `epoch,train_loss,train_metric,test_metric,epoch_time_s`, one row per
+//!   epoch (a full-batch solver's step is an epoch); the loss is PETScML's eq. 6 (empty if
+//!   not recorded), the metrics eq. 7;
+//! - `steps.csv`: one row per optimiser step, read by column name: `epoch` and
+//!   `oracle_calls` (the step's, by PETScML's rule) are needed, any other column is ignored;
+//! - `costs.json`: `training_time_s`, `peak_gpu_memory` (`"<n> MiB"`), `forward_passes`,
+//!   `backward_passes` (each optional), other keys ignored.
+//!
+//! **Our runs**: `metrics.csv`, `gn_steps.csv` for Gauss–Newton epochs, `costs.json`. Oracle
+//! calls by PETScML's rule as optimisers CO1.3 counted them, objective evaluations not
+//! counted: an Adam epoch 2 (a gradient on every sample once); a Gauss–Newton step 2 ×
+//! (backward passes, less the adjoint check's one) × B/N, with B/N = 1 / the epoch's steps.
+//! The loss is 2 Φ after the epoch's last Gauss–Newton step (eq. 6 when μ = 0; Φ includes
+//! ½μ‖θ‖² otherwise); Adam epochs have none, since our `metrics.csv` holds the MSE.
+//! Adam epochs share `costs.json`'s `optimisation_steps` left after the Gauss–Newton steps
+//! evenly. L-BFGS runs are refused: their oracle count is not defined yet.
+
+// Burn's `#[derive(Config)]` writes `field: field` in the `new` it generates.
+#![allow(clippy::redundant_field_names)]
+
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fs::File;
+use std::io::{self, BufRead, BufReader};
+use std::path::Path;
+
+use burn::config::Config;
+
+use super::{COSTS, GN_STEPS_CSV, LBFGS_STEPS_CSV, METRICS_CSV, RunDir, STEPS_CSV};
+
+/// A run's state at the end of one epoch; the counts and the time are cumulative.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CurvePoint {
+    /// Zero-based epoch.
+    pub epoch: usize,
+    /// Optimiser steps since the run's start.
+    pub steps: usize,
+    /// Oracle calls since the run's start, by PETScML's rule (the module docs).
+    pub oracle_calls: f64,
+    /// Wall-clock seconds since the run's start (training and evaluation).
+    pub time_s: f64,
+    /// The training loss, PETScML's eq. 6, where the run records it.
+    pub loss: Option<f64>,
+    /// The test metric, mean relative L² (eq. 7).
+    pub test_metric: f64,
+}
+
+/// A run's curve and costs, from either layout.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RunCurve {
+    /// One point per epoch, in order.
+    pub points: Vec<CurvePoint>,
+    /// `costs.json`'s training time, if recorded.
+    pub training_time_s: Option<f64>,
+    /// `costs.json`'s peak device memory as written (`"<n> MiB"`), if recorded.
+    pub peak_gpu_memory: Option<String>,
+    /// `costs.json`'s forward and backward passes, if both are recorded.
+    pub passes: Option<(usize, usize)>,
+}
+
+/// The keys of a shared layout's `costs.json` this reader uses.
+#[derive(Config, Debug)]
+struct SharedCosts {
+    training_time_s: Option<f64>,
+    peak_gpu_memory: Option<String>,
+    forward_passes: Option<usize>,
+    backward_passes: Option<usize>,
+}
+
+fn invalid(what: String) -> Box<dyn Error> {
+    io::Error::new(io::ErrorKind::InvalidData, what).into()
+}
+
+/// Reads the columns `names` of a CSV with a header row, one `Vec` per row in `names`'
+/// order; an empty field is `None`.
+fn read_columns(path: &Path, names: &[&str]) -> Result<Vec<Vec<Option<f64>>>, Box<dyn Error>> {
+    let mut lines = BufReader::new(File::open(path)?).lines();
+    let header = lines.next().transpose()?.unwrap_or_default();
+    let at = names
+        .iter()
+        .map(|n| {
+            header
+                .split(',')
+                .position(|c| c == *n)
+                .ok_or_else(|| invalid(format!("{}: line 1: no {n} column", path.display())))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut rows = Vec::new();
+    for (i, line) in lines.enumerate() {
+        let line = line?;
+        let fields: Vec<&str> = line.split(',').collect();
+        let row = at
+            .iter()
+            .zip(names)
+            .map(|(&k, n)| match fields.get(k).copied().unwrap_or("") {
+                "" => Ok(None),
+                x => x.parse().map(Some).map_err(|_| {
+                    invalid(format!(
+                        "{}: line {}: could not parse {n}",
+                        path.display(),
+                        i + 2
+                    ))
+                }),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.push(row);
+    }
+    Ok(rows)
+}
+
+/// `value` or an error naming the column and file.
+fn required(value: Option<f64>, name: &str, path: &Path) -> Result<f64, Box<dyn Error>> {
+    value.ok_or_else(|| invalid(format!("{}: empty {name}", path.display())))
+}
+
+impl RunDir {
+    /// The run's curve on the four axes and its costs, from the shared layout if the run
+    /// has `steps.csv`, else from our files (the [module docs](self)).
+    ///
+    /// # Errors
+    /// A missing or malformed file; an empty required field; an L-BFGS run; one of our
+    /// runs with Adam epochs but no `optimisation_steps` in `costs.json`, or an epoch
+    /// without `epoch_time_s`.
+    pub fn curve(&self) -> Result<RunCurve, Box<dyn Error>> {
+        if self.path.join(STEPS_CSV).exists() {
+            self.shared_curve()
+        } else {
+            self.our_curve()
+        }
+    }
+
+    fn shared_curve(&self) -> Result<RunCurve, Box<dyn Error>> {
+        let steps_path = self.path.join(STEPS_CSV);
+        // per epoch: (steps, oracle calls)
+        let mut per_epoch: BTreeMap<usize, (usize, f64)> = BTreeMap::new();
+        for row in read_columns(&steps_path, &["epoch", "oracle_calls"])? {
+            let e = per_epoch
+                .entry(required(row[0], "epoch", &steps_path)? as usize)
+                .or_default();
+            e.0 += 1;
+            e.1 += required(row[1], "oracle_calls", &steps_path)?;
+        }
+        let path = self.path.join(METRICS_CSV);
+        let cols = ["epoch", "train_loss", "test_metric", "epoch_time_s"];
+        let (mut steps, mut oracle_calls, mut time_s) = (0, 0.0, 0.0);
+        let mut points = Vec::new();
+        for row in read_columns(&path, &cols)? {
+            let epoch = required(row[0], "epoch", &path)? as usize;
+            let (s, o) = per_epoch.get(&epoch).copied().unwrap_or_default();
+            steps += s;
+            oracle_calls += o;
+            time_s += required(row[3], "epoch_time_s", &path)?;
+            points.push(CurvePoint {
+                epoch,
+                steps,
+                oracle_calls,
+                time_s,
+                loss: row[1],
+                test_metric: required(row[2], "test_metric", &path)?,
+            });
+        }
+        let costs: Option<SharedCosts> = if self.path.join(COSTS).exists() {
+            Some(self.load_config(COSTS)?)
+        } else {
+            None
+        };
+        Ok(RunCurve {
+            points,
+            training_time_s: costs.as_ref().and_then(|c| c.training_time_s),
+            peak_gpu_memory: costs.as_ref().and_then(|c| c.peak_gpu_memory.clone()),
+            passes: costs.and_then(|c| c.forward_passes.zip(c.backward_passes)),
+        })
+    }
+
+    fn our_curve(&self) -> Result<RunCurve, Box<dyn Error>> {
+        if self.path.join(LBFGS_STEPS_CSV).exists() {
+            return Err(invalid(format!(
+                "{}: L-BFGS runs are not supported (their oracle count is not defined)",
+                self.path.display()
+            )));
+        }
+        let metrics = self.metrics()?;
+        let costs = self.costs()?;
+        // per epoch: its Gauss–Newton steps, (backward passes less the adjoint check's, 2 Φ after)
+        let mut gn: BTreeMap<usize, Vec<(f64, f64)>> = BTreeMap::new();
+        let gn_path = self.path.join(GN_STEPS_CSV);
+        if gn_path.exists() {
+            let cols = ["epoch", "backward_passes", "adjoint_error", "phi_after"];
+            for row in read_columns(&gn_path, &cols)? {
+                let backward = required(row[1], "backward_passes", &gn_path)?;
+                let checked = if row[2].is_some() { 1.0 } else { 0.0 };
+                gn.entry(required(row[0], "epoch", &gn_path)? as usize)
+                    .or_default()
+                    .push((
+                        backward - checked,
+                        2.0 * required(row[3], "phi_after", &gn_path)?,
+                    ));
+            }
+        }
+        let gn_steps: usize = gn.values().map(Vec::len).sum();
+        let adam_epochs = metrics
+            .iter()
+            .filter(|m| !gn.contains_key(&m.epoch))
+            .count();
+        let adam_steps = if adam_epochs == 0 {
+            0
+        } else {
+            let total = costs
+                .as_ref()
+                .and_then(|c| c.optimisation_steps)
+                .ok_or_else(|| {
+                    invalid(format!(
+                        "{}: no optimisation_steps in costs.json",
+                        self.path.display()
+                    ))
+                })?;
+            total.checked_sub(gn_steps).ok_or_else(|| {
+                invalid(format!(
+                    "{}: optimisation_steps {total} below the {gn_steps} Gauss–Newton steps",
+                    self.path.display()
+                ))
+            })?
+        };
+
+        let (mut gn_done, mut adam_done, mut oracle_calls, mut time_s) = (0, 0, 0.0, 0.0);
+        let mut points = Vec::with_capacity(metrics.len());
+        for m in &metrics {
+            let loss = match gn.get(&m.epoch) {
+                Some(rows) => {
+                    let fraction = 1.0 / rows.len() as f64;
+                    oracle_calls += rows.iter().map(|(b, _)| 2.0 * b * fraction).sum::<f64>();
+                    gn_done += rows.len();
+                    rows.last().map(|&(_, loss)| loss)
+                }
+                None => {
+                    adam_done += 1;
+                    oracle_calls += 2.0;
+                    None
+                }
+            };
+            time_s += m.epoch_time_s.ok_or_else(|| {
+                invalid(format!(
+                    "{}: epoch {} has no epoch_time_s",
+                    self.path.display(),
+                    m.epoch
+                ))
+            })?;
+            points.push(CurvePoint {
+                epoch: m.epoch,
+                steps: gn_done + adam_done * adam_steps / adam_epochs.max(1),
+                oracle_calls,
+                time_s,
+                loss,
+                test_metric: f64::from(m.test_l2),
+            });
+        }
+        Ok(RunCurve {
+            points,
+            training_time_s: costs.as_ref().map(|c| c.training_time_s),
+            peak_gpu_memory: costs.as_ref().map(|c| c.peak_gpu_memory.clone()),
+            passes: costs.and_then(|c| c.forward_passes.zip(c.backward_passes)),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(name: &str) -> RunCurve {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/replication")
+            .join(name);
+        RunDir::open(dir).unwrap().curve().unwrap()
+    }
+
+    fn point(
+        epoch: usize,
+        steps: usize,
+        oracle_calls: f64,
+        time_s: f64,
+        loss: Option<f64>,
+        test_metric: f64,
+    ) -> CurvePoint {
+        CurvePoint {
+            epoch,
+            steps,
+            oracle_calls,
+            time_s,
+            loss,
+            test_metric,
+        }
+    }
+
+    // two steps in epoch 0 (oracle 4 + 6), one in epoch 1 (3.5); times summed
+    #[test]
+    fn reads_the_shared_layout() {
+        let c = fixture("shared");
+        assert_eq!(
+            c.points,
+            vec![
+                point(0, 2, 10.0, 2.0, Some(0.5), 1.05),
+                point(1, 3, 13.5, 3.5, Some(0.25), 0.45),
+            ]
+        );
+        assert_eq!(c.training_time_s, Some(3.5));
+        assert_eq!(c.peak_gpu_memory.as_deref(), Some("120 MiB"));
+        assert_eq!(c.passes, Some((30, 12)));
+    }
+
+    // epoch 0: B/N = 1/2, (11 − 1 adjoint) + 7 backward → 2 · 17 / 2 = 17; epoch 1: 2 · 5
+    #[test]
+    fn reads_our_gauss_newton_run() {
+        let c = fixture("ours_gn");
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        let expected = [
+            point(0, 2, 17.0, 10.0, Some(0.9), 0.99),
+            point(1, 3, 27.0, 12.0, Some(0.4), 0.4),
+        ];
+        for (p, e) in c.points.iter().zip(&expected) {
+            assert_eq!((p.epoch, p.steps), (e.epoch, e.steps));
+            assert!(close(p.oracle_calls, e.oracle_calls) && close(p.time_s, e.time_s));
+            assert!(close(p.loss.unwrap(), e.loss.unwrap()));
+            assert!(close(p.test_metric, e.test_metric));
+        }
+        assert_eq!(c.points.len(), 2);
+        assert_eq!(c.passes, Some((47, 23)));
+        assert_eq!(c.peak_gpu_memory.as_deref(), Some("300 MiB"));
+    }
+
+    // 7 steps over 3 epochs: ⌊7k/3⌋ = 2, 4, 7; 2 oracle calls an epoch; no loss
+    #[test]
+    fn reads_our_adam_run() {
+        let c = fixture("ours_adam");
+        let steps: Vec<usize> = c.points.iter().map(|p| p.steps).collect();
+        let oracle: Vec<f64> = c.points.iter().map(|p| p.oracle_calls).collect();
+        let time: Vec<f64> = c.points.iter().map(|p| p.time_s).collect();
+        assert_eq!(steps, [2, 4, 7]);
+        assert_eq!(oracle, [2.0, 4.0, 6.0]);
+        assert_eq!(time, [90.0, 92.5, 95.0]);
+        assert!(c.points.iter().all(|p| p.loss.is_none()));
+        assert_eq!(c.training_time_s, Some(95.0));
+    }
+
+    #[test]
+    fn a_missing_column_is_named() {
+        let dir = std::env::temp_dir().join(format!("sciml_rs_curve_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(STEPS_CSV), "epoch,step\n0,0\n").unwrap();
+        let err = RunDir::open(&dir).unwrap().curve().unwrap_err();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            err.to_string().ends_with("line 1: no oracle_calls column"),
+            "{err}"
+        );
+    }
+}
