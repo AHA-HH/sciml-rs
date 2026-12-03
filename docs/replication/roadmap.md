@@ -8,7 +8,9 @@ report is `docs/replication/gates/<milestone>.md`; results in `docs/replication/
 
 Status: **P0 runnable.** Draft 0.1 written 2026-12-03 and signed off the same day (D0–D8 as
 recommended, the author). CP0.1 and CP0.3 can start at once (CP0.1 on the VM at the author's
-go, CP0.3 on the Mac).
+go, CP0.3 on the Mac). CP0.3 done 2026-12-03 (`replication_plots`, the plateau
+statistic; G0 seed 42 stalls 3 steps at the zero level, A1 none); next CP0.1, then CP0.2,
+which writes the shared layout's exact columns recorded below.
 
 ## How to read this file
 
@@ -38,7 +40,14 @@ go, CP0.3 on the Mac).
   `oracle_calls`, `test_metric`, `output_norm_ratio`; empty where a solver has no such
   quantity) and `costs.json` (time, peak device memory, oracle calls by PETScML's rule,
   passes). CP0.2 writes it from Python; CP0.3 reads it in Rust. A change to it is made in
-  both and recorded here.
+  both and recorded here. **Exact columns** (CP0.3, 2026-12-03; `RunCurve`'s docs):
+  `metrics.csv` is `epoch,train_loss,train_metric,test_metric,epoch_time_s` (loss eq. 6,
+  metrics eq. 7; a full-batch step is an epoch); `steps.csv` is read by column name and
+  needs `epoch` and `oracle_calls` (that step's), the other columns as listed above, empty
+  where none; `costs.json` has `training_time_s`, `peak_gpu_memory` (`"<n> MiB"`),
+  `oracle_calls`, `forward_passes`, `backward_passes`, `optimisation_steps`. A run with
+  `steps.csv` is read as this layout. Our runs' oracle calls follow CO1.3's rule (objective
+  evaluations not counted) until CP2.4 adds them (the author, 2026-12-03).
 
 ## Decisions
 
@@ -84,7 +93,8 @@ example reads both code bases.
   when:* on the VM, 10 steps (REF: 2 epochs) of each solver write complete run
   directories; seconds per step and peak memory per solver are recorded (P0's timing
   probe, proposal R3). *Needs:* CP0.1. *Machines:* the VM.
-- [ ] **CP0.3 Plots and the plateau statistic.** A Rust example, `replication_plots`, over
+- [x] **CP0.3 Plots and the plateau statistic.** Done 2026-12-03:
+  `docs/replication/results/CP0.3.md`. A Rust example, `replication_plots`, over
   run directories from both code bases (the shared layout, and our existing `metrics.csv`,
   `gn_steps.csv`, `costs.json`): loss and test metric against epochs, optimiser steps,
   oracle calls and wall clock, best so far as PETScML draw it; and a table per run of the
@@ -142,7 +152,13 @@ only P3 can answer, listed (or none, and P3 closes empty).
   axes, our λ ramp against their radius ramp, and runs of our G0 at seeds 42–44 to TR-GN's
   step count in Fig. 1 (about 500 steps) where CO1.3's runs stop sooner. *Done when:* the
   comparison table (plateau, best test metric, steps, time, memory, both code bases) and
-  H4's verdict, in `docs/replication/results/CP2.4.md`. *Needs:* CP0.3, CP1.1.
+  H4's verdict, in `docs/replication/results/CP2.4.md`. First, our runs' oracle calls in
+  `RunDir::curve` by PETScML's whole rule, objective evaluations included (each ρ check
+  and backtracking trial of a Gauss–Newton step, 1 × B/N; signed off 2026-12-03 on CP0.3's
+  PR: our oracle calls counted by PETScML's rule, objective evaluations included, folded
+  into CP2.4), with the fixture test updated. An L-BFGS run of ours, if one is
+  set beside theirs, needs its oracle count defined in `RunDir::curve` first (CP0.3 refuses
+  them). *Needs:* CP0.3, CP1.1.
   *Machines:* the VM.
 
 ## P3: Their solvers in Rust (conditional)

@@ -258,7 +258,7 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   CO2.1), `truncate_metrics`, and since Phase 10 T3
   `append_gn_step` (`gn_steps.csv`, `GnStepRecord`, the only writer), `truncate_gn_steps`
   and `gn_passes`; since CO2.1 `append_lbfgs_step` (`lbfgs_steps.csv`, `LbfgsStepRecord`),
-  `truncate_lbfgs_steps` and `lbfgs_passes`; `open(dir)`, `load_model::<M>`, `model_config`,
+  `truncate_lbfgs_steps` and `lbfgs_passes`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`); `open(dir)`, `load_model::<M>`, `model_config`,
   `training_config`, `data_config::<C>`, `normalizers()`, `costs()`, `metrics()`, `artifacts()` (the files the MLflow export uploads). Run-file names appear
   nowhere else; examples pass `CARGO_MANIFEST_DIR/runs` as the root.
 - `tracking/` (behind `mlflow`, Phase 8 T1): `export_requests` (pure: a Poisson
@@ -511,6 +511,10 @@ than trusting prose when checking how an API behaves.
   `EPOCHS` overrides 500; `--resume runs/<run_dir>` as in 2D):
   `cargo run --release --example train_poisson3d [--features metal] [-- [<padding>] [<n>] [<s>] [<seed>]]`,
   then `cargo run --release --example predict_poisson3d [--features metal] -- runs/<run_dir>`
+- Plateau table and four-axis plots (replication CP0.3) over run directories from both code
+  bases (ours, and `tools/petscml/`'s shared layout): `cargo run --release --example
+  replication_plots -- <out.md> [<label>=]runs/<run_dir> ...` (plots `<stem>_test.png`,
+  `<stem>_loss.png` beside it)
 - Phase 5 comparison table and plots from evaluated Poisson runs (mean and min–max over
   seeds per (padding, s); plots `<stem>_*.png` beside the table, skipped without gnuplot):
   `cargo run --release --example poisson_matrix -- docs/poisson2d/phase5/results.md runs/<run_dir> ...`;
