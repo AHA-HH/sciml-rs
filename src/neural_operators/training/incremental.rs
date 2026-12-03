@@ -160,8 +160,9 @@ impl IncrementalModes {
     ///   NaN, as 2.0.0's zero strengths give.
     ///
     /// # Panics
-    /// For the gradient criterion, if the weight's shapes change between calls or a real
-    /// and an imaginary part differ in shape.
+    /// For the gradient criterion, when it accumulates: if `weights` is empty, a real and
+    /// an imaginary part differ in shape, or the corner count or shapes change between
+    /// calls.
     pub fn update<const R: usize>(
         &mut self,
         loss: f64,
@@ -226,6 +227,10 @@ fn accumulate<const R: usize>(
     acc: &mut Option<Vec<ArrayD<f32>>>,
     weights: &[(Tensor<R>, Tensor<R>)],
 ) {
+    assert!(
+        !weights.is_empty() && weights.iter().all(|(re, im)| re.dims() == im.dims()),
+        "the gradient criterion needs layer 0's corners, each part of one shape"
+    );
     let host = |t: &Tensor<R>| {
         ArrayD::from_shape_vec(IxDyn(&t.dims()), t.to_data().iter::<f32>().collect())
             .expect("a tensor's values fill its shape")
@@ -237,6 +242,7 @@ fn accumulate<const R: usize>(
     match acc {
         None => *acc = Some(parts.collect()),
         Some(sum) => {
+            assert_eq!(sum.len(), 2 * weights.len(), "the corner count changed");
             for (s, p) in sum.iter_mut().zip(parts) {
                 assert_eq!(s.shape(), p.shape(), "the spectral weight changed shape");
                 *s += &p;
@@ -503,6 +509,13 @@ mod tests {
         let ratio = s.update::<4>(0.0, &[]);
         assert!(ratio.is_some_and(f64::is_nan));
         assert_eq!(s.n_modes(), &[4, 3]);
+    }
+
+    #[test]
+    #[should_panic(expected = "needs layer 0's corners")]
+    fn gradient_criterion_without_weights_panics() {
+        let mut s = IncrementalModes::new(IncrementalAlgorithm::grad(), &[4, 4], &[8, 8]);
+        s.update::<4>(0.0, &[]);
     }
 
     #[test]
