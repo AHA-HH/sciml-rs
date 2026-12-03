@@ -1061,7 +1061,7 @@ template:
 - Checks: fmt, clippy (default, `--examples`, `--all-targets`, datagen `--all-targets`),
   `cargo test`, `cargo doc`, the generator's `--check`, the patching tests with `--features
   metal`; passed. `cargo test --features datagen` not run (no datagen code touched; CI runs it).
-- Decisions: question 1 (the processor without normalisers) open in the PR.
+- Decisions: question 1, signed off 2026-12-03: accepted, the patching step has no normalisers, since the crate normalises at load (CONVENTIONS §10).
 - Review: plan review PASS (advisories: the folding wording, the tie test, the fraction's
   checks, the wrap, the plan's processor line; all fixed). Code quality APPROVE with
   findings: 2 (the margin as an `Option`, `unpatch` before `patch` panics), 3, 4, 5, 6 fixed;

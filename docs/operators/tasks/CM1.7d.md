@@ -41,7 +41,7 @@ the model boundary).
   1. No `use_distributed` (one device: the scatter, gather and gradient hooks are
      multi-process; Phase 9's multi-GPU is data-parallel by Burn).
   2. No normalisers in the processor: the crate normalises at load and decodes in the
-     trainer (CONVENTIONS §10). Question 1 for sign-off.
+     trainer (CONVENTIONS §10). Question 1, signed off 2026-12-03.
   3. 2.0.0 fails or misbehaves where this does not: `levels = 0` then `unpatch` raises
      (`padding_height` unset), so here it is the identity; `_unpad` with one padding 0 and the
      other not returns an empty tensor (`x[..., 0:-0]`), here each axis is unpadded by its
@@ -93,3 +93,5 @@ None.
 
 ## Open questions
 1. The processor without normalisers (departure 2): accept, or add device normalisers?
+   Signed off 2026-12-03: accepted; the patching step has no normalisers, since the crate
+   normalises at load (CONVENTIONS §10).
