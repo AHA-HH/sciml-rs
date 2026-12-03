@@ -153,7 +153,9 @@ impl IncrementalModes {
     ///   their explained variance keeping `modes − buffer` leading entries (Python's
     ///   negative slice below 0), and adds a mode when it is below `eps`. The strengths are
     ///   layout-free: each sums over the corners and stored modes, which partition 2.0.0's
-    ///   centred weight (CM1.2's D5; the odd counts' extra row is 0 in a converted weight).
+    ///   centred weight (CM1.2's D5). With an odd stored count on a non-last axis the
+    ///   corners hold one row more than 2.0.0's weight: 0 in a converted weight, but a
+    ///   weight trained in the crate counts it, where 2.0.0 has no such row.
     ///   With nothing accumulated (`max_iter` 0) there are no strengths and the ratio is
     ///   NaN, as 2.0.0's zero strengths give.
     ///
@@ -387,6 +389,9 @@ impl IncrementalResolution {
 
     /// 2.0.0's `preprocess` of one training batch at `epoch`: [`step`](Self::step), then
     /// [`regularize`](Self::regularize). Evaluation batches are not subsampled.
+    ///
+    /// # Panics
+    /// As [`regularize`](Self::regularize).
     pub fn preprocess<const RX: usize, const RY: usize>(
         &mut self,
         x: Tensor<RX>,

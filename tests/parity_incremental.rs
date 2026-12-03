@@ -113,11 +113,13 @@ fn check_grad_case<const R: usize>(
     let want = fx.array(&format!("{case}.ratio"));
     let want: Vec<f64> = want.iter().step_by(n.len()).copied().collect();
     assert_eq!(ratios.len(), want.len(), "{case}: decisions");
-    let err = ratios
-        .iter()
-        .zip(&want)
-        .map(|(a, b)| (a - b).abs() / b.abs().max(1.0))
-        .fold(0.0, f64::max);
+    // D3's measure, max |a − b| / max |b|; a NaN fails it
+    assert!(
+        ratios.iter().all(|r| r.is_finite()),
+        "{case}: ratios {ratios:?}"
+    );
+    let diff = ratios.iter().zip(&want).map(|(a, b)| (a - b).abs());
+    let err = diff.fold(0.0, f64::max) / want.iter().map(|b| b.abs()).fold(0.0, f64::max);
     println!("{case}: ratios {ratios:?}, error {err:.2e}");
     assert!(err <= D3_F32, "{case}: ratio error {err:.2e}");
 }
