@@ -119,12 +119,26 @@ fn required(value: Option<f64>, name: &str, path: &Path) -> Result<f64, Box<dyn 
     value.ok_or_else(|| invalid(format!("{}: empty {name}", path.display())))
 }
 
+/// An epoch field: a non-negative whole number.
+fn epoch_of(value: Option<f64>, path: &Path) -> Result<usize, Box<dyn Error>> {
+    let e = required(value, "epoch", path)?;
+    if e < 0.0 || e.fract() != 0.0 {
+        return Err(invalid(format!(
+            "{}: epoch {e} is not a whole number",
+            path.display()
+        )));
+    }
+    Ok(e as usize)
+}
+
 impl RunDir {
     /// The run's curve on the four axes and its costs, from the shared layout if the run
     /// has `steps.csv`, else from our files (the layouts in [`RunCurve`]'s docs).
     ///
     /// # Errors
-    /// A missing or malformed file; an empty required field; an L-BFGS run; one of our
+    /// A missing or malformed file; an empty required field or an epoch that is not a
+    /// whole number; a shared run whose `steps.csv` and `metrics.csv` epochs differ; an
+    /// L-BFGS run; one of our
     /// runs with Adam epochs but no `optimisation_steps` in `costs.json`, or an epoch
     /// without `epoch_time_s`.
     pub fn curve(&self) -> Result<RunCurve, Box<dyn Error>> {
@@ -140,9 +154,7 @@ impl RunDir {
         // per epoch: (steps, oracle calls)
         let mut per_epoch: BTreeMap<usize, (usize, f64)> = BTreeMap::new();
         for row in read_columns(&steps_path, &["epoch", "oracle_calls"])? {
-            let e = per_epoch
-                .entry(required(row[0], "epoch", &steps_path)? as usize)
-                .or_default();
+            let e = per_epoch.entry(epoch_of(row[0], &steps_path)?).or_default();
             e.0 += 1;
             e.1 += required(row[1], "oracle_calls", &steps_path)?;
         }
@@ -151,8 +163,14 @@ impl RunDir {
         let (mut steps, mut oracle_calls, mut time_s) = (0, 0.0, 0.0);
         let mut points = Vec::new();
         for row in read_columns(&path, &cols)? {
-            let epoch = required(row[0], "epoch", &path)? as usize;
-            let (s, o) = per_epoch.get(&epoch).copied().unwrap_or_default();
+            let epoch = epoch_of(row[0], &path)?;
+            // every epoch has at least one step, and every step an epoch in metrics.csv
+            let (s, o) = per_epoch.remove(&epoch).ok_or_else(|| {
+                invalid(format!(
+                    "{}: epoch {epoch} has no steps",
+                    steps_path.display()
+                ))
+            })?;
             steps += s;
             oracle_calls += o;
             time_s += required(row[3], "epoch_time_s", &path)?;
@@ -164,6 +182,12 @@ impl RunDir {
                 loss: row[1],
                 test_metric: required(row[2], "test_metric", &path)?,
             });
+        }
+        if let Some(epoch) = per_epoch.keys().next() {
+            return Err(invalid(format!(
+                "{}: epoch {epoch} is not in metrics.csv",
+                steps_path.display()
+            )));
         }
         let costs: Option<SharedCosts> = if self.path.join(COSTS).exists() {
             Some(self.load_config(COSTS)?)
@@ -195,12 +219,10 @@ impl RunDir {
             for row in read_columns(&gn_path, &cols)? {
                 let backward = required(row[1], "backward_passes", &gn_path)?;
                 let checked = if row[2].is_some() { 1.0 } else { 0.0 };
-                gn.entry(required(row[0], "epoch", &gn_path)? as usize)
-                    .or_default()
-                    .push((
-                        backward - checked,
-                        2.0 * required(row[3], "phi_after", &gn_path)?,
-                    ));
+                gn.entry(epoch_of(row[0], &gn_path)?).or_default().push((
+                    backward - checked,
+                    2.0 * required(row[3], "phi_after", &gn_path)?,
+                ));
             }
         }
         let gn_steps: usize = gn.values().map(Vec::len).sum();
@@ -323,13 +345,13 @@ mod tests {
             point(0, 2, 17.0, 10.0, Some(0.9), 0.99),
             point(1, 3, 27.0, 12.0, Some(0.4), 0.4),
         ];
+        assert_eq!(c.points.len(), 2);
         for (p, e) in c.points.iter().zip(&expected) {
             assert_eq!((p.epoch, p.steps), (e.epoch, e.steps));
             assert!(close(p.oracle_calls, e.oracle_calls) && close(p.time_s, e.time_s));
             assert!(close(p.loss.unwrap(), e.loss.unwrap()));
             assert!(close(p.test_metric, e.test_metric));
         }
-        assert_eq!(c.points.len(), 2);
         assert_eq!(c.passes, Some((47, 23)));
         assert_eq!(c.peak_gpu_memory.as_deref(), Some("300 MiB"));
     }
@@ -360,5 +382,32 @@ mod tests {
             err.to_string().ends_with("line 1: no oracle_calls column"),
             "{err}"
         );
+    }
+
+    /// The error of the shared fixture with `steps.csv` replaced, read in a scratch
+    /// directory.
+    fn shared_with_steps(tag: &str, steps: &str) -> String {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/replication/shared");
+        let dir = std::env::temp_dir().join(format!("sciml_rs_curve_{tag}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in [METRICS_CSV, COSTS] {
+            std::fs::copy(src.join(f), dir.join(f)).unwrap();
+        }
+        std::fs::write(dir.join(STEPS_CSV), steps).unwrap();
+        let err = RunDir::open(&dir).unwrap().curve().unwrap_err();
+        let _ = std::fs::remove_dir_all(&dir);
+        err.to_string()
+    }
+
+    // a CP0.2 writer bug must not pass silently
+    #[test]
+    fn epochs_must_match_between_metrics_and_steps() {
+        let missing = shared_with_steps("missing", "epoch,oracle_calls\n0,1\n");
+        assert!(missing.ends_with("epoch 1 has no steps"), "{missing}");
+        let extra = shared_with_steps("extra", "epoch,oracle_calls\n0,1\n1,1\n2,1\n");
+        assert!(extra.ends_with("epoch 2 is not in metrics.csv"), "{extra}");
+        let frac = shared_with_steps("frac", "epoch,oracle_calls\n0.5,1\n");
+        assert!(frac.ends_with("epoch 0.5 is not a whole number"), "{frac}");
     }
 }
