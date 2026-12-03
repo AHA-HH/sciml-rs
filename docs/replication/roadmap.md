@@ -156,10 +156,10 @@ only P3 can answer, listed (or none, and P3 closes empty).
   initial scaling varied. *Done when:* the plateau statistic per ablation, the per-step
   evidence named in proposal §5 (boundary hits, CG iterations and ν, step lengths), and the
   verdicts H1–H3, in `docs/replication/results/CP2.2.md`. First, TR-GN's radius δ per step
-  in `steps.csv`'s `delta` (CP0.2 leaves it empty: petsc4py 3.25.6 has no getter for SNES `newtontr`'s
-  radius; CG's stop at the radius and ‖s‖ show boundary steps meanwhile), and CG's
-  per-step values made reliable on a TR step taken at the Cauchy point (KSP not solved). *Needs:* CP1.1. *Machines:* the
-  VM.
+  in `steps.csv`'s `delta` (CP0.2 leaves it empty: petsc4py 3.25.6 has no getter for SNES
+  `newtontr`'s radius; CG's stop at the radius and ‖s‖ show boundary steps meanwhile), and
+  CG's per-step values made reliable on a TR step taken at the Cauchy point (KSP not
+  solved). *Needs:* CP1.1. *Machines:* the VM.
 - [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
   scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
   at a few steps, by Lanczos on PETScML's operator); TR-GN in f32. *Done when:* the
