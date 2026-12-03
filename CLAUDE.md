@@ -358,6 +358,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
   `GN_*` variables over each example's `Literals`), `session` (new run or `--resume`),
   `run_costs`; every item must be used by all four (no `dead_code` allows).
+  `examples/predict/poisson_score.rs` (library CM1.8a) is no example either: the scoring tail
+  (`poisson_errors`, `evaluate`, `errors.json`) that `predict_poisson` and `poisson_parity`
+  include with `#[path]`.
 - `datasets/` (.mat files and `datasets/poisson/`, see `datasets/README.md`) and `runs/` are
   git-ignored.
 - `Cargo.lock` is committed: CI builds from it, so a yanked dependency (e.g. `zip 6.0.0`)
@@ -480,6 +483,12 @@ than trusting prose when checking how an API behaves.
   `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP on Adam's batch and cosine (the
   `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`,
   `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`)
+- Training parity with 2.0.0 (library CM1.8): `train_poisson` takes `FNO_PRESET=neuralop`
+  (`FNOConfig::with_neuralop_defaults`, run name `_neuralop`) and `OPTIMIZER=neuralop-adamw`
+  (`_nadamw`); `cargo run --release --example poisson_parity -- export <out.npz> | predict
+  <run_dir> | score <run_dir>` (the baseline's data for Python; a crate run's predictions;
+  `predictions.npz` scored by `poisson_errors` into `errors.json`); the Python side in
+  `tools/parity/train/` (its own uv lock, CUDA torch on Linux)
 - Export run directories to a local MLflow server (Phase 8 T1; server: `mlflow server
   --host 127.0.0.1 --port 5001 --backend-store-uri sqlite:///$HOME/mlflow/mlflow.db
   --artifacts-destination $HOME/mlflow/artifacts`, see `README.md`):
