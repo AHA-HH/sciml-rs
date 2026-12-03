@@ -15,7 +15,8 @@
 //!   only gates the first call and its `warm_restart` and `tucker_n_iter_max` never take
 //!   effect (they are not offered). GaLore's intended refresh, the factors recomputed at
 //!   every `iter` that is a multiple of `update_proj_gap`, is opt-in here:
-//!   [`TensorGaLoreProjector::with_refresh`] (CM3.6c; off by default, as 2.0.0);
+//!   [`TensorGaLoreConfig::refresh`] (CM3.6c; off by default, as 2.0.0; a config field
+//!   since CM1.7b);
 //! - the factors come from the higher-order orthogonal iteration: each Fₖ starts as the
 //!   leading left singular vectors of G's mode-k unfolding, then each sweep recomputes every
 //!   Fₖ from the unfolding of G multiplied by the other factors, transposed; up to 100
@@ -45,7 +46,7 @@
 //! [`soap`](super::soap); the complex ones are `complex_svd`'s (host, f64). Nothing here imports from `models/` or `training/`; the wiring
 //! into an optimiser is a later task (`docs/operators/tasks/CM3.6a.md`, "Wiring later").
 
-use burn::prelude::*;
+use burn::{config::Config, prelude::*};
 
 use super::SVD_SWEEPS;
 use complex_svd::complex_leading_vectors;
@@ -62,7 +63,7 @@ const HOOI_TOL: f64 = 1e-4;
 const ROOT_BISECTIONS: usize = 200;
 
 /// The Tucker rank: 2.0.0's `rank` argument, validated as tensorly's `validate_tucker_rank`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Config, Debug, PartialEq)]
 pub enum GaLoreRank {
     /// A fraction of the parameters to keep (2.0.0's float): ranks rₖ = max(round(Iₖ c), 1),
     /// rounding half to even, with c the root in [0, max(fraction, 1)] of
@@ -292,36 +293,45 @@ impl<const D: usize> GaLoreTensor<D> for ComplexTensor<D> {
     }
 }
 
-/// The projector's settings: 2.0.0's `TensorGaLoreProjector` arguments that take effect.
-#[derive(Clone, Debug, PartialEq)]
+/// The projector's settings: 2.0.0's `TensorGaLoreProjector` arguments that take effect, at
+/// its defaults, and the opt-in refresh.
+#[derive(Config, Debug, PartialEq)]
 pub struct TensorGaLoreConfig {
     /// The Tucker rank of the projected gradient.
     pub rank: GaLoreRank,
     /// The first `project` must have an `iter` that is a multiple of this (2.0.0's default
-    /// 200; see the module documentation); with
-    /// [`with_refresh`](TensorGaLoreProjector::with_refresh), the refresh period too.
+    /// 200; see the module documentation); with [`refresh`](Self::refresh), the refresh
+    /// period too.
+    #[config(default = 200)]
     pub update_proj_gap: usize,
     /// The factor on `project_back`'s output (2.0.0's default 1.0).
+    #[config(default = 1.0)]
     pub scale: f64,
+    /// [`project`](TensorGaLoreProjector::project) recomputes the factors from its gradient
+    /// at every `iter` that is a multiple of `update_proj_gap` (GaLore's schedule, a fresh
+    /// [`tucker_factors`] each time); off (the default, 2.0.0's behaviour), only the first
+    /// call computes them (CM3.6c; a config field since CM1.7b).
+    #[config(default = false)]
+    pub refresh: bool,
 }
 
 impl TensorGaLoreConfig {
-    /// `rank` with 2.0.0's defaults: `update_proj_gap` 200, `scale` 1.0.
-    pub fn new(rank: GaLoreRank) -> Self {
-        Self {
-            rank,
-            update_proj_gap: 200,
-            scale: 1.0,
-        }
-    }
-
     /// A projector for rank-`D` gradients of type `T` (`Tensor<D>` or [`ComplexTensor<D>`]),
     /// without factors until its first `project`.
     pub fn init<const D: usize, T: GaLoreTensor<D>>(&self) -> TensorGaLoreProjector<D, T> {
+        self.init_with(None)
+    }
+
+    /// As [`init`](Self::init), with `factors` (from [`TensorGaLoreProjector::into_factors`])
+    /// in place of the first call's: an optimiser's projector carried across steps or a
+    /// resume.
+    pub fn init_with<const D: usize, T: GaLoreTensor<D>>(
+        &self,
+        factors: Option<[T::Factor; D]>,
+    ) -> TensorGaLoreProjector<D, T> {
         TensorGaLoreProjector {
             config: self.clone(),
-            factors: None,
-            refresh: false,
+            factors,
         }
     }
 }
@@ -332,23 +342,13 @@ impl TensorGaLoreConfig {
 pub struct TensorGaLoreProjector<const D: usize, T: GaLoreTensor<D> = Tensor<D>> {
     config: TensorGaLoreConfig,
     factors: Option<[T::Factor; D]>,
-    refresh: bool,
 }
 
 impl<const D: usize, T: GaLoreTensor<D>> TensorGaLoreProjector<D, T> {
-    /// With `refresh`, [`project`](Self::project) recomputes the factors from its gradient at
-    /// every `iter` that is a multiple of `update_proj_gap` (GaLore's schedule, a fresh
-    /// [`tucker_factors`] each time); without it (the default, 2.0.0's behaviour) only the
-    /// first call computes them.
-    pub fn with_refresh(mut self, refresh: bool) -> Self {
-        self.refresh = refresh;
-        self
-    }
-
     /// `grad` (`[I_0, .., I_{D−1}]`) in the low-rank space, `[r_0, .., r_{D−1}]`: G ×ₖ Fₖᴴ
     /// for every mode k (Fₖᵀ when real). The first call computes the factors from `grad` by
     /// [`tucker_factors`]; later calls reuse them, whatever `iter` (as 2.0.0), unless
-    /// [`with_refresh`](Self::with_refresh) is on and `iter` is a multiple of
+    /// [`TensorGaLoreConfig::refresh`] is on and `iter` is a multiple of
     /// `update_proj_gap`, when they are computed again from `grad`.
     ///
     /// # Panics
@@ -356,7 +356,7 @@ impl<const D: usize, T: GaLoreTensor<D>> TensorGaLoreProjector<D, T> {
     /// (2.0.0 has no factors to apply then), or as [`tucker_factors`].
     pub fn project(&mut self, grad: T, iter: usize) -> T {
         // A zero gap is caught below: the refresh drops the factors, so the first call's check runs.
-        if self.refresh && iter.is_multiple_of(self.config.update_proj_gap) {
+        if self.config.refresh && iter.is_multiple_of(self.config.update_proj_gap) {
             self.factors = None;
         }
         let factors = self.factors.get_or_insert_with(|| {
@@ -388,6 +388,12 @@ impl<const D: usize, T: GaLoreTensor<D>> TensorGaLoreProjector<D, T> {
     /// The factors Fₖ, `[I_k, r_k]` each, once [`project`](Self::project) has made them.
     pub fn factors(&self) -> Option<&[T::Factor; D]> {
         self.factors.as_ref()
+    }
+
+    /// The factors, for [`TensorGaLoreConfig::init_with`]; `None` before the first
+    /// [`project`](Self::project).
+    pub fn into_factors(self) -> Option<[T::Factor; D]> {
+        self.factors
     }
 }
 
