@@ -21,6 +21,7 @@ from importlib import metadata
 parser = argparse.ArgumentParser()
 parser.add_argument('--cpu', action='store_true', help='hide the GPUs (D2 fallback)')
 parser.add_argument('--out', required=True, help='JSON file for versions and results')
+# Parsed before any PETScML import: PETSc picks its device when petscml.petsc is imported.
 args = parser.parse_args()
 if args.cpu:
     os.environ['CUDA_VISIBLE_DEVICES'] = ''
@@ -100,6 +101,7 @@ def backends():
         'jax_device_type': jax_backend.device_type,
         'jax_dtype': jax_backend.dtype,
         'torch_device': str(torch_backend.device),
+        'torch_device_type': torch_backend.device_type,
         'torch_dtype': str(torch_backend.dtype),
     }
 
@@ -142,7 +144,7 @@ def exponential_case(tao_type):
     x = np.linspace(0.0, 2.0, 64)
     loader = [(x, A * np.exp(B * x))]
     model = FlaxModel(Exponential(), lambda p, t: jnp.mean((p - t) ** 2), loader, stochastic=False)
-    result = solve(model, model._state.params, tao_type, f'exp_{tao_type}')
+    result = solve(model, None, tao_type, f'exp_{tao_type}')
     result['gauss_newton'] = model.gauss_newton
     result['error'] = max(abs(result['params']['a'] - A), abs(result['params']['b'] - B))
     return result
@@ -170,7 +172,7 @@ def main():
         failures.append(f'PETSc device {b["petsc_device"]}, expected {device}')
     if b['jax_device_type'] != ('cpu' if args.cpu else 'cuda'):
         failures.append(f'JAX device {b["jax_device"]}')
-    if torch_backend.device.type != ('cpu' if args.cpu else 'cuda'):
+    if b['torch_device_type'] != ('cpu' if args.cpu else 'cuda'):
         failures.append(f'PyTorch device {b["torch_device"]}')
     if b['petsc_scalar'] != 'float64' or b['jax_dtype'] != 'float64':
         failures.append(f'precision {b["petsc_scalar"]}, {b["jax_dtype"]}')

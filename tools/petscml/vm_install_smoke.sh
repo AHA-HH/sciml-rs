@@ -19,7 +19,7 @@ PIXI_SHA256=053b714663e5721d1362290279d66df98d3389f07cc4bb2782a9afa5a94d7ab3
 PIXI="$ROOT/bin/pixi"
 export PIXI_HOME="$ROOT/pixi-home" PIXI_CACHE_DIR="$ROOT/cache"
 
-echo "== host"; uname -m; nvidia-smi --query-gpu=index,name,driver_version,memory.used,memory.total --format=csv
+echo "== host"; uname -m; nvidia-smi --query-gpu=index,name,driver_version,memory.used,memory.total --format=csv || echo 'nvidia-smi failed'
 
 mkdir -p "$ROOT/bin" "$ROOT/logs"
 if ! "$PIXI" --version 2>/dev/null | grep -qF "$PIXI_VERSION"; then
@@ -45,6 +45,17 @@ else
 fi
 "$PIXI" list --manifest-path "$ROOT/pixi.toml" > "$ROOT/logs/pixi-list.txt"
 PY="$ROOT/.pixi/envs/default/bin/python"
+# Only PETScML may come from PyPI: a PyPI wheel of one of its dependencies would shadow the
+# locked conda-forge build (e.g. a CPU torch).
+"$PIXI" list --manifest-path "$ROOT/pixi.toml" --json | "$PY" -I -c '
+import json, sys
+try:
+    pypi = sorted(p["name"] for p in json.load(sys.stdin) if p.get("kind") == "pypi")
+except Exception as e:  # unknown pixi list format: check logs/pixi-list.txt by hand
+    sys.exit(print("warning: could not check the PyPI packages:", repr(e)))
+print("from PyPI:", pypi)
+sys.exit(pypi != ["petscml"])
+'
 
 echo "== smoke (GPU ${CUDA_VISIBLE_DEVICES:-0})"
 if CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0} "$PY" "$HERE/smoke.py" --out "$ROOT/logs/smoke-gpu.json"; then
