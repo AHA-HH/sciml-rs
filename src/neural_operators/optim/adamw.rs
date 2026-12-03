@@ -63,12 +63,16 @@ pub struct NeuralopAdamWConfig {
     pub galore: Option<AdamWGaLoreConfig>,
 }
 
-/// 2.0.0's `AdamW` GaLore options, at its defaults (`galore_` prefix dropped).
+/// 2.0.0's `AdamW` GaLore options, at its defaults (`galore_` prefix dropped). Flat, as
+/// 2.0.0's arguments, rather than a nested [`TensorGaLoreConfig`]: `AdamW`'s gap default is
+/// 50, the projector's 200, and run configs keep 2.0.0's names.
 #[derive(Config, Debug)]
 pub struct AdamWGaLoreConfig {
     /// 2.0.0's `galore_params`, by name: a parameter whose Burn path (e.g.
     /// `fourier_layers.0.spectral.weights_re.0`) contains any of these strings is optimised
-    /// with GaLore.
+    /// with GaLore. Empty, [`NeuralopAdamWConfig::init`] adds no GaLore group, while
+    /// [`NeuralopAdamWConfig::build_galore`]'s optimiser (stepped by hand) projects every
+    /// parameter it is given.
     pub params: Vec<String>,
     /// The Tucker rank of a GaLore parameter's projected gradient (2.0.0's default 1.0).
     #[config(default = "GaLoreRank::Fraction(1.0)")]
@@ -104,8 +108,12 @@ impl NeuralopAdamWConfig {
             self.epsilon >= 0.0 && self.weight_decay >= 0.0,
             "NeuralopAdamWConfig: epsilon and weight_decay must be non-negative"
         );
+        // `galore` is the optimiser's own field, set by `build_galore` only
         NeuralopAdamW {
-            config: self.clone(),
+            config: NeuralopAdamWConfig {
+                galore: None,
+                ..self.clone()
+            },
             galore: None,
         }
     }
@@ -180,7 +188,11 @@ impl Optimizer for NeuralopAdamW {
     /// step from zero moments.
     ///
     /// # Panics
-    /// Past `i32::MAX` steps (the bias correction's exponent).
+    /// Past `i32::MAX` steps (the bias correction's exponent). With GaLore, as
+    /// [`TensorGaLoreProjector::project`]: when a state without factors (GaLore added to a
+    /// resumed run) reaches a step that is not a multiple of `update_proj_gap`, or as
+    /// `tucker_factors` (a rank above a mode's size). A state with factors stepped without
+    /// GaLore fails on the moments' shape.
     fn step<const D: usize>(
         &self,
         lr: LearningRate,
@@ -209,8 +221,9 @@ impl Optimizer for NeuralopAdamW {
         let denom = exp_avg_sq.clone().sqrt().add_scalar(c.epsilon);
         let mut step_size = lr;
         if c.correct_bias {
-            // 2.0.0's order: lr · (√(1 − β₂ᵗ) / (1 − β₁ᵗ))
-            let (c2, c1) = bias_corrections(c.beta_1, c.beta_2, step);
+            // lr · (√(1 − β₂ᵗ) / (1 − β₁ᵗ)), CM1.7a's order, kept for its bits; 2.0.0 writes
+            // (lr · √(1 − β₂ᵗ)) / (1 − β₁ᵗ), SOAP's order (an f64 rounding apart)
+            let (c1, c2) = bias_corrections(c.beta_1, c.beta_2, step);
             step_size *= c2 / c1;
         }
         let mut direction = exp_avg.clone().div(denom);
@@ -253,20 +266,15 @@ impl<const D: usize> RecordState for NeuralopAdamWState<D> {
     }
 
     fn state_unflatten(prefix: &str, src: &mut StateSource, device: &Device) -> Option<Self> {
-        let factor = |src: &mut StateSource, k: usize| {
-            src.take_tensor(prefix, &format!("factor.{k}"))
-                .map(|d| Tensor::from_data(d, device))
-        };
-        // all D factors (GaLore) or none
-        let first = factor(src, 0);
-        let factors = match first {
-            None => None,
-            Some(f0) => {
-                let mut rest = (1..D).map(|k| factor(src, k));
-                let all: Option<Vec<Tensor<2>>> =
-                    std::iter::once(Some(f0)).chain(&mut rest).collect();
-                Some(all?.try_into().ok()?)
-            }
+        // all D factors (GaLore) or none; a partial set is a corrupt record, and `None` drops
+        // the parameter's state as Burn does for any missing leaf
+        let factors: Vec<Tensor<2>> = (0..D)
+            .map_while(|k| src.take_tensor(prefix, &format!("factor.{k}")))
+            .map(|d| Tensor::from_data(d, device))
+            .collect();
+        let factors = match factors.len() {
+            0 => None,
+            _ => Some(<[Tensor<2>; D]>::try_from(factors).ok()?),
         };
         Some(Self {
             step: usize::try_from(src.take_scalar(prefix, "step")?).ok()?,
@@ -468,5 +476,43 @@ mod tests {
         let c = NeuralopAdamWConfig::load_binary(json.as_bytes()).unwrap();
         assert!(c.galore.is_none());
         assert_eq!(c.weight_decay, 0.1);
+    }
+
+    /// One GaLore step is project (step 0) → Adam on the projected gradient → project_back →
+    /// update → decay, composed by hand from the projector, bit for bit.
+    #[test]
+    fn galore_step_is_project_adam_project_back() {
+        let device = Device::default();
+        let (lr, wd) = (1e-2, 0.1);
+        let galore = AdamWGaLoreConfig::new(vec![])
+            .with_rank(GaLoreRank::Uniform(2))
+            .with_scale(0.5);
+        let c = NeuralopAdamWConfig::new()
+            .with_weight_decay(wd)
+            .with_galore(Some(galore));
+        let (theta, g) = (wave([6, 5], 0.1, &device), wave([6, 5], 1.0, &device));
+        let (out, state) = c.build_galore().step(lr, theta.clone(), g.clone(), None);
+
+        let mut p = TensorGaLoreConfig::new(GaLoreRank::Uniform(2))
+            .with_update_proj_gap(50)
+            .with_scale(0.5)
+            .init::<2, Tensor<2>>();
+        let low = p.project(g, 0);
+        let m = ema(low.zeros_like(), low.clone(), c.beta_1);
+        let v = low
+            .zeros_like()
+            .mul_scalar(c.beta_2)
+            .add(low.clone().mul_scalar(1.0 - c.beta_2).mul(low));
+        let (c1, c2) = bias_corrections(c.beta_1, c.beta_2, 1);
+        let direction = p.project_back(m.div(v.sqrt().add_scalar(c.epsilon)));
+        let updated = theta.sub(direction.mul_scalar(lr * (c2 / c1)));
+        let want = updated.clone().add(updated.mul_scalar(-lr * wd));
+
+        let host = |t: Tensor<2>| t.into_data().try_to_vec::<f32>().unwrap();
+        assert_eq!(host(out), host(want));
+        let factors = state.unwrap().factors.unwrap();
+        for (a, b) in factors.iter().zip(p.factors().unwrap()) {
+            assert_eq!(host(a.clone()), host(b.clone()));
+        }
     }
 }

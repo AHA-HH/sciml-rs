@@ -39,9 +39,10 @@ again (CM3.6a), so `update_proj_gap` (AdamW's default 50) only gates step 0 and
 
 ## F1: the shared core
 
-SOAP and `NeuralopAdamW` round three things differently, each as its reference does: the
-step size (SOAP `lr · √(1 − β₂ᵗ) / (1 − β₁ᵗ)` left to right, as nikhilvyas/SOAP; 2.0.0
-`lr · (√(1 − β₂ᵗ) / (1 − β₁ᵗ))`), the second moment's input (SOAP `g²`, 2.0.0 `addcmul`'s
+SOAP and `NeuralopAdamW` round three things differently: the step size (SOAP `lr ·
+√(1 − β₂ᵗ) / (1 − β₁ᵗ)` left to right, which is also 2.0.0's order; `NeuralopAdamW`
+`lr · (√(1 − β₂ᵗ) / (1 − β₁ᵗ))` since CM1.7a, an f64 rounding from 2.0.0's, kept for
+CM1.7a's bits: corrected at the plan review, a follow-up), the second moment's input (SOAP `g²`, 2.0.0 `addcmul`'s
 `(1 − β₂) g · g`) and the decay (SOAP `θ (1 − lr·wd)`, 2.0.0 `θ + (−lr·wd) θ`). Unifying any
 of them changes one optimiser's bits, which F1 rules out. So the shared core is what is the
 same bit for bit in both: the moving average `x β + new (1 − β)` (both first moments,
@@ -78,7 +79,7 @@ the parameter has no projector.
 - `training/`: nothing (the variant takes the config; CM1.8 picks the settings).
 - `tools/parity/generate_adamw.py`: `adamw_galore_{f32,f64}`: 2.0.0's `AdamW` with
   `galore_params`, 5 steps; the first gradient structured (as CM3.6a's) so the HOOI stops
-  well inside tolerance in f32; cases matrix (12 × 7, rank 3, scale 0.25), tensor4
+  well inside tolerance in f32; cases matrix (12 × 7, rank 2 as built, see Findings; scale 0.25), tensor4
   (6 × 5 × 4 × 3, ranks [3, 2, 3, 2]), fraction (8 × 6 × 5, 0.5); and a complex weight both
   ways (2.0.0's complex Tucker; its re and im as two real GaLore parameters) to record their
   difference. README section.
@@ -140,6 +141,14 @@ None.
 None.
 
 ## Open questions
+
+2. **The `matrix` case in f32** (Findings): compared with 2.0.0's f64 run within D3 (ours
+   8.3e-6; 2.0.0's own f32 run 1.4e-5 from it, the two f32 runs 1.1e-5 apart), and projected
+   at rank 2 rather than the first draw's rank 3 (σ₃ and σ₄ too close in f32). The same
+   reading as CM1.6c's ridge case (f32 against 2.0.0's f64, signed off 2026-11-26).
+   Recommended: accept. Alternatives: a looser f32 bound against 2.0.0's f32 run (2e-5), or
+   drop the matrix case from f32 (it stays in f64 at 2.5e-14). The margin is thin (8.3e-6
+   against 1e-5) and rounding on another platform could cross it.
 
 1. Complex weights under GaLore: (A, recommended, consistent with CM1.7a's (A)) per part,
    each its own real projector, the difference recorded; (B) 2.0.0's complex projector on

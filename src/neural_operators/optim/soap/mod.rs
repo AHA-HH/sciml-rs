@@ -151,7 +151,7 @@ impl Optimizer for Soap {
         state.moment_2 = ema(state.moment_2, grad_rot.square(), b2);
 
         // the reference's order: lr · √(1 − β₂ᵗ), then / (1 − β₁ᵗ)
-        let (c2, c1) = bias_corrections(b1, b2, state.step);
+        let (c1, c2) = bias_corrections(b1, b2, state.step);
         let step_size = lr * c2 / c1;
         let moment_1_rot = project(state.moment_1.clone(), &state.factors, false);
         let normalised = moment_1_rot.div(state.moment_2.clone().sqrt().add_scalar(c.epsilon));

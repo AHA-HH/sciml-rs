@@ -98,7 +98,7 @@ fn trajectory<const D: usize, const E: usize>(
     (0..grads.dims()[0])
         .map(|i| {
             let grad = grads.clone().narrow(0, i, 1).squeeze_dim::<D>(0);
-            (param, state) = adamw.step(LR, param.clone(), grad, state.clone());
+            (param, state) = adamw.step(LR, param.clone(), grad, state.take());
             param.clone()
         })
         .collect()

@@ -30,12 +30,13 @@ pub(crate) fn ema<const D: usize>(x: Tensor<D>, new: Tensor<D>, beta: f64) -> Te
     x.mul_scalar(beta).add(new.mul_scalar(1.0 - beta))
 }
 
-/// Adam's bias corrections at step `step` (from 1): (√(1 − β₂ᵗ), 1 − β₁ᵗ). Each optimiser
+/// Adam's bias corrections at step `step` (from 1): (1 − β₁ᵗ, √(1 − β₂ᵗ)), in the
+/// arguments' order. Each optimiser
 /// combines them with the learning rate in its reference's order (CM1.7b, F1).
 ///
 /// # Panics
 /// Past `i32::MAX` steps.
 pub(crate) fn bias_corrections(beta_1: f64, beta_2: f64, step: usize) -> (f64, f64) {
     let t = i32::try_from(step).expect("step count fits in i32");
-    ((1.0 - beta_2.powi(t)).sqrt(), 1.0 - beta_1.powi(t))
+    (1.0 - beta_1.powi(t), (1.0 - beta_2.powi(t)).sqrt())
 }
