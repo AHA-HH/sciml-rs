@@ -519,22 +519,25 @@ template:
   FNO's, for the library objective (CO2.3's roadmap line). Other tests that seed Flex's RNG
   and assert on an init's quality may share it.
 
-## 2026-11-29: CO1.3 The Burgers 2 × 2 (stages 1 and 2 of 3)
-- Done: the plan and `docs/optimisers/co1_3_runs.sh` (#169, draft); stages 1 and 2 on the
-  VM, 2026-11-27: the seven cells at equal time, seeds 42–46, 35 runs, T = 1,198.9 s
-  (A1's mean). Results `docs/optimisers/results/CO1.3.md`: D10 reproduced (A1 1.05e-3,
-  ratio 0.75); PETScML's gap A1 → G0 4.9×, of which the weight decay (A1 → A0) none and
-  the optimiser (A0 → G0) all; G1 trapped at 1.02e-2 (μ = 1e-4); G0-200 ≈ G0 at a fifth of
-  the oracle calls; coupled L2 hurts our Adam 13× (C1), and C0 (cosine, no decay) beats
-  the reference recipe 1.6×.
+## 2026-12-03: CO1.3 The Burgers 2 × 2; CO1.3 done
+- Done: the plan and `docs/optimisers/co1_3_runs.sh` (#169); 50 runs on the VM at
+  `9290193`, no failures: stages 1 and 2 (2026-11-27), the seven cells at equal time, seeds
+  42–46, T = 1,198.9 s (A1's mean); stage 3 (2026-12-02/03), the long budget 6T for A1, A0,
+  C0, G0 and G0-200 on seeds 42–44. Results `docs/optimisers/results/CO1.3.md`: D10
+  reproduced (A1 1.05e-3, ratio 0.75); PETScML's gap A1 → G0 4.9× at T and 5.0× at 6T
+  (3.4× on the best so far), of which the weight decay (A1 → A0) none and the optimiser
+  (A0 → G0) all; G0 reaches A1's 6T error 8.1× sooner; G1 (μ = 1e-4) trapped at 1.02e-2 and
+  C1 (coupled L2) at 8.38e-3; G0-200 ≈ G0 at a fifth of the oracle calls; C0 beats A at T
+  (1.6×), level at 6T.
 - Tests: none (no code); the script dry run with stubs; every run's configs checked
   against its cell.
-- Checks: `bash -n` on the script; the side-by-side check 0.12 % (3 % allowed). Pending:
-  stage 3, the long budget (seeds 42–44).
+- Checks: `bash -n` on the script; the side-by-side check 0.12 % (3 % allowed).
 - Decisions: stage 3 without G1 and C1 (the author, 2026-12-02; a departure from D2 and
   §3.1, recorded in the roadmap's CO1.3 line), on their plateaus at equal time.
 - Review: plan review PASS with findings (fixed but two, in the PR); no code-quality
   review (no code).
 - Adam and Gauss–Newton: not touched (no library or example code).
-- Follow-ups: stage 3; the peak-memory outliers of the first runs of each stage (whole-device
-  sampling) unexplained.
+- Follow-ups: the verdict's wording against §3.1's "an order of magnitude" (the plan's open
+  question 3, for sign-off with the PR); the whole-device peak-memory sampling most likely
+  caught other processes in 16 of the 50 runs, so CO1.4 samples the run's own process
+  (the roadmap's CO1.4 line).

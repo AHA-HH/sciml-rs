@@ -176,12 +176,11 @@ passes, peak memory), `gn_steps.csv` and `train_cfg.json`:
   A and C cells at 3,000 epochs take about 6T only if the epoch time stays constant.
 
 ## Pending runs
-Stages 1 and 2 done 2026-11-27 (stage 1 13:55–17:14 UTC, stage 2 17:27–20:12 UTC, no
-failures; T = 1,198.9 s; results in `docs/optimisers/results/CO1.3.md`). Stage 3 (the long
-budget, 6T = 7,193.4 s): the author's go of 2026-12-02, without G1 and C1 (open question
-2): 15 runs, 90T ≈ 30 GPU-h, about 16 h of wall time. The VM worktree stays at `9290193`,
-the commit of stages 1 and 2, so all three stages run the same binary
-(`~/sciml-rs/logs/co1-3/bin-9290193/`; the script has not changed since):
+None. Stages 1 and 2 done 2026-11-27 (13:55–17:14 and 17:27–20:12 UTC); stage 3 (the long
+budget, 6T = 7,193.4 s, seeds 42–44, without G1 and C1, the author's go of 2026-12-02) done
+2026-12-02 14:08 to 2026-12-03 05:29 UTC. All 50 runs at `9290193`, no failures, no reused
+run directory; results in `docs/optimisers/results/CO1.3.md`. Stage 3's commands, for the
+record:
 ```sh
 tmux new -d -s co13-s3g0 "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-rs-target/co1-3; cd ~/sciml-rs-wt/co1-3; GPU=0 bash docs/optimisers/co1_3_runs.sh a1:42:3000 a0:42:3000 c0:42:3000 g0:42:7193.4 g0b200:42:7193.4 g0:44:7193.4 g0b200:44:7193.4 2>&1 | tee -a ~/sciml-rs/logs/co1-3-s3-g0.log"
 sleep 60
@@ -201,3 +200,10 @@ GPU 0's seed 44 runs are all `_gn` and GPU 1's none, so no run name is on both G
    departure from D2 and §3.1, recorded in the roadmap's CO1.3 line; the long-budget
    verdicts cover A1, A0, C0, G0 and G0-200, and G1's and C1's are their equal-time
    plateaus.
+3. The O1 verdict's wording (results, "O1 verdict on Burgers", item 3). §3.1 phrases the test
+   as "if A0 closes most of it, the gap was the weight decay; if G0 still wins by an order of
+   magnitude over A0, Gauss–Newton's advantage on Burgers is real". The runs fall between:
+   A0 closes none of the gap, and G0 wins by 4.5–5× in error (3.4× against the A cells' best
+   so far), 8× in time to the A cells' long-budget error. The report calls the gap the
+   optimiser's and states its size, without calling it an order of magnitude. Not blocking
+   (the facts stand either way); for the author's sign-off with the PR.
