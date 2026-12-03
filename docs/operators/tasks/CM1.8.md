@@ -79,8 +79,8 @@ after `torch.cuda.synchronize`); peak memory (`nvidia-smi dmon`'s framebuffer pe
 both libraries, the method of Phase 9 T3; also torch's own figure); time to target, the
 first epoch's cumulative `epoch_time_s` at which the test L² reaches 2e-2 (the 2D
 objective's D7 bound, decision 3); the per-seed error 4 for the spread. A check on the
-host: arm A's crate s/epoch against Phase 5's 1.69 (two runs share the host here; Phase 9
-T3 found the step host-bound).
+host: arm A's crate s/epoch against CO0.1's 5.93 on the Burn pin (Phase 5's 1.69 was the
+fork; Phase 9 T3 found the step host-bound).
 
 ## Read first
 
@@ -146,20 +146,27 @@ are estimates, to be replaced by the first epochs' figures:
 
 | Runs | s/epoch | per run | GPU time |
 | --- | --- | --- | --- |
-| crate, arm A × 3 | 1.7 (measured) | 15 min | 0.75 GPU-h |
-| crate, arm B × 3 | ~3 (estimate: channel MLPs and soft gating per block; the step is host-bound) | ~27 min | ~1.35 GPU-h |
-| 2.0.0, arm A × 3 | ~1 (estimate) | ~9 min | ~0.45 GPU-h |
-| 2.0.0, arm B × 3 | ~1.3 (estimate) | ~12 min | ~0.6 GPU-h |
-| total | | | **~3.2 GPU-h** |
+| crate, arm A × 3 | ~~1.7~~ 5.97 (smoke, epoch 1) | 50 min | 2.5 GPU-h |
+| crate, arm B × 3 | ~~~3~~ 6.94 (smoke, epoch 1) | 58 min | 2.9 GPU-h |
+| 2.0.0, arm A × 3 | ~~~1~~ 0.70 (smoke, epoch 1) | 6 min | 0.3 GPU-h |
+| 2.0.0, arm B × 3 | ~~~1.3~~ 0.99 (smoke, epoch 1) | 8 min | 0.4 GPU-h |
+| total | | | **~6.2 GPU-h** (was ~3.2) |
+
+The smoke of 2026-12-03 (step 1 below, the VM, GPU 1) replaced the estimates. Each run
+also has an epoch 0 of 60–80 s (crate: cuda autotune) or 3–5 s (2.0.0). The crate's
+5.97 s is not new: 1.69 was measured on the Burn fork; on `=0.23.0-pre.2` (#119) the same
+setting takes 5.93 s (optimisers CO0.1's bisect, `docs/optimisers/results/CO0.1.md`), 3.56×
+the fork in CO0.3's profile (`docs/optimisers/results/CO0.3.md`: every phase that issues
+kernels slower by 3–4×, the step host-bound). The report quotes the crate's s/epoch as
+measured on the pin, with the fork's 1.69 and CO0.1/CO0.3 beside it; the parity verdict is
+on error 4 only (decision 2), so the speed gap is reported, not gated.
 
 **Scheduling (CM1.8b, 2026-12-03).** GPU 1 only (`CUDA_VISIBLE_DEVICES=1`): the
 replication objective holds GPU 0. This replaces decision 6's two queues by one queue of
 twelve runs in sequence, so none of this task's runs share the host with another and arm
-A's crate s/epoch can be held against Phase 5's 1.69 (the replication runs on GPU 0 may
-still share it: "Constraints and risks"). Wall time: about **3 h 15 min** of training,
-about 30 min of setup (the cuda release build into a fresh target directory, the Python
-environment's install) and 10 min of scoring, **about 4 h** in all; a first epoch 2×
-slower than the estimate puts it at about 7 h.
+A's crate s/epoch can be held against CO0.1's 5.93 on the pin (the replication runs on GPU 0 may
+still share it: "Constraints and risks"). Wall time after the smoke: about **6 h 15 min**
+for the queue and 10 min of scoring (setup and smoke done).
 
 **Commands** (the author runs them on the VM; nothing here was run). The worktree is at
 `origin/operators/cm1-8b`: this plan's commit on `main` at `606ed7d` (CM1.7b, CM1.8a and
@@ -177,9 +184,10 @@ mkdir -p ~/sciml-rs/logs runs
 cat > runs/env.sh <<'SH'
 cd ~/sciml-rs-wt/cm1-8b
 source ~/sciml-gpu.sh
+export PATH=~/.local/bin:$PATH     # uv (added at step 1, 2026-12-03)
 export CARGO_TARGET_DIR=~/sciml-rs-target/cm1-8b CUDA_VISIBLE_DEVICES=1
 F="--release --no-default-features --features cuda"
-PY="uv run --project tools/parity/train python"
+PY="uv run --no-sync --project tools/parity/train python"   # the env as step 1 synced it, unchanged during the queue
 SH
 source ~/sciml-rs-wt/cm1-8b/runs/env.sh
 
@@ -199,7 +207,7 @@ for arm in a b; do $PY tools/parity/train/train_poisson.py --arm $arm --seed 42 
 tail -n 1 runs/poisson_fno_*/metrics.csv runs/smoke_*/metrics.csv   # the four lr columns equal (CM1.8a smoke)
 rm -rf runs/poisson_fno_* runs/smoke_*
 
-# 3. memory log and the queue (~3 h 15 min): 12 runs in sequence on GPU 1
+# 3. memory log and the queue (~6 h 15 min): 12 runs in sequence on GPU 1
 tmux new -d -s cm1-8b-dmon "nvidia-smi dmon -i 1 -s um -o DT > ~/sciml-rs/logs/cm1-8b-dmon.log"
 cat > runs/queue.sh <<'SH'
 source ~/sciml-rs-wt/cm1-8b/runs/env.sh
@@ -262,7 +270,7 @@ not the optimiser, and a same-initial-weights run (the crate's initial weights l
   extension (to be tried in the smoke step). A new lock is a new dependency set: signed off (decision 4).
 - Host contention: the crate's step is host-bound. CM1.8b's runs go one at a time on GPU 1,
   but the replication objective's runs on GPU 0 may share the host; arm A's s/epoch against
-  1.69 measures it, and the report names whatever ran on GPU 0 in the window (`nvidia-smi`
+  CO0.1's 5.93 on the pin (Phase 5's 1.69 was the fork) measures it, and the report names whatever ran on GPU 0 in the window (`nvidia-smi`
   at the start and end of the queue).
 - R5 (environment drift): the training environment pins what `tools/parity/` pins, plus
   the CUDA build of torch.
@@ -314,6 +322,16 @@ Where the code departs from the plan above, and why:
 `backend_features`: `score` takes the device from a 2.0.0 run's `config.json`, else
 `unrecorded`, and leaves the features empty); both
 2.0.0 runs score with their cross-checks passed.
+
+## Smoke (the VM, cuda and torch cu128, GPU 1, 2026-12-03)
+
+Step 1 of "VM runs", run by the orchestrator: exit 0. torch 2.9.0+cu128, neuralop 2.0.0, A100;
+`uv` from `~/.local/bin`, now on `env.sh`'s `PATH`. The four `current_lr` columns are equal
+(5.205483257436735e-4, then 1.0244252618962858e-5). Test L² after 2 epochs: crate arm A
+0.338 → 0.247, arm B 0.505 → 0.301; 2.0.0 arm a 0.293 → 0.241, arm b 0.508 → 0.288. Epoch 1:
+5.97, 6.94, 0.70, 0.99 s (above, "Cost"). Each `uv run` re-installed one package (a few ms),
+so the queue's `PY` is `uv run --no-sync`: the environment stays as step 1's `uv sync --locked`
+left it. Log and the four runs: `~/Code/sciml-rs/runs/vm-cm1-8b/` on the Mac.
 
 ## Pending runs
 
