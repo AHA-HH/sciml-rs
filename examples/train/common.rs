@@ -11,7 +11,7 @@
 //!   the cosine, optimisers CO3.3), or `neuralop-adamw` (2.0.0's AdamW at its defaults on
 //!   Adam's path, the cosine, library CM1.8a); each example names those it takes.
 //! - `WEIGHT_DECAY`: Adam's, AdamW's, SOAP's and 2.0.0's AdamW's (decoupled) weight decay.
-//! - `LEARNING_RATE`: the initial learning rate of Adam, AdamW and SOAP (and of a hybrid
+//! - `LEARNING_RATE`: the initial learning rate of Adam, AdamW, SOAP and 2.0.0's AdamW (and of a hybrid
 //!   run's Adam epochs; Gauss–Newton and L-BFGS ignore it).
 //! - `SOAP_FREQUENCY` (steps between basis refreshes) and `SOAP_LOG_FIRST_REFRESH=1` (print
 //!   the factors' eigenvalue ratios at the first refresh): SOAP's settings.
@@ -77,7 +77,7 @@ pub struct Literals {
     pub epochs: usize,
     /// Adam's and AdamW's batch size.
     pub batch_size: usize,
-    /// Adam's, AdamW's and SOAP's initial learning rate (`LEARNING_RATE`).
+    /// Adam's, AdamW's, SOAP's and 2.0.0's AdamW's initial learning rate (`LEARNING_RATE`).
     pub learning_rate: f64,
     /// Adam's, AdamW's and SOAP's weight decay (`WEIGHT_DECAY`).
     pub weight_decay: f32,

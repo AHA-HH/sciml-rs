@@ -248,7 +248,10 @@ Where the code departs from the plan above, and why:
    crate's default FNO (2.7e-7, D3).
 3. **`poisson_parity predict <run_dir>`**, a third command: a crate run's decoded test
    predictions as `predictions.npz`, so `score` can be checked against `predict_poisson`
-   on the same run.
+   on the same run. `score` and `predict_poisson` call one scoring function,
+   `examples/predict/poisson_score.rs` (code review F1), and both exit 1 on a failed
+   cross-check; `predict_poisson`'s `errors.json` is unchanged by the move (`cmp` after
+   `jq -S`, the smoke run).
 4. **Memory by GPU and time window.** `summarise.py` attributes `nvidia-smi dmon`'s
    framebuffer to a run by the GPU its queue ran on (`--gpu0`, `--gpu1`) and its time window
    (the crate's run-name timestamp plus load and training time; the script's
@@ -267,7 +270,8 @@ Where the code departs from the plan above, and why:
 `current_lr` columns of all four are identical (5.205483257436735e-4, then
 1.0244252618962858e-5). `poisson_parity predict` then `score` on the crate's arm A run gives
 `predict_poisson`'s `errors.json` with identical values (`jq -S` after deleting `device` and
-`backend_features`, which `score` takes from the run's `config.json` or leaves empty); both
+`backend_features`: `score` takes the device from a 2.0.0 run's `config.json`, else
+`unrecorded`, and leaves the features empty); both
 2.0.0 runs score with their cross-checks passed.
 
 ## Pending runs

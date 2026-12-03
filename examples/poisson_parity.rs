@@ -10,9 +10,11 @@
 //!   (`predictions`, `[200, 64, 64]`, f64), as `predict_poisson` computes them.
 //! - `score <run_dir>`: `predictions.npz` scored by `poisson_errors` and `evaluate`, as
 //!   `predict_poisson` does from the decode on, against the run's `metrics.csv` (the
-//!   crate's columns); writes `errors.json`. The record's `device` is the run's
-//!   `config.json` `device` if it has one, else `predictions.npz`; its backend features
-//!   are empty.
+//!   crate's columns), through `predict_poisson`'s own scoring code
+//!   (`examples/predict/poisson_score.rs`); writes `errors.json` and exits 1 if a
+//!   cross-check failed. The stage is the run's `data_cfg.json` n if it has one, else the
+//!   baseline's; the record's `device` is the run's `config.json` `device` (a 2.0.0 run's),
+//!   else `unrecorded`, and its backend features are empty.
 //!
 //! `predict` then `score` on a crate run gives `predict_poisson`'s `errors.json` but for
 //! those two fields (CM1.8a's check that both libraries are scored by one path).
@@ -23,22 +25,24 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
+#[path = "predict/poisson_score.rs"]
+mod poisson_score;
+
 use burn::{config::Config, tensor::Device};
 use ndarray::{Array1, ArrayD, Axis, Ix3};
 use ndarray_npy::{NpzReader, NpzWriter};
 use sciml_rs::neural_operators::{
-    chebyshev::{TRANSFER_DEGREE, Transfers},
+    chebyshev::TRANSFER_DEGREE,
     data::{
         catalogue::stage,
         loaders::{
             base_dataset::DatasetConfig,
             poisson::{
-                DatasetSource, PoissonConfig, PoissonField, SidecarRecord, SplitSource,
-                load_poisson_cheb_field, load_poisson_uniform, load_poisson_uniform_test,
+                DatasetSource, PoissonConfig, SidecarRecord, SplitSource, load_poisson_uniform,
+                load_poisson_uniform_test,
             },
         },
     },
-    metrics::poisson::{ERRORS_JSON, evaluate, poisson_errors},
     models::{fno::FNO, predict::predict_host},
     runs::RunDir,
 };
@@ -140,7 +144,8 @@ fn predict(run: &RunDir) {
     println!("wrote {}", out.display());
 }
 
-/// The `device` of the run's `config.json` (a 2.0.0 run's), if any.
+/// The `device` of a 2.0.0 run's `config.json` (`train_poisson.py` writes it with
+/// `json.dumps(indent=2)`, so the key reads `"device": "`), if there is one.
 fn recorded_device(run: &RunDir) -> Option<String> {
     let text = std::fs::read_to_string(run.path().join("config.json")).ok()?;
     let key = "\"device\": \"";
@@ -148,6 +153,7 @@ fn recorded_device(run: &RunDir) -> Option<String> {
     Some(text[start..].split('"').next()?.to_string())
 }
 
+/// Exits 1 if a cross-check failed, as `predict_poisson`.
 fn score(run: &RunDir) {
     let path = run.path().join(PREDICTIONS);
     let mut npz = NpzReader::new(
@@ -157,26 +163,13 @@ fn score(run: &RunDir) {
     let pred: ndarray::Array<f64, Ix3> = npz
         .by_name("predictions")
         .expect("predictions.npz holds `predictions`, [N, s, s] f64");
-    let n_test = pred.len_of(Axis(0));
-    let set = stage(N).unwrap_or_else(|e| panic!("{e}"));
-    let u = load_poisson_cheb_field(datasets().join(set.npz("test")), PoissonField::U, N, n_test)
-        .unwrap_or_else(|e| panic!("could not load the CGL solutions: {e}"));
-    let transfers = Transfers::with_s(N, pred.len_of(Axis(1)));
-    let errors = poisson_errors(pred.view(), u.view(), &transfers);
-    let metrics = run.metrics().expect("read metrics.csv");
-    let eval = evaluate(
-        &errors,
-        &transfers,
-        &sidecar(datasets().join(set.json("test"))),
-        metrics.last().expect("metrics.csv has epochs"),
-        recorded_device(run).unwrap_or_else(|| PREDICTIONS.to_string()),
-        Vec::new(),
-        run.path(),
-    );
-    println!("\n{eval}");
-    let out = run.path().join(ERRORS_JSON);
-    eval.record.save(&out).expect("write errors.json");
-    println!("wrote {}", out.display());
+    // a crate run records its stage; a 2.0.0 run trained on the baseline's
+    let n = run.data_config::<PoissonConfig>().map_or(N, |c| c.n);
+    let device = recorded_device(run).unwrap_or_else(|| "unrecorded".to_string());
+    if !poisson_score::score(run, pred.view(), n, device, Vec::new()) {
+        eprintln!("a cross-check failed; see above");
+        std::process::exit(1);
+    }
 }
 
 fn main() {

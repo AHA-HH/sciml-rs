@@ -36,12 +36,15 @@ def describe(run):
         costs = json.loads((run / "costs.json").read_text())
         start = config["started_unix"]
         return "2.0.0", config["arm"], config["seed"], start, start + costs["training_time_s"], costs["max_memory_allocated_bytes"]
+    # `train_poisson -- 0 129 64 <seed>`: arm a plain, arm b with both tags; nothing else
+    name = re.fullmatch(r"poisson_fno_n129_s64_p0(?:_seed(\d+))?(_neuralop_nadamw)?_(\d+)", run.name)
+    if name is None:
+        raise SystemExit(f"{run}: not a CM1.8 crate run (arm a or b at n 129, s 64, p 0)")
     costs = json.loads((run / "costs.json").read_text())
-    seed = re.search(r"_seed(\d+)", run.name)
-    start = int(run.name.rsplit("_", 1)[1])
+    start = int(name.group(3))
     end = start + costs["load_time_s"] + costs["training_time_s"]
-    arm = "b" if "_neuralop" in run.name else "a"
-    return "crate", arm, int(seed.group(1)) if seed else 42, start, end, None
+    arm = "b" if name.group(2) else "a"
+    return "crate", arm, int(name.group(1) or 42), start, end, None
 
 
 def dmon_fb(path):

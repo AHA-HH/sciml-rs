@@ -13,7 +13,7 @@ mod parity_common;
 
 use burn::prelude::*;
 use fno::*;
-use fno_map::{leak, to_channels_first, to_channels_last};
+use fno_map::{block_defaults, leak, lift_defaults, to_channels_first, to_channels_last};
 use ndarray::{ArrayD, IxDyn};
 use parity_common::{
     D3_F32, Fixture, MapEntry, Precision::F32, Take, check_d3, load_into, rel_max_error, take,
@@ -344,6 +344,15 @@ fn swapped_corners_fail_parity() {
     let (y, mut fixture) = loading.run();
     let err = rel_max_error(y, &fixture.output());
     assert!(err > D3_F32, "swapped corners went unnoticed: {err:.3e}");
+}
+
+/// The preset `FNOConfig::with_neuralop_defaults` is the test helpers' defaults (the block's,
+/// the lifting's, the bias), which `parity_fno_blocks` and `parity_embeddings` still use.
+#[test]
+fn neuralop_preset_is_the_helpers_defaults() {
+    let c = FNOConfig::new(vec![4, 4], 1, 1);
+    let helpers = lift_defaults(block_defaults(c.clone())).with_conv_bias(Some(true));
+    assert_eq!(c.with_neuralop_defaults().to_string(), helpers.to_string());
 }
 
 // Library CM1.8a: arm A's 2.0.0 side (`generate.py`'s `CrateFNO`) is the crate's default FNO.
