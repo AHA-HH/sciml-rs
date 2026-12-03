@@ -6,7 +6,7 @@ Roadmap: "CM1.8 Training parity on the 2D Poisson baseline. The protocol of prop
 Proposal: §5 (training parity), §1.4, §2, §8 (R5), §12 (D7). D3, D5, D7. Baseline:
 `docs/poisson2d/phase5/README.md` (T7's row), design §12 decision 30.
 
-**Split (proposed with this plan, question 5).** New code plus VM measurements is over
+**Split (signed off 2026-12-03, decision 5).** New code plus VM measurements is over
 `/next-task`'s size rule, so the roadmap line is split:
 - **CM1.8a The parity harness for training.** Everything below under "Changes"; no VM.
 - **CM1.8b The runs and the report.** "VM runs" below; the report
@@ -22,7 +22,7 @@ per epoch, peak memory, time to a target error and the spread over seeds.
 ## Acceptance (roadmap *Done when*, verbatim, and the proposal's matching text)
 
 - Roadmap: "The protocol of proposal §5, 2.0.0 configured to this crate's FNO and at its own
-  defaults." (no numeric *Done when*: the criterion below is question 2.)
+  defaults." (no numeric *Done when*: the criterion below is decision 2.)
 - Proposal §5: "**Training parity** (after each model, on its benchmark): the same data,
   architecture, optimiser, schedule, epochs and seeds, on the A100; both libraries'
   predictions scored by this crate's evaluator (for Poisson, `poisson_errors`); compared:
@@ -31,7 +31,7 @@ per epoch, peak memory, time to a target error and the spread over seeds.
 - Roadmap note (CM1.7a, signed off 2026-12-02): this crate's AdamW keeps a complex weight's
   second moment per part; "if training parity misses, 2.0.0's shared |g|² becomes its own
   task".
-- Proposed criterion (question 2): per arm, the crate's mean error 4 over the three seeds is
+- Criterion (signed off 2026-12-03, decision 2): per arm, the crate's mean error 4 over the three seeds is
   within 10 % of 2.0.0's (the 10 % rule of Phase 5 T7). Seconds per epoch, memory and time
   to target are reported, not gated.
 
@@ -53,7 +53,7 @@ the normalisers are the same by construction.
 | Model | the Phase 5 baseline: modes [12, 12] (corners), width 32, 4 layers, linear lift, ReLU, 1×1 skip with bias, projection 128, the crate's grid (linspace 0 to 1, endpoints included) | 2.0.0's `FNO(n_modes=(24, 22), in_channels=1, out_channels=1, hidden_channels=32)`, every other argument at its default (GELU, channel MLP 0.5 with soft-gating skip, linear FNO skip, lifting and projection ratio 2, the spectral bias, `GridEmbeddingND` on the unit square); the same frequency set as arm A (CM1.5a's map: 24 − 12 = 12 rows per corner, 22 // 2 + 1 = 12) |
 | Crate side | `train_poisson` as on `main` | `FNOConfig::with_neuralop_defaults` (new, below), `FNO_PRESET=neuralop` |
 | 2.0.0 side | 2.0.0's parts: `FNOBlocks` with the legacy (corner) convolution, `use_channel_mlp=False`, `fno_skip="linear"`, ReLU, as `generate.py`'s `FNOBlocksRun`, plus the crate's lift, grid and projection; initialised from the crate's distributions (spectral U(0, 1/(I·O)), Linear and 1×1 U(±1/√fan_in)) | `neuralop.models.FNO` as written, its own initialisation |
-| Optimiser | Adam, lr 1e-3, coupled L2 decay 1e-4 (Burn's `Adam`; `torch.optim.Adam(weight_decay=1e-4)`, which also treats a complex weight per part) | 2.0.0's AdamW, lr 1e-3, decay 1e-4 (decoupled), ε 1e-6, `correct_bias` (crate: `OPTIMIZER=neuralop-adamw`, CM1.7a's `NeuralopAdamW`; 2.0.0: `neuralop.training.AdamW`) (question 1) |
+| Optimiser | Adam, lr 1e-3, coupled L2 decay 1e-4 (Burn's `Adam`; `torch.optim.Adam(weight_decay=1e-4)`, which also treats a complex weight per part) | 2.0.0's AdamW, lr 1e-3, decay 1e-4 (decoupled), ε 1e-6, `correct_bias` (crate: `OPTIMIZER=neuralop-adamw`, CM1.7a's `NeuralopAdamW`; 2.0.0: `neuralop.training.AdamW`) (decision 1) |
 
 Shared by both arms: the relative L² loss, mean over the batch, on decoded outputs in
 physical units (the crate's `LpLoss`; 2.0.0's `LpLoss` sums by default, so the script uses
@@ -76,7 +76,7 @@ scores the predictions with `poisson_errors` and writes `errors.json` in the sam
 after `torch.cuda.synchronize`); peak memory (`nvidia-smi dmon`'s framebuffer per GPU for
 both libraries, the method of Phase 9 T3; also torch's own figure); time to target, the
 first epoch's cumulative `epoch_time_s` at which the test L² reaches 2e-2 (the 2D
-objective's D7 bound, question 3); the per-seed error 4 for the spread. A check on the
+objective's D7 bound, decision 3); the per-seed error 4 for the spread. A check on the
 host: arm A's crate s/epoch against Phase 5's 1.69 (two runs share the host here; Phase 9
 T3 found the step host-bound).
 
@@ -110,7 +110,7 @@ CM1.7a left them.
   small size, input (2, 1, 32, 32), D8), and a test in `tests/parity_fno.rs` that the
   crate's default FNO loaded from it gives its output within D3: the proof that arm A's
   Python model is the crate's FNO.
-- `tools/parity/train/` (new, question 4): its own `pyproject.toml` and `uv.lock` (torch
+- `tools/parity/train/` (new, decision 4): its own `pyproject.toml` and `uv.lock` (torch
   2.9.0 with CUDA for linux-aarch64 from PyTorch's index, `neuraloperator==2.0.0` and the
   other pins of `tools/parity/`), `train_poisson.py` (both arms, importing arm A's model
   from `generate.py`), `summarise.py` (the report's table from the run directories).
@@ -206,7 +206,7 @@ uv run --project tools/parity/train python tools/parity/train/summarise.py \
 Then (step 1 of `/next-task`): copy `runs/poisson_fno_*`, `runs/neuralop_*` to
 `~/sciml-rs/runs/`, fetch the table and the logs, remove the worktree.
 
-**What it decides.** Per arm, parity met or missed (question 2). If arm A meets and arm B
+**What it decides.** Per arm, parity met or missed (decision 2). If arm A meets and arm B
 misses, the likely cause is the optimiser's complex second moment, and 2.0.0's shared |g|²
 becomes its own task (roadmap note); if arm A misses, the cause is in the loop or the data,
 not the optimiser, and a same-initial-weights run (the crate's initial weights loaded into
@@ -218,12 +218,12 @@ not the optimiser, and a same-initial-weights run (the crate's initial weights l
   default path changes. The four dumps decide.
 - 2D objective: no training, loader or default-FNO change. `train_poisson`'s outputs on
   existing settings are unchanged.
-- Python on the VM (question 4): the VM is aarch64 (Neoverse-N1). `tools/parity/uv.lock`
+- Python on the VM (decision 4): the VM is aarch64 (Neoverse-N1). `tools/parity/uv.lock`
   resolves torch 2.9.0 there to PyPI's `manylinux_2_28_aarch64` wheel, whose `nvidia-*`
   dependencies are marked `x86_64` only: a CPU build. A CUDA torch needs PyTorch's own index
   (`cu128` or `cu126`; the driver, 610.57.04, supports CUDA ≤ 13.3). `torch-harmonics` 0.7.4
   is an sdist only, built on install; with CUDA 12.6 on `PATH` it may try its CUDA
-  extension (to be tried in the smoke step). A new lock is a new dependency set: asked.
+  extension (to be tried in the smoke step). A new lock is a new dependency set: signed off (decision 4).
 - Host contention: the two queues share the host, and the crate's step is host-bound;
   arm A's s/epoch against 1.69 measures it. Sequential runs would take about 3.5 to 4 h of wall
   time instead.
@@ -236,21 +236,22 @@ not the optimiser, and a same-initial-weights run (the crate's initial weights l
 
 CM1.8b, after CM1.8a; none started.
 
+## Decisions
+
+The author's answers of 2026-12-03 (through the orchestrator), each as recommended:
+
+1. Arm B's optimiser, signed off 2026-12-03: 2.0.0's AdamW. CM1.7b (#208) moves
+   `NeuralopAdamW`'s step size to 2.0.0's order, lr·√c₂ / c₁, before CM1.8b runs, so CM1.8b
+   needs CM1.7b.
+2. The parity criterion, signed off 2026-12-03: per arm, the crate's seed-mean error 4
+   within 10 % of 2.0.0's.
+3. Time to target, signed off 2026-12-03: also reported, at test L² ≤ 2e-2.
+4. Python on the VM, signed off 2026-12-03: a separate lock in `tools/parity/train/` with
+   torch 2.9.0 from PyTorch's cu128 aarch64 index.
+5. The split, signed off 2026-12-03: CM1.8a and CM1.8b, approved.
+6. Scheduling, signed off 2026-12-03: both GPUs at once.
+
 ## Open questions
 
-1. Arm B's optimiser: 2.0.0's AdamW (lr 1e-3, decoupled decay 1e-4, the cosine), so the
-   CM1.7a complex-moment note is tested (recommended); or Adam in both arms (isolates the
-   architecture, leaves the note untested); or 2.0.0's own example recipe (its config
-   files' lr, StepLR), which changes the schedule as well.
-2. The parity criterion: per arm, the crate's seed-mean error 4 within 10 % of 2.0.0's
-   (recommended); or the min–max ranges over seeds overlapping; or report only.
-3. Time to target: test L² ≤ 2e-2 (the 2D D7 bound, recommended), or another threshold.
-4. Python on the VM: are `uv` and Python 3.12 there (uv can fetch the Python)? May
-   `tools/parity/train/` get its own `pyproject.toml` and `uv.lock` with torch 2.9.0 from
-   PyTorch's `cu128` aarch64 index (recommended; the CPU-only `tools/parity` lock stays as it
-   is for the fixtures), or should the CUDA torch be installed by hand into a VM venv
-   (quicker, not reproducible)?
-5. The split into CM1.8a (code) and CM1.8b (VM runs), as the size rule asks.
-6. Both GPUs at once (about 2 h 20 min, timings shared with another run on the host,
-   checked against Phase 5's 1.69 s/epoch) (recommended), or one run at a time (about
-   3.5 to 4 h)? How many cores does the VM have?
+- Whether `uv` and Python 3.12 are on the VM, and its core count: not answered; the setup
+  step of CM1.8b finds out (uv can fetch Python 3.12 itself). No VM step without a separate go.

@@ -371,7 +371,7 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
   2.0.0's AdamW here keeps a complex weight's second moment per part (CM1.7a, signed off
   2026-12-02): if training parity misses, 2.0.0's shared |g|² becomes its own task.
   *Machines:* the VM.
-  Plan `docs/operators/tasks/CM1.8.md` (2026-12-03); split proposed there (question 5):
+  Plan `docs/operators/tasks/CM1.8.md` (2026-12-03); split signed off 2026-12-03: CM1.8a and CM1.8b, approved:
   - [ ] **CM1.8a The parity harness for training.** `FNOConfig::with_neuralop_defaults`,
     `OPTIMIZER=neuralop-adamw` and `FNO_PRESET=neuralop` in `train_poisson`, the
     `poisson_parity` example (`export`, `score`), the `fno2d_crate` fixture, and
@@ -381,7 +381,9 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     FNO's dumps equal `main`'s. *Needs:* CM1.5, CM1.7a.
   - [ ] **CM1.8b The runs and the report.** The plan's 12 runs (2 arms × 2 libraries × 3
     seeds) on the VM, scored by `poisson_errors`; `docs/operators/results/cm1-8.md`.
-    *Done when:* the report's table and the parity verdict per arm. *Needs:* CM1.8a, D7.
+    *Done when:* the report's table and the parity verdict per arm (signed off 2026-12-03: the
+    crate's seed-mean error 4 within 10 % of 2.0.0's). *Needs:* CM1.8a, CM1.7b (2.0.0's
+    step-size order), D7.
     *Machines:* the VM.
 
 ## M2: New building blocks
