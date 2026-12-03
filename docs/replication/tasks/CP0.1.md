@@ -43,7 +43,9 @@ Findings that shape the task:
 
 ## Changes
 `tools/petscml/` only (new; Python and shell, outside the crate and CI):
-- `pixi.toml`: a conda-forge environment for `linux-aarch64`, CUDA 12 (`cuda-version
+- `pixi.toml`: a conda-forge environment for `linux-aarch64`, CUDA 12 on the A100
+  (the platform declares `cuda = { driver = "12", arch = "8.0" }`: jaxlib's cuDNN needs
+  `__cuda_arch`; VM attempt 1 failed to solve without it) (`cuda-version
   12.9`), top-level packages pinned exactly to the newest conda-forge builds on 2026-12-03:
   PETSc and petsc4py 3.26.2 (`cuda12_real`, MPICH), JAX and jaxlib 0.12.1 (CUDA 12.9),
   PyTorch 2.14.1 (CUDA 12.9), CuPy 14.2.0, Flax 0.12.12, Optax 0.2.9, DM-Haiku 0.0.17,
@@ -103,13 +105,15 @@ versions. Returns the log, `~/petscml/pixi.lock` and `~/petscml/logs/smoke-*.jso
   driver's CUDA is older than 12.
 
 ## Pending runs
-- `vm_install_smoke.sh` on the VM, waiting for the author's go (sent to the orchestrator).
+- Attempt 1 (2026-12-03, driver 610.57.04): exit 1 at pixi's solve, before any install.
+  jaxlib 0.12.1 needs cuDNN 9.28+, whose `libcudnn` needs `cuda-arch`, i.e. the
+  `__cuda_arch` virtual package, which the manifest did not declare (pixi 0.85 also
+  deprecates `[system-requirements]`). Fixed by declaring the platform with CUDA 12 and
+  arch 8.0.
+- Attempt 2: `vm_install_smoke.sh` on the VM, waiting for the author's go.
 
 ## Open questions
-1. CP0.2's model library: PETScML's JAX model class is `FlaxModel`; the paper's Burgers
-   FNO was DM-Haiku. Recommendation: Flax, through `FlaxModel` (their library's own path,
-   its Gauss–Newton product as they ran it), with the initialisation set to Haiku's
-   defaults so H6/H7 keep their scheme; alternative: a `HaikuModel` written here on
-   `petscml.model.Model`.
+1. CP0.2's model library: answered by the author 2026-12-03: Flax with Haiku's default
+   initialisation (reverses the design §13 drafting call; carried into CP0.2).
 2. The roadmap's `createSolver` is `create_solver` in the code (`petscml.petsc.solver`); the
    roadmap's text is left verbatim and the name recorded here and in the README.

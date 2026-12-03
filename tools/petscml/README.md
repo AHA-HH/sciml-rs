@@ -8,7 +8,7 @@ its own `LICENSE` (GPL-3.0); PETScML is installed from git, not copied into the 
 
 ## What is pinned
 
-`pixi.toml` (conda-forge, `linux-aarch64`, CUDA 12) pins the top-level packages exactly, to
+`pixi.toml` (conda-forge, `linux-aarch64`, CUDA 12 on an A100, compute capability 8.0) pins the top-level packages exactly, to
 the newest conda-forge builds on 2026-12-03; `pixi.lock` pins everything else, with hashes.
 
 | Package | Version | Build |

@@ -4,10 +4,9 @@
 [workspace]
 name = "sciml-rs-petscml"
 channels = ["conda-forge"]
-platforms = ["linux-aarch64"]
-
-[system-requirements]
-cuda = "12"
+# The VM: CUDA 12 runtime, A100 (compute capability 8.0). jaxlib's cuDNN needs both
+# declared (__cuda, __cuda_arch) to solve.
+platforms = [{ name = "linux-aarch64-a100", subdir = "linux-aarch64", cuda = { driver = "12", arch = "8.0" } }]
 
 [dependencies]
 python = "3.12.*"
