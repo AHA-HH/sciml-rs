@@ -1,0 +1,194 @@
+"""Replication CP0.1 smoke test: PETScML's TAO solvers in f64 on the GPU.
+
+Fits y = a exp(b x) to exact data (a = 2, b = -1.5) through PETScML's `FlaxModel` with
+TAO's trust-region Newton (`bntr`) and line-search Newton (`bnls`), both on PETScML's
+Gauss-Newton Hessian product, and L-BFGS (`lmvm`); then L-BFGS on a quadratic through the
+PyTorch backend. Each must reach the known minimiser to 1e-8, which f32 cannot. Asserts
+the devices and the precision, records every version, and writes the results as JSON.
+
+    python smoke.py --out smoke-gpu.json          # one GPU (CUDA_VISIBLE_DEVICES)
+    python smoke.py --cpu --out smoke-cpu.json    # D2's CPU fallback
+"""
+
+import argparse
+import json
+import os
+import platform
+import subprocess
+import sys
+from importlib import metadata
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--cpu', action='store_true', help='hide the GPUs (D2 fallback)')
+parser.add_argument('--out', required=True, help='JSON file for versions and results')
+args = parser.parse_args()
+if args.cpu:
+    os.environ['CUDA_VISIBLE_DEVICES'] = ''
+
+from petscml import rc  # noqa: E402
+
+rc.petsc_args = [sys.argv[0]]  # keep this script's flags away from PETSc's options
+
+import numpy as np  # noqa: E402
+from petscml.petsc import PETSc, petsc_backend  # noqa: E402
+from petscml.petsc.solver import create_solver  # noqa: E402
+from petscml.jax import jax_backend  # noqa: E402
+from petscml.jax.flax import FlaxModel  # noqa: E402
+from petscml.torch import torch, torch_backend  # noqa: E402
+from petscml.torch.function import TorchFunction  # noqa: E402
+import flax.linen as nn  # noqa: E402
+import jax.numpy as jnp  # noqa: E402
+
+TOL = 1e-8  # on the parameters; f32's resolution at a = 2 is about 2.4e-7
+A, B = 2.0, -1.5
+OPTIONS = {'tao_gatol': 1e-11, 'tao_grtol': 0.0, 'tao_gttol': 0.0}
+MAX_STEPS = 500
+
+
+def versions():
+    out = {'python': platform.python_version(), 'machine': platform.machine()}
+    out['petsc'] = '.'.join(map(str, PETSc.Sys.getVersion()))
+    for dist in [
+        'petsc4py',
+        'mpi4py',
+        'numpy',
+        'scipy',
+        'jax',
+        'jaxlib',
+        'flax',
+        'optax',
+        'dm-haiku',
+        'dm-tree',
+        'torch',
+        'cupy',
+        'petscml',
+    ]:
+        try:
+            out[dist] = metadata.version(dist)
+        except metadata.PackageNotFoundError:
+            out[dist] = None
+    try:
+        url = json.loads(metadata.distribution('petscml').read_text('direct_url.json'))
+        out['petscml_commit'] = url.get('vcs_info', {}).get('commit_id')
+    except (FileNotFoundError, TypeError, json.JSONDecodeError):
+        out['petscml_commit'] = None
+    out['torch_cuda'] = torch.version.cuda
+    try:
+        out['nvidia_smi'] = subprocess.run(
+            ['nvidia-smi', '--query-gpu=name,driver_version', '--format=csv,noheader'],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        out['nvidia_smi'] = None
+    try:
+        import haiku  # noqa: F401  (installed for CP0.2)
+
+        out['haiku_import'] = 'ok'
+    except Exception as e:  # recorded, not fatal: CP0.2 may use Flax
+        out['haiku_import'] = repr(e)
+    return out
+
+
+def backends():
+    return {
+        'petsc_device': petsc_backend.device_type,
+        'petsc_scalar': str(petsc_backend.dtype),
+        'jax_device': str(jax_backend.device),
+        'jax_device_type': jax_backend.device_type,
+        'jax_dtype': jax_backend.dtype,
+        'torch_device': str(torch_backend.device),
+        'torch_dtype': str(torch_backend.dtype),
+    }
+
+
+class Exponential(nn.Module):
+    @nn.compact
+    def __call__(self, x, train=False):
+        a = self.param('a', lambda _: jnp.array(1.0, jnp.float64))
+        b = self.param('b', lambda _: jnp.array(0.0, jnp.float64))
+        return a * jnp.exp(b * x)
+
+
+def solve(func, x0, tao_type, name):
+    opts = PETSc.Options()
+    for key, value in OPTIONS.items():
+        opts[f'{name}_{key}'] = value
+    solver = create_solver(
+        func, solver_type='tao', tao_type=tao_type, max_steps=MAX_STEPS, prefix=f'{name}_'
+    )
+    solver.train(x0=x0)
+    tao = solver.tao
+    x = tao.getSolution()
+    params = solver.dm.params_from_vector(x)
+    result = {
+        'tao_type': tao.getType(),
+        'ksp_type': tao.getKSP().getType() if tao.getKSP() else None,
+        'vec_type': x.getType(),
+        'iterations': tao.getIterationNumber(),
+        'reason': int(tao.getConvergedReason()),
+        'loss': solver.dm.compute_objective(x),
+        'oracle_calls': {k: sum(v.values()) for k, v in solver.dm.oracle_log.items()},
+        'params': {k: np.asarray(func.to_numpy(v)).tolist() for k, v in params.items()},
+        'param_dtypes': sorted({str(v.dtype) for v in params.values()}),
+    }
+    solver.destroy()
+    return result
+
+
+def exponential_case(tao_type):
+    x = np.linspace(0.0, 2.0, 64)
+    loader = [(x, A * np.exp(B * x))]
+    model = FlaxModel(Exponential(), lambda p, t: jnp.mean((p - t) ** 2), loader, stochastic=False)
+    result = solve(model, model._state.params, tao_type, f'exp_{tao_type}')
+    result['gauss_newton'] = model.gauss_newton
+    result['error'] = max(abs(result['params']['a'] - A), abs(result['params']['b'] - B))
+    return result
+
+
+def torch_case():
+    c = torch.linspace(-1.0, 1.0, 10, device=torch_backend.device)
+    params = {'p': torch.zeros(10, device=torch_backend.device)}
+    func = TorchFunction(lambda q: ((q['p'] - c) ** 2).sum(), params)
+    result = solve(func, params, 'lmvm', 'torch_lmvm')
+    result['error'] = float(np.max(np.abs(np.array(result['params']['p']) - c.cpu().numpy())))
+    return result
+
+
+def main():
+    report = {'mode': 'cpu' if args.cpu else 'gpu', 'versions': versions()}
+    report['backends'] = backends()
+    report['cases'] = {t: exponential_case(t) for t in ('bntr', 'bnls', 'lmvm')}
+    report['cases']['torch_lmvm'] = torch_case()
+
+    device = 'host' if args.cpu else 'cuda'
+    failures = []
+    b = report['backends']
+    if b['petsc_device'] != device:
+        failures.append(f'PETSc device {b["petsc_device"]}, expected {device}')
+    if b['jax_device_type'] != ('cpu' if args.cpu else 'cuda'):
+        failures.append(f'JAX device {b["jax_device"]}')
+    if torch_backend.device.type != ('cpu' if args.cpu else 'cuda'):
+        failures.append(f'PyTorch device {b["torch_device"]}')
+    if b['petsc_scalar'] != 'float64' or b['jax_dtype'] != 'float64':
+        failures.append(f'precision {b["petsc_scalar"]}, {b["jax_dtype"]}')
+    for name, case in report['cases'].items():
+        if case['param_dtypes'] != ['float64']:
+            failures.append(f'{name}: parameters {case["param_dtypes"]}')
+        if not args.cpu and 'cuda' not in case['vec_type']:
+            failures.append(f'{name}: PETSc vector {case["vec_type"]}')
+        if not case['error'] <= TOL:
+            failures.append(f'{name}: |θ - θ*| = {case["error"]:.3e} > {TOL}')
+    report['failures'] = failures
+
+    with open(args.out, 'w') as f:
+        json.dump(report, f, indent=2)
+    print(json.dumps(report, indent=2))
+    print('SMOKE', 'FAILED' if failures else 'PASSED', report['mode'])
+    for line in failures:
+        print('  -', line)
+    sys.exit(1 if failures else 0)
+
+
+main()

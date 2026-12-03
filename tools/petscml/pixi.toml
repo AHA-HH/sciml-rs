@@ -1,0 +1,33 @@
+# PETScML's environment for the replication objective (D2): conda-forge, linux-aarch64,
+# CUDA 12. Top-level packages pinned exactly to the newest conda-forge builds on
+# 2026-12-03; pixi.lock pins the rest. Installed by vm_install_smoke.sh under ~/petscml.
+[workspace]
+name = "sciml-rs-petscml"
+channels = ["conda-forge"]
+platforms = ["linux-aarch64"]
+
+[system-requirements]
+cuda = "12"
+
+[dependencies]
+python = "3.12.*"
+cuda-version = "12.9.*"
+# A CUDA build of PETSc: with a host build PETScML puts JAX and PyTorch on the CPU.
+petsc = { version = "==3.26.2", build = "cuda12_real*" }
+petsc4py = "==3.26.2"
+mpich = "*"
+mpi4py = "==4.1.2"
+jax = "==0.12.1"
+jaxlib = { version = "==0.12.1", build = "cuda12*" }
+pytorch = { version = "==2.14.1", build = "cuda12*" }
+cupy = "==14.2.0"
+flax = "==0.12.12"
+optax = "==0.2.9"
+dm-haiku = "==0.0.17"
+dm-tree = "*"
+numpy = "*"
+scipy = "*"
+
+[pypi-dependencies]
+# Their latest commit (2024-11-04); installed, not vendored (GPL-3.0).
+petscml = { git = "https://gitlab.com/stefanozampini/petscml.git", rev = "a253a8bf774814938311bb1d03e6840b26b26f59" }

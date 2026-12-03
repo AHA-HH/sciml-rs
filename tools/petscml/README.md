@@ -1,0 +1,68 @@
+# PETScML's environment (replication objective)
+
+The Python side of the replication objective (`docs/design/petscml-replication.md`, D2):
+a locked environment with [PETScML](https://gitlab.com/stefanozampini/petscml) (Zampini et
+al., PASC '24) and the drivers that run its solvers on our problems. It stays outside the
+crate and CI; the crate imports nothing from here. PETScML is GPL-3.0, so this folder carries
+its own `LICENSE` (GPL-3.0); PETScML is installed from git, not copied into the repository.
+
+## What is pinned
+
+`pixi.toml` (conda-forge, `linux-aarch64`, CUDA 12) pins the top-level packages exactly, to
+the newest conda-forge builds on 2026-12-03; `pixi.lock` pins everything else, with hashes.
+
+| Package | Version | Build |
+| --- | --- | --- |
+| PETScML | `a253a8bf` (2024-11-04, its latest commit) | git |
+| PETSc, petsc4py | 3.26.2 | `cuda12_real` (f64), MPICH |
+| JAX, jaxlib | 0.12.1 | CUDA 12.9 |
+| PyTorch | 2.14.1 | CUDA 12.9 |
+| CuPy | 14.2.0 | |
+| Flax, Optax, DM-Haiku | 0.12.12, 0.2.9, 0.0.17 | |
+| mpi4py, Python | 4.1.2, 3.12 | |
+
+PETScML's own environment (`conf/conda-environment-cuda118.yml`) used JAX 0.4.21, CUDA
+11.8 and PETSc 3.21 on x86-64; those builds do not exist for the VM's aarch64, hence the
+newer stack (proposal R1). Conda-forge is the one channel with CUDA builds of PETSc,
+jaxlib and PyTorch for aarch64 that share one CUDA runtime.
+
+**PETSc must be a CUDA build.** PETScML puts JAX and PyTorch on the device PETSc reports
+(`petscml/runtime`): with a host PETSc both run on the CPU, whatever JAX finds. CuPy moves
+PETSc's CUDA vectors to and from the models by DLPack.
+
+## Setup and the smoke test (the VM)
+
+From a fresh login shell (not after `source ~/sciml-gpu.sh`: the script refuses to run
+inside a Spack environment), in the repository or a worktree of it:
+
+```sh
+bash tools/petscml/vm_install_smoke.sh 2>&1 | tee ~/sciml-rs/logs/cp0-1.log
+```
+
+It installs pixi 0.85.0 (SHA-256 checked) and the environment into `~/petscml/`
+(`PETSCML_ROOT` overrides): the manifest and lock, `.pixi/envs/default/`, the package
+cache and `logs/`. With `pixi.lock` present the install is `--locked`; without it the
+environment is solved on the VM and the new `~/petscml/pixi.lock` is committed here. The
+environment's interpreter is `~/petscml/.pixi/envs/default/bin/python`.
+
+`smoke.py` then runs on one GPU (`CUDA_VISIBLE_DEVICES`, default 0): y = a e^{bx} fitted
+to exact data (a = 2, b = −1.5) through PETScML's `FlaxModel`, with TAO's trust-region
+Newton (`bntr`) and line-search Newton (`bnls`), both on PETScML's Gauss–Newton Hessian
+product, and L-BFGS (`lmvm`); then `lmvm` on a quadratic through the PyTorch backend. Each
+must reach the known minimiser to 1e-8 (beyond f32). It asserts PETSc's device and vectors
+are CUDA, JAX and PyTorch are on the GPU, and everything is f64, and writes the versions
+and results to `~/petscml/logs/smoke-gpu.json`. If the GPU run fails, the script runs the
+CPU fallback (`--cpu`, D2) and exits 3.
+
+## Using PETScML
+
+The solver interface is `petscml.petsc.solver.create_solver(f, solver_type='tao',
+tao_type=..., max_steps=..., prefix=...)`, with TAO's options under the prefix
+(`-<prefix>tao_...`). PETScML's JAX model class is `FlaxModel` (`gauss_newton = True` by
+default), PyTorch's `TorchModel`.
+
+## Recorded runs
+
+| Date | Machine | Mode | Result |
+| --- | --- | --- | --- |
+| (pending) | VM, 2× A100 | GPU | |
