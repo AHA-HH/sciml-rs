@@ -31,6 +31,8 @@ use burn::{
     tensor::{Int, TensorData},
 };
 
+use super::{bias_corrections, ema};
+
 #[cfg(test)]
 mod tests;
 
@@ -145,17 +147,12 @@ impl Optimizer for Soap {
 
         let grad_rot = project(grad.clone(), &state.factors, false);
         state.step += 1;
-        state.moment_1 = state
-            .moment_1
-            .mul_scalar(b1)
-            .add(grad.clone().mul_scalar(1.0 - b1));
-        state.moment_2 = state
-            .moment_2
-            .mul_scalar(b2)
-            .add(grad_rot.square().mul_scalar(1.0 - b2));
+        state.moment_1 = ema(state.moment_1, grad.clone(), b1);
+        state.moment_2 = ema(state.moment_2, grad_rot.square(), b2);
 
-        let t = state.step as i32;
-        let step_size = lr * (1.0 - b2.powi(t)).sqrt() / (1.0 - b1.powi(t));
+        // the reference's order: lr · √(1 − β₂ᵗ), then / (1 − β₁ᵗ)
+        let (c1, c2) = bias_corrections(b1, b2, state.step);
+        let step_size = lr * c2 / c1;
         let moment_1_rot = project(state.moment_1.clone(), &state.factors, false);
         let normalised = moment_1_rot.div(state.moment_2.clone().sqrt().add_scalar(c.epsilon));
         let direction = project(normalised, &state.factors, true);

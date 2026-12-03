@@ -13,11 +13,14 @@ mod parity_common;
 
 use burn::prelude::*;
 use fno::*;
+use fno_map::{block_defaults, leak, lift_defaults, to_channels_first, to_channels_last};
 use ndarray::{ArrayD, IxDyn};
-use parity_common::{D3_F32, MapEntry, Precision::F32, Take, rel_max_error, take};
+use parity_common::{
+    D3_F32, Fixture, MapEntry, Precision::F32, Take, check_d3, load_into, rel_max_error, take,
+};
 use sciml_rs::neural_operators::{
     layers::{norm::NormKind, skip::SkipKind},
-    models::fno::{Activation, BlockMlpConfig, PositionalEmbedding},
+    models::fno::{Activation, BlockMlpConfig, FNOConfig, PositionalEmbedding},
 };
 
 /// `FNO(n_modes=(4, 4, 4), 2 → 1, hidden 4, n_layers=2)` on (2, 2, 8, 6, 5).
@@ -339,6 +342,82 @@ fn swapped_corners_fail_parity() {
         "conv.0.weights_im.1",
     );
     let (y, mut fixture) = loading.run();
+    let err = rel_max_error(y, &fixture.output());
+    assert!(err > D3_F32, "swapped corners went unnoticed: {err:.3e}");
+}
+
+/// The preset `FNOConfig::with_neuralop_defaults` is the test helpers' defaults (the block's,
+/// the lifting's, the bias), which `parity_fno_blocks` and `parity_embeddings` still use.
+#[test]
+fn neuralop_preset_is_the_helpers_defaults() {
+    let c = FNOConfig::new(vec![4, 4], 1, 1);
+    let helpers = lift_defaults(block_defaults(c.clone())).with_conv_bias(Some(true));
+    assert_eq!(c.with_neuralop_defaults().to_string(), helpers.to_string());
+}
+
+// Library CM1.8a: arm A's 2.0.0 side (`generate.py`'s `CrateFNO`) is the crate's default FNO.
+
+/// `generate.py`'s `CrateFNO` names to the crate's default `FNO<4>` paths, `n_layers` layers:
+/// the legacy layer's corners in the crate's order (2D), the 1×1 skips `ws` as `w`.
+fn crate_fno_map(n_layers: usize) -> Vec<MapEntry> {
+    let mut m = Vec::new();
+    for fc in ["fc0", "fc1", "fc2"] {
+        m.push((
+            leak(format!("{fc}.weight")),
+            leak(format!("{fc}.weight")),
+            Take::Transposed,
+        ));
+        m.push((
+            leak(format!("{fc}.bias")),
+            leak(format!("{fc}.bias")),
+            Take::Whole,
+        ));
+    }
+    for l in 0..n_layers {
+        for c in 0..2 {
+            let from = leak(format!("convs.{l}.weight.{c}.tensor"));
+            m.push((from, leak(format!("conv.{l}.weights_re.{c}")), Take::Re));
+            m.push((from, leak(format!("conv.{l}.weights_im.{c}")), Take::Im));
+        }
+        for p in ["weight", "bias"] {
+            m.push((
+                leak(format!("ws.{l}.{p}")),
+                leak(format!("w.{l}.{p}")),
+                Take::Whole,
+            ));
+        }
+    }
+    m
+}
+
+/// `fno2d_crate_f32` loaded through `map` into the crate's default FNO of its configuration
+/// (modes [4, 4], 1 → 1, hidden 8, 2 layers): its output, channels first, and the fixture.
+fn crate_fno_output(map: &[MapEntry]) -> (Tensor<4>, Fixture) {
+    let device = Device::default();
+    let mut fixture = Fixture::open_as("fno2d_crate", F32);
+    let mut model = FNOConfig::new(vec![4, 4], 1, 1)
+        .with_hidden_channels(8)
+        .with_n_layers(2)
+        .init::<4>(&device);
+    load_into(&mut model, &mut fixture, map, &[]);
+    let x = to_channels_last(fixture.input::<4>(&device));
+    (to_channels_first(model.forward(x)), fixture)
+}
+
+/// Arm A of CM1.8 trains the crate's FNO in 2.0.0 as `CrateFNO`: the two agree within D3.
+#[test]
+fn fno2d_crate_matches_crate_fno() {
+    let (y, mut fixture) = crate_fno_output(&crate_fno_map(2));
+    check_d3(y, &mut fixture);
+}
+
+/// The control: layer 0's corners loaded into each other's places break the f32 bound.
+#[test]
+fn fno2d_crate_swapped_corners_fail_parity() {
+    let mut map = crate_fno_map(2);
+    swap_targets(&mut map, "conv.0.weights_re.0", "conv.0.weights_re.1");
+    swap_targets(&mut map, "conv.0.weights_im.0", "conv.0.weights_im.1");
+    let (y, mut fixture) = crate_fno_output(&map);
     let err = rel_max_error(y, &fixture.output());
     assert!(err > D3_F32, "swapped corners went unnoticed: {err:.3e}");
 }

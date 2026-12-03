@@ -5,6 +5,7 @@
 
 mod flex_f64;
 // Each test binary uses part of the shared harness.
+#[allow(dead_code)]
 mod parity_adamw_common;
 #[allow(dead_code)]
 mod parity_common;

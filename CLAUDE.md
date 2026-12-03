@@ -31,6 +31,13 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   log docs/optimisers/progress.md; reading notes docs/optimisers/references.md.
   Constraint 1: every existing output, Adam and Gauss–Newton included, stays bit for bit
   identical.
+- Objective replication (PETScML's FNO results, Burgers 1D then Navier–Stokes, for REF,
+  TR-GN, LS-GN and L-BFGS in their own library, and why their second-order solvers
+  plateau): proposal docs/design/petscml-replication.md (draft 0.1, 2026-12-03; D0–D8
+  signed off 2026-12-03); milestones P0–P4, tasks `CP<m>.<n>`, decisions in
+  docs/replication/roadmap.md; log docs/replication/progress.md. Python in
+  `tools/petscml/` (GPL-3.0, outside the crate and CI). Constraint 1: every existing output
+  stays bit for bit identical.
 - Objective 2D (everything below; phases in docs/poisson2d/).
 - Current phase: none planned after Phase 10. Candidates: an optimiser comparison
   (L-BFGS, SOAP; more GN seeds at μ = 0 and a long Adam run, post-Phase 10) and the 3D
@@ -226,14 +233,20 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   the uncorrected √v, the decay after the update; complex weights per part, as `weights_re`
   and `weights_im` are two parameters), `NeuralopAdamWState`; parity
   `tests/parity_adamw*.rs`. The trainer builds it for `OptimizerConfig::NeuralopAdamW`.
+  Since CM1.7b 2.0.0's GaLore options, `galore: Option<AdamWGaLoreConfig>` (`params`, path
+  substrings: `init` adds a `with_group` of `build_galore`'s optimiser; `rank`,
+  `update_proj_gap`, `scale`, `refresh`; an `Option` so CM1.7a configs load); the moments in the low-rank space, the factors in the
+  state's record; a real projector per part of a complex weight. `optim/mod.rs`: `ema` and
+  `bias_corrections`, shared with SOAP bit for bit (CM1.7b F1).
 - `optim/galore.rs` (library CM3.6a, real tensors of any rank; CM3.6b complex ones; imports
   nothing from `models/` or `training/`): 2.0.0's `TensorGaLoreProjector<D, T>` (`T` a
   `Tensor<D>` or a `ComplexTensor<D>`, through the sealed `GaLoreTensor`; `TensorGaLoreConfig`,
   `GaLoreRank`; factors computed once, on the first `project`, as 2.0.0), `tucker_factors`
   (tensorly's HOOI, Burn's host `svd`, `svd_flip` signs; `SVD_SWEEPS` in `optim/mod.rs`;
   complex: a host f64 Jacobi SVD on `num-complex`, gesdd's phase, then tensorly's sgn rule); tests in
-  `galore/tests.rs`, parity in `tests/parity_galore*.rs`. Nothing calls it yet (the wiring
-  into an AdamW: `docs/operators/tasks/CM3.6a.md`).
+  `galore/tests.rs`, parity in `tests/parity_galore*.rs`. Since CM1.7b `TensorGaLoreConfig`
+  is a Burn `Config` with the refresh as its field `refresh` (`with_refresh` retired),
+  `init_with` (saved factors) and `into_factors`; `NeuralopAdamW` uses it.
 - `runs` (`RunDir`, `EpochMetrics`, `RunCosts`) owns the run directory:
   `create(root, name)`, `save_configs`, `append_metrics` (the only `metrics.csv` writer,
   one row per epoch, with `epoch_time_s` since Phase 5 T4; old five-column files still
@@ -245,7 +258,7 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   CO2.1), `truncate_metrics`, and since Phase 10 T3
   `append_gn_step` (`gn_steps.csv`, `GnStepRecord`, the only writer), `truncate_gn_steps`
   and `gn_passes`; since CO2.1 `append_lbfgs_step` (`lbfgs_steps.csv`, `LbfgsStepRecord`),
-  `truncate_lbfgs_steps` and `lbfgs_passes`; `open(dir)`, `load_model::<M>`, `model_config`,
+  `truncate_lbfgs_steps` and `lbfgs_passes`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`); `open(dir)`, `load_model::<M>`, `model_config`,
   `training_config`, `data_config::<C>`, `normalizers()`, `costs()`, `metrics()`, `artifacts()` (the files the MLflow export uploads). Run-file names appear
   nowhere else; examples pass `CARGO_MANIFEST_DIR/runs` as the root.
 - `tracking/` (behind `mlflow`, Phase 8 T1): `export_requests` (pure: a Poisson
@@ -271,7 +284,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   rank (the `_nd` twins merged, as `Transfers::to_uniform`, `to_cheb`, `to_uniform_all`).
 - `src/neural_operators/pde/poisson/` (behind `datagen`): `collocation`
   (`CollocationSolver`, solver A, fast diagonalisation; `CollocationSolver3d`, A3, its 3D
-  form, laplace3d CL2.1); `sparse` (`SparseSolver`, solver C, Q1 + unpreconditioned CG,
+  form, laplace3d CL2.1; its `solve_laplace`, Δu = 0 with u = g by the discrete lifting, CL5.1b);
+  `sparse` (`SparseSolver`, solver C, Q1 + unpreconditioned CG,
   validation oracle, test-only); `manufactured` (test-only fixtures).
 - `pde/poisson/grf3d` (3D laplace3d CL3.1): the 3D GRF, α = 3, ChaCha8 stream 3, separable
   evaluation; shares `grf::{TAU, K_MAX, sine_basis}`.
@@ -344,6 +358,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
   `GN_*` variables over each example's `Literals`), `session` (new run or `--resume`),
   `run_costs`; every item must be used by all four (no `dead_code` allows).
+  `examples/predict/poisson_score.rs` (library CM1.8a) is no example either: the scoring tail
+  (`poisson_errors`, `evaluate`, `errors.json`) that `predict_poisson` and `poisson_parity`
+  include with `#[path]`.
 - `datasets/` (.mat files and `datasets/poisson/`, see `datasets/README.md`) and `runs/` are
   git-ignored.
 - `Cargo.lock` is committed: CI builds from it, so a yanked dependency (e.g. `zip 6.0.0`)
@@ -466,6 +483,12 @@ than trusting prose when checking how an API behaves.
   `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP on Adam's batch and cosine (the
   `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`,
   `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`)
+- Training parity with 2.0.0 (library CM1.8): `train_poisson` takes `FNO_PRESET=neuralop`
+  (`FNOConfig::with_neuralop_defaults`, run name `_neuralop`) and `OPTIMIZER=neuralop-adamw`
+  (`_nadamw`); `cargo run --release --example poisson_parity -- export <out.npz> | predict
+  <run_dir> | score <run_dir>` (the baseline's data for Python; a crate run's predictions;
+  `predictions.npz` scored by `poisson_errors` into `errors.json`); the Python side in
+  `tools/parity/train/` (its own uv lock, CUDA torch on Linux)
 - Export run directories to a local MLflow server (Phase 8 T1; server: `mlflow server
   --host 127.0.0.1 --port 5001 --backend-store-uri sqlite:///$HOME/mlflow/mlflow.db
   --artifacts-destination $HOME/mlflow/artifacts`, see `README.md`):
@@ -488,6 +511,10 @@ than trusting prose when checking how an API behaves.
   `EPOCHS` overrides 500; `--resume runs/<run_dir>` as in 2D):
   `cargo run --release --example train_poisson3d [--features metal] [-- [<padding>] [<n>] [<s>] [<seed>]]`,
   then `cargo run --release --example predict_poisson3d [--features metal] -- runs/<run_dir>`
+- Plateau table and four-axis plots (replication CP0.3) over run directories from both code
+  bases (ours, and `tools/petscml/`'s shared layout): `cargo run --release --example
+  replication_plots -- <out.md> [<label>=]runs/<run_dir> ...` (plots `<stem>_test.png`,
+  `<stem>_loss.png` beside it)
 - Phase 5 comparison table and plots from evaluated Poisson runs (mean and min–max over
   seeds per (padding, s); plots `<stem>_*.png` beside the table, skipped without gnuplot):
   `cargo run --release --example poisson_matrix -- docs/poisson2d/phase5/results.md runs/<run_dir> ...`;

@@ -260,6 +260,22 @@ pub struct FNO<const R: usize> {
 }
 
 impl FNOConfig {
+    /// `self` with `neuraloperator` 2.0.0's `FNO` defaults for every option its forward
+    /// depends on (library CM1.8a): GELU, the linear FNO skip, the channel MLP of expansion
+    /// 0.5 with a soft-gating skip, lifting and projection ratios 2, the grid on the unit
+    /// square ([`GridEmbeddingNd::unit`]) and the convolution's bias. The modes, widths,
+    /// layer count and initialisation are left as they are.
+    pub fn with_neuralop_defaults(self) -> Self {
+        let d = self.modes.len();
+        self.with_activation(Some(Activation::Gelu))
+            .with_fno_skip(Some(SkipKind::Linear))
+            .with_channel_mlp(Some(BlockMlpConfig::new()))
+            .with_lifting_channel_ratio(Some(2.0))
+            .with_projection_channel_ratio(Some(2.0))
+            .with_positional_embedding(Some(PositionalEmbedding::GridNd(GridEmbeddingNd::unit(d))))
+            .with_conv_bias(Some(true))
+    }
+
     /// Builds an `FNO<R>` on `device`, with freshly initialised weights.
     ///
     /// # Panics

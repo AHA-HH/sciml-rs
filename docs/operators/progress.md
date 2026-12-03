@@ -1002,3 +1002,78 @@ template:
 - FNO: no FNO code touched; `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (683a248).
 - Matrix: `AdamW` row.
 - Follow-ups: CM1.7b (F1 in its line).
+
+## 2026-12-03: CM1.7b AdamW's GaLore options
+- Done: 2.0.0's GaLore options inside `NeuralopAdamW`: `NeuralopAdamWConfig::galore`, an
+  `Option<AdamWGaLoreConfig>` (`params`, Burn path substrings, a `with_group` of
+  `build_galore`'s optimiser; `rank`, `update_proj_gap` 50, `scale`, `refresh`); the gradient
+  projected at the step count, the moments in the low-rank space, `project_back` of
+  m / (√v + ε), then the update and the decay; the factors in the state's record. CM3.6c F4:
+  `TensorGaLoreConfig` is a Burn `Config` with `refresh` (the projector's `with_refresh`
+  retired), plus `init_with` and `into_factors`. F1: `optim::{ema, bias_corrections}`, shared
+  with SOAP where the bits agree; the step size, g² and the decay stay each optimiser's own.
+  Generator: `adamw_galore_{f32,f64}`.
+- Tests: parity over 5 steps, f32 tensor4 3.6e-8 and fraction 1.2e-7, matrix 8.3e-6 (metal 1.3e-5)
+  against 2.0.0's f64 run, bounded by 2.0.0's own f32 run's 1.4e-5 (question 2: the step-1 core is diagonal up to
+  round-off, which Adam's normalisation amplifies near ε); f64 ≤ 2.5e-14. Complex weight by
+  parts within D3 of 2.0.0 on the parts; 1.6e-2 from 2.0.0's complex projector (control).
+  Unit: a GaLore step against project → Adam → project_back by hand (bit for bit); selection
+  by path (`b` bit for bit as without GaLore); the refresh; a record round trip; a CM1.7a
+  config loads.
+- Found and fixed: Burn's `Config` gives a missing non-`Option` field no default, so the
+  first form (five flat `galore_*` fields) broke loading a CM1.7a config; now one `Option`.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, datagen `--all-targets`),
+  `cargo test`, `cargo test --features datagen`, `cargo doc`, the generator's `--check`,
+  `--features metal` for the AdamW parity and unit tests (the matrix f32 case 1.3e-5, over D3: question 2); the FNO dumps and a throwaway
+  probe of SOAP's and `NeuralopAdamW`'s trajectories, identical bytes to `main`.
+- Decisions (the author, 2026-12-03): question 1 signed off, (A) each part projected
+  separately, 2.0.0's complex projector its own task; question 2 signed off, the
+  implemented bound accepted, as CM1.6c's ridge case. `NeuralopAdamW`'s step size switched
+  to 2.0.0's order, (lr · √c₂) / c₁, in this PR: the f64 step size differs by one rounding on ~6 % of steps, so CM1.7a's f64
+  bits can change by an ulp; the probe's f32 bytes (SOAP, `correct_bias` on and off) and
+  the CM1.7a parity errors are unchanged; no stored run or dump used it.
+- Review: plan review FAIL on the plan's by-hand step test (written) and the matrix case
+  (question 2); a wrong comment on 2.0.0's step-size order corrected (a follow-up in
+  CM1.7b's line). Code quality APPROVE with findings: F2 (one GaLore source), F3
+  (`bias_corrections`' order), F4 (`map_while`), F5 in part fixed; F1 (flat options) kept,
+  2.0.0's names and gap default; F6 the harness's pattern; F1's bits are guarded by a probe,
+  not CI (no golden bits).
+- FNO: no FNO code touched; `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (aeee481).
+- Matrix: `AdamW`, `TensorGaLoreProjector` rows.
+- Follow-ups: none (the step-size order done in this PR).
+
+## 2026-12-03: CM1.8a The parity harness for training
+- Done: `FNOConfig::with_neuralop_defaults` (2.0.0's `FNO` defaults for every option its
+  forward depends on; the parity fixtures' `defaults` now call it). `train_poisson`:
+  `OPTIMIZER=neuralop-adamw` (`NeuralopAdamW` at 2.0.0's defaults, `WEIGHT_DECAY` its decay,
+  run name `_nadamw`) and `FNO_PRESET=neuralop` (`_neuralop`). `poisson_parity` (`export`,
+  `predict`, `score`), `score` and `predict_poisson` on one scoring function
+  (`examples/predict/poisson_score.rs`). `generate.py`'s `CrateFNO` (the crate's default FNO
+  from 2.0.0's legacy convolution and torch layers) and its fixture `fno2d_crate_f32`.
+  `tools/parity/train/`: a uv project (torch 2.9.0+cu128 on Linux aarch64, PyPI's on macOS,
+  everything else at `tools/parity/uv.lock`'s versions), `train_poisson.py` (arms a and b),
+  `summarise.py` (the report's table and verdict). Plan corrections in the plan's
+  "Implementation notes" (the loss is the batch sum; arm A's 2.0.0 side is `CrateFNO`).
+- Tests: `fno2d_crate_matches_crate_fno` (2.7e-7, D3) and its control (swapped corners);
+  `neuralop_preset_is_the_helpers_defaults`; the whole `parity_fno` family through the
+  preset. Smoke (Mac, 2 epochs, all four runs): `current_lr` columns identical; `score`
+  equals `predict_poisson`'s `errors.json` but for `device` and `backend_features`;
+  `predict_poisson`'s own `errors.json` unchanged by the refactor.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, datagen `--all-targets`),
+  `cargo test` and `--features datagen` (1,487 passed), `cargo doc`, `generate.py --check`
+  (every fixture "same"), `uv lock --check` in `tools/parity/train`; `--features metal` not
+  run (no backend code touched); the Linux CUDA install untested (CM1.8b's setup step).
+- Decisions: questions for sign-off: 1, the batch-sum loss (the crate's objective) for both
+  libraries; 2, arm B's initialisation differs by library (crate initialisers in the crate,
+  2.0.0's in 2.0.0). Answered by the author 2026-12-03 (after #214's merge): 1, the batch
+  sum (`LpLoss` `Reduction::Sum`) signed off, CM1.8b to confirm 2.0.0's `LpLoss` reduction
+  from its source; 2, option (B): 2.0.0's initialisation as a `SpectralInit` variant in a
+  small task before CM1.8b (CM1.8c).
+- Review: plan review PASS (advisories A1–A4, A6 fixed; A5, the string search for the
+  device, kept). Code quality APPROVE with findings: F1 (one scoring path), F2, F3 (summarise
+  rejects runs that are neither arm), F5 (a test pins the preset to the helpers), F6, F7
+  fixed; F4 (the `_nadamw` tag by `matches!`) left.
+- FNO: no FNO forward or trainer code changed; `fno_bit_identity`'s four dumps `cmp` equal
+  to `main`'s (d80a750).
+- Matrix: unchanged (the `FNO` row's training-parity column is CM1.8b's).
+- Follow-ups: CM1.8c (its line), then CM1.8b (its line).

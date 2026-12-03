@@ -1,0 +1,8 @@
+{
+  "training_time_s": 3.5,
+  "peak_gpu_memory": "120 MiB",
+  "oracle_calls": 13.5,
+  "forward_passes": 30,
+  "backward_passes": 12,
+  "optimisation_steps": 3
+}

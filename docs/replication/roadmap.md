@@ -1,0 +1,203 @@
+# PETScML replication roadmap
+
+The tasks of `docs/design/petscml-replication.md` (draft 0.1), Section 10, in the order they
+are taken. The proposal is the full record: where a task's *Done when* and the proposal
+differ, the proposal wins. Progress is logged in `docs/replication/progress.md`; each task's
+plan is `docs/replication/tasks/<ID>.md`, written when it starts; each milestone's gate
+report is `docs/replication/gates/<milestone>.md`; results in `docs/replication/results/`.
+
+Status: **P0 runnable.** Draft 0.1 written 2026-12-03 and signed off the same day (D0–D8 as
+recommended, the author). CP0.1 and CP0.3 can start at once (CP0.1 on the VM at the author's
+go, CP0.3 on the Mac). CP0.3 done 2026-12-03 (`replication_plots`, the plateau
+statistic; G0 seed 42 stalls 3 steps at the zero level, A1 none); next CP0.1, then CP0.2,
+which writes the shared layout's exact columns recorded below.
+
+## How to read this file
+
+- `- [ ]` is open, `- [x]` done. The tick is part of the task's own pull request, so a task
+  counts as done once that PR is merged into `main`.
+- A task is **runnable** when it is open, has no branch or open PR, and everything in its
+  *Needs* is done: the tasks ticked on `main`, the decisions signed off in the table below.
+  Every task also needs **D0**.
+- `/next-task` (`.claude/skills/next-task`) takes the first runnable task in the order of
+  this file unless the author names one; `/milestone-gate` closes a milestone by writing
+  its gate report and changing its `**Gate:**` line to `**Gate (closed <YYYY-MM-DD>):**`.
+- A task too big for one reviewable PR is split here into lettered sub-tasks (CP0.2a,
+  CP0.2b), each with its own *Done when* and *Needs*, before it starts.
+- Task IDs are `CP<milestone>.<n>`; milestones are P0–P4; branches `replication/<id>`.
+  Always name the objective with the number in prose elsewhere ("replication CP1.1").
+- *Needs* may name another objective's task by its ID (`CO1.3` is the optimisers
+  objective's); it is met when ticked on `main` in that objective's roadmap.
+- *Machines* names what a task's runs need besides the Mac. Every VM step runs at the
+  author's go. *Sign-off* marks a task whose PR ends with questions for the author.
+- **Constraint 1** applies to every task: every existing output stays bit for bit
+  identical (proposal §1.5). Python lives in `tools/petscml/`, outside the crate and CI,
+  with its own GPL-3.0 licence file; the crate imports nothing from it.
+- **The shared run layout** (proposal §4, §8): every run, from either code base, is a run
+  directory with `train_cfg.json` (solver and settings), `metrics.csv` (one row per epoch:
+  epoch, train loss, test metric, time), `steps.csv` (one row per optimiser step, the
+  columns of `gn_steps.csv` where they exist, plus `delta`, `nu`, `alpha`, `backtracks`,
+  `oracle_calls`, `test_metric`, `output_norm_ratio`; empty where a solver has no such
+  quantity) and `costs.json` (time, peak device memory, oracle calls by PETScML's rule,
+  passes). CP0.2 writes it from Python; CP0.3 reads it in Rust. A change to it is made in
+  both and recorded here. **Exact columns** (CP0.3, 2026-12-03; `RunCurve`'s docs):
+  `metrics.csv` is `epoch,train_loss,train_metric,test_metric,epoch_time_s` (loss eq. 6,
+  metrics eq. 7; a full-batch step is an epoch); `steps.csv` is read by column name and
+  needs `epoch` and `oracle_calls` (that step's), the other columns as listed above, empty
+  where none; `costs.json` has `training_time_s`, `peak_gpu_memory` (`"<n> MiB"`),
+  `oracle_calls`, `forward_passes`, `backward_passes`, `optimisation_steps`. A run with
+  `steps.csv` is read as this layout. Our runs' oracle calls follow CO1.3's rule (objective
+  evaluations not counted) until CP2.4 adds them (the author, 2026-12-03).
+
+## Decisions
+
+The proposal's Section 12. A decision is recorded here when the author takes it:
+`signed off <YYYY-MM-DD>: <the answer as given>`.
+
+| ID | Decision | Proposal's recommendation | Prepared by | Needed by | Status |
+| --- | --- | --- | --- | --- | --- |
+| D0 | This proposal as the plan of record | draft 0.1 | – | every task | signed off 2026-12-03: as recommended |
+| D1 | Objective name and IDs | "replication", P0–P4, `CP<m>.<n>`, `docs/replication/` | – | every task | signed off 2026-12-03: as recommended |
+| D2 | Their environment | their latest commit; newest JAX and PETSc that install on the VM's aarch64 with CUDA, locked; CPU for Burgers if the GPU stack fails | – | CP0.1 | signed off 2026-12-03: as recommended |
+| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP4.2 | signed off 2026-12-03: as recommended |
+| D4 | Seeds | P1 one shared initialisation; P2's ablations at that seed; the published setting at seeds 42–44 | – | CP1.1, CP2.1 | signed off 2026-12-03: as recommended |
+| D5 | Plateau thresholds and run caps | from the first step with test metric ≤ 1.1 to the first below 0.5; each run capped where its curve ends in their figure, or 24 h | – | CP0.3, CP1.1 | signed off 2026-12-03: as recommended |
+| D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended |
+| D7 | Our Navier–Stokes Gauss–Newton batch | from a memory probe; full batch if it fits | CP4.4 | CP4.4 | signed off 2026-12-03: as recommended (the batch itself is CP4.4's to propose) |
+| D8 | VM priority | P1–P2 before optimisers CO1.4 | – | – | signed off 2026-12-03: as recommended |
+
+## P0: Setup
+
+**Gate:** PETScML's library runs on the VM in f64 (GPU, or CPU recorded as the fallback);
+the Burgers driver reproduces §4.1.1's model (549,569 parameters) and writes the shared run
+layout for all four solvers; seconds per step measured for each; the plot and plateau
+example reads both code bases.
+
+- [ ] **CP0.1 Their environment.** `tools/petscml/`: a locked environment (D2) with
+  PETScML at its latest commit (`gitlab.com/stefanozampini/petscml`, installed, not
+  vendored), petsc4py, JAX with CUDA, DM-Haiku, Optax and PyTorch; its own `LICENSE`
+  (GPL-3.0) and a `README.md` (versions, setup, how to run), as `tools/parity/`. Installed
+  on the VM in its own environment under the home directory, never inside the Spack
+  environment that `~/sciml-gpu.sh` activates. *Done when:* a smoke script solves a small
+  nonlinear least-squares problem with TAO's trust-region and line-search Newton (with a
+  Gauss–Newton Hessian) and L-BFGS through PETScML's `createSolver`, in f64 on the GPU,
+  and its result matches the known minimiser; the versions are recorded; the fallback taken,
+  if any, is stated. *Needs:* D2. *Machines:* the VM.
+- [ ] **CP0.2 The Burgers driver.** `tools/petscml/burgers_fno.py`, to proposal §2.1: Li
+  et al.'s `burgers_data_R10.mat` at s = 128, 1,000 train and 100 test pairs; the FNO in
+  DM-Haiku (dense 64, 4 Fourier layers, 16 modes, width 64, dense 128, GELU), its parameter
+  count asserted at 549,569; eq. 6's loss, eq. 7's metric; REF (Optax AdamW, weight decay
+  1e-4, batch 20, lr 1e-3 halved every 100 epochs) and TR-GN, LS-GN and L-BFGS at §2.1's
+  settings, f64, full batch, one shared initialisation from a seed; a monitor writing the
+  shared run layout every step, with the output norm ratio ‖ŷ‖ / ‖y‖ on the test set. *Done
+  when:* on the VM, 10 steps (REF: 2 epochs) of each solver write complete run
+  directories; seconds per step and peak memory per solver are recorded (P0's timing
+  probe, proposal R3). *Needs:* CP0.1. *Machines:* the VM.
+- [x] **CP0.3 Plots and the plateau statistic.** Done 2026-12-03:
+  `docs/replication/results/CP0.3.md`. A Rust example, `replication_plots`, over
+  run directories from both code bases (the shared layout, and our existing `metrics.csv`,
+  `gn_steps.csv`, `costs.json`): loss and test metric against epochs, optimiser steps,
+  oracle calls and wall clock, best so far as PETScML draw it; and a table per run of the
+  plateau (D5: steps and seconds from the first step with test metric ≤ 1.1 to the first
+  below 0.5, or "none"), best and final test metric, time and memory. Oracle calls for our
+  runs by PETScML's rule (objective 1, gradient 2, GN product 2, scaled by batch fraction),
+  beside our passes. *Done when:* unit tests of the plateau statistic (a curve that never
+  reaches 1.1, one that never falls below 0.5, one that starts below 0.5) and of the
+  layout reader on a fixture directory; the table and plots for CO1.3's G0 and A1 runs on
+  seed 42 in the PR. *Needs:* CO1.3. *Machines:* the Mac.
+
+## P1: Burgers in their code
+
+**Gate:** D3's verdict for REF, TR-GN, LS-GN and L-BFGS on Burgers; the plateau seen or
+not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every solver.
+
+- [ ] **CP1.1 The four solvers at the published setting.** Each solver once, from one
+  shared initialisation (D4), f64, full batch, to the end of its curve in Fig. 1 (REF about
+  500 epochs, TR-GN and LS-GN about 500, L-BFGS about 10⁴) or 24 h (D5). *Done when:*
+  `docs/replication/results/CP1.1.md`: best and final test metric against proposal §2.2
+  (D3's verdict per solver), the plateau statistic, steps, oracle calls, time and memory;
+  the four-axis plots; on a miss, data, model and settings checked first and the gap
+  reported. *Needs:* CP0.2, CP0.3, D3, D4, D5. *Machines:* the VM. *Sign-off:* D3's verdict
+  where a solver misses.
+- [ ] **CP1.2 The hybrid.** REF for k epochs, then TR-GN, LS-GN and L-BFGS from REF's
+  weights, at the k values of Fig. 2 (read from the figure in the task's plan). Also the
+  first test of H7: a plateau that disappears after a few REF epochs points to the
+  zero-output saddle. *Done when:* `docs/replication/results/CP1.2.md`: best test metric
+  and plateau per (solver, k) against Fig. 2. *Needs:* CP1.1. *Machines:* the VM.
+
+## P2: The plateau
+
+**Gate:** a verdict per hypothesis H1–H7 (proposal §5): cause, contributes, or ruled out,
+each from its ablation; our Gauss–Newton set beside theirs on the four axes; the questions
+only P3 can answer, listed (or none, and P3 closes empty).
+
+- [ ] **CP2.1 Seeds and the zero-output level.** The published setting of TR-GN, LS-GN and
+  L-BFGS at seeds 42–44 (D4), with the output norm ratio and the projection layer's weight
+  norm per step. *Done when:* the plateau's spread across seeds (H6's initialisation part)
+  and whether every plateau sits at ‖ŷ‖ / ‖y‖ near 0 (H7's evidence), in
+  `docs/replication/results/CP2.1.md`. *Needs:* CP1.1. *Machines:* the VM.
+- [ ] **CP2.2 The globalisation ablations (H1–H3).** One factor at a time from the
+  published setting, at CP1.1's seed: TR-GN with δ₀ ∈ {0.2, 2, 10} and the radius cap 10
+  against 10³; LS-GN with ν₀ ∈ {0.9, 0.1, 0.01}; L-BFGS with history 30 against 5 and the
+  initial scaling varied. *Done when:* the plateau statistic per ablation, the per-step
+  evidence named in proposal §5 (boundary hits, CG iterations and ν, step lengths), and the
+  verdicts H1–H3, in `docs/replication/results/CP2.2.md`. *Needs:* CP1.1. *Machines:* the
+  VM.
+- [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
+  scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
+  at a few steps, by Lanczos on PETScML's operator); TR-GN in f32. *Done when:* the
+  verdicts H5–H7 with CP1.2's and CP2.1's evidence, in `docs/replication/results/CP2.3.md`.
+  *Needs:* CP1.2, CP2.1. *Machines:* the VM.
+- [ ] **CP2.4 Ours beside theirs (H4).** Our G0 (CO1.3) re-plotted with theirs on the four
+  axes, our λ ramp against their radius ramp, and runs of our G0 at seeds 42–44 to TR-GN's
+  step count in Fig. 1 (about 500 steps) where CO1.3's runs stop sooner. *Done when:* the
+  comparison table (plateau, best test metric, steps, time, memory, both code bases) and
+  H4's verdict, in `docs/replication/results/CP2.4.md`. First, our runs' oracle calls in
+  `RunDir::curve` by PETScML's whole rule, objective evaluations included (each ρ check
+  and backtracking trial of a Gauss–Newton step, 1 × B/N; signed off 2026-12-03 on CP0.3's
+  PR: our oracle calls counted by PETScML's rule, objective evaluations included, folded
+  into CP2.4), with the fixture test updated. An L-BFGS run of ours, if one is
+  set beside theirs, needs its oracle count defined in `RunDir::curve` first (CP0.3 refuses
+  them). *Needs:* CP0.3, CP1.1.
+  *Machines:* the VM.
+
+## P3: Their solvers in Rust (conditional)
+
+**Gate:** the questions P2's gate listed, answered; or P3 closed empty if there were none.
+
+- [ ] **CP3.1 P3's tasks.** From P2's gate report: either the tasks of P3 (a trust-region
+  and a line-search globalisation for our Gauss–Newton step, beside the LM damping, as new
+  configuration variants that leave today's path bit for bit identical; their runs) added
+  here with *Done when* and *Needs*, or P3 closed with "no open questions". *Done when:*
+  this roadmap updated and the author's sign-off. *Needs:* P2's gate. *Machines:* the Mac.
+  *Sign-off:* P3's scope.
+
+## P4: Navier–Stokes
+
+**Gate:** D3's verdict for the four solvers on Navier–Stokes; the plateau measured, with
+P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
+
+- [ ] **CP4.1 Navier–Stokes data and their driver.** The ν = 1e-3 file
+  (`NavierStokes_V1e-3_N5000_T50.mat`) downloaded, its hash recorded; `tools/petscml/
+  navier_stokes_fno.py`: 1,000 train and 200 test pairs, 64 × 64, 10 steps in and 40 out,
+  Li et al.'s `fourier_3d.py` model through PETScML's PyTorch backend, parameter count
+  asserted at 6,558,537, REF at batch 10, the shared run layout. *Done when:* 5 steps of
+  each solver on the VM; seconds per step and memory recorded. *Needs:* CP0.2, P2's gate.
+  *Machines:* the VM.
+- [ ] **CP4.2 Navier–Stokes in their code.** The four solvers at the published setting, to
+  the end of their curves in Fig. 3 (REF about 500 epochs, TR-GN about 150, LS-GN about 200,
+  L-BFGS about 5 × 10³) or 24 h, and P2's ablations that mattered. *Done when:*
+  `docs/replication/results/CP4.2.md` with D3's verdicts and the plateau statistic.
+  *Needs:* CP4.1. *Machines:* the VM. *Sign-off:* D3's verdict where a solver misses.
+- [ ] **CP4.3 Navier–Stokes in Rust: data and model.** A loader for the Navier–Stokes
+  `.mat` (`data/loaders/`, a catalogue entry), normalised as `fourier_3d.py`; the
+  space-time model as an `FNO<5>` configuration with its parameter count tested against
+  6,558,537 (a gap is a sign-off question, not accepted silently); a
+  `train_navier_stokes` example with AdamW at their setting. *Done when:* loader and
+  parameter-count tests; a 2-epoch smoke run on the Mac; constraint 1 shown by the
+  bit-identity dumps. *Needs:* CP4.1. *Machines:* the Mac. *Sign-off:* any parameter-count
+  gap.
+- [ ] **CP4.4 Our Navier–Stokes runs.** A memory probe of our Gauss–Newton step (D7's
+  batch proposed from it), then our AdamW and Gauss–Newton at seeds 42–44, set beside
+  CP4.2 on the four axes. *Done when:* `docs/replication/results/CP4.4.md`. *Needs:*
+  CP4.2, CP4.3. *Machines:* the VM. *Sign-off:* D7's batch.

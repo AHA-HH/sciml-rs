@@ -194,3 +194,49 @@ off. Cases: `matrix` (6 × 5), `bias` (5), `small` (7, gradients of scale 1e-6, 
 between its parts) and `complex_split` (the same values as `torch.view_as_real`, a real
 parameter). Keys `<case>.{param0, grads, bias_on.params, bias_off.params}`, the last three
 with the step first. Drawn in f32 and cast for f64. 67 kB and 127 kB.
+
+`adamw_galore_{f32,f64}` (CM1.7b): the same optimiser with the parameter in `galore_params`
+(`correct_bias` on, decay 0.1, lr 1e-2, `galore_update_proj_gap` 50, 5 steps; a dummy
+parameter without a gradient stands in for torch's required first group). Cases: `matrix`
+(12 × 7, rank 2, scale 0.25), `tensor4` (6 × 5 × 4 × 3, ranks [3, 2, 3, 2]), `fraction`
+(8 × 6 × 5, 0.5); the first gradient structured as the GaLore fixtures' (a Tucker tensor
+plus noise). The f32 file adds `complex` (a `cfloat` 4 × 4 × 6 × 4 weight, ranks 3, 2.0.0's
+complex projector) and `complex_parts.params` (its parts as two real GaLore parameters,
+stacked on a trailing axis of 2); 2.0.0's projector fails on `cdouble`, so f64 has the real
+cases. Keys `<case>.{param0, grads, params}`. 83 kB and 63 kB. For a matrix the first step's
+projected gradient is diagonal up to round-off, which Adam's normalisation amplifies near ε:
+2.0.0's own f32 run is 1.4e-5 from its f64 run (the parity test compares that case with the
+f64 run).
+
+## Arm A's model (CM1.8a)
+
+`fno2d_crate_f32`: `CrateFNO` (in `generate.py`), this crate's default FNO built from 2.0.0's
+legacy (corner) `SpectralConv` and torch layers: the crate's grid (`linspace(0, 1)` per axis,
+the last axis's channel first), a linear lift, `relu(conv(x) + w(x))` per layer with a biased
+1×1 skip, a 128-wide projection. Modes (4, 4) per corner, hidden 8, 2 layers, input
+(2, 1, 32, 32); P = 9,649, 59 kB, f32 only. `tests/parity_fno.rs` loads it into
+`FNOConfig::new(vec![4, 4], 1, 1)` and checks D3, so CM1.8's arm A trains the crate's model in
+both libraries.
+
+## Training parity (CM1.8)
+
+`train/` is a separate uv project for training on the GPU VM (CM1.8 decision 4): the pins
+above, every other package at this directory's `uv.lock` version (`constraint-dependencies`),
+and torch 2.9.0 from PyPI on macOS but from PyTorch's `cu128` index on Linux aarch64 (PyPI's
+aarch64 wheel is a CPU build).
+
+```sh
+cargo run --release --example poisson_parity -- export runs/cm1-8_data.npz
+(cd tools/parity/train && uv sync --locked)
+uv run --project tools/parity/train python tools/parity/train/train_poisson.py \
+    --arm a --seed 42 --epochs 500 --data runs/cm1-8_data.npz --out runs/neuralop_a_s42
+cargo run --release --example poisson_parity -- score runs/neuralop_a_s42
+uv run --project tools/parity/train python tools/parity/train/summarise.py \
+    --dmon dmon.log --gpu0 runs/... --gpu1 runs/...
+```
+
+`train_poisson.py` trains arm a (`CrateFNO`, the crate's initial distributions, torch's
+Adam with coupled decay) or arm b (2.0.0's `FNO` at its defaults, 2.0.0's `AdamW`) as the
+crate's trainer does: batch 20, the batch-summed relative L² on decoded outputs, Burn's
+cosine per step, a test pass per epoch. `summarise.py` gives the report's table and the
+parity verdict per arm.

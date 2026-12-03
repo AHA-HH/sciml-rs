@@ -41,7 +41,12 @@ map hook; test code only). CM1.5e done 2026-11-27 (the spectral layer split, the
 `FCLegendre` and `FCGram`; FNO outputs unchanged bit for bit). CM2.4b done 2026-12-02
 (`FourierDiff`'s Fourier continuation, low-pass filter and mixed derivatives; FNO outputs
 unchanged bit for bit). CM1.7 split 2026-12-02 into CM1.7a–e; CM1.7a done 2026-12-02
-(2.0.0's AdamW without GaLore; FNO outputs unchanged bit for bit). Next CM1.7b.
+(2.0.0's AdamW without GaLore; FNO outputs unchanged bit for bit). CM1.7b done 2026-12-03
+(AdamW's GaLore options; FNO, SOAP and AdamW outputs unchanged bit for bit). CM1.8 split
+2026-12-03 into CM1.8a–b; CM1.8a done 2026-12-03 (the training-parity harness; FNO outputs
+unchanged bit for bit). CM1.8a's questions answered 2026-12-03: the batch-sum loss signed
+off; arm B's initialisation by option (B), CM1.8c added before CM1.8b. Next CM1.7c and
+CM1.8c, then CM1.8b's VM runs on the author's go.
 
 ## How to read this file
 
@@ -346,13 +351,22 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     *Needs:* CM0.3, CM0.5. Done 2026-12-02: plan `docs/operators/tasks/CM1.7a.md`;
     `optim/adamw.rs`, `OptimizerConfig::NeuralopAdamW`; parity `tests/parity_adamw{,_f64}.rs`
     (f32 ≤ 5.1e-8, f64 ≤ 8.8e-17). Complex weights per part, signed off 2026-12-02: (A), per-part second moments for `weights_re` and `weights_im`, as implemented (2.0.0's shared |g|² differs by rel. max 0.4 % after 1 step, 1.3 % after 5, 5.7 % without `correct_bias`); flagged for CM1.8: if training parity misses, (B) becomes its own task.
-  - [ ] **CM1.7b AdamW's GaLore options.** `galore_params`, `galore_rank`,
+  - [x] **CM1.7b AdamW's GaLore options.** `galore_params`, `galore_rank`,
     `galore_update_proj_gap`, `galore_scale` on CM1.7a's AdamW with CM3.6's projector; its
     refresh (CM3.6c's `with_refresh`) moves into the config the optimiser holds (CM3.6c
     F4). First one Adam core shared by `NeuralopAdamW` and SOAP (moments, bias-corrected
     step, √v + ε, decay), each optimiser's outputs unchanged bit for bit (CM1.7a code-quality
     review, F1). *Done when:* steps with GaLore match a 2.0.0 fixture within D3. *Needs:* CM1.7a,
-    CM3.6c.
+    CM3.6c. Done 2026-12-03: plan `docs/operators/tasks/CM1.7b.md`; `NeuralopAdamWConfig::galore`
+    (`AdamWGaLoreConfig`), `TensorGaLoreConfig::refresh`, `optim::{ema, bias_corrections}`;
+    parity `tests/parity_adamw_galore{,_f64}.rs` (f32 ≤ 1.2e-7, the matrix case 8.3e-6
+    against 2.0.0's f64 run, bounded by 2.0.0's own f32 error, question 2; f64 ≤ 2.5e-14). Question 1 signed off 2026-12-03: (A) each part
+    projected separately, 2.0.0's complex projector left as its own task; question 2 signed
+    off 2026-12-03: the implemented bound accepted (ours no further from 2.0.0's f64 run
+    than 2.0.0's own f32 run), as CM1.6c's ridge case. `NeuralopAdamW`'s step size now in
+    2.0.0's order, (lr · √c₂) / c₁ (the author, 2026-12-03; was lr · (√c₂ / c₁), an f64
+    rounding apart on ~6 % of steps): CM1.7a's f64 bits can change by an ulp, its f32
+    probe bytes did not; no stored run or dump used it.
   - [ ] **CM1.7c Incremental modes and resolution.** `IncrementalFNOTrainer` (modes grown
     by the gradient criterion or the loss gap) and `IncrementalDataProcessor` (resolution
     schedule), on `SpectralConv::with_modes`. *Done when:* the mode and resolution
@@ -372,17 +386,30 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
   2026-12-02): if training parity misses, 2.0.0's shared |g|² becomes its own task.
   *Machines:* the VM.
   Plan `docs/operators/tasks/CM1.8.md` (2026-12-03); split signed off 2026-12-03: CM1.8a and CM1.8b, approved:
-  - [ ] **CM1.8a The parity harness for training.** `FNOConfig::with_neuralop_defaults`,
+  - [x] **CM1.8a The parity harness for training.** Done 2026-12-03: plan's
+    "Implementation notes" and "Smoke" in `docs/operators/tasks/CM1.8.md`. `FNOConfig::with_neuralop_defaults`,
     `OPTIMIZER=neuralop-adamw` and `FNO_PRESET=neuralop` in `train_poisson`, the
     `poisson_parity` example (`export`, `score`), the `fno2d_crate` fixture, and
     `tools/parity/train/` (a CUDA torch environment, the training script, the summary).
     *Done when:* `fno2d_crate_f32` within D3 with its control; `score` reproduces a crate
-    run's `errors.json` bit for bit; a 2-epoch smoke of both arms and both libraries; the
+    run's `errors.json` (identical values; `device` and `backend_features` differ by design); a 2-epoch smoke of both arms and both libraries; the
     FNO's dumps equal `main`'s. *Needs:* CM1.5, CM1.7a.
+    Signed off 2026-12-03 (the author): the loss is the batch sum of the relative L²
+    (`LpLoss` `Reduction::Sum`) in both libraries, CM1.8b confirming 2.0.0's `LpLoss`
+    reduction from its source; arm B's initialisation by option (B), CM1.8c.
+  - [ ] **CM1.8c 2.0.0's spectral initialisation.** Added 2026-12-03 (the author's option
+    (B) for arm B; listed before CM1.8b, which needs it, as CM1.5f ran before CM1.5e). A
+    `SpectralInit` variant for 2.0.0's `SpectralConv` (`init_std="auto"`: the complex weight
+    `normal_(0, √(2/(I+O)))`, so each part N(0, 1/(I+O)); the bias `init_std · randn`), the
+    `FNOConfig::with_neuralop_defaults` preset choosing it; the default unchanged.
+    *Done when:* the variant's moments match 2.0.0's (a statistical test, as the existing
+    `SpectralInit` tests), the preset sets it, any other parameter whose initial
+    distribution differs from 2.0.0's under the preset is listed (and matched, or recorded in
+    the plan), and the FNO's dumps equal `main`'s. *Needs:* CM1.8a.
   - [ ] **CM1.8b The runs and the report.** The plan's 12 runs (2 arms × 2 libraries × 3
     seeds) on the VM, scored by `poisson_errors`; `docs/operators/results/cm1-8.md`.
     *Done when:* the report's table and the parity verdict per arm (signed off 2026-12-03: the
-    crate's seed-mean error 4 within 10 % of 2.0.0's). *Needs:* CM1.8a, CM1.7b (2.0.0's
+    crate's seed-mean error 4 within 10 % of 2.0.0's). *Needs:* CM1.8a, CM1.8c, CM1.7b (2.0.0's
     step-size order), D7.
     *Machines:* the VM.
 

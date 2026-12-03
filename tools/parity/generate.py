@@ -118,6 +118,45 @@ class FNOOutputShape(FNO):
         return super().forward(x, output_shape=self.output_shape)
 
 
+class CrateFNO(torch.nn.Module):
+    """This crate's default `FNO` (`FNOConfig::new(modes, in, out)` with no block option; CONVENTIONS
+    §1-§2) from 2.0.0's legacy (corner) convolution and torch layers (library CM1.8a, arm A of
+    CM1.8): the crate's grid (`linspace(0, 1)` per axis, endpoints included, the last axis's
+    channel first) after the data channels, a linear lift `fc0`, per layer
+    `relu(conv(x) + w(x))` (no activation after the last) with a 1×1 skip `w` with bias, then
+    `fc2(relu(fc1(x)))`, `fc1` 128 wide. `modes` are the crate's per corner: the legacy
+    layer's `n_modes` are twice them. Channels first, `(batch, in_channels, *grid)`."""
+
+    def __init__(self, modes, in_channels, out_channels, hidden_channels=32, n_layers=4, projection=128):
+        super().__init__()
+        d = len(modes)
+        self.fc0 = torch.nn.Linear(in_channels + d, hidden_channels)
+        self.convs = torch.nn.ModuleList(
+            LegacySpectralConv(hidden_channels, hidden_channels, tuple(2 * m for m in modes), bias=False)
+            for _ in range(n_layers)
+        )
+        self.ws = torch.nn.ModuleList(torch.nn.Conv1d(hidden_channels, hidden_channels, 1) for _ in range(n_layers))
+        self.fc1 = torch.nn.Linear(hidden_channels, projection)
+        self.fc2 = torch.nn.Linear(projection, out_channels)
+
+    def grid(self, x):
+        batch, _, *extents = x.shape
+        # the crate's `grid_cl`: the last spatial axis's coordinate is channel 0
+        lines = [torch.linspace(0, 1, n, dtype=x.dtype, device=x.device) for n in extents]
+        mesh = torch.meshgrid(*lines, indexing="ij")[::-1]
+        return torch.stack(mesh).expand(batch, -1, *extents)
+
+    def forward(self, x):
+        x = torch.cat([x, self.grid(x)], dim=1)
+        x = self.fc0(x.movedim(1, -1)).movedim(-1, 1)
+        for i, (conv, w) in enumerate(zip(self.convs, self.ws)):
+            x = conv(x) + w(x.flatten(2)).view(x.shape)
+            if i < len(self.convs) - 1:
+                x = F.relu(x)
+        x = F.relu(self.fc1(x.movedim(1, -1)))
+        return self.fc2(x).movedim(-1, 1)
+
+
 def blocks(n_modes, channels=4, n_layers=2, **kwargs):
     """`FNOBlocks(channels, channels, n_modes, n_layers, **kwargs)`, 2.0.0's defaults otherwise."""
     return FNOBlocksRun(in_channels=channels, out_channels=channels, n_modes=n_modes, n_layers=n_layers, **kwargs)
@@ -195,6 +234,8 @@ CONFIGS = {
     "sinusoidal_transformer": (SinusoidalEmbedding, dict(in_channels=3, num_frequencies=4), (2, 10, 3)),
     "sinusoidal_nerf": (SinusoidalEmbedding, dict(in_channels=3, num_frequencies=4, embedding_type="nerf"), (2, 10, 3)),
     "rotary2d": (Rotary2d, dict(dim=8), (2, 10, 18)),
+    # CM1.8a: arm A's 2.0.0 side, the crate's default FNO, at a size within D8.
+    "fno2d_crate": (CrateFNO, dict(modes=(4, 4), in_channels=1, out_channels=1, hidden_channels=8, n_layers=2), (2, 1, 32, 32)),
 }
 # Models with parameters whose 2.0.0 init is a constant (ones, zeros): those parameters (and
 # only those) are redrawn from a seeded normal, so the fixture tests the map and not only the
@@ -215,6 +256,8 @@ F32_ONLY = {n for n in CONFIGS if n.startswith("fno_blocks")}
 F32_ONLY.add("activations1d")
 # And the sweeps: f32 parity is D3's test; the f64 defaults (`fno1d`, `fno2d`) record the f64 error.
 F32_ONLY |= SWEEPS
+# And arm A's model: its f32 parity is CM1.8a's proof, and the training runs in f32.
+F32_ONLY.add("fno2d_crate")
 PREFIX = "param."
 
 

@@ -1,0 +1,4 @@
+epoch,step,phi_before,phi_after,grad_norm,step_norm,predicted_reduction,actual_reduction,rho,lambda,lambda_next,accepted,accepted_iteration,cg_iterations,cg_rel_residual,cg_stop,ritz_min,ritz_max,adjoint_error,forward_passes,backward_passes,wall_time_s
+0,0,0.5,0.48,1,1,-0.1,-0.1,1,1,0.5,true,3,3,0.001,Converged,0.1,2,0.00001,20,11,1.5
+0,1,0.48,0.45,1,1,-0.1,-0.1,1,0.5,0.5,true,3,3,0.001,Converged,0.1,2,,15,7,1.0
+1,2,0.45,0.2,1,1,-0.1,-0.1,1,0.5,0.25,true,4,4,0.001,Converged,0.1,2,,12,5,1.25
