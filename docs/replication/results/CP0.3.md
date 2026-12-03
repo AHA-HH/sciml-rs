@@ -12,7 +12,9 @@ cargo run --release --example replication_plots -- docs/replication/results/CP0.
   A1-6T=runs/co1-3/runs/burgers_fno_1796220508 G0-6T=runs/co1-3/runs/burgers_fno_gn_1796240931
 ```
 
-(the command writes only the table; this text was added around it).
+(the command writes the table, and the two plots `CP0.3_test.png` and `CP0.3_loss.png`
+beside it, which are not committed (the author, 2026-12-03); this text was added around
+the table).
 
 | run | plateau steps | plateau s | best test | final test | epochs | steps | oracle calls | passes (fwd / bwd) | time (s) | peak memory |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -26,8 +28,8 @@ cargo run --release --example replication_plots -- docs/replication/results/CP0.
   **3 steps, 3.6 s**, as proposal §2.4 read from the log. A1 starts below 0.5 (0.083 after
   its first epoch of 50 updates): no plateau.
 - **Oracle calls** by PETScML's rule as CO1.3 counted them (gradient and Gauss–Newton
-  product 2, scaled by the batch fraction; objective evaluations not counted): A1 2 per
-  epoch, 1,000 in 500 epochs as CO1.3; G0 seed 42 20,322 (CO1.3's mean over five seeds
+  product 2, scaled by the batch fraction; objective evaluations not counted; CP2.4 adds them, the author,
+  2026-12-03): A1 2 per epoch, 1,000 in 500 epochs as CO1.3; G0 seed 42 20,322 (CO1.3's mean over five seeds
   21,355).
 - Best and final test metric agree with CO1.3's per-seed table (A1 8.65e-4 final, G0
   2.35e-4; at 6T 7.17e-4 and 1.29e-4).
@@ -39,7 +41,3 @@ cargo run --release --example replication_plots -- docs/replication/results/CP0.
   runs of each GPU's stage; it is shown as recorded.
 - The loss panel has only the G0 runs: our `metrics.csv` holds the MSE, not eq. 6, so an
   Adam run has no eq. 6 loss to draw; G0's is 2 Φ after each step.
-
-![best test metric on the four axes](CP0.3_test.png)
-
-![training loss on the four axes](CP0.3_loss.png)

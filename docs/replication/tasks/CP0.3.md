@@ -53,8 +53,8 @@ recommended.
   `<stem>_loss.png`.
 - `docs/replication/results/CP0.3.md`: the table for CO1.3's G0 and A1, seed 42 (the T
   stage, `burgers_fno_gn_1795800440`, `burgers_fno_1795787750`), and the two plots.
-- `.gitignore`: `!tests/fixtures/replication/**` so the fixture CSVs are tracked; and the
-  two plots (question 1).
+- `.gitignore`: `!tests/fixtures/replication/**` so the fixture CSVs are tracked (the plots
+  are not committed, question 1).
 - Conventions: none.
 
 ## Tests that prove it
@@ -85,5 +85,8 @@ the roadmap so CP0.2 follows them.
 None.
 
 ## Open questions
-1. The two plots are committed as PNGs under `docs/replication/results/` (a `.gitignore`
-   exception); the repository has none so far. Keep, or keep only the table?
+1. The two plots committed as PNGs, or only the table? Signed off 2026-12-03: commit only
+   the table, no PNGs.
+2. Our oracle calls leave out objective evaluations (CO1.3's rule); PETScML's count them.
+   Signed off 2026-12-03: our oracle calls counted by PETScML's rule, objective evaluations
+   included, folded into CP2.4 (noted in its roadmap line).

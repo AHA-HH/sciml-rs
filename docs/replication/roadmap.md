@@ -47,7 +47,7 @@ which writes the shared layout's exact columns recorded below.
   where none; `costs.json` has `training_time_s`, `peak_gpu_memory` (`"<n> MiB"`),
   `oracle_calls`, `forward_passes`, `backward_passes`, `optimisation_steps`. A run with
   `steps.csv` is read as this layout. Our runs' oracle calls follow CO1.3's rule (objective
-  evaluations not counted) until the author decides otherwise (CP0.3's PR, question 2).
+  evaluations not counted) until CP2.4 adds them (the author, 2026-12-03).
 
 ## Decisions
 
@@ -152,7 +152,11 @@ only P3 can answer, listed (or none, and P3 closes empty).
   axes, our λ ramp against their radius ramp, and runs of our G0 at seeds 42–44 to TR-GN's
   step count in Fig. 1 (about 500 steps) where CO1.3's runs stop sooner. *Done when:* the
   comparison table (plateau, best test metric, steps, time, memory, both code bases) and
-  H4's verdict, in `docs/replication/results/CP2.4.md`. An L-BFGS run of ours, if one is
+  H4's verdict, in `docs/replication/results/CP2.4.md`. First, our runs' oracle calls in
+  `RunDir::curve` by PETScML's whole rule, objective evaluations included (each ρ check
+  and backtracking trial of a Gauss–Newton step, 1 × B/N; signed off 2026-12-03 on CP0.3's
+  PR: our oracle calls counted by PETScML's rule, objective evaluations included, folded
+  into CP2.4), with the fixture test updated. An L-BFGS run of ours, if one is
   set beside theirs, needs its oracle count defined in `RunDir::curve` first (CP0.3 refuses
   them). *Needs:* CP0.3, CP1.1.
   *Machines:* the VM.
