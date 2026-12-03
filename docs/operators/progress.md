@@ -1077,3 +1077,31 @@ template:
   to `main`'s (d80a750).
 - Matrix: unchanged (the `FNO` row's training-parity column is CM1.8b's).
 - Follow-ups: CM1.8c (its line), then CM1.8b (its line).
+
+## 2026-12-03: CM1.7d Multigrid patching
+- Done: `data/transforms/patching.rs`: 2.0.0's `make_patches`, `MultigridPatching2D`
+  (`patch`, `unpatch`, `stitch`; levels, padding fraction with Python's ties-to-even
+  rounding, stitching) and `MGPatchingDataProcessor` (`preprocess`, `postprocess`, `forward`
+  with the model as a closure; 2.0.0's `training` flag as `evaluation`), channels-last
+  (CONVENTIONS §1). One primitive, a periodic `select`, does torch's circular pad and
+  `unfold`, the two-step pad included. Departures: one device; no normalisers in the
+  processor; `levels = 0` the identity (2.0.0's `unpatch` raises); each axis unpadded by its
+  own margin (2.0.0 returns an empty tensor); a bad window count, `unpatch` before `patch`,
+  a negative or non-finite fraction panic; a margin wider than the extent wraps. Generator
+  `tools/parity/generate_patching.py`, fixtures `patching_{f32,f64}` (476 kB, 949 kB; the
+  first draw, 1.66 MB, was over D8).
+- Tests: parity bit for bit (tolerance 0) in f32 and f64: `make_patches` with n (2, 4), p
+  (1, 3); `l1_pad`, `l2` (no stitching, train and eval), `l2_wrap` (2.0.0's two-step pad);
+  a control (`ceil` for the rounding) fails. Unit: stitch inverts patch, levels 0, a
+  one-axis margin, the tie (40 · 0.0625 → 2), the panics, `forward` as its parts.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, datagen `--all-targets`),
+  `cargo test`, `cargo doc`, the generator's `--check`, the patching tests with `--features
+  metal`; passed. `cargo test --features datagen` not run (no datagen code touched; CI runs it).
+- Decisions: question 1, signed off 2026-12-03: accepted, the patching step has no normalisers, since the crate normalises at load (CONVENTIONS §10).
+- Review: plan review PASS (advisories: the folding wording, the tie test, the fraction's
+  checks, the wrap, the plan's processor line; all fixed). Code quality APPROVE with
+  findings: 2 (the margin as an `Option`, `unpatch` before `patch` panics), 3, 4, 5, 6 fixed;
+  1 (the processor a thin wrapper) kept for 2.0.0's names, its field made private.
+- FNO: no FNO code touched; `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (d80a750).
+- Matrix: `MultigridPatching2D`, `MGPatchingDataProcessor` rows.
+- Follow-ups: wiring the processor into the trainer, in CM1.7d's line.
