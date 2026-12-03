@@ -66,6 +66,42 @@ tao_type=..., max_steps=..., prefix=...)`, with TAO's options under the prefix
 (`-<prefix>tao_...`). PETScML's JAX model class is `FlaxModel` (`gauss_newton = True` by
 default), PyTorch's `TorchModel`.
 
+## The Burgers driver (CP0.2)
+
+`burgers_fno.py` runs PETScML's Burgers FNO case (§4.1.1 of their paper): Li et al.'s
+`burgers_data_R10.mat` at s = 128 (first 1,000 samples train, last 100 test), the FNO as a
+Flax model (549,569 parameters, asserted) with DM-Haiku 0.0.17's default initialisation per
+layer (D9: `Linear`'s `TruncatedNormal(1/sqrt(fan_in))` and zero bias; the spectral weights,
+which have no Haiku default, `RandomUniform(0, 1/(c_in c_out))` per part as Li et al.), eq. 6's
+loss and eq. 7's metric, one solver per process, f64:
+
+| `--solver` | PETScML solver | Settings |
+| --- | --- | --- |
+| `ref` | `OPTAX` (TAO python) | `optax.adamw`, weight decay 1e-4, batch 20, lr 1e-3 halved every 100 epochs |
+| `tr-gn` | SNES `newtontr`, Gauss–Newton | `demo/options/pasc.py`'s `tr` (δ₀ 0.2, δ ≤ 10; CG ≤ 100, LMVM(5) PC) |
+| `ls-gn` | SNES `newtonls`, Gauss–Newton | `pasc.py`'s `ls` (Eisenstat–Walker ν₀ 0.9, backtracking) |
+| `l-bfgs` | TAO `blmvm` | `pasc.py`'s `l-bfgs` (history 30, Armijo) |
+
+The second-order settings are read from the pinned clone's `demo/options/pasc.py`, the
+authors' file, and recorded in the run's `train_cfg.json`. Every solver starts from the
+parameters of `jax.random.PRNGKey(--seed)` (their SHA-256 in `train_cfg.json`). Each run
+writes `<--runs>/burgers_petscml_<solver>_seed<seed>_<unix secs>/` in the shared layout
+(`docs/replication/roadmap.md`), a row per step, which `cargo run --release --example
+replication_plots` reads.
+
+The timing probe (10 steps each, REF 2 epochs), on the VM from a fresh login shell:
+
+```sh
+bash tools/petscml/vm_burgers_probe.sh ~/sciml-rs/datasets/burgers_data_R10.mat runs \
+  2>&1 | tee ~/sciml-rs/logs/cp0-2.log
+```
+
+The tests of everything but the PETScML run (model, initialisation, loss, metric, data,
+oracle count, layout) need JAX, Flax, DM-Haiku, Optax, SciPy and pytest at `pixi.toml`'s
+pins, not PETSc: `python -m pytest tools/petscml/test_burgers_fno.py` (one test also runs
+`replication_plots` through cargo). Format: `ruff format --config "format.quote-style='single'"
+--config line-length=100`.
+
 ## Recorded runs
 
 | Date | Machine | Mode | Result |
