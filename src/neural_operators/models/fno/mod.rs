@@ -536,6 +536,20 @@ impl<const R: usize> FNO<R> {
         self.forward_with_embedding(x, None)
     }
 
+    /// The model with Fourier layer `layer`'s retained modes set to `modes`
+    /// ([`SpectralConv::with_modes`], counted as [`FNOConfig::modes`]): 2.0.0's `n_modes`
+    /// setter of one `SpectralConv`, which its incremental training uses on layer 0 (library
+    /// CM1.7c, `training::incremental`). The weights are kept.
+    ///
+    /// # Panics
+    /// If `layer` is not below [`FNOConfig::n_layers`], or as [`SpectralConv::with_modes`]:
+    /// `modes` not `R - 2` long, or a count above the stored one ([`FNOConfig::max_modes`]).
+    pub fn with_layer_modes(mut self, layer: usize, modes: &[usize]) -> Self {
+        assert!(layer < self.conv.len(), "no Fourier layer {layer}");
+        self.conv[layer] = self.conv[layer].clone().with_modes(modes);
+        self
+    }
+
     /// [`FNO::forward`] with an `embedding` (`[embed_dim]`) for the AdaIN norms
     /// ([`FNOConfig::norm`]); the other norms ignore it.
     ///
