@@ -613,7 +613,7 @@ template:
   APPROVE with findings, A−: F3 (a non-cubic Laplace test) and F1 (D² built once per axis
   in `new`, the 2D-shared `interior_d2` untouched) fixed; F4 (a shared Laplacian test
   helper), F2 (the column-to-face pairing, now commented) and the size note (move A3 to its
-  own file before `collocation.rs` reaches 1,000 lines, now 880) left.
+  own file before `collocation.rs` reaches 1,000 lines, now 889) left.
 - 2D: not touched (`CollocationSolver` unedited; A3's `solve` and `solve_full` unedited, so
   the 3D Poisson labels are unchanged; the existing tests unedited).
 - Follow-ups: CL5.1c's roadmap line (Q1, the label tolerance).
