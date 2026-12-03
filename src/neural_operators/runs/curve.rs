@@ -1,25 +1,6 @@
 //! A run's training curve on PETScML's four axes (replication CP0.3): epochs, optimiser
 //! steps, oracle calls and wall clock, read from either code base's run directory
-//! ([`RunDir::curve`](super::RunDir::curve)).
-//!
-//! **The shared layout** (`docs/replication/roadmap.md`), a run with `steps.csv`, as
-//! `tools/petscml/` writes it:
-//! - `metrics.csv`: `epoch,train_loss,train_metric,test_metric,epoch_time_s`, one row per
-//!   epoch (a full-batch solver's step is an epoch); the loss is PETScML's eq. 6 (empty if
-//!   not recorded), the metrics eq. 7;
-//! - `steps.csv`: one row per optimiser step, read by column name: `epoch` and
-//!   `oracle_calls` (the step's, by PETScML's rule) are needed, any other column is ignored;
-//! - `costs.json`: `training_time_s`, `peak_gpu_memory` (`"<n> MiB"`), `forward_passes`,
-//!   `backward_passes` (each optional), other keys ignored.
-//!
-//! **Our runs**: `metrics.csv`, `gn_steps.csv` for Gauss–Newton epochs, `costs.json`. Oracle
-//! calls by PETScML's rule as optimisers CO1.3 counted them, objective evaluations not
-//! counted: an Adam epoch 2 (a gradient on every sample once); a Gauss–Newton step 2 ×
-//! (backward passes, less the adjoint check's one) × B/N, with B/N = 1 / the epoch's steps.
-//! The loss is 2 Φ after the epoch's last Gauss–Newton step (eq. 6 when μ = 0; Φ includes
-//! ½μ‖θ‖² otherwise); Adam epochs have none, since our `metrics.csv` holds the MSE.
-//! Adam epochs share `costs.json`'s `optimisation_steps` left after the Gauss–Newton steps
-//! evenly. L-BFGS runs are refused: their oracle count is not defined yet.
+//! ([`RunDir::curve`](super::RunDir::curve)); the two layouts are in [`RunCurve`]'s docs.
 
 // Burn's `#[derive(Config)]` writes `field: field` in the `new` it generates.
 #![allow(clippy::redundant_field_names)]
@@ -52,6 +33,25 @@ pub struct CurvePoint {
 }
 
 /// A run's curve and costs, from either layout.
+///
+/// **The shared layout** (`docs/replication/roadmap.md`), a run with `steps.csv`, as
+/// `tools/petscml/` writes it:
+/// - `metrics.csv`: `epoch,train_loss,train_metric,test_metric,epoch_time_s`, one row per
+///   epoch (a full-batch solver's step is an epoch); the loss is PETScML's eq. 6 (empty if
+///   not recorded), the metrics eq. 7;
+/// - `steps.csv`: one row per optimiser step, read by column name: `epoch` and
+///   `oracle_calls` (the step's, by PETScML's rule) are needed, any other column is ignored;
+/// - `costs.json`: `training_time_s`, `peak_gpu_memory` (`"<n> MiB"`), `forward_passes`,
+///   `backward_passes` (each optional), other keys ignored.
+///
+/// **Our runs**: `metrics.csv`, `gn_steps.csv` for Gauss–Newton epochs, `costs.json`. Oracle
+/// calls by PETScML's rule as optimisers CO1.3 counted them, objective evaluations not
+/// counted: an Adam epoch 2 (a gradient on every sample once); a Gauss–Newton step 2 ×
+/// (backward passes, less the adjoint check's one) × B/N, with B/N = 1 / the epoch's steps.
+/// The loss is 2 Φ after the epoch's last Gauss–Newton step (eq. 6 when μ = 0; Φ includes
+/// ½μ‖θ‖² otherwise); Adam epochs have none, since our `metrics.csv` holds the MSE.
+/// Adam epochs share `costs.json`'s `optimisation_steps` left after the Gauss–Newton steps
+/// evenly. L-BFGS runs are refused: their oracle count is not defined yet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunCurve {
     /// One point per epoch, in order.
@@ -121,7 +121,7 @@ fn required(value: Option<f64>, name: &str, path: &Path) -> Result<f64, Box<dyn 
 
 impl RunDir {
     /// The run's curve on the four axes and its costs, from the shared layout if the run
-    /// has `steps.csv`, else from our files (the [module docs](self)).
+    /// has `steps.csv`, else from our files (the layouts in [`RunCurve`]'s docs).
     ///
     /// # Errors
     /// A missing or malformed file; an empty required field; an L-BFGS run; one of our

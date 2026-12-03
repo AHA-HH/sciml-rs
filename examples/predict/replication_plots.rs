@@ -109,8 +109,11 @@ fn table(runs: &[(String, RunCurve)]) -> String {
     s
 }
 
+/// An x axis: a point's coordinate.
+type Axis = fn(&CurvePoint) -> f64;
+
 /// The four x axes: epochs completed, steps, oracle calls, wall clock.
-const AXES: [(&str, fn(&CurvePoint) -> f64); 4] = [
+const AXES: [(&str, Axis); 4] = [
     ("epochs", |p| (p.epoch + 1) as f64),
     ("optimiser steps", |p| p.steps as f64),
     ("oracle calls", |p| p.oracle_calls),

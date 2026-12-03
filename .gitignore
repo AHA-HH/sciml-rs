@@ -27,3 +27,5 @@ paper/
 *.pdb
 # replication CP0.3: the run-layout fixtures
 !tests/fixtures/replication/**/*.csv
+# replication CP0.3: the results plots
+!docs/replication/results/*.png
