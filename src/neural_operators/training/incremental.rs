@@ -125,8 +125,8 @@ impl IncrementalModes {
         &self.n_modes
     }
 
-    /// Layer 0's modes in the crate's count ([`FNOConfig::modes`]
-    /// (crate::neural_operators::models::fno::FNOConfig::modes)), for
+    /// Layer 0's modes in the crate's count
+    /// ([`FNOConfig::modes`](crate::neural_operators::models::fno::FNOConfig::modes)), for
     /// [`FNO::with_layer_modes`]: `k − k/2` on a non-last axis (one corner of 2.0.0's
     /// centred block, CM1.2's D5), the stored count on the last.
     pub fn modes(&self) -> Vec<usize> {
