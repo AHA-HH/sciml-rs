@@ -96,6 +96,11 @@ bash tools/petscml/vm_burgers_probe.sh ~/sciml-rs/datasets/burgers_data_R10.mat 
   2>&1 | tee ~/sciml-rs/logs/cp0-2.log
 ```
 
+Seconds per step are `costs.json`'s `seconds_per_step` (the mean over steps after the first,
+which includes JIT compilation). For `tr-gn` and `ls-gn` a step's time also includes one
+full-batch objective evaluation that PETScML's SNES monitor wrapper makes for the monitor
+(not counted as an oracle call); `l-bfgs` and `ref` get theirs from the solver.
+
 The tests of everything but the PETScML run (model, initialisation, loss, metric, data,
 oracle count, layout) need JAX, Flax, DM-Haiku, Optax, SciPy and pytest at `pixi.toml`'s
 pins, not PETSc: `python -m pytest tools/petscml/test_burgers_fno.py` (one test also runs

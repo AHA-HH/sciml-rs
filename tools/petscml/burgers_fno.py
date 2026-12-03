@@ -29,8 +29,11 @@ import os
 import subprocess
 import sys
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
+from types import SimpleNamespace
 
 import flax.linen as nn
 import jax
@@ -45,7 +48,8 @@ jax.config.update('jax_enable_x64', True)
 N_TRAIN, N_TEST, STRIDE, S = 1000, 100, 64, 128
 WIDTH, MODES, LAYERS, PROJ = 64, 16, 4, 128
 PARAM_COUNT = 549_569
-# JAX's default GELU (tanh form), as a JAX model of theirs would have used (question 2).
+# JAX's default GELU (tanh form), as a JAX model of theirs would have used; Li et al. use
+# the exact (erf) form (CP0.2 plan, question 2).
 GELU_APPROXIMATE = True
 REF_BATCH, REF_LR, REF_WEIGHT_DECAY, REF_HALVING_EPOCHS = 20, 1e-3, 1e-4, 100
 
@@ -227,13 +231,22 @@ def oracle_calls(raw, fraction):
     return fraction * sum(ORACLE_WEIGHTS[k] * raw[k] for k in ORACLE_WEIGHTS)
 
 
+def passes(raw):
+    """Forward and backward passes (minibatch evaluations) for raw oracle counts: an
+    objective 1 forward, a gradient 1 + 1, a Gauss-Newton product 2 + 1 (FlaxModel's
+    jvp, then vjp)."""
+    return {
+        'forward_passes': raw['o'] + raw['g'] + 2 * raw['h'],
+        'backward_passes': raw['g'] + raw['h'],
+    }
+
+
 class OracleCounter:
     """The calls PETScML's `dm.oracle_log` ({'o'|'g'|'h': {step: n}}) gained since the last
     call. Their log books a step's Gauss-Newton products one monitor late, so at each
     monitor this is exactly the work of the step just closed."""
 
-    def __init__(self, fraction):
-        self.fraction = fraction
+    def __init__(self):
         self._seen = dict.fromkeys(ORACLE_WEIGHTS, 0)
 
     def since_last(self, log):
@@ -296,16 +309,18 @@ class Monitor:
     ratio). `loss` and `grad_norm` are the solver's own values at the call's parameters
     (`phi_after`; the next row's `phi_before` and `grad_norm`, at the step's incoming
     parameters, as `gn_steps.csv`). `info` carries the solver's quantities for the step
-    (layout columns, and `direction_norm` and `cg_residual`, which become `alpha` and
-    `cg_rel_residual`)."""
+    (layout columns, and `direction_norm`, the search direction's norm, which makes `alpha`
+    ‖Δθ‖ / ‖d‖)."""
 
     def __init__(self, writer, evaluate, fraction, steps_per_epoch, clock=time.perf_counter):
         self.writer, self.evaluate, self.clock = writer, evaluate, clock
         self.fraction, self.steps_per_epoch = fraction, steps_per_epoch
-        self.counter = OracleCounter(fraction)
+        self.counter = OracleCounter()
         self.totals = {'oracle_calls': 0.0, 'o': 0, 'g': 0, 'h': 0}
         self.step_times, self.epoch_times = [], []
         self.steps = 0
+        self._prev = None  # (flat parameters, loss, grad_norm) at the last call
+        self._t_last = self._t_epoch = None
 
     def __call__(self, it, params, loss, grad_norm, info, log):
         t_in = self.clock()
@@ -322,7 +337,6 @@ class Monitor:
         step_norm = float(jnp.linalg.norm(flat - prev_flat))
         info = dict(info)
         direction_norm = info.pop('direction_norm', None)
-        cg_residual = info.pop('cg_residual', None)
         row = {
             'epoch': epoch,
             'step': step,
@@ -336,26 +350,25 @@ class Monitor:
             'objective_evals': raw['o'],
             'gradient_evals': raw['g'],
             'gn_products': raw['h'],
-            'forward_passes': raw['o'] + raw['g'] + 2 * raw['h'],
-            'backward_passes': raw['g'] + raw['h'],
+            **passes(raw),
             'wall_time_s': t_in - self._t_last,
             **info,
         }
         if direction_norm:
             row['alpha'] = step_norm / direction_norm
-        if cg_residual is not None and prev_grad:
-            row['cg_rel_residual'] = cg_residual / prev_grad
         self.step_times.append(row['wall_time_s'])
         self.totals['oracle_calls'] += calls
         for k in ('o', 'g', 'h'):
             self.totals[k] += raw[k]
         self.steps += 1
-        if it % self.steps_per_epoch == 0:
+        epoch_end = it % self.steps_per_epoch == 0
+        if epoch_end:
             ev = self.evaluate(params)
             row['test_metric'] = ev['test_metric']
             row['output_norm_ratio'] = ev['output_norm_ratio']
             t_out = self.clock()
             self.epoch_times.append(t_out - self._t_epoch)
+            self._t_epoch = t_out
             self.writer.epoch(
                 {
                     'epoch': epoch,
@@ -365,12 +378,11 @@ class Monitor:
                     'epoch_time_s': self.epoch_times[-1],
                 }
             )
-            self._t_epoch = t_out
         self.writer.step(row)
+        if epoch_end:
+            self.writer.costs(self.costs())
         self._prev = (flat, loss, grad_norm)
         self._t_last = self.clock()
-        if it % self.steps_per_epoch == 0:
-            self.writer.costs(self.costs())
 
     def costs(self, peak_bytes=None):
         t = self.totals
@@ -378,8 +390,7 @@ class Monitor:
         costs = {
             'training_time_s': sum(self.epoch_times),
             'oracle_calls': t['oracle_calls'],
-            'forward_passes': t['o'] + t['g'] + 2 * t['h'],
-            'backward_passes': t['g'] + t['h'],
+            **passes(t),
             'optimisation_steps': self.steps,
             # the timing probe (R3): the first step includes JIT compilation
             'seconds_per_step': sum(later) / len(later) if later else None,
@@ -415,24 +426,17 @@ def _versions(petscml, petsc):
         'python': sys.version.split()[0],
         'petsc': '.'.join(map(str, petsc.Sys.getVersion())),
     }
-    for dist in (
-        'petsc4py',
-        'jax',
-        'jaxlib',
-        'flax',
-        'optax',
-        'numpy',
-        'scipy',
-        'torch',
-    ):
+    for dist in ('petsc4py', 'mpi4py', 'jax', 'jaxlib', 'flax', 'optax', 'dm-haiku', 'numpy',
+                 'scipy', 'torch', 'cupy'):  # fmt: skip
         try:
             out[dist] = metadata.version(dist)
         except metadata.PackageNotFoundError:
             out[dist] = None
     pkg = Path(petscml.__file__).parent
-    out['petscml_commit'] = subprocess.run(
-        ['git', '-C', str(pkg), 'rev-parse', 'HEAD'], capture_output=True, text=True
-    ).stdout.strip()
+    git = ['git', '-C', str(pkg), 'rev-parse', 'HEAD']
+    out['petscml_commit'] = subprocess.run(git, capture_output=True, text=True).stdout.strip()
+    if not out['petscml_commit']:
+        raise RuntimeError(f'no git commit for PETScML at {pkg} (CP0.1 installs a clone)')
     return out
 
 
@@ -443,6 +447,105 @@ def _pasc_options(petscml):
     pasc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pasc)
     return pasc.solver_options
+
+
+@dataclass
+class Run:
+    """A solver ready to train: what the shared tail of `main` needs from each builder."""
+
+    solver: object  # PETScML's TAOSolver or SNESSolver
+    steps_per_epoch: int
+    fraction: float  # B / N
+    expected_steps: int
+    settings: dict
+    step_info: Callable[[], dict]  # the solver's quantities for the step just closed
+
+
+def build_ref(pl, args, model_def, xtr, ytr):
+    """REF: Optax AdamW through PETScML's OPTAX wrapper, minibatches of 20, reshuffled per
+    epoch by PETScML's seeded `DataLoader`."""
+    torch = pl.torch
+    dataset = torch.utils.data.TensorDataset(torch.from_numpy(xtr), torch.from_numpy(ytr))
+    loader = pl.PreloadLoader(
+        pl.DataLoader(dataset, batch_size=REF_BATCH, shuffle=True, seed=args.seed),
+        randomized=True,
+        to_device='jax',
+    )
+    model = pl.FlaxModel(model_def, loss_eq6, loader, stochastic=True, batches_per_step=1)
+    steps_per_epoch = model.epochsize
+    assert steps_per_epoch == N_TRAIN // REF_BATCH, steps_per_epoch
+    schedule = pl.optax.exponential_decay(
+        REF_LR, REF_HALVING_EPOCHS * steps_per_epoch, 0.5, staircase=True
+    )
+    optimizer = pl.optax.adamw(schedule, weight_decay=REF_WEIGHT_DECAY)
+    steps = args.epochs * steps_per_epoch
+    # epochsize 1: the wrapper monitors every step (a steps.csv row each)
+    solver = pl.create_solver(model, optax_optimizer=optimizer, max_steps=steps, epochsize=1)
+    settings = {
+        'optimizer': 'optax.adamw (b1 0.9, b2 0.999, eps 1e-8)',
+        'weight_decay': REF_WEIGHT_DECAY,
+        'batch_size': REF_BATCH,
+        'lr': f'optax.exponential_decay({REF_LR}, {REF_HALVING_EPOCHS} epochs, 0.5, staircase)',
+        'epochs': args.epochs,
+        'loader': 'petscml DataLoader(shuffle, seed) in a PreloadLoader',
+    }
+    return Run(solver, steps_per_epoch, REF_BATCH / N_TRAIN, steps, settings, dict)
+
+
+def build_second_order(pl, args, model_def, xtr, ytr):
+    """TR-GN, LS-GN (SNES) or L-BFGS (TAO), full batch, with `pasc.py`'s options."""
+    full = pl.PreloadLoader([(xtr, ytr)], randomized=False, to_device='jax')
+    model = pl.FlaxModel(model_def, loss_eq6, full, stochastic=False)
+    model.gauss_newton = True
+    key = {'tr-gn': 'tr', 'ls-gn': 'ls', 'l-bfgs': 'l-bfgs'}[args.solver]
+    opts = _pasc_options(pl.petscml)[key]
+    option_db = pl.PETSc.Options()
+    for k, v in opts.items():
+        option_db[k] = v
+    kind = 'tao' if key == 'l-bfgs' else 'snes'
+    solver = pl.create_solver(model, solver_type=kind, max_steps=args.steps)
+    settings = {'max_steps': args.steps, 'petsc_options': opts, 'gauss_newton': True}
+
+    if kind == 'tao':
+
+        def lbfgs_info():
+            _its, _f, _gnorm, _cnorm, step, _reason = solver.tao.getSolutionStatus()
+            return {'alpha': step}
+
+        return Run(solver, 1, 1.0, args.steps, settings, lbfgs_info)
+
+    snes = solver.snes
+    if key == 'tr':
+        names = ('eta1', 'eta2', 'eta3', 't1', 't2')
+        settings['tr_update'] = dict(zip(names, snes.getTRUpdateParameters()))
+        names = ('delta_min', 'delta_max', 'delta_0')
+        settings['tr_tolerances'] = dict(zip(names, snes.getTRTolerances()))
+    ksp = snes.getKSP()
+    ksp.setConvergenceHistory(reset=True)  # one solve's residuals, in the KSP's own norm
+    settings['ksp_norm_type'] = str(ksp.getNormType())
+    reasons = {v: k for k, v in vars(pl.PETSc.KSP.ConvergedReason).items() if isinstance(v, int)}
+    direction = {}
+    if key == 'ls':
+        # the search direction before the line search scales it in place
+        def precheck(_x, y):
+            direction['norm'] = y.norm()
+            return False
+
+        snes.setLineSearchPreCheck(precheck)
+
+    def snes_info():
+        history = ksp.getConvergenceHistory()
+        info = {
+            'cg_iterations': ksp.getIterationNumber(),
+            'cg_stop': reasons.get(int(ksp.getConvergedReason()), ksp.getConvergedReason()),
+            'cg_rel_residual': history[-1] / history[0] if len(history) and history[0] else None,
+            'nu': ksp.getTolerances()[0],  # the rtol Eisenstat-Walker set for this solve
+        }
+        if 'norm' in direction:
+            info['direction_norm'] = direction.pop('norm')
+        return info
+
+    return Run(solver, 1, 1.0, args.steps, settings, snes_info)
 
 
 def main(argv=None):
@@ -462,6 +565,17 @@ def main(argv=None):
     from petscml.torch import torch
     from petscml.utils.loader import DataLoader, PreloadLoader
 
+    # PETScML and the modules it initialised, for the builders
+    pl = SimpleNamespace(
+        optax=optax,
+        petscml=petscml,
+        FlaxModel=FlaxModel,
+        PETSc=PETSc,
+        create_solver=create_solver,
+        torch=torch,
+        DataLoader=DataLoader,
+        PreloadLoader=PreloadLoader,
+    )
     assert str(petsc_backend.dtype) == 'float64' and jax_backend.dtype == 'float64'
     device = jax_backend.device
     (xtr, ytr), (xte, yte) = load_burgers(args.data)
@@ -486,81 +600,10 @@ def main(argv=None):
     def evaluate(p):
         return {k: float(v) for k, v in _evaluate(p, dev).items()}
 
-    opts, settings = {}, {}
-    if args.solver == 'ref':
-        dataset = torch.utils.data.TensorDataset(torch.from_numpy(xtr), torch.from_numpy(ytr))
-        loader = PreloadLoader(
-            DataLoader(dataset, batch_size=REF_BATCH, shuffle=True, seed=args.seed),
-            randomized=True,
-            to_device='jax',
-        )
-        model = FlaxModel(model_def, loss_eq6, loader, stochastic=True, batches_per_step=1)
-        steps_per_epoch = model.epochsize
-        assert steps_per_epoch == N_TRAIN // REF_BATCH, steps_per_epoch
-        schedule = optax.exponential_decay(
-            REF_LR, REF_HALVING_EPOCHS * steps_per_epoch, 0.5, staircase=True
-        )
-        optimizer = optax.adamw(schedule, weight_decay=REF_WEIGHT_DECAY)
-        # epochsize 1: the Optax wrapper monitors every step (the layout's steps.csv)
-        solver = create_solver(
-            model,
-            optax_optimizer=optimizer,
-            max_steps=args.epochs * steps_per_epoch,
-            epochsize=1,
-        )
-        fraction = REF_BATCH / N_TRAIN
-        settings = {
-            'optimizer': 'optax.adamw (b1 0.9, b2 0.999, eps 1e-8)',
-            'weight_decay': REF_WEIGHT_DECAY,
-            'batch_size': REF_BATCH,
-            'lr': f'optax.exponential_decay({REF_LR}, {REF_HALVING_EPOCHS} epochs, 0.5, staircase)',
-            'epochs': args.epochs,
-            'loader': 'petscml DataLoader(shuffle, seed) in a PreloadLoader',
-        }
-    else:
-        full = PreloadLoader([(xtr, ytr)], randomized=False, to_device='jax')
-        model = FlaxModel(model_def, loss_eq6, full, stochastic=False)
-        model.gauss_newton = True
-        steps_per_epoch, fraction = 1, 1.0
-        key = {'tr-gn': 'tr', 'ls-gn': 'ls', 'l-bfgs': 'l-bfgs'}[args.solver]
-        opts = _pasc_options(petscml)[key]
-        option_db = PETSc.Options()
-        for k, v in opts.items():
-            option_db[k] = v
-        kind = 'tao' if args.solver == 'l-bfgs' else 'snes'
-        solver = create_solver(model, solver_type=kind, max_steps=args.steps)
-        settings = {
-            'max_steps': args.steps,
-            'petsc_options': opts,
-            'gauss_newton': True,
-        }
-        if args.solver == 'tr-gn':
-            names = ('eta1', 'eta2', 'eta3', 't1', 't2')
-            settings['tr_update'] = dict(zip(names, solver.snes.getTRUpdateParameters()))
-            names = ('delta_min', 'delta_max', 'delta_0')
-            settings['tr_tolerances'] = dict(zip(names, solver.snes.getTRTolerances()))
-
-    petsc_solver = solver.petsc_solver
-    settings['petsc_type'] = petsc_solver.getType()
-    ksp = petsc_solver.getKSP() if args.solver in ('tr-gn', 'ls-gn') else None
-    reasons = {v: k for k, v in vars(PETSc.KSP.ConvergedReason).items() if isinstance(v, int)}
-
-    def step_info():
-        if args.solver == 'l-bfgs':
-            return {'alpha': petsc_solver.getSolutionStatus()[4]}
-        if ksp is None:
-            return {}
-        info = {
-            'cg_iterations': ksp.getIterationNumber(),
-            'cg_stop': reasons.get(int(ksp.getConvergedReason()), ksp.getConvergedReason()),
-            'cg_residual': ksp.getResidualNorm(),
-            'nu': ksp.getTolerances()[0],
-        }
-        if args.solver == 'ls-gn':
-            info['direction_norm'] = ksp.getSolution().norm()
-        return info
-
-    initial = evaluate(params)
+    build = build_ref if args.solver == 'ref' else build_second_order
+    run = build(pl, args, model_def, xtr, ytr)
+    petsc_solver = run.solver.petsc_solver
+    run.settings['petsc_type'] = petsc_solver.getType()
     config = {
         'solver': args.solver,
         'seed': args.seed,
@@ -585,32 +628,31 @@ def main(argv=None):
         },
         'loss': "PETScML's eq. 6 (mean squared relative L2)",
         'metric': "PETScML's eq. 7 (mean relative L2)",
-        'settings': settings,
+        'settings': run.settings,
         'oracle_rule': 'objective 1, gradient 2, GN product 2, x B/N',
-        'initial': initial,
+        'initial': evaluate(params),
         'device': str(device),
         'versions': _versions(petscml, PETSc),
     }
     name = f'burgers_petscml_{args.solver}_seed{args.seed}_{int(time.time())}'
     writer = RunWriter(args.runs / name, config)
-    monitor = Monitor(writer, evaluate, fraction, steps_per_epoch)
+    monitor = Monitor(writer, evaluate, run.fraction, run.steps_per_epoch)
 
     def hook(_solver, it, p, loss, grad_norm):
-        info = step_info() if it > 0 else {}
-        monitor(it, p, loss, grad_norm, info, solver.dm.oracle_log)
+        info = run.step_info() if it > 0 else {}
+        monitor(it, p, loss, grad_norm, info, run.solver.dm.oracle_log)
 
-    solver.set_monitor(hook, with_solver=True, with_params=True, with_loss=True)
-    solver.train(x0=params)
+    run.solver.set_monitor(hook, with_solver=True, with_params=True, with_loss=True)
+    run.solver.train(x0=params)
 
-    stats = device.memory_stats() or {}
-    monitor.finish(stats.get('peak_bytes_in_use'))
+    peak = (device.memory_stats() or {}).get('peak_bytes_in_use')
+    monitor.finish(peak)
     reason = petsc_solver.getConvergedReason()
     print(f'{args.solver}: {monitor.steps} steps, reason {reason}, {writer.path}')
-    print(json.dumps(monitor.costs(stats.get('peak_bytes_in_use')), indent=2))
-    solver.destroy()
-    expected = args.epochs * steps_per_epoch if args.solver == 'ref' else args.steps
-    if monitor.steps != expected:
-        print(f'warning: {monitor.steps} steps written, {expected} asked', file=sys.stderr)
+    print(json.dumps(monitor.costs(peak), indent=2))
+    run.solver.destroy()
+    if monitor.steps != run.expected_steps:
+        print(f'warning: {monitor.steps} steps, {run.expected_steps} asked', file=sys.stderr)
     return 0
 
 

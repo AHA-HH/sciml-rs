@@ -100,9 +100,11 @@ How the monitor maps their solvers onto the layout:
   weight_decay=1e-4)`; batches from PETScML's seeded `DataLoader` (shuffled per epoch).
 - `grad_norm` and `phi_after` from the solver's own monitor values (the full objective;
   REF's is the minibatch's); `step_norm` ‖θ_m − θ_{m−1}‖ from a copy of the solution;
-  `cg_iterations`, `cg_stop`, `cg_rel_residual` (‖r‖ / ‖g‖ before the step) and `nu` (the
+  `cg_iterations`, `cg_stop`, `cg_rel_residual` (the last over the first residual of the
+  KSP's convergence history, one norm, the KSP's, recorded in `train_cfg.json`) and `nu` (the
   KSP rtol Eisenstat–Walker set for the step) from the SNES's KSP; `alpha`: LS-GN
-  ‖Δθ‖ / ‖KSP direction‖, L-BFGS TAO's step; `delta` empty (petsc4py exposes no getter;
+  ‖Δθ‖ / ‖d‖, d the search direction seen by a line-search pre-check before the line
+  search scales it, L-BFGS TAO's step; `delta` empty (petsc4py exposes no getter;
   CG's stop at the radius, `cg_stop`, and ‖s‖ show it; CP2.2's follow-up), `backtracks`
   empty (the raw objective count is there instead).
 - `metrics.csv`: `train_loss` (eq. 6) and `train_metric` (eq. 7) on the whole train set,
@@ -169,3 +171,6 @@ Returns: the log and the four run directories.
 1. The spectral weights' initialisation (finding 2): Li's U[0, 1/(c_in c_out)) per part,
    as Haiku's `RandomUniform`. Alternative: Haiku's `TruncatedNormal(1/sqrt(fan_in))` as for
    the other layers (no default exists in Haiku for a raw parameter).
+2. GELU's form: JAX's default (`jax.nn.gelu`, the tanh approximation), as a JAX model of
+   theirs most likely used. Alternative: the exact (erf) form of Li et al.'s PyTorch code and
+   of our Rust FNO (`approximate=False`).

@@ -11,6 +11,7 @@ Run with the pixi pins (or a venv with jax 0.12.1, flax 0.12.12, dm-haiku 0.0.17
 
 import csv
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -182,7 +183,7 @@ def test_load_burgers_splits_and_strides(tmp_path):
 
 
 def test_oracle_calls_by_petscmls_rule():
-    counter = bf.OracleCounter(fraction=1.0)
+    counter = bf.OracleCounter()
     log = {'o': {0: 1}, 'g': {0: 1}, 'h': {}}
     assert counter.since_last(log) == {'o': 1, 'g': 1, 'h': 0}
     log = {'o': {0: 3}, 'g': {0: 1}, 'h': {0: 7}}
@@ -243,8 +244,12 @@ def test_run_writer_columns_and_rows(tmp_path):
     with open(path / 'steps.csv') as f:
         header = f.readline().strip().split(',')
     assert header == bf.STEPS_COLUMNS
-    for col in bf.GN_STEPS_COLUMNS:
-        assert col in header
+    # every column of our gn_steps.csv, as the Rust writer spells them (roadmap: the shared
+    # layout has gn_steps.csv's columns)
+    rust = (REPO / 'src/neural_operators/runs/gn_steps.rs').read_text()
+    rust_header = re.search(r'const HEADER: &str = "(.*?)";', rust, re.S).group(1)
+    gn_columns = re.sub(r'\\\s*', '', rust_header).split(',')
+    assert gn_columns == bf.GN_STEPS_COLUMNS
     for col in ('delta', 'nu', 'alpha', 'backtracks', 'oracle_calls', 'test_metric'):
         assert col in header
     assert 'output_norm_ratio' in header
