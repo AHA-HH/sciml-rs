@@ -55,14 +55,16 @@ the model boundary).
 - No change to `training/`, models, or any existing output. Conventions: none changed.
 
 ## Tests that prove it
-- Generator `tools/parity/generate_patching.py`, fixtures `patching_{f32,f64}`: x
-  `(2, 2, 32, 48)`, y `(2, 1, 32, 48)`, seeded; for each case, 2.0.0's processor with
-  `model = nn.Identity()`: `preprocess`'s x and y, then `postprocess` of the patched x in
-  training (`.train()`) and evaluation (`.eval()`) modes. Cases: `l1` (levels 1, padding 0,
-  stitching), `l1_pad` (levels 1, 0.1, stitching), `l2_pad` (levels 2, 0.125, no stitching:
-  y patched, stitched back only in evaluation), `l2_wrap` (levels 2, 0.2, stitching: the
-  pad exceeds the subsampled extent, 2.0.0's two-step branch). Plus `make_patches(x, n=(2, 4),
-  p=(1, 3))` on its own.
+- Generator `tools/parity/generate_patching.py`, fixtures `patching_{f32,f64}`: x and y
+  `(2, 1, 32, 40)`, seeded; for each case, 2.0.0's processor with `model = nn.Identity()`:
+  `preprocess`'s x (and y without stitching), then `postprocess` of the patched x in
+  evaluation (`.eval()`) and, without stitching, training (`.train()`) mode (with stitching
+  the generator asserts training equals evaluation and y is untouched, to stay under D8's
+  1 MB). Cases: `l1_pad` (levels 1, 0.1, stitching), `l2` (levels 2, padding 0, no
+  stitching: y patched, stitched back only in evaluation), `l2_wrap` (levels 2, 0.2,
+  stitching: the pad exceeds the subsampled extent, 2.0.0's two-step branch). Plus
+  `make_patches(x, n=(2, 4), p=(1, 3))` on its own. (First drawn at `(2, 2, 32, 48)` with
+  four cases: 1.66 MB, over D8.)
 - `tests/parity_patching.rs` and `tests/parity_patching_f64.rs`: each array within
   tolerance 0 on Flex.
 - Unit tests in `patching.rs`: `stitch(make_patches(x, n, 0)) == x`; levels 0 is the

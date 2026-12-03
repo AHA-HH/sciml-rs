@@ -185,7 +185,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   carrying `dx`/`dy`/`dz`, `gradient`, `divergence`, `curl_2d`/`curl_3d` for every grid
   operator, and `non_uniform_fd::NonUniformFd` (point-cloud first derivatives, host f64
   weights); parity in `tests/parity_losses*.rs`), `data/` (loaders, `device_loader`, io for
-  npz/.mat, transforms: normalizers and `take_strided`; `host_oracle` is the test-only host
+  npz/.mat, transforms: normalizers and `take_strided`, and since library CM1.7d `patching`
+  (2.0.0's `make_patches`, `MultigridPatching2D`, `MGPatchingDataProcessor`, channels-last,
+  parity bit for bit in `tests/parity_patching*.rs`); `host_oracle` is the test-only host
   batcher), `metrics/` (Poisson
   errors, `ErrorStats`; `pod`, behind `datagen`: `Pod`, the weighted POD of a snapshot set, by LAPACK `gesvd`
   since Accelerate's `gesdd` returned wrong singular values), `utils/fft.rs` (icfft_full_spectrum; since library CM1.5e the spectral layers' N-d

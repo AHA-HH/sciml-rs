@@ -207,3 +207,15 @@ cases. Keys `<case>.{param0, grads, params}`. 83 kB and 63 kB. For a matrix the 
 projected gradient is diagonal up to round-off, which Adam's normalisation amplifies near ε:
 2.0.0's own f32 run is 1.4e-5 from its f64 run (the parity test compares that case with the
 f64 run).
+
+`generate_patching.py` (same `--check`) writes `tests/fixtures/parity/patching_{f32,f64}`
+(CM1.7d): 2.0.0's `MGPatchingDataProcessor` (`neuralop/data/transforms/data_processors.py`,
+wrapping `MultigridPatching2D` of `neuralop/training/patching.py`) with `nn.Identity()` as
+the model and no normalisers, on x and y `(2, 1, 32, 40)`, channels-first. Cases: `l1_pad`
+(levels 1, padding fraction 0.1, stitching), `l2` (levels 2, 0, no stitching), `l2_wrap`
+(levels 2, 0.2, stitching: the level-2 pad exceeds the subsampled extent, 2.0.0's two-step
+circular pad). Keys `x`, `y`; `<case>.x` after `preprocess`; `<case>.eval.{out, y}`, the
+`postprocess` of the patched x in evaluation mode; without stitching also `<case>.y` and
+`<case>.train.{out, y}` (with stitching they equal `y` and `<case>.eval.*`, which the
+generator asserts rather than stores, for D8's 1 MB); `make_patches.out`, `make_patches(x,
+n=(2, 4), p=(1, 3))`. Drawn in f32 and cast for f64. 476 kB and 949 kB.
