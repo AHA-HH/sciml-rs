@@ -46,6 +46,11 @@ pub enum SpectralInit {
     /// `U(−1/√I, 1/√I)`: mean 0, variance `1/(3I)`. Depends on `in_channels`
     /// only.
     SymmetricUniform,
+    /// `N(0, σ²)` with variance `σ² = 1/(I+O)`: `neuraloperator` 2.0.0's
+    /// `SpectralConv` with `init_std="auto"` (library CM1.8c). 2.0.0 draws the
+    /// complex weight by torch's `normal_(0, √(2/(I+O)))`, which gives each part
+    /// half that variance. A separable layer uses `I = O = channels`, as 2.0.0.
+    NeuralopAuto,
 }
 
 // Manual: `#[derive(Default)]` needs a `#[default]` variant attribute, which
@@ -73,6 +78,10 @@ impl SpectralInit {
             Self::SymmetricUniform => {
                 let bound = 1.0 / (in_channels as f64).sqrt();
                 Distribution::Uniform(-bound, bound)
+            }
+            Self::NeuralopAuto => {
+                let std = (1.0 / (in_channels + out_channels) as f64).sqrt();
+                Distribution::Normal(0.0, std)
             }
         }
     }
