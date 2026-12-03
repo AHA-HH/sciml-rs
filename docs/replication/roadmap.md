@@ -67,6 +67,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended |
 | D7 | Our Navier–Stokes Gauss–Newton batch | from a memory probe; full batch if it fits | CP4.4 | CP4.4 | signed off 2026-12-03: as recommended (the batch itself is CP4.4's to propose) |
 | D8 | VM priority | P1–P2 before optimisers CO1.4 | – | – | signed off 2026-12-03: as recommended |
+| D9 | CP0.2's model library | (design §13's drafting call: DM-Haiku) | CP0.1 | CP0.2 | signed off 2026-12-03: the FNO is a Flax (`flax.linen`) model, run through PETScML's `FlaxModel`, with DM-Haiku's default initialisation reproduced per layer; the parameter count stays asserted at 549,569 (reverses design §13's drafting call) |
 
 ## P0: Setup
 
@@ -87,14 +88,15 @@ example reads both code bases.
   if any, is stated. *Needs:* D2. *Machines:* the VM.
 - [ ] **CP0.2 The Burgers driver.** `tools/petscml/burgers_fno.py`, to proposal §2.1: Li
   et al.'s `burgers_data_R10.mat` at s = 128, 1,000 train and 100 test pairs; the FNO in
-  DM-Haiku (dense 64, 4 Fourier layers, 16 modes, width 64, dense 128, GELU), its parameter
+  Flax, run through PETScML's `FlaxModel`, with DM-Haiku's default initialisation per layer
+  (D9) (dense 64, 4 Fourier layers, 16 modes, width 64, dense 128, GELU), its parameter
   count asserted at 549,569; eq. 6's loss, eq. 7's metric; REF (Optax AdamW, weight decay
   1e-4, batch 20, lr 1e-3 halved every 100 epochs) and TR-GN, LS-GN and L-BFGS at §2.1's
   settings, f64, full batch, one shared initialisation from a seed; a monitor writing the
   shared run layout every step, with the output norm ratio ‖ŷ‖ / ‖y‖ on the test set. *Done
   when:* on the VM, 10 steps (REF: 2 epochs) of each solver write complete run
   directories; seconds per step and peak memory per solver are recorded (P0's timing
-  probe, proposal R3). *Needs:* CP0.1. *Machines:* the VM.
+  probe, proposal R3). *Needs:* CP0.1, D9. *Machines:* the VM.
 - [x] **CP0.3 Plots and the plateau statistic.** Done 2026-12-03:
   `docs/replication/results/CP0.3.md`. A Rust example, `replication_plots`, over
   run directories from both code bases (the shared layout, and our existing `metrics.csv`,
