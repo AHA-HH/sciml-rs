@@ -17,8 +17,9 @@
 //! normalisers (the crate normalises at load and decodes in the trainer, CONVENTIONS §10);
 //! `levels = 0` is the identity, where 2.0.0's `unpatch` raises; each axis is unpadded by
 //! its own padding, where 2.0.0's returns an empty tensor if one padding is 0 and the other
-//! not; a level whose windows do not number n panics, where torch's `reshape(.., -1)` folds
-//! the extra window into the channels.
+//! not; a level whose windows do not number n panics, where torch's `reshape(.., -1)`
+//! raises, or folds the extra windows into the channels when the sizes divide; a margin wider
+//! than the extent wraps periodically, where torch's circular `pad` raises.
 
 use burn::prelude::Device;
 use burn::tensor::{Int, Tensor, TensorData};
@@ -105,9 +106,13 @@ impl MultigridPatching2D {
     /// A patcher; 2.0.0's defaults are `levels` 0, `padding_fraction` 0, `stitching` true.
     ///
     /// # Panics
-    /// If 2^`levels` overflows a `usize`.
+    /// If 2^`levels` overflows a `usize`, or a padding fraction is negative or not finite.
     pub fn new(levels: u32, padding_fraction: [f64; 2], stitching: bool) -> Self {
         assert!(levels < usize::BITS, "MultigridPatching2D: levels {levels}");
+        assert!(
+            padding_fraction.iter().all(|f| f.is_finite() && *f >= 0.0),
+            "MultigridPatching2D: padding fraction {padding_fraction:?}"
+        );
         Self {
             levels,
             padding_fraction,
@@ -351,6 +356,14 @@ mod tests {
         assert_eq!(px.dims(), [4, 16, 8, 2]);
         let (out, _) = patcher.unpatch(px.narrow(3, 0, 1), y, false);
         assert_same(out, x);
+    }
+
+    /// Python's `round` takes ties to even: 40 · 0.0625 = 2.5 gives a margin of 2, not 3.
+    #[test]
+    fn margin_rounds_ties_to_even() {
+        let x = draw([1, 32, 40, 1]);
+        let (px, _) = MultigridPatching2D::new(1, [0.0625, 0.0625], true).patch(x.clone(), x);
+        assert_eq!(px.dims(), [4, 16 + 2 * 2, 20 + 2 * 2, 2]);
     }
 
     /// 2.0.0 raises here too (`padding_height` unset); no margin is guessed.

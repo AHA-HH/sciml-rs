@@ -29,7 +29,7 @@ the model boundary).
     y)` and `unpatch(out, y, evaluation)`; `stitch`, the inverse of `make_patches` without
     padding. Each level L ≥ 1 adds the input subsampled by 2^L, periodically extended and
     cut into windows centred on the patches, as channels.
-  - `MGPatchingDataProcessor { patcher }`: `preprocess(x, y)`, `postprocess(out, y,
+  - `MGPatchingDataProcessor` (a private `patcher`): `preprocess(x, y)`, `postprocess(out, y,
     evaluation)` and `forward(x, y, evaluation, model)`, the model a closure.
 - Tensors are channels-last `[B, H, W, C]` (CONVENTIONS §1, what the loaders and
   `GridOperator`s take); the tests permute the fixtures' channels-first arrays. One
@@ -45,9 +45,11 @@ the model boundary).
   3. 2.0.0 fails or misbehaves where this does not: `levels = 0` then `unpatch` raises
      (`padding_height` unset), so here it is the identity; `_unpad` with one padding 0 and the
      other not returns an empty tensor (`x[..., 0:-0]`), here each axis is unpadded by its
-     own padding; a level whose window count is not 2^levels (stride 1 and an odd extent,
-     where torch's `reshape(..., -1)` would fold the extra window into the channels) or whose
-     stride is 0 panics here.
+     own padding; a level whose window count is not 2^levels (stride 1 and an odd overhang, where
+     torch's `reshape(..., -1)` raises, or folds the extra windows into the channels when the
+     sizes divide) or whose stride is 0 panics here; a margin wider than the extent wraps
+     periodically (torch's circular `pad` raises); a negative or non-finite padding fraction
+     panics.
   4. `make_patches` is rank 4 (2D) only; 2.0.0's 1D form is used by nothing in 2.0.0.
 - Not in scope: `MGPatchingTransform`, `RandomMGPatch`, `MGPTensorDataset`
   (`patching_transforms.py`, matrix rows left "missing"); 2.0.0's `MGPatchingTransform`
@@ -68,7 +70,8 @@ the model boundary).
 - `tests/parity_patching.rs` and `tests/parity_patching_f64.rs`: each array within
   tolerance 0 on Flex.
 - Unit tests in `patching.rs`: `stitch(make_patches(x, n, 0)) == x`; levels 0 is the
-  identity both ways; the panics (indivisible extent, a bad window count).
+  identity both ways; a one-axis margin; the margin's tie rounded to even (40 · 0.0625);
+  the panics (indivisible extent, a bad window count, `unpatch` before `patch`).
 - `forward` against `postprocess(model(preprocess))` by hand, bit for bit.
 
 ## Checks
