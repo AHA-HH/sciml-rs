@@ -1002,3 +1002,38 @@ template:
 - FNO: no FNO code touched; `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (683a248).
 - Matrix: `AdamW` row.
 - Follow-ups: CM1.7b (F1 in its line).
+
+## 2026-12-03: CM1.7b AdamW's GaLore options
+- Done: 2.0.0's GaLore options inside `NeuralopAdamW`: `NeuralopAdamWConfig::galore`, an
+  `Option<AdamWGaLoreConfig>` (`params`, Burn path substrings, a `with_group` of
+  `build_galore`'s optimiser; `rank`, `update_proj_gap` 50, `scale`, `refresh`); the gradient
+  projected at the step count, the moments in the low-rank space, `project_back` of
+  m / (√v + ε), then the update and the decay; the factors in the state's record. CM3.6c F4:
+  `TensorGaLoreConfig` is a Burn `Config` with `refresh` (the projector's `with_refresh`
+  retired), plus `init_with` and `into_factors`. F1: `optim::{ema, bias_corrections}`, shared
+  with SOAP where the bits agree; the step size, g² and the decay stay each optimiser's own.
+  Generator: `adamw_galore_{f32,f64}`.
+- Tests: parity over 5 steps, f32 tensor4 3.6e-8 and fraction 1.2e-7, matrix 8.3e-6 (metal 1.3e-5)
+  against 2.0.0's f64 run, bounded by 2.0.0's own f32 run's 1.4e-5 (question 2: the step-1 core is diagonal up to
+  round-off, which Adam's normalisation amplifies near ε); f64 ≤ 2.5e-14. Complex weight by
+  parts within D3 of 2.0.0 on the parts; 1.6e-2 from 2.0.0's complex projector (control).
+  Unit: a GaLore step against project → Adam → project_back by hand (bit for bit); selection
+  by path (`b` bit for bit as without GaLore); the refresh; a record round trip; a CM1.7a
+  config loads.
+- Found and fixed: Burn's `Config` gives a missing non-`Option` field no default, so the
+  first form (five flat `galore_*` fields) broke loading a CM1.7a config; now one `Option`.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, datagen `--all-targets`),
+  `cargo test`, `cargo test --features datagen`, `cargo doc`, the generator's `--check`,
+  `--features metal` for the AdamW parity and unit tests (the matrix f32 case 1.3e-5, over D3: question 2); the FNO dumps and a throwaway
+  probe of SOAP's and `NeuralopAdamW`'s trajectories, identical bytes to `main`.
+- Decisions: questions 1 (complex weights under GaLore per part) and 2 (the matrix case)
+  of the PR, open.
+- Review: plan review FAIL on the plan's by-hand step test (written) and the matrix case
+  (question 2); a wrong comment on 2.0.0's step-size order corrected (a follow-up in
+  CM1.7b's line). Code quality APPROVE with findings: F2 (one GaLore source), F3
+  (`bias_corrections`' order), F4 (`map_while`), F5 in part fixed; F1 (flat options) kept,
+  2.0.0's names and gap default; F6 the harness's pattern; F1's bits are guarded by a probe,
+  not CI (no golden bits).
+- FNO: no FNO code touched; `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (aeee481).
+- Matrix: `AdamW`, `TensorGaLoreProjector` rows.
+- Follow-ups: the step-size order (CM1.7b's line).

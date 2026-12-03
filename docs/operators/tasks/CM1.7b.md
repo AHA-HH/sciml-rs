@@ -127,8 +127,9 @@ None.
   step 1's projected gradient is the Tucker core, which for a matrix is diagonal; its
   off-diagonal zeros are round-off (~1e-7 in f32), and Adam's m / (√v + ε) turns round-off
   near ε into O(0.1) normalised steps. 2.0.0's own f32 run is 1.4e-5 from its f64 run on
-  that case, above D3; ours 8.3e-6. So the f32 matrix test compares with 2.0.0's f64 run
-  (the inputs are the same values) within D3; the f64 test and the higher-order cases
+  that case, above D3; ours 8.3e-6 (flex), 1.3e-5 (metal). So the f32 matrix test compares
+  with 2.0.0's f64 run (the inputs are the same values), bounded by 2.0.0's own f32 error
+  (question 2); the f64 test and the higher-order cases
   (non-diagonal cores, ≤ 1.2e-7) compare as planned. The first draw at rank 3 also had
   σ₃ = 0.247 against σ₄ = 0.193, a third factor defined only to ~2e-5 in f32; the case uses
   rank 2.
@@ -142,13 +143,14 @@ None.
 
 ## Open questions
 
-2. **The `matrix` case in f32** (Findings): compared with 2.0.0's f64 run within D3 (ours
-   8.3e-6; 2.0.0's own f32 run 1.4e-5 from it, the two f32 runs 1.1e-5 apart), and projected
-   at rank 2 rather than the first draw's rank 3 (σ₃ and σ₄ too close in f32). The same
-   reading as CM1.6c's ridge case (f32 against 2.0.0's f64, signed off 2026-11-26).
-   Recommended: accept. Alternatives: a looser f32 bound against 2.0.0's f32 run (2e-5), or
-   drop the matrix case from f32 (it stays in f64 at 2.5e-14). The margin is thin (8.3e-6
-   against 1e-5) and rounding on another platform could cross it.
+2. **The `matrix` case in f32** (Findings): D3 cannot hold in f32 for any implementation
+   (2.0.0's own f32 run is 1.4e-5 from its f64 run). Ours against 2.0.0's f64 run: 8.3e-6 on
+   flex, 1.3e-5 on metal. Projected at rank 2 rather than the first draw's rank 3 (σ₃ and σ₄
+   too close in f32). Recommended, as implemented: our f32 run no further from 2.0.0's f64
+   run than 2.0.0's own f32 run is (the bound read from the fixtures; CM1.6c's ridge case
+   compared f32 with 2.0.0's f64 the same way, signed off 2026-11-26). Alternatives: D3
+   against 2.0.0's f64 (passes on flex, fails on metal); or the matrix case in f64 only
+   (2.5e-14).
 
 1. Complex weights under GaLore: (A, recommended, consistent with CM1.7a's (A)) per part,
    each its own real projector, the difference recorded; (B) 2.0.0's complex projector on

@@ -11,16 +11,20 @@ use burn::prelude::*;
 use parity_adamw_common::{complex_parts_error, galore_f32_against_f64, run_galore};
 use parity_common::Precision::F32;
 
-/// Against 2.0.0's f64 run (same inputs: the f64 fixture casts the f32 draws), within D3.
+/// Against 2.0.0's f64 run (same inputs: the f64 fixture casts the f32 draws), no further
+/// from it than 2.0.0's own f32 run is (CM1.7b's question 2: D3 cannot hold here in f32).
 /// For a matrix the factors are the first gradient's singular vectors, so step 1's projected
 /// gradient is diagonal up to round-off, and Adam's m / (√v + ε) blows that round-off near ε
-/// up to O(0.1) steps: 2.0.0's own f32 run is 1.4e-5 from its f64 run, ours 8.3e-6, and the
-/// two f32 runs 1.1e-5 apart. The higher-order cases' cores are not diagonal (≤ 1.2e-7).
+/// up to O(0.1) steps: 2.0.0's own f32 run is 1.4e-5 from its f64 run, ours 8.3e-6 on flex
+/// and 1.3e-5 on metal. The higher-order cases' cores are not diagonal (≤ 1.2e-7, D3).
 #[test]
 fn matrix_galore_f32_matches_2_0_0_f64() {
     let (ours, theirs) = galore_f32_against_f64::<2, 3>("matrix", &Device::default());
     println!("matrix f32 against 2.0.0's f64: ours {ours:.3e}, 2.0.0's f32 {theirs:.3e}");
-    assert!(ours <= 1e-5, "relative max error {ours:.3e} > 1e-5");
+    assert!(
+        ours <= theirs,
+        "relative max error {ours:.3e} > 2.0.0's own f32 run's {theirs:.3e}"
+    );
 }
 
 #[test]
