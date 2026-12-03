@@ -44,9 +44,10 @@ unchanged bit for bit). CM1.7 split 2026-12-02 into CM1.7a–e; CM1.7a done 2026
 (2.0.0's AdamW without GaLore; FNO outputs unchanged bit for bit). CM1.7b done 2026-12-03
 (AdamW's GaLore options; FNO, SOAP and AdamW outputs unchanged bit for bit). CM1.8 split
 2026-12-03 into CM1.8a–b; CM1.8a done 2026-12-03 (the training-parity harness; FNO outputs
-unchanged bit for bit). CM1.7d done 2026-12-03 (multigrid patching, bit for bit as 2.0.0;
-new code only). Next CM1.7c, and
-CM1.8b's VM runs on the author's go.
+unchanged bit for bit). CM1.8a's questions answered 2026-12-03: the batch-sum loss signed
+off; arm B's initialisation by option (B), CM1.8c added before CM1.8b. CM1.7d done
+2026-12-03 (multigrid patching, bit for bit as 2.0.0; new code only). Next CM1.7c and
+CM1.8c, then CM1.8b's VM runs on the author's go.
 
 ## How to read this file
 
@@ -399,10 +400,22 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     *Done when:* `fno2d_crate_f32` within D3 with its control; `score` reproduces a crate
     run's `errors.json` (identical values; `device` and `backend_features` differ by design); a 2-epoch smoke of both arms and both libraries; the
     FNO's dumps equal `main`'s. *Needs:* CM1.5, CM1.7a.
+    Signed off 2026-12-03 (the author): the loss is the batch sum of the relative L²
+    (`LpLoss` `Reduction::Sum`) in both libraries, CM1.8b confirming 2.0.0's `LpLoss`
+    reduction from its source; arm B's initialisation by option (B), CM1.8c.
+  - [ ] **CM1.8c 2.0.0's spectral initialisation.** Added 2026-12-03 (the author's option
+    (B) for arm B; listed before CM1.8b, which needs it, as CM1.5f ran before CM1.5e). A
+    `SpectralInit` variant for 2.0.0's `SpectralConv` (`init_std="auto"`: the complex weight
+    `normal_(0, √(2/(I+O)))`, so each part N(0, 1/(I+O)); the bias `init_std · randn`), the
+    `FNOConfig::with_neuralop_defaults` preset choosing it; the default unchanged.
+    *Done when:* the variant's moments match 2.0.0's (a statistical test, as the existing
+    `SpectralInit` tests), the preset sets it, any other parameter whose initial
+    distribution differs from 2.0.0's under the preset is listed (and matched, or recorded in
+    the plan), and the FNO's dumps equal `main`'s. *Needs:* CM1.8a.
   - [ ] **CM1.8b The runs and the report.** The plan's 12 runs (2 arms × 2 libraries × 3
     seeds) on the VM, scored by `poisson_errors`; `docs/operators/results/cm1-8.md`.
     *Done when:* the report's table and the parity verdict per arm (signed off 2026-12-03: the
-    crate's seed-mean error 4 within 10 % of 2.0.0's). *Needs:* CM1.8a, CM1.7b (2.0.0's
+    crate's seed-mean error 4 within 10 % of 2.0.0's). *Needs:* CM1.8a, CM1.8c, CM1.7b (2.0.0's
     step-size order), D7.
     *Machines:* the VM.
 
