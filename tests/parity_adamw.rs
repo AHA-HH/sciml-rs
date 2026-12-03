@@ -2,6 +2,7 @@
 //! fixture is `tests/parity_adamw_f64.rs`.
 
 // Each test binary uses part of the shared harness.
+#[allow(dead_code)]
 mod parity_adamw_common;
 #[allow(dead_code)]
 mod parity_common;

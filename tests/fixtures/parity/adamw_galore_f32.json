@@ -1,0 +1,67 @@
+{
+  "config": "adamw_galore",
+  "dtype": "f32",
+  "seed": 11,
+  "steps": 5,
+  "lr": 0.01,
+  "weight_decay": 0.1,
+  "optimizer": "neuralop.training.adamw.AdamW([unused], lr, weight_decay, correct_bias=True, galore_params=[p], galore_rank, galore_scale), defaults otherwise (update_proj_gap 50)",
+  "cases": {
+    "matrix": {
+      "shape": [
+        12,
+        7
+      ],
+      "galore_rank": 2,
+      "galore_scale": 0.25,
+      "first_grad_ranks": [
+        3,
+        3
+      ]
+    },
+    "tensor4": {
+      "shape": [
+        6,
+        5,
+        4,
+        3
+      ],
+      "galore_rank": [
+        3,
+        2,
+        3,
+        2
+      ],
+      "galore_scale": 1.0,
+      "first_grad_ranks": [
+        3,
+        2,
+        3,
+        2
+      ]
+    },
+    "fraction": {
+      "shape": [
+        8,
+        6,
+        5
+      ],
+      "galore_rank": 0.5,
+      "galore_scale": 1.0,
+      "first_grad_ranks": [
+        5,
+        3,
+        3
+      ]
+    }
+  },
+  "complex": "f32 only: a cfloat weight (complex.*), and complex_parts.params: its re and im as two real GaLore parameters, stacked on a trailing axis of 2",
+  "keys": "<case>.{param0, grads (steps, *shape), params (steps, *shape)}",
+  "versions": {
+    "python": "3.12.12",
+    "neuraloperator": "2.0.0",
+    "torch": "2.9.0",
+    "numpy": "2.3.4"
+  },
+  "platform": "Darwin arm64"
+}

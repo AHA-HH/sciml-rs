@@ -1,5 +1,5 @@
-//! `neuraloperator` 2.0.0's `AdamW` (`neuralop/training/adamw.py`) without its GaLore
-//! options, as Burn's per-parameter [`Optimizer`] (library CM1.7a).
+//! `neuraloperator` 2.0.0's `AdamW` (`neuralop/training/adamw.py`), as Burn's per-parameter
+//! [`Optimizer`] (library CM1.7a), with its GaLore options (CM1.7b).
 //!
 //! For a parameter θ with gradient g at step t (from 1), in 2.0.0's order:
 //!
@@ -15,12 +15,27 @@
 //! A complex weight is two real parameters in this crate (`weights_re`, `weights_im`), each
 //! with its own second moment: 2.0.0's `AdamW` on `torch.view_as_real` of the weight. 2.0.0
 //! on the complex weight shares |g|² between the two parts.
+//!
+//! GaLore (CM1.7b): a parameter whose Burn path contains one of `galore_params` has its
+//! gradient projected by a [`TensorGaLoreProjector`] at the step count (0 first), Adam's
+//! moments kept in the low-rank space, and the normalised step m / (√v + ε) projected back
+//! (times `galore_scale`) before the update and the decay, as 2.0.0. The projector's factors
+//! are computed from the first gradient and kept (2.0.0 never recomputes them;
+//! `galore_refresh` opts into GaLore's refresh every `galore_update_proj_gap` steps). A
+//! complex weight's parts each get their own real projector, where 2.0.0 projects the complex
+//! weight as one complex tensor.
 
 use burn::{
     config::Config,
+    module::ParamGroup,
     optim::{LearningRate, ModuleOptimizer, Optimizer, RecordState, StateSink, StateSource},
     prelude::*,
     store::burn_pack::Scalar,
+};
+
+use super::{
+    bias_corrections, ema,
+    galore::{GaLoreRank, TensorGaLoreConfig, TensorGaLoreProjector},
 };
 
 /// 2.0.0's `AdamW` hyperparameters, at its defaults. The learning rate is not here: Burn
@@ -42,6 +57,25 @@ pub struct NeuralopAdamWConfig {
     /// Scale the step by √(1 − β₂ᵗ) / (1 − β₁ᵗ).
     #[config(default = true)]
     pub correct_bias: bool,
+    /// 2.0.0's `galore_params`, by name: a parameter whose Burn path (e.g.
+    /// `fourier_layers.0.spectral.weights_re.0`) contains any of these strings is optimised
+    /// with GaLore; empty (the default), none is.
+    #[config(default = "Vec::new()")]
+    pub galore_params: Vec<String>,
+    /// The Tucker rank of a GaLore parameter's projected gradient (2.0.0's default 1.0).
+    #[config(default = "GaLoreRank::Fraction(1.0)")]
+    pub galore_rank: GaLoreRank,
+    /// The projector's `update_proj_gap` (2.0.0's `AdamW` default 50; see
+    /// [`TensorGaLoreConfig`]).
+    #[config(default = 50)]
+    pub galore_update_proj_gap: usize,
+    /// The factor on the projected-back step (2.0.0's default 1.0).
+    #[config(default = 1.0)]
+    pub galore_scale: f64,
+    /// Recompute the projector's factors every `galore_update_proj_gap` steps (GaLore's
+    /// schedule; [`TensorGaLoreConfig::refresh`]); off (the default), 2.0.0's: once.
+    #[config(default = false)]
+    pub galore_refresh: bool,
 }
 
 impl NeuralopAdamWConfig {
@@ -64,15 +98,42 @@ impl NeuralopAdamWConfig {
         );
         NeuralopAdamW {
             config: self.clone(),
+            galore: None,
         }
     }
 
-    /// The whole-module optimiser.
+    /// As [`build`](Self::build), projecting every parameter it steps with GaLore: the
+    /// optimiser of `galore_params`' group, or of a parameter stepped by hand.
     ///
     /// # Panics
-    /// As [`build`](Self::build).
+    /// As [`build`](Self::build), or if `galore_update_proj_gap` is 0.
+    pub fn build_galore(&self) -> NeuralopAdamW {
+        assert!(
+            self.galore_update_proj_gap > 0,
+            "NeuralopAdamWConfig: galore_update_proj_gap must be positive"
+        );
+        let galore = TensorGaLoreConfig::new(self.galore_rank.clone())
+            .with_update_proj_gap(self.galore_update_proj_gap)
+            .with_scale(self.galore_scale)
+            .with_refresh(self.galore_refresh);
+        NeuralopAdamW {
+            galore: Some(galore),
+            ..self.build()
+        }
+    }
+
+    /// The whole-module optimiser: [`build`](Self::build)'s for every parameter, and
+    /// [`build_galore`](Self::build_galore)'s for those `galore_params` names, if any.
+    ///
+    /// # Panics
+    /// As [`build_galore`](Self::build_galore).
     pub fn init(&self) -> ModuleOptimizer {
-        ModuleOptimizer::from(self.build())
+        let all = ModuleOptimizer::from(self.build());
+        if self.galore_params.is_empty() {
+            return all;
+        }
+        let group = ParamGroup::from_any_predicates(self.galore_params.clone());
+        all.with_group(group, self.build_galore(), None)
     }
 }
 
@@ -80,6 +141,8 @@ impl NeuralopAdamWConfig {
 #[derive(Clone, Debug)]
 pub struct NeuralopAdamW {
     config: NeuralopAdamWConfig,
+    /// The projector's settings when this optimiser applies GaLore.
+    galore: Option<TensorGaLoreConfig>,
 }
 
 /// The state of one parameter of rank D.
@@ -87,10 +150,13 @@ pub struct NeuralopAdamW {
 pub struct NeuralopAdamWState<const D: usize> {
     /// Steps taken, t.
     pub step: usize,
-    /// The first moment m, the parameter's shape.
+    /// The first moment m, the parameter's shape (with GaLore, the projected gradient's:
+    /// the Tucker ranks).
     pub exp_avg: Tensor<D>,
-    /// The second moment v, the parameter's shape.
+    /// The second moment v, `exp_avg`'s shape.
     pub exp_avg_sq: Tensor<D>,
+    /// With GaLore, the projector's factors Fₖ (`[I_k, r_k]` each); `None` without.
+    pub factors: Option<[Tensor<2>; D]>,
 }
 
 impl Optimizer for NeuralopAdamW {
@@ -109,24 +175,35 @@ impl Optimizer for NeuralopAdamW {
         state: Option<Self::State<D>>,
     ) -> (Tensor<D>, Option<Self::State<D>>) {
         let c = &self.config;
-        let (step, exp_avg, exp_avg_sq) = match state {
-            Some(s) => (s.step, s.exp_avg, s.exp_avg_sq),
-            None => (0, grad.zeros_like(), grad.zeros_like()),
+        let (step, moments, factors) = match state {
+            Some(s) => (s.step, Some((s.exp_avg, s.exp_avg_sq)), s.factors),
+            None => (0, None, None),
         };
+        let mut projector: Option<TensorGaLoreProjector<D>> =
+            self.galore.as_ref().map(|g| g.init_with(factors));
+        let grad = match projector.as_mut() {
+            Some(p) => p.project(grad, step),
+            None => grad,
+        };
+        let (exp_avg, exp_avg_sq) =
+            moments.unwrap_or_else(|| (grad.zeros_like(), grad.zeros_like()));
         let step = step + 1;
-        let exp_avg = exp_avg
-            .mul_scalar(c.beta_1)
-            .add(grad.clone().mul_scalar(1.0 - c.beta_1));
+        let exp_avg = ema(exp_avg, grad.clone(), c.beta_1);
         let exp_avg_sq = exp_avg_sq
             .mul_scalar(c.beta_2)
             .add(grad.clone().mul_scalar(1.0 - c.beta_2).mul(grad));
         let denom = exp_avg_sq.clone().sqrt().add_scalar(c.epsilon);
         let mut step_size = lr;
         if c.correct_bias {
-            let t = i32::try_from(step).expect("step count fits in i32");
-            step_size *= (1.0 - c.beta_2.powi(t)).sqrt() / (1.0 - c.beta_1.powi(t));
+            // 2.0.0's order: lr · (√(1 − β₂ᵗ) / (1 − β₁ᵗ))
+            let (c2, c1) = bias_corrections(c.beta_1, c.beta_2, step);
+            step_size *= c2 / c1;
         }
-        let mut tensor = tensor.sub(exp_avg.clone().div(denom).mul_scalar(step_size));
+        let mut direction = exp_avg.clone().div(denom);
+        if let Some(p) = &projector {
+            direction = p.project_back(direction);
+        }
+        let mut tensor = tensor.sub(direction.mul_scalar(step_size));
         if c.weight_decay > 0.0 {
             // θ + (−lr·wd)·θ, as torch's `p.add_(p, alpha=-lr*wd)` rounds, not θ·(1 − lr·wd)
             tensor = tensor.clone().add(tensor.mul_scalar(-lr * c.weight_decay));
@@ -135,6 +212,7 @@ impl Optimizer for NeuralopAdamW {
             step,
             exp_avg,
             exp_avg_sq,
+            factors: projector.and_then(TensorGaLoreProjector::into_factors),
         };
         (tensor, Some(state))
     }
@@ -144,6 +222,7 @@ impl Optimizer for NeuralopAdamW {
             step: state.step,
             exp_avg: state.exp_avg.to_device(device),
             exp_avg_sq: state.exp_avg_sq.to_device(device),
+            factors: state.factors.map(|f| f.map(|f| f.to_device(device))),
         }
     }
 }
@@ -154,13 +233,32 @@ impl<const D: usize> RecordState for NeuralopAdamWState<D> {
         out.push_scalar(prefix, "step", Scalar::from(self.step));
         out.push_tensor(prefix, "exp_avg", self.exp_avg.clone().into_data());
         out.push_tensor(prefix, "exp_avg_sq", self.exp_avg_sq.clone().into_data());
+        for (k, f) in self.factors.iter().flatten().enumerate() {
+            out.push_tensor(prefix, &format!("factor.{k}"), f.clone().into_data());
+        }
     }
 
     fn state_unflatten(prefix: &str, src: &mut StateSource, device: &Device) -> Option<Self> {
+        let factor = |src: &mut StateSource, k: usize| {
+            src.take_tensor(prefix, &format!("factor.{k}"))
+                .map(|d| Tensor::from_data(d, device))
+        };
+        // all D factors (GaLore) or none
+        let first = factor(src, 0);
+        let factors = match first {
+            None => None,
+            Some(f0) => {
+                let mut rest = (1..D).map(|k| factor(src, k));
+                let all: Option<Vec<Tensor<2>>> =
+                    std::iter::once(Some(f0)).chain(&mut rest).collect();
+                Some(all?.try_into().ok()?)
+            }
+        };
         Some(Self {
             step: usize::try_from(src.take_scalar(prefix, "step")?).ok()?,
             exp_avg: Tensor::from_data(src.take_tensor(prefix, "exp_avg")?, device),
             exp_avg_sq: Tensor::from_data(src.take_tensor(prefix, "exp_avg_sq")?, device),
+            factors,
         })
     }
 }
