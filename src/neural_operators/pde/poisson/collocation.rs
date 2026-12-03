@@ -14,9 +14,12 @@
 //! thread's stack and overflow a 2 MB thread, as test and rayon worker threads have.
 //!
 //! [`CollocationSolver3d`] is A3, the same method on [−1, 1]³ (3D proposal §5): one
-//! interior D² eigendecomposition per axis and mode products along the three axes.
+//! interior D² eigendecomposition per axis and mode products along the three axes. Its
+//! [`solve_laplace`](CollocationSolver3d::solve_laplace) solves Δu = 0, u = g, by the
+//! discrete lifting of 3D proposal §3.4: the boundary columns of D² go to the right-hand
+//! side, and the interior solve is A3's.
 
-use ndarray::{Array2, Array3, ArrayView2, ArrayView3, s};
+use ndarray::{Array2, Array3, ArrayView2, ArrayView3, Axis, s};
 use rlst::dense::linalg::lapack::eigenvalue_decomposition::EigMode;
 use rlst::{DynArray, EigenvalueDecomposition};
 
@@ -155,6 +158,9 @@ pub struct CollocationSolver3d {
     v_inv: [Array2<f64>; 3],
     /// 1 / −(λ_i + μ_j + ν_k), `[n_x − 2, n_y − 2, n_z − 2]`.
     inv_denom: Array3<f64>,
+    /// The boundary columns of D² per axis at the interior rows, D²_a[1..n_a − 1, {0, n_a − 1}],
+    /// `[n_a − 2, 2]`: what [`solve_laplace`](Self::solve_laplace) moves to the right-hand side.
+    boundary_cols: [Array2<f64>; 3],
 }
 
 impl std::fmt::Debug for CollocationSolver3d {
@@ -187,6 +193,14 @@ impl CollocationSolver3d {
             v: eig.each_ref().map(|e| from_dyn(&e.v)),
             v_inv: eig.each_ref().map(|e| from_dyn(&e.v_inv)),
             inv_denom,
+            boundary_cols: shape.map(|n| {
+                let d = diff2_matrix(n);
+                ndarray::stack![
+                    Axis(1),
+                    d.slice(s![1..n - 1, 0]),
+                    d.slice(s![1..n - 1, n - 1])
+                ]
+            }),
         }
     }
 
@@ -229,6 +243,39 @@ impl CollocationSolver3d {
         let inner = s![1..nx - 1, 1..ny - 1, 1..nz - 1];
         let mut u = Array3::zeros((nx, ny, nz));
         u.slice_mut(inner).assign(&self.solve(f.slice(inner)));
+        u
+    }
+
+    /// Solves Δu = 0 with u = g on the six faces by the discrete lifting (3D proposal §3.4):
+    /// in the interior rows of the collocation Laplacian, Δ_int u_int + r = 0 with
+    /// r = Σ_a Σ_{b ∈ {0, n_a − 1}} D²_a[·, b] g|_{x_a = b}, so u_int is
+    /// [`solve`](Self::solve)'s answer for the forcing r. Edges and corners never enter r.
+    ///
+    /// `g: [n_x, n_y, n_z]`, 'ijk' (CONVENTIONS §12); only its six faces are read. Returns
+    /// `[n_x, n_y, n_z]`, equal to g on the faces bit for bit.
+    ///
+    /// # Panics
+    /// If `g` is not `[n_x, n_y, n_z]`.
+    pub fn solve_laplace(&self, g: ArrayView3<f64>) -> Array3<f64> {
+        let [nx, ny, nz] = self.shape;
+        assert_eq!(
+            g.shape(),
+            self.shape,
+            "CollocationSolver3d::solve_laplace: g must be [nx, ny, nz]"
+        );
+        let mut r = Array3::zeros((nx - 2, ny - 2, nz - 2));
+        for (axis, cols) in self.boundary_cols.iter().enumerate() {
+            for (col, b) in [0, self.shape[axis] - 1].into_iter().enumerate() {
+                let face = g.index_axis(Axis(axis), b);
+                let face = face.slice(s![1..-1, 1..-1]);
+                for (w, mut slab) in cols.column(col).iter().zip(r.axis_iter_mut(Axis(axis))) {
+                    slab.scaled_add(*w, &face);
+                }
+            }
+        }
+        let mut u = g.to_owned();
+        u.slice_mut(s![1..nx - 1, 1..ny - 1, 1..nz - 1])
+            .assign(&self.solve(r.view()));
         u
     }
 }
@@ -365,11 +412,11 @@ fn transpose(a: &DynArray<f64, 2>) -> DynArray<f64, 2> {
 mod tests {
     use super::*;
     use crate::neural_operators::chebyshev::{cc_rel_l2_error, nodes};
-    use crate::neural_operators::pde::poisson::grf3d;
     use crate::neural_operators::pde::poisson::manufactured::{
         ANISO, ANISO_T, ANISO3, EXP, EXP3, MODES3, Manufactured, Manufactured3, POLY, SIN, SIN3,
         exp_f, exp_u, rel_max, sample, sample3, sin_f, sin_u,
     };
+    use crate::neural_operators::pde::poisson::{grf3d, laplace3d};
     use ndarray::{Array, Dimension};
     use rlst::Solve;
 
@@ -733,5 +780,84 @@ mod tests {
     #[should_panic(expected = "forcing must be [nx, ny, nz]")]
     fn solver_3d_solve_full_wrong_shape_panics() {
         CollocationSolver3d::new(9, 11, 13).solve_full(Array3::zeros((13, 11, 9)).view());
+    }
+
+    // ---- A3 with the discrete lifting, Δu = 0, u = g (3D proposal §3.4) ----
+
+    /// CL5.1a's harmonic extension of the face draw of `seed` at truncation `k` on the
+    /// n-point CGL cube: (u, g), g being u with its interior zeroed.
+    fn laplace_case(k: usize, n: usize, seed: u64) -> (Array3<f64>, Array3<f64>) {
+        let c = laplace3d::face_coeffs(laplace3d::draw_xi(seed).view(), k);
+        let x = nodes(n);
+        let u = laplace3d::extension(c.view(), x.view(), x.view(), x.view());
+        let mut g = u.clone();
+        g.slice_mut(s![1..n - 1, 1..n - 1, 1..n - 1]).fill(0.0);
+        (u, g)
+    }
+
+    #[test]
+    fn solver_3d_laplace_closed_form_reaches_floor() {
+        for k in [4, 8, 16, 32] {
+            let mut last = f64::INFINITY;
+            for n in [17, 33, 65] {
+                let (exact, g) = laplace_case(k, n, 3);
+                let u = CollocationSolver3d::new(n, n, n).solve_laplace(g.view());
+                let (e_max, e_l2) = (rel_max(&u, &exact), cc_rel_l2_error(u.view(), exact.view()));
+                println!("Laplace K = {k:2}, n = {n}: max {e_max:.1e}, L² {e_l2:.1e}");
+                // the floor where the face modes' sinh layers (κ ≤ (π/2)√2 K) are resolved,
+                // K ≤ (n − 1)/4 (measured: K = 16 at n = 33 stops at 7.6e-6); at the
+                // production K = (n − 1)/2 and n = 65, measured 3.2e-8
+                if n == 65 && k == 32 {
+                    assert!(e_max <= 1e-7 && e_l2 <= 1e-7, "K = 32, n = 65: {e_max:e}");
+                }
+                if n >= 33 && k <= (n - 1) / 4 {
+                    assert!(
+                        e_max <= 1e-12 && e_l2 <= 1e-12,
+                        "K = {k}, n = {n}: max {e_max:e}, L² {e_l2:e}"
+                    );
+                }
+                assert!(e_max < last || e_max <= 1e-12, "K = {k}, n = {n}: no decay");
+                last = e_max;
+            }
+        }
+    }
+
+    #[test]
+    fn solver_3d_laplace_keeps_boundary() {
+        let n = 17;
+        let (_, g) = laplace_case(4, n, 5);
+        let u = CollocationSolver3d::new(n, n, n).solve_laplace(g.view());
+        for axis in 0..3 {
+            for i in [0, n - 1] {
+                assert_eq!(u.index_axis(Axis(axis), i), g.index_axis(Axis(axis), i));
+            }
+        }
+    }
+
+    #[test]
+    fn solver_3d_laplace_residual_at_round_off() {
+        // The full collocation Laplacian of u at the interior nodes, D² along each axis on
+        // the whole grid: scaled as `solver_3d_residual_at_round_off`.
+        for n in [9, 17, 33] {
+            let (_, g) = laplace_case(4, n, 6);
+            let u = CollocationSolver3d::new(n, n, n).solve_laplace(g.view());
+            let (d, eye) = (diff2_matrix(n), Array2::<f64>::eye(n));
+            let mut lap = Array3::zeros((n, n, n));
+            for axis in 0..3 {
+                let mut ts = [eye.view(), eye.view(), eye.view()];
+                ts[axis] = d.view();
+                lap += &apply_nd(&ts, u.view());
+            }
+            let r = lap.slice(s![1..n - 1, 1..n - 1, 1..n - 1]).to_owned();
+            let e = max_abs(&r) / (3.0 * norm_inf(&d) * max_abs(&u));
+            println!("Laplace n = {n:2}: scaled residual {e:.1e}");
+            assert!(e <= 1e-14, "n = {n}: {e:e}");
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "g must be [nx, ny, nz]")]
+    fn solver_3d_laplace_wrong_shape_panics() {
+        CollocationSolver3d::new(9, 11, 13).solve_laplace(Array3::zeros((13, 11, 9)).view());
     }
 }
