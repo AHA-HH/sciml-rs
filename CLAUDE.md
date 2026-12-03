@@ -271,7 +271,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   rank (the `_nd` twins merged, as `Transfers::to_uniform`, `to_cheb`, `to_uniform_all`).
 - `src/neural_operators/pde/poisson/` (behind `datagen`): `collocation`
   (`CollocationSolver`, solver A, fast diagonalisation; `CollocationSolver3d`, A3, its 3D
-  form, laplace3d CL2.1); `sparse` (`SparseSolver`, solver C, Q1 + unpreconditioned CG,
+  form, laplace3d CL2.1; its `solve_laplace`, Δu = 0 with u = g by the discrete lifting, CL5.1b);
+  `sparse` (`SparseSolver`, solver C, Q1 + unpreconditioned CG,
   validation oracle, test-only); `manufactured` (test-only fixtures).
 - `pde/poisson/grf3d` (3D laplace3d CL3.1): the 3D GRF, α = 3, ChaCha8 stream 3, separable
   evaluation; shares `grf::{TAU, K_MAX, sine_basis}`.

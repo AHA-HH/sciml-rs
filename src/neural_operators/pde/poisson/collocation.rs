@@ -267,7 +267,8 @@ impl CollocationSolver3d {
         for (axis, cols) in self.boundary_cols.iter().enumerate() {
             for (col, b) in [0, self.shape[axis] - 1].into_iter().enumerate() {
                 let face = g.index_axis(Axis(axis), b);
-                let face = face.slice(s![1..-1, 1..-1]);
+                let (m, q) = face.dim();
+                let face = face.slice(s![1..m - 1, 1..q - 1]);
                 for (w, mut slab) in cols.column(col).iter().zip(r.axis_iter_mut(Axis(axis))) {
                     slab.scaled_add(*w, &face);
                 }
