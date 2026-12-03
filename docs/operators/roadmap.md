@@ -42,7 +42,8 @@ map hook; test code only). CM1.5e done 2026-11-27 (the spectral layer split, the
 (`FourierDiff`'s Fourier continuation, low-pass filter and mixed derivatives; FNO outputs
 unchanged bit for bit). CM1.7 split 2026-12-02 into CM1.7a–e; CM1.7a done 2026-12-02
 (2.0.0's AdamW without GaLore; FNO outputs unchanged bit for bit). CM1.7b done 2026-12-03
-(AdamW's GaLore options; FNO, SOAP and AdamW outputs unchanged bit for bit). Next CM1.7c.
+(AdamW's GaLore options; FNO, SOAP and AdamW outputs unchanged bit for bit). CM1.7d done
+2026-12-03 (multigrid patching, bit for bit as 2.0.0; new code only). Next CM1.7c.
 
 ## How to read this file
 
@@ -368,9 +369,14 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     schedule), on `SpectralConv::with_modes`. *Done when:* the mode and resolution
     schedules match 2.0.0's on a fixed sequence of losses and gradients; default training
     unchanged bit for bit. *Needs:* CM0.3, CM1.2.
-  - [ ] **CM1.7d Multigrid patching.** `MultigridPatching2D` (`make_patches`, stitching,
+  - [x] **CM1.7d Multigrid patching.** `MultigridPatching2D` (`make_patches`, stitching,
     levels, padding fraction) and `MGPatchingDataProcessor`. *Done when:* patching and
-    stitching match 2.0.0 fixtures within D3. *Needs:* CM0.5.
+    stitching match 2.0.0 fixtures within D3. *Needs:* CM0.5. Done 2026-12-03: plan
+    `docs/operators/tasks/CM1.7d.md`; `data::transforms::patching`, channels-last, bit for
+    bit as 2.0.0 in f32 and f64 (`tests/parity_patching*.rs`, fixtures `patching_*`). The
+    processor has no normalisers (question 1 of its PR) and is not wired into the trainer:
+    wiring it, with 2.0.0's `patching_transforms.py`, waits for a task that may change
+    `training/`.
   - [ ] **CM1.7e Mixed precision.** `Trainer(mixed_precision=True)` and
     `fno_block_precision` (`half`, `mixed`). First a spike on Burn's f16/bf16 on Flex,
     metal and cuda. *Done when:* the spike's report, and if half precision works, the
