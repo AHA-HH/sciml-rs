@@ -45,7 +45,11 @@ CO3.3 done 2026-12-02: the rerun at `23c787f` completed every cell; lr 1e-3, f =
 proposed (one seed; margin 11 % to lr 3e-3, f = 10). CO2.3 done 2026-12-02: the L-BFGS resume
 test's random failures were its init (Burn's lazy parameters draw from Flex's process-wide
 RNG, which parallel tests share), now deterministic weights; `training/` free again (library
-CM1.7 next). Next for O4, CO4.1 once D14 is signed off.
+CM1.7 next). Next for O4, CO4.1 once D14 is signed off. CO1.3 done 2026-12-03: A1 inside D10's
+band (1.05e-3, ratio 0.75); PETScML's gap A1 → G0 is 4.9× at equal time and 5.0× at 6T,
+none of it the weight decay (A0 equals A1) and all of it the optimiser; G1 and C1 trapped by
+their coupled decay; G0-200 equals G0 at a fifth of the oracle calls. Next in O1 CO1.4 (the
+Darcy 2 × 2, the VM).
 
 ## How to read this file
 
@@ -173,7 +177,7 @@ weight decay accounts for.
   runs only, in the PR and `progress.md`); `examples/train/common.rs` shared by the three
   examples; also `EPOCHS` (AdamW halving every `EPOCHS / 5`, the author, 2026-11-26) and
   `OPTIMIZER=adamw` in `train_darcy` (CO1.4's A cells).
-- [ ] **CO1.3 The Burgers 2 × 2.** A0, A1, G0, G1 and G0-200 (G0 at batch 200, D12) on seeds 42–46 at A1's mean time and
+- [x] **CO1.3 The Burgers 2 × 2.** A0, A1, G0, G1 and G0-200 (G0 at batch 200, D12) on seeds 42–46 at A1's mean time and
   42–44 at 6 × it (proposal §3.1, D2); the coupled-Adam cells if D11 keeps them. *Done when:*
   `docs/optimisers/results/CO1.3.md`: test L² per cell (mean and range), against epochs,
   passes, PETScML's oracle calls and time; A1 against D10's band; the verdict on A1 → G0
@@ -181,13 +185,19 @@ weight decay accounts for.
   *Machines:* the VM. From CO1.2: the long budget's A cells are `EPOCHS=3000` (D11: 6 × the
   epochs, not exactly 6 × A1's time); a Gauss–Newton run stops at `EPOCHS` even under
   `TIME_BUDGET_S`, so G0-200 at the long budget needs a large `EPOCHS`; run names do not tell
-  the cells apart, so the tables group runs by `train_cfg.json`.
+  the cells apart, so the tables group runs by `train_cfg.json`. The long budget without G1
+  and C1 (the author, 2026-12-02; a departure from D2 and §3.1's "every cell at both
+  budgets"): both sit on the plateau of their penalised minimiser from half the equal-time
+  budget on (G1 1.03e-2 at 0.5T, 1.02e-2 at T). Done 2026-12-03: plan `docs/optimisers/tasks/CO1.3.md`, results
+  `docs/optimisers/results/CO1.3.md` (50 runs at `9290193`; T = 1,198.9 s).
 - [ ] **CO1.4 The Darcy 2 × 2.** The same four cells on Darcy at `train_darcy`'s setting,
   seeds 42–46, equal time only. *Done when:* `docs/optimisers/results/CO1.4.md` and whether
   the Burgers verdict carries over. *Needs:* CO1.3. *Machines:* the VM. From CO1.2: G0 and G1
   at D12's full batch (1,000 samples at 85², padded to 94²) need the whole batch's autodiff
   graph for each VJP; check it fits one A100 before the cells, and if not, the batch is a
-  question for the author (a departure from D12).
+  question for the author (a departure from D12). From CO1.3: sample peak memory per process
+  (`nvidia-smi --query-compute-apps`), not the whole device, whose readings most likely
+  included other processes in 16 of CO1.3's 50 runs.
 
 - [x] **CO1.5 Split `trainer.rs`'s tests.** Move `training/trainer.rs`'s `mod tests`
   (about 1,150 of its 1,950 lines after CO1.1) into a test module of its own, unchanged.
