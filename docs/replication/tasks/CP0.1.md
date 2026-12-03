@@ -47,14 +47,15 @@ Findings that shape the task:
   (the platform declares `cuda = { driver = "12", arch = "8.0" }`: jaxlib's cuDNN needs
   `__cuda_arch`; VM attempt 1 failed to solve without it) (`cuda-version
   12.9`), top-level packages pinned exactly to the newest conda-forge builds on 2026-12-03:
-  PETSc and petsc4py 3.26.2 (`cuda12_real`, MPICH), JAX and jaxlib 0.12.1 (CUDA 12.9),
+  PETSc and petsc4py 3.25.6 (`cuda12_real`, MPICH; the newest that runs PETScML, see attempt 3), JAX and jaxlib 0.12.1 (CUDA 12.9),
   PyTorch 2.14.1 (CUDA 12.9), CuPy 14.2.0, Flax 0.12.12, Optax 0.2.9, DM-Haiku 0.0.17,
   dm-tree, mpi4py 4.1.2, Python 3.12. PETScML is cloned by the script at `a253a8bf`
   and put on the path (a wheel drops its subpackages without `__init__.py`). Why conda-forge: it
   is the one channel with CUDA builds of PETSc, jaxlib and PyTorch for linux-aarch64 that
   share one CUDA runtime, and it is what PETScML's own environment files use.
-- `pixi.lock`: solved on the VM by attempt 2 (pixi could not be run on the Mac in this
-  session), PETScML's PyPI entry then removed by hand; installs use `--frozen`.
+- `pixi.lock`: solved on the VM (pixi could not be run on the Mac in this session), then
+  committed; installs use `--frozen`. Attempt 2's lock (PETSc 3.26.2) was committed and
+  then removed for attempt 4, which re-solves with PETSc 3.25.6.
 - `vm_install_smoke.sh`: installs pixi (pinned 0.85.0, SHA-256 checked) and the
   environment into `~/petscml/` (manifest, lock, `.pixi/envs/default`, logs), refuses to
   run with a Spack environment active, then runs the smoke test on one GPU and, if it
@@ -119,7 +120,18 @@ versions. Returns the log, `~/petscml/pixi.lock` and `~/petscml/logs/smoke-*.jso
   Fixed by cloning at the pin and adding its `src/` by a `.pth`; `smoke.py` now stops at
   once if those files are missing. UCX's `cuDeviceGetCount ... initialization error` on the
   CPU run is UCX probing CUDA with no visible device: it logs and drops the transport.
-- Attempt 3: `vm_install_smoke.sh` on the VM, waiting for the author's go.
+- Attempt 3 (`2e5c11e`): install and imports passed, no GPU-aware-MPI abort. Both runs
+  failed in PETScML: `solver.py:357` calls `TAO.setInitial`, an alias of `setSolution` in
+  every petsc4py from 3.18 to 3.25 and removed in 3.26. Every petsc4py name in their source
+  was checked against the 3.25.6 and 3.26.2 bindings: 3.26 also removed `TAO.Reason` (their
+  `optax.py`); nothing else they call is missing from 3.25.6. Fixed by pinning PETSc and
+  petsc4py 3.25.6 (`cuda12_real`, MPICH 5, hypre 3.2, as 3.26.2), the newest release that
+  runs their code (D2), not a shim in our code or an edit of theirs. PETScML's own
+  environment files leave PETSc unpinned (about 3.22 in November 2024); 3.25.6 keeps the
+  rest of the stack as solved. JAX's `cuInit CUDA_ERROR_NO_DEVICE` on the CPU run is
+  expected with no visible GPU; `smoke.py` records and asserts JAX's device (`cpu`).
+- Attempt 4: `vm_install_smoke.sh` on the VM (re-solves the lock), waiting for the author's
+  go.
 
 ## Open questions
 1. CP0.2's model library: answered by the author 2026-12-03: Flax with Haiku's default

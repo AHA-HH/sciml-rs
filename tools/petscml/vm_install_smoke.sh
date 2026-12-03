@@ -39,8 +39,8 @@ echo "== environment"
 cp "$HERE/pixi.toml" "$ROOT/pixi.toml"
 if [ -f "$HERE/pixi.lock" ]; then
   cp "$HERE/pixi.lock" "$ROOT/pixi.lock"
-  # --frozen: install exactly the lock. shortcut: no manifest-vs-lock check (the lock was
-  # solved on the VM, then PETScML's PyPI entry removed by hand); re-lock after editing pixi.toml.
+  # --frozen: install exactly the lock. shortcut: no manifest-vs-lock check; after editing
+  # pixi.toml, delete pixi.lock so the next run re-solves it.
   "$PIXI" install --manifest-path "$ROOT/pixi.toml" --frozen
 else
   rm -f "$ROOT/pixi.lock"  # first install: solve here, then commit the lock

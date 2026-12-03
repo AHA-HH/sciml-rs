@@ -1,6 +1,6 @@
 # PETScML's environment for the replication objective (D2): conda-forge, linux-aarch64,
 # CUDA 12. Top-level packages pinned exactly to the newest conda-forge builds on
-# 2026-12-03; pixi.lock pins the rest (solved on the VM, attempt 2). Installed by
+# 2026-12-03; pixi.lock pins the rest (solved on the VM). Installed by
 # vm_install_smoke.sh under ~/petscml. PETScML itself is not here: its packaging drops the
 # subpackages without __init__.py (petsc/tao, petsc/pc, torch/models), so the script
 # clones it at the pinned commit and puts its src/ on the path (GPL-3.0, not vendored).
@@ -15,8 +15,10 @@ platforms = [{ name = "linux-aarch64-a100", subdir = "linux-aarch64", cuda = { d
 python = "3.12.*"
 cuda-version = "12.9.*"
 # A CUDA build of PETSc: with a host build PETScML puts JAX and PyTorch on the CPU.
-petsc = { version = "==3.26.2", build = "cuda12_real*" }
-petsc4py = "==3.26.2"
+# 3.25.6, the newest that runs PETScML (D2): 3.26 removed TAO.setInitial and TAO.Reason,
+# which PETScML calls (VM attempt 3).
+petsc = { version = "==3.25.6", build = "cuda12_real*" }
+petsc4py = "==3.25.6"
 mpich = "*"
 mpi4py = "==4.1.2"
 jax = "==0.12.1"

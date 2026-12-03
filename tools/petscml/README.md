@@ -14,7 +14,7 @@ the newest conda-forge builds on 2026-12-03; `pixi.lock` pins everything else, w
 | Package | Version | Build |
 | --- | --- | --- |
 | PETScML | `a253a8bf` (2024-11-04, its latest commit) | git |
-| PETSc, petsc4py | 3.26.2 | `cuda12_real` (f64), MPICH |
+| PETSc, petsc4py | 3.25.6 (3.26 removed `TAO.setInitial` and `TAO.Reason`, which PETScML calls) | `cuda12_real` (f64), MPICH |
 | JAX, jaxlib | 0.12.1 | CUDA 12.9 |
 | PyTorch | 2.14.1 | CUDA 12.9 |
 | CuPy | 14.2.0 | |
