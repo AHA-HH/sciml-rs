@@ -28,15 +28,22 @@ the faces), seed 3; errors of `solve_laplace` against the full `extension`, rela
 - **At the production truncation K = (n − 1)/2** (D7) the floor is not reached: 7.6e-6 at
   n = 33 (K = 16) and 3.2e-8 at n = 65 (K = 32, asserted ≤ 1e-7). Face mode (k, l) decays
   into the cube as e^{−κs}, κ = (π/2)√(k² + l²), up to about 71 at K = 32: a boundary layer
-  of width about 1/κ that 65 CGL nodes resolve only to about 1e-8. Poisson's sine modes have
-  no such layer, which is why A3 reached the floor at Poisson's production K.
+  of width about 1/κ that 65 CGL nodes resolve only to about 1e-8. A3 does not reach the
+  floor at Poisson's production K either (`results/cl3-2.md`, "The label-check rule": about
+  4e-7 at n = 33 and 4e-10 at n = 65); Laplace is about 25× further from it at n = 65 in the
+  CC norm.
 - Scaled residual of the full collocation Laplacian at the interior nodes: 3.9e-17, 9.9e-17,
   1.5e-16 at n = 9, 17, 33 (K = 4); the solve is exact for the discrete problem, so the
   errors above are the discretisation's.
+- Non-cubic grid [33, 41, 49], K = 4: 2.0e-13 max (each axis its own size, so an axis mix-up
+  cannot pass).
 - Faces of the output equal the input's bit for bit.
 
 ## For CL5.1c
 
-At n = 65, K = 32, A3 labels differ from the closed form by 3.2e-8 (max). That is about
-6,000× below CL4.2's error 2 at s = 32 (2.0e-4) and 3e5× below the 3D Poisson error 4
-(9.7e-3), but too large for a 1e-12 label check.
+Poisson's label check (`dataset::LABEL_CHECK_TOL`) is relative CC-L² ≤ 1e-8, enforced for
+n ≥ 65 (`results/cl3-2.md`; the 3D Poisson n = 65 split's worst sample 6.2e-10). At n = 65,
+K = 32, A3 with the lifting is 9.7e-9 in that norm on seed 3 (3.2e-8 max): inside 1e-8 on
+this one sample, with no margin, so over 1,200 samples some would likely fail it. Either
+error is about 2e4× below CL4.2's error 2 at s = 32 (2.0e-4). CL5.1b's Q1 asks which labels
+CL5.1c uses.

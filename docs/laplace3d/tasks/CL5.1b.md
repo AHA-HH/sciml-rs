@@ -68,10 +68,11 @@ None.
 
 ## Open questions
 - **Q1 (for CL5.1c, not blocking this task).** At the production K = (n − 1)/2, A3 with the
-  lifting reaches 3.2e-8 at n = 65 (K = 32) and 7.6e-6 at n = 33 (K = 16), not the floor: the
-  face modes' boundary layers (κ up to about 71) are not resolved
-  (`results/cl5-1b.md`). Recommended: **the closed form as the Laplace labels** (exact, and
-  cheaper than A3: O(K² n² + K n³) per face against about 12 n⁴), with A3's lifting as the
-  check, tolerance 1e-7 at n = 65 (measured 3.2e-8). Alternatives: A3 labels as in Poisson,
-  checked against the closed form at 1e-7 (error 1 then about 3e-8, still 6,000× below
-  error 2 at s = 32); or K = (n − 1)/4 (16 at n = 65), at the floor but with g's ε_K 1.9e-2.
+  lifting is 7.6e-6 from the closed form at n = 33 (K = 16) and 9.7e-9 CC-L² (3.2e-8 max) at
+  n = 65 (K = 32): the face modes' boundary layers (κ up to about 71) are not fully resolved
+  (`results/cl5-1b.md`). Poisson's label check, CC-L² ≤ 1e-8 from n = 65, would pass this one
+  sample with no margin. Recommended: **the closed form as the Laplace labels** (exact, and
+  cheaper than A3: O(K² n² + K n³) per face against about 12 n⁴ flops, not timed), with A3's
+  lifting as the check at a Laplace tolerance of 1e-7 CC-L² from n = 65. Alternatives: A3
+  labels as in Poisson with that 1e-7 check (error 1 about 1e-8, 2e4× below error 2 at
+  s = 32); or K = (n − 1)/4 (16 at n = 65), near the floor but with g's ε_K 1.9e-2.

@@ -184,7 +184,11 @@ impl CollocationSolver3d {
             shape.iter().all(|&n| n >= 3),
             "CollocationSolver3d::new: nx, ny and nz must be >= 3 (interior nodes), got {shape:?}"
         );
-        let eig = shape.map(|n| real_eig(&interior_d2(n)));
+        let d2 = shape.map(diff2_matrix);
+        let eig = d2.each_ref().map(|d| {
+            let n = d.nrows();
+            real_eig(&d.slice(s![1..n - 1, 1..n - 1]).to_owned())
+        });
         let inv_denom = Array3::from_shape_fn((nx - 2, ny - 2, nz - 2), |(i, j, k)| {
             -1.0 / (eig[0].lam[i] + eig[1].lam[j] + eig[2].lam[k])
         });
@@ -193,13 +197,12 @@ impl CollocationSolver3d {
             v: eig.each_ref().map(|e| from_dyn(&e.v)),
             v_inv: eig.each_ref().map(|e| from_dyn(&e.v_inv)),
             inv_denom,
-            boundary_cols: shape.map(|n| {
-                let d = diff2_matrix(n);
-                ndarray::stack![
-                    Axis(1),
-                    d.slice(s![1..n - 1, 0]),
-                    d.slice(s![1..n - 1, n - 1])
-                ]
+            // column 0 is the face at index 0, column 1 the face at n − 1 (`solve_laplace`)
+            boundary_cols: d2.map(|d| {
+                let n = d.nrows();
+                d.select(Axis(1), &[0, n - 1])
+                    .slice(s![1..n - 1, ..])
+                    .to_owned()
             }),
         }
     }
@@ -788,12 +791,34 @@ mod tests {
     /// CL5.1a's harmonic extension of the face draw of `seed` at truncation `k` on the
     /// n-point CGL cube: (u, g), g being u with its interior zeroed.
     fn laplace_case(k: usize, n: usize, seed: u64) -> (Array3<f64>, Array3<f64>) {
+        laplace_case_on(k, [n, n, n], seed)
+    }
+
+    /// As [`laplace_case`] on an `[n_x, n_y, n_z]` CGL grid.
+    fn laplace_case_on(k: usize, shape: [usize; 3], seed: u64) -> (Array3<f64>, Array3<f64>) {
         let c = laplace3d::face_coeffs(laplace3d::draw_xi(seed).view(), k);
-        let x = nodes(n);
-        let u = laplace3d::extension(c.view(), x.view(), x.view(), x.view());
+        let [x, y, z] = shape.map(nodes);
+        let u = laplace3d::extension(c.view(), x.view(), y.view(), z.view());
         let mut g = u.clone();
-        g.slice_mut(s![1..n - 1, 1..n - 1, 1..n - 1]).fill(0.0);
+        let [nx, ny, nz] = shape;
+        g.slice_mut(s![1..nx - 1, 1..ny - 1, 1..nz - 1]).fill(0.0);
         (u, g)
+    }
+
+    #[test]
+    fn solver_3d_laplace_non_cubic_grid() {
+        // Each axis its own size, so a boundary column or face read along the wrong axis
+        // gives wrong values (or a shape panic) rather than passing.
+        let shape = [33, 41, 49];
+        let (exact, g) = laplace_case_on(4, shape, 8);
+        let [nx, ny, nz] = shape;
+        let u = CollocationSolver3d::new(nx, ny, nz).solve_laplace(g.view());
+        let (e_max, e_l2) = (rel_max(&u, &exact), cc_rel_l2_error(u.view(), exact.view()));
+        println!("Laplace K = 4 on {shape:?}: max {e_max:.1e}, L² {e_l2:.1e}");
+        assert!(
+            e_max <= 1e-12 && e_l2 <= 1e-12,
+            "max {e_max:e}, L² {e_l2:e}"
+        );
     }
 
     #[test]

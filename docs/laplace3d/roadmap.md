@@ -286,7 +286,8 @@ CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning 
   Built on CL3.6's single split and set types. The same CONVENTIONS change records
   `laplace3d`'s face order and face-major draw order (CL5.1a review F3), now only in its
   doc comments. Labels and their check (CL5.1b Q1): A3 with the lifting is 3.2e-8 from the
-  closed form at n = 65, K = 32, not the 1e-12 of Poisson's check. *Needs:* CL5.1b, CL3.6, D6.
+  closed form at n = 65, K = 32 (9.7e-9 CC-L², 3.2e-8 max), at the edge of
+  Poisson's check (CC-L² ≤ 1e-8 from n = 65). *Needs:* CL5.1b, CL3.6, D6.
 - [ ] **CL5.1d Laplace training and prediction.** The Laplace errors with the ‖g‖ boundary
   norm, reusing `train_poisson3d` / `predict_poisson3d`'s bodies (after CL4.3) rather than
   copying them. *Done when:* a short n = 33 run on the Mac is evaluated. *Needs:* CL5.1c,
