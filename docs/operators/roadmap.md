@@ -41,7 +41,8 @@ map hook; test code only). CM1.5e done 2026-11-27 (the spectral layer split, the
 `FCLegendre` and `FCGram`; FNO outputs unchanged bit for bit). CM2.4b done 2026-12-02
 (`FourierDiff`'s Fourier continuation, low-pass filter and mixed derivatives; FNO outputs
 unchanged bit for bit). CM1.7 split 2026-12-02 into CM1.7a–e; CM1.7a done 2026-12-02
-(2.0.0's AdamW without GaLore; FNO outputs unchanged bit for bit). Next CM1.7b.
+(2.0.0's AdamW without GaLore; FNO outputs unchanged bit for bit). CM1.7b done 2026-12-03
+(AdamW's GaLore options; FNO, SOAP and AdamW outputs unchanged bit for bit). Next CM1.7c.
 
 ## How to read this file
 
@@ -346,13 +347,22 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     *Needs:* CM0.3, CM0.5. Done 2026-12-02: plan `docs/operators/tasks/CM1.7a.md`;
     `optim/adamw.rs`, `OptimizerConfig::NeuralopAdamW`; parity `tests/parity_adamw{,_f64}.rs`
     (f32 ≤ 5.1e-8, f64 ≤ 8.8e-17). Complex weights per part, signed off 2026-12-02: (A), per-part second moments for `weights_re` and `weights_im`, as implemented (2.0.0's shared |g|² differs by rel. max 0.4 % after 1 step, 1.3 % after 5, 5.7 % without `correct_bias`); flagged for CM1.8: if training parity misses, (B) becomes its own task.
-  - [ ] **CM1.7b AdamW's GaLore options.** `galore_params`, `galore_rank`,
+  - [x] **CM1.7b AdamW's GaLore options.** `galore_params`, `galore_rank`,
     `galore_update_proj_gap`, `galore_scale` on CM1.7a's AdamW with CM3.6's projector; its
     refresh (CM3.6c's `with_refresh`) moves into the config the optimiser holds (CM3.6c
     F4). First one Adam core shared by `NeuralopAdamW` and SOAP (moments, bias-corrected
     step, √v + ε, decay), each optimiser's outputs unchanged bit for bit (CM1.7a code-quality
     review, F1). *Done when:* steps with GaLore match a 2.0.0 fixture within D3. *Needs:* CM1.7a,
-    CM3.6c.
+    CM3.6c. Done 2026-12-03: plan `docs/operators/tasks/CM1.7b.md`; `NeuralopAdamWConfig::galore`
+    (`AdamWGaLoreConfig`), `TensorGaLoreConfig::refresh`, `optim::{ema, bias_corrections}`;
+    parity `tests/parity_adamw_galore{,_f64}.rs` (f32 ≤ 1.2e-7, the matrix case 8.3e-6
+    against 2.0.0's f64 run, bounded by 2.0.0's own f32 error, question 2; f64 ≤ 2.5e-14). Question 1 signed off 2026-12-03: (A) each part
+    projected separately, 2.0.0's complex projector left as its own task; question 2 signed
+    off 2026-12-03: the implemented bound accepted (ours no further from 2.0.0's f64 run
+    than 2.0.0's own f32 run), as CM1.6c's ridge case. `NeuralopAdamW`'s step size now in
+    2.0.0's order, (lr · √c₂) / c₁ (the author, 2026-12-03; was lr · (√c₂ / c₁), an f64
+    rounding apart on ~6 % of steps): CM1.7a's f64 bits can change by an ulp, its f32
+    probe bytes did not; no stored run or dump used it.
   - [ ] **CM1.7c Incremental modes and resolution.** `IncrementalFNOTrainer` (modes grown
     by the gradient criterion or the loss gap) and `IncrementalDataProcessor` (resolution
     schedule), on `SpectralConv::with_modes`. *Done when:* the mode and resolution

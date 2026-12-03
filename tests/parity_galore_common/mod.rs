@@ -59,6 +59,7 @@ pub fn config(case: &str) -> TensorGaLoreConfig {
         rank,
         update_proj_gap: gap,
         scale,
+        refresh: false,
     }
 }
 
