@@ -1,0 +1,54 @@
+{
+  "config": "fourier_continuation",
+  "dtype": "f64",
+  "input_seed": 7,
+  "configs": {
+    "legendre": "FCLegendre(d=5, n_additional_pts=50)",
+    "legendre_odd": "FCLegendre(d=3, n_additional_pts=21)",
+    "gram": "FCGram(d=5, n_additional_pts=50)",
+    "gram_odd": "FCGram(d=3, n_additional_pts=51)"
+  },
+  "matrices_path": "src/neural_operators/layers/fcgram_matrices",
+  "axis": 20,
+  "inputs": {
+    "x1": {
+      "shape": [
+        2,
+        2,
+        20
+      ],
+      "dim": 1
+    },
+    "x2": {
+      "shape": [
+        2,
+        1,
+        16,
+        13
+      ],
+      "dim": 2
+    },
+    "x3": {
+      "shape": [
+        1,
+        1,
+        12,
+        3,
+        11
+      ],
+      "dim": [
+        2,
+        4
+      ]
+    }
+  },
+  "keys": "x1, x2, x3; <config>.ext_mat (FC_AXIS + n, FC_AXIS); <config>.{extend,restrict}.<input>; legendre*.ext_mat_exact (ext_mat with FCLegendre's boundary map in exact rational arithmetic on its float nodes)",
+  "drawn": "in f32, then cast",
+  "versions": {
+    "python": "3.12.12",
+    "neuraloperator": "2.0.0",
+    "torch": "2.9.0",
+    "numpy": "2.3.4"
+  },
+  "platform": "Darwin arm64"
+}

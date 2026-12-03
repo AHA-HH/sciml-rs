@@ -400,6 +400,125 @@ template:
   counts, fusion settings, a fused Adam, upstream report), none taken; each would move
   CO0.1's equal-time budget, so a new task needs the author's go.
 
+## 2026-11-27: CO3.3 The SOAP arm and pilot (code; the pilot pending)
+- Done: `OptimizerConfig::Soap(SoapConfig)` and `TrainingConfig::soap()`; `build_components`
+  builds `SoapConfig::init()` where Adam's `ModuleOptimizer` is built, so SOAP runs Adam's
+  loop, checkpoint and resume unchanged; SOAP with replicas panics (one device).
+  `SoapConfig::log_first_refresh`: each factor's eigenvalues at the first refresh (f64
+  Jacobi), with the count above f32's floor. `OPTIMIZER=soap` in `train_poisson` (D6's
+  start: lr 1e-3 cosine, decoupled weight decay 1e-4, β (0.95, 0.95), f 10; run name
+  `_soap`); `LEARNING_RATE`, `SOAP_FREQUENCY`, `SOAP_LOG_FIRST_REFRESH`, `WEIGHT_DECAY`
+  (SOAP's, D13), `TIME_BUDGET_S`; `costs.json` steps from `metrics.csv`, one forward and one
+  backward each (D7). `co0_1_runs.sh` takes `soap:<seed>:<lr>:<f>:<budget_s>`.
+- Tests: five new (config round trip; a SOAP run with f = 2 killed and resumed equals the
+  uninterrupted one bit for bit and differs from Adam's; replicas refused; Jacobi eigenvalues
+  against a known spectrum; the floor count).
+- Checks: fmt, clippy (lib, examples, all targets, datagen all targets), `cargo test` (629),
+  `cargo test --features datagen` (717), `cargo doc` pass. Flex smoke run (3 epochs) and a
+  `kill -9` resume of a 27-epoch run, bit for bit (weights but the `param_id` header).
+- Decisions: none taken; questions: the first-refresh criterion for rank-deficient factors,
+  and SOAP's cosine under the equal-time budget.
+- Review: plan review PASS (advisories: doc wording, fixed); code quality APPROVE with
+  findings (F1 SOAP's decay patched after the fact, fixed; F6 and doc wording fixed; F2, F3,
+  F4, F8 follow-ups; F5, F7, F9 left).
+- Adam, Gauss–Newton and L-BFGS: unchanged bit for bit: `tests/fno_bit_identity.rs`'s four
+  dumps equal on `9b0337d` and `4d1a1bc`.
+- Follow-ups: CO3.3's line (F2, F3, F4) and CO1.6's (F8); the pilot (VM).
+
+## 2026-11-29: CO2.2 L-BFGS pilot
+- Done: `docs/optimisers/co0_1_runs.sh` takes `lbfgs:<seed>:<history>:<max_iter>:<max_eval>:<budget_s>`
+  (merges cleanly with CO3.3's `soap` arm); the four cells (history {10, 100} × `max_iter`
+  {1, 20}, `max_eval` 10 and 25) ran on the VM 2026-11-28 at `b223ca0`, seed 42, B = 2,952 s.
+  Error 4: H10-I1 2.560e-2, H100-I1 2.257e-2, H10-I20 1.932e-2, H100-I20 1.845e-2, against
+  Adam 9.637e-3 and GN200-D 5.846e-3 at B. No stalls; Φ still falling at B everywhere.
+  `docs/optimisers/results/CO2.2.md`. No Rust changes.
+- Tests: none (no code); the script's parsing checked by hand, `bash -n`.
+- Checks: `bash -n`, `cargo fmt -- --check`; the four VM cells and `predict_poisson` on each.
+- Decisions: D5 signed off 2026-12-02: history 10, `max_iter` 20, `max_eval` 25 (H10-I20),
+  strong Wolfe, lr 1, as proposed by the plan's rule, with the one-seed caveat recorded (the
+  4.7 % to history 100 is unresolved).
+- Review: plan review PASS (five advisories fixed); code quality skipped (docs and a run script).
+- Adam and Gauss–Newton: not touched (the script's `adam` and `gn` arms unchanged).
+- Follow-ups: CO4.1 sets `train_poisson`'s L-BFGS literals to D5 (D5's row). H100-I1 lost 24 % of B to checkpoints
+  (1.9 GB every 25 epochs), recorded in the results; not a task unless D5 picks `max_iter` 1.
+
+## 2026-12-02: CO0.5 Provenance leftovers of CO0.4
+- Done: part (1). `RunDir::create` names a collided directory `<name>_<k>_<secs>` (the
+  author's choice, 2026-11-27), replacing CO0.4's `<name>_<secs>_<k>`, so the last `_`
+  segment is always the start second and `tracking::builder::start_ms` reads it unchanged;
+  `create_at` is `pub(crate)`. Part (2), `train_poisson3d` reading the commit at the start,
+  moved to laplace3d's CL4.3 (the author, 2026-12-02, at the L4 gate).
+- Tests: `tracking::builder::tests::collided_run_exports_its_true_start_time` (new; on the
+  old naming the start was 1,000 ms); `runs::tests::create_twice_in_one_second_gives_two_directories`
+  now expects `run_100`, `run_1_100`, `run_2_100`.
+- Checks: fmt, clippy (lib, examples, all targets, mlflow all targets, datagen all targets),
+  `cargo doc`, `cargo test` (635 passed), `cargo test --features mlflow` (648 passed),
+  `cargo test --features datagen` (724 passed); metal not run (no backend code).
+- Decisions: none.
+- Review: plan review PASS; code quality APPROVE with findings, no blockers (one owner for
+  the start-second rule, e.g. `RunDir::start_secs`, left in the PR text).
+- Adam and Gauss–Newton: not touched (directory names change only on a collision).
+- Follow-ups: none. Directories named `<name>_<secs>_<k>` between CO0.4 and this task keep
+  their names and still export a wrong start; none is known.
+
+## 2026-12-02: CO3.3 The SOAP arm and pilot; CO3.3 done
+- Done: the pilot (2026-11-28, `3773f50`) lost both lr 1e-3 cells to Burn's host `svd`
+  (no convergence on rank-deficient first factors with exact zero rows). The author's answers
+  (2026-12-02): the first-refresh criterion over the eigenvalues above f32's floor; SOAP's
+  `EPOCHS` matched to the budget (269 = ⌊0.98 · 2,952 / 10.74⌋); the first basis by a host f64
+  cyclic Jacobi eigendecomposition, sorted descending (D9 amended). `co0_1_runs.sh` takes
+  `soap:<seed>:<lr>:<f>:<budget_s>[:<epochs>]`. The rerun at `23c787f` (VM, 2026-12-02):
+  every cell 269 epochs inside B, none failed; error 4 5.364e-3 (1e-3, f 10), 6.048e-3
+  (3e-3, 10), 6.868e-3 (1e-3, 50), 7.863e-3 (3e-3, 50), Adam 9.637e-3; largest ratio above
+  f32's floor 6.99e5. `docs/optimisers/results/CO3.3.md`.
+- Tests: `eigenbasis_of_rank_deficient_factors_with_zero_rows` (eight Grams on which Burn's
+  `svd` failed), `eigen_of_a_known_spectrum` (replacing the eigenvalue-only test).
+- Checks: fmt, clippy (lib, examples, all targets), `cargo doc`, `cargo test` (637) at
+  `23c787f`; after merging `origin/main` (`8387943`), fmt, clippy all targets and `cargo test` (653) again;
+  the four VM cells and `predict_poisson` on each. `--features datagen` not rerun (no
+  `datagen` code changed).
+- Decisions: D9 amended 2026-12-02 (the first basis by host f64 Jacobi); D6 proposed (lr 1e-3
+  cosine, f 10, wd 1e-4, β (0.95, 0.95), `EPOCHS` matched to the budget), for sign-off.
+- Review: plan review PASS (advisories fixed); code quality r2 APPROVE with findings, all
+  fixed.
+- Adam, Gauss–Newton and L-BFGS: unchanged bit for bit: `tests/fno_bit_identity.rs`'s four
+  release dumps equal on `6eec53c` (main) and the branch.
+- Follow-ups: CO4.1's line (SOAP's `EPOCHS` matched to the budget); CO3.3's line (F2, F3,
+  F4: `log_first_refresh` removed once D6 is signed off).
+
+## 2026-12-02: D6 signed off
+- Done: D6 signed off by the author 2026-12-02 as proposed in #189 (CO3.3): lr 1e-3 cosine,
+  f = 10, decoupled weight decay 1e-4, β (0.95, 0.95), `EPOCHS` matched to the budget (269 at
+  B = 2,952 s). Caveat: one seed (42); the margin to lr 3e-3, f = 10 is 11 % (error 4
+  5.364e-3 against 6.048e-3). Recorded in the roadmap's D6 row and status line (in CO2.3's PR).
+- Decisions: D6 signed off. CO4.1 now waits only for D14.
+- Follow-ups: CO3.3's F4 (`log_first_refresh` removed once D6 and D9 are settled) is
+  unblocked.
+
+## 2026-12-02: CO2.3 A deterministic L-BFGS resume test
+- Done: the cause. Burn's `Linear` and `Conv1d` initialise their parameters lazily, at the
+  first forward, from Flex's one process-wide RNG; parallel tests reseed it and draw from it,
+  so `build_components`' seed does not fix the model. The resume equality never failed (the
+  clones of a lazy parameter share one init); the check that three L-BFGS epochs lower the
+  train L² fails for 9 of 40 forced inits, and failed once in 9 full parallel runs of the
+  unchanged lib tests. The test's model now gets deterministic weights 0.3 sin(0.37 i + 0.2)
+  (`params`/`with_params`, as `tiny_fno`). Plan and evidence `docs/optimisers/tasks/CO2.3.md`.
+- Tests: `lbfgs_smoke_run_resumes_exactly` unchanged but for its start (no assertion
+  weakened); 0 of 40 forced inits fail.
+- Checks: fmt, clippy (lib, examples, all targets), `cargo doc` pass; 50 consecutive full
+  `cargo test` runs at `df24659`, all passed (653 tests each); after F1, 5 more (653 each),
+  fmt and clippy all targets. `--features datagen` and metal not run (test-only change, no
+  `datagen` or backend code).
+- Decisions: none.
+- Review: plan review PASS with advisories (the tick after the 50 runs, done; `inner()`
+  simplified; `grid_controls_1d` named in the PR); code quality APPROVE with findings, no
+  blockers (F1 applied; F2–F5 notes, left).
+- Adam, Gauss–Newton, L-BFGS and SOAP: not touched (no code outside `#[cfg(test)]`).
+- Follow-ups: `models::fno::tests::grid::grid_controls_1d` (seen failing once) seeds the same
+  RNG before a lazy init and checks the init's effect, so it likely shares the cause; the
+  FNO's, for the library objective (CO2.3's roadmap line). Other tests that seed Flex's RNG
+  and assert on an init's quality may share it.
+
 ## 2026-11-29: CO1.3 The Burgers 2 × 2 (stages 1 and 2 of 3)
 - Done: the plan and `docs/optimisers/co1_3_runs.sh` (#169, draft); stages 1 and 2 on the
   VM, 2026-11-27: the seven cells at equal time, seeds 42–46, 35 runs, T = 1,198.9 s

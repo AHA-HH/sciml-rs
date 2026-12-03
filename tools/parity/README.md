@@ -183,3 +183,14 @@ complex arrays as `torch.view_as_real` (a trailing axis of 2), `ranks` real. 2.0
 complex gradient to `cfloat` and then fails on a `cdouble` one (a dtype mismatch in
 `multi_mode_dot`), so the f64 fixture is tensorly's `tucker` on the `cdouble` gradient with
 2.0.0's `transform` / `inverse_transform` (`CdoubleProjector`). 26 kB and 46 kB.
+
+## AdamW fixtures (CM1.7a)
+
+`generate_adamw.py` (same `--check`) writes `tests/fixtures/parity/adamw_{f32,f64}`: 2.0.0's
+`AdamW` (`neuralop/training/adamw.py`, no GaLore; lr 1e-2, `weight_decay=0.1`, defaults
+otherwise) for 5 steps on a fixed parameter and fixed gradients, with `correct_bias` on and
+off. Cases: `matrix` (6 × 5), `bias` (5), `small` (7, gradients of scale 1e-6, near ε),
+`weight4` (3 × 4 × 5 × 3), `complex` (a `cfloat` 3 × 4 × 5 × 3 weight: 2.0.0 shares |g|²
+between its parts) and `complex_split` (the same values as `torch.view_as_real`, a real
+parameter). Keys `<case>.{param0, grads, bias_on.params, bias_off.params}`, the last three
+with the step first. Drawn in f32 and cast for f64. 67 kB and 127 kB.

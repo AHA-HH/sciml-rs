@@ -42,7 +42,7 @@ pub fn load_poisson_cheb_field(
 /// # Errors
 /// As [`load_poisson_cheb_field`], with `z` among the node fields and `field` required to
 /// be `[samples, n, n, n]`.
-pub fn load_poisson3d_cheb_field(
+pub fn load_poisson_cheb_field_3d(
     path: impl AsRef<Path>,
     field: PoissonField,
     n: usize,
@@ -168,11 +168,11 @@ mod tests {
     fn cheb_loader_3d_reads_raw_u() {
         let dir = fresh_dir("3d_cheb");
         let (_, test_path) = write_valid_pair3(&dir);
-        let u = load_poisson3d_cheb_field(&test_path, PoissonField::U, N, 1).unwrap();
+        let u = load_poisson_cheb_field_3d(&test_path, PoissonField::U, N, 1).unwrap();
         let x = nodes(N);
         let written = poly_field3(N_TEST, 0.5, &x) * -2.0;
         assert_eq!(u.into_dyn(), written.slice_axis(Axis(0), (..1).into()));
-        let err = load_poisson3d_cheb_field(&test_path, PoissonField::U, N, N_TEST + 1)
+        let err = load_poisson_cheb_field_3d(&test_path, PoissonField::U, N, N_TEST + 1)
             .expect_err("too few samples");
         assert!(matches!(err, LoadError::Invalid(_)), "{err:?}");
         assert!(

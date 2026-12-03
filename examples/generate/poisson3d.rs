@@ -54,13 +54,7 @@ fn main() {
             .into_iter()
             .zip([(TRAIN_SEED, N_TRAIN), (TEST_SEED, N_TEST)])
         {
-            let spec = SplitSpec {
-                n: set.n,
-                // GENERATED_3D is at K(n) (catalogue test `poisson3d_names`), so no explicit K
-                k: None,
-                base_seed,
-                count,
-            };
+            let spec = SplitSpec::of_set(set, base_seed, count);
             let n = set.n;
             let split = generate_3d(&spec).unwrap_or_else(|e| panic!("{name} at n = {n}: {e}"));
             let (npz, _) = write_split_3d(&out, name, &split, &commit)

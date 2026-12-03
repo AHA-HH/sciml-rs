@@ -562,3 +562,93 @@ fn zero_first_gradient() {
 fn zero_frequency_panics() {
     SoapConfig::new().with_precondition_frequency(0).build();
 }
+
+/// Optimisers CO3.3: Q diag(λ) Qᵀ, a spread of 1e10 included: the log's eigenvalues to
+/// 1e-12 relative to the largest, and the first basis puts them on the diagonal of QᵀAQ in
+/// descending order.
+#[test]
+fn eigen_of_a_known_spectrum() {
+    let mut rng = Rng(7);
+    for n in [1, 2, 12, 32] {
+        let q = orthogonal(&mut rng, n);
+        let want: Vec<f64> = (0..n)
+            .map(|i| 10f64.powf(-10.0 * i as f64 / n as f64))
+            .collect();
+        let a = with_spectrum(&q, &want, &q, n);
+        let a = ndarray::Array2::from_shape_vec((n, n), a).unwrap();
+        let mut got = super::host::symmetric_eigen(a.clone()).0;
+        got.sort_by(|x, y| y.total_cmp(x));
+        assert!(max_abs_diff(&got, &want) < 1e-12, "n = {n}: {got:?}");
+        let diagonal = assert_eigenbasis(&a, 1e-12, &format!("n = {n}"));
+        assert!(
+            max_abs_diff(&diagonal, &want) < 1e-12,
+            "n = {n}: {diagonal:?}"
+        );
+    }
+}
+
+/// The first refresh's summary: a rank-2 factor of size 4 with round-off below the floor
+/// has 2 eigenvalues resolved, and the resolved ratio is λ₁/λ₂.
+#[test]
+fn spectrum_summary_counts_the_resolved_eigenvalues() {
+    let (max, min, resolved, min_resolved) =
+        super::host::spectrum_summary(vec![1e-9, 2.0, -1e-9, 0.5]);
+    assert_eq!((max, min, resolved, min_resolved), (2.0, -1e-9, 2, 0.5));
+}
+
+/// Q of `host::eigenbasis(a)`: QᵀQ − I and the off-diagonal of QᵀAQ within `tol` (absolute,
+/// and relative to ‖A‖max), the diagonal of QᵀAQ not increasing; returns that diagonal.
+fn assert_eigenbasis(a: &ndarray::Array2<f64>, tol: f64, case: &str) -> Vec<f64> {
+    let q = super::host::eigenbasis(a.clone());
+    let n = a.nrows();
+    let scale = a.iter().fold(0f64, |m, x| m.max(x.abs()));
+    let gram = q.t().dot(&q) - ndarray::Array2::<f64>::eye(n);
+    let gram_err = gram.iter().fold(0f64, |m, x| m.max(x.abs()));
+    assert!(gram_err < tol, "{case}: QᵀQ − I {gram_err:e}");
+    let d = q.t().dot(a).dot(&q);
+    for i in 0..n {
+        for j in 0..n {
+            if i != j {
+                assert!(
+                    d[[i, j]].abs() <= tol * scale,
+                    "{case}: (QᵀAQ)[{i},{j}] = {:e}",
+                    d[[i, j]]
+                );
+            }
+        }
+        if i > 0 {
+            assert!(
+                d[[i, i]] <= d[[i - 1, i - 1]] + tol * scale,
+                "{case}: not descending at {i}"
+            );
+        }
+    }
+    (0..n).map(|i| d[[i, i]]).collect()
+}
+
+/// Optimisers CO3.3's pilot: a first factor 0.05 G Gᵀ (f32, on the device) where G has exact
+/// zero rows (hidden units inactive over the batch) at 128 × 1 and 128 × 32. Burn
+/// 0.23.0-pre.2's `linalg::svd` with `SVD_SWEEPS` failed to converge on every one of these
+/// eight (cases 7, 8, 9 and 14 of the probe recorded in `docs/optimisers/tasks/CO3.3.md`);
+/// the Jacobi eigenbasis gives an orthogonal Q that diagonalises each.
+#[test]
+fn eigenbasis_of_rank_deficient_factors_with_zero_rows() {
+    for (rows, cols) in [(128, 1), (128, 32)] {
+        for t in [7u64, 8, 9, 14] {
+            // The probe's generator: seed, scale 10^(t mod 7 − 3), zero-row share (t mod 10)/10.
+            let mut rng = Rng(0x9e37_79b9_7f4a_7c15 ^ ((t + 1) * 7919));
+            let scale = 10f64.powi((t % 7) as i32 - 3);
+            let zero_share = (t % 10) as f64 / 10.0;
+            let mut g: Vec<f64> = rng.vec(rows * cols).iter().map(|v| v * scale).collect();
+            for r in 0..rows {
+                if (rng.next() + 1.0) / 2.0 < zero_share {
+                    g[r * cols..(r + 1) * cols].fill(0.0);
+                }
+            }
+            let g = tensor(&g, [rows, cols]);
+            let gram = g.clone().matmul(g.transpose()).mul_scalar(0.05);
+            let gram = super::host::read(&gram);
+            assert_eigenbasis(&gram, 1e-10, &format!("[{rows}, {cols}] case {t}"));
+        }
+    }
+}

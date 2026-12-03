@@ -456,3 +456,137 @@ template:
 - Review: none (results only).
 - 2D: not touched.
 - Follow-ups: the L4 gate (a finer learning grid buys nothing at n = 65 with modes 12³).
+
+## 2026-12-02: CL3.6a One split type and one set type
+- Done: CL3.6 split at its start (CL3.6a: L3 gate findings 1–3, 7; CL3.6b: finding 5 and
+  the naming pass), the author's go of 2026-12-02. `pde/poisson/dataset.rs`: `PoissonDim`
+  (on `Ix2`, and `Ix3` in `dataset3d.rs`), `PoissonSplit<D>` with the `Split` and `Split3d`
+  aliases, one generator, label check and writer, the 2D and 3D public functions one-line
+  wrappers; `SidecarFacts` and `write_sidecar` deleted. `data/catalogue.rs`:
+  `PoissonDataset<const D>`, `PoissonSet` and `Poisson3dSet` its aliases.
+  `generate_poisson3d` takes its spec from `SplitSpec::of_set` (finding 7). Plan
+  `docs/laplace3d/tasks/CL3.6a.md`.
+- Tests: none new, none edited: the three test modules are byte-identical to `main`'s.
+  The 2D `Ix2` impl calls the same primitives in the same order, so the 2D path is
+  identical by construction; CL3.5's `generate_is_bit_identical_to_frozen` and
+  `files_round_trip` pass.
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, datagen clippy,
+  `cargo doc` (also datagen with `-D warnings`), `cargo test` (635 passed), `cargo test
+  --features datagen` (724 passed), all on the final code. Not run: metal (host f64 code
+  only).
+- Decisions: the split of CL3.6 (roadmap).
+- Review: plan review PASS (advisories: a catalogue doc sentence, fixed; the 3D panic order
+  and messages, accepted; the test-only imports and the unsealed trait, to CL3.6b or
+  documented). Code quality APPROVE with findings, A−: F1 (a runtime cast, gone with a
+  `Larger: Dimension<Smaller = Self>` bound), F2 (`expect` on the shape), F3 (a doc), F4
+  (the trait documented as `Ix2`/`Ix3` only) fixed; F5 (test-only imports) to CL3.6b.
+- 2D: unchanged bit for bit (CL3.5's oracle, `files_round_trip`, the whole datagen suite
+  unedited). 3D: names and sidecars unchanged (`of_set` gives `k: None` at K(n)).
+- Follow-ups: CL3.6b's roadmap line (the test-only imports, one route to a file name).
+
+## 2026-12-02: CL3.6b The `_nd` twins and the naming pass
+- Done: stacked on CL3.6a (#194). `chebyshev`: `Transfers::to_uniform`, `to_cheb`,
+  `to_uniform_all`, `cc_norm_sq`, `cc_rel_l2_error`, `cc_rel_l2_error_weighted` take any
+  rank (the `_nd` bodies); the six `_nd` names gone; the 2D bodies of the norms are the
+  private rank-2 kernels; `cc_norm_sq` and `cc_rel_l2_error_weighted` take `&[wx, wy]`.
+  The 3D loaders renamed by rule A. CL3.6a's leftovers: test-only imports into the test
+  modules; one file-name route, `PoissonSplit::stem`; `split_stem` (unused) and
+  `PoissonDim::{rel_l2, round_trip, files}` removed. Plan `docs/laplace3d/tasks/CL3.6b.md`.
+- Tests: the rank-2 tests of `transfer` and `clencurt` compare against the e7735b6 2D
+  bodies frozen in the tests, by `to_bits`, on contiguous and transposed views (the norms
+  also at 1e±170). One `should_panic` message changed (`cc_norm_sq` at rank 2 now checks
+  per axis). The rest: renamed call sites only. CL3.5's oracle and `files_round_trip`
+  unedited (one `use` line in their module).
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, datagen clippy,
+  `cargo doc` (also datagen with `-D warnings`), `cargo test` (635 passed), `cargo test
+  --features datagen` (724 passed), `cargo check` of `spikes/transfer_floor`, all on the
+  final code. Not run: metal (host f64 code only).
+- Decisions: CL3.6b's *Done when* (renames allowed, the 2D bodies frozen) and naming rule
+  A, both the author's, 2026-12-02.
+- Review: plan review PASS (advisories: the frozen body's comment restored, a doc line
+  wrapped, the plan's wording; the `_nd` test names to the follow-ups). Code quality
+  APPROVE with findings, A−: F1 (unreachable kernel asserts, now `debug_assert`), F2, F3,
+  F6 (docs) fixed; F4 (test names ending `_nd`: CONVENTIONS §12 cites them) and F5 (2D/3D
+  `should_panic` pairs, optional) left for the objective's repo review.
+- 2D: unchanged bit for bit (the frozen-body rank-2 tests, CL3.5's oracle,
+  `files_round_trip`, `poisson_errors_frozen`). 3D: outputs unchanged (renames only).
+- Follow-ups: CL3.6b's roadmap line (the `_nd` test names, `poisson_errors_nd`, the
+  `should_panic` pairs).
+
+## 2026-12-02: L4 gate
+- Done: gate report `docs/laplace3d/gates/L4.md`: a 3D Poisson baseline over seeds (n = 65,
+  seeds 42–44, error 4 mean 9.68e-3 at s = 32 and 64; s = 64 no gain at 5.5× the time;
+  §7's cost model within 1 %); met. The roadmap's L4 gate closed 2026-12-02.
+- Tests: none new or re-run; an independent agent checked the report's numbers against
+  `results/cl4-2.md`, the progress entries, the proposal and GitHub (three small mismatches,
+  fixed); `main`'s CI green at `6eec53c` (run 46876373152).
+- Checks: none beyond that (docs only: proposal §3.4, §7, §8, §12 and Appendix A, roadmap,
+  this log).
+- Decisions: signed off by the author 2026-12-02, all as recommended: the gate, C1 (§7's
+  whole-run times and inference), C2 (R3 retired on cuda), D6 (one channel, the linear blend
+  of the face data), D7 (face sine series, the 2D GRF's spectrum, stream 4), the Laplace
+  boundary norm relative to ‖g‖ on ∂Ω, s = 32 for L5, CL5.1 split into CL5.1a–e, CL4.3.
+- Review: thermo-nuclear review of #167 and #170 BLOCKED, B, on `train_poisson3d`'s copy of
+  `examples/train/common.rs` (drifted: the commit read at the end of a run); no correctness
+  or constraint 1 problem (report git-ignored,
+  `docs/code-quality/thermo-nuclear-review-2026-12-02-laplace3d-L4-gate.md`). The blocker
+  goes to CL4.3, not fixed here.
+- 2D: not touched (no code).
+- Follow-ups: CL4.3 (placeholder Gauss–Newton values in the 3D example, the author's choice),
+  then CL5.1a.
+
+## 2026-12-02: CL4.3 3D example cleanup
+- Done: the L4 gate review's steps 1–3. `train_poisson3d` on `examples/train/common.rs`
+  (`session`, `env_var("EPOCHS")`, `CHECKPOINT_EVERY`, `training_config(&["adam"], ..)`,
+  `run_costs`); its own `reopen`, resume match, `EPOCHS` parse and `RunCosts` literal
+  deleted; the commit read first in `main` (CO0.4), which closes optimisers CO0.5 part (2).
+  Gauss–Newton literals: placeholders in the 3D example, never read (the author,
+  2026-12-02). `evaluate_core` takes `error1` and `plot_run_dir` and builds the evaluation
+  once. `nd_boundary_at_rank_two_matches_2d` bitwise. `poisson_matrix` refuses a non-2D run;
+  `poisson_plot` and `poisson_resolution` already do (`FNOConfig::init`, their first load).
+  Plan `docs/laplace3d/tasks/CL4.3.md`, runs `docs/laplace3d/results/cl4-3.md`.
+- Tests: `nd_boundary_at_rank_two_matches_2d` now `to_bits` (was 1e-14), passing. Mac runs
+  (metal): a two-epoch n = 33 run before (7a737b2) and after, configs byte-identical,
+  `metrics.csv` losses identical, `costs.json` equal but for the times; a resume from the
+  last checkpoint and `predict_poisson3d` exit 0, the same errors. The before run recorded a
+  commit made during it, the drift fixed here.
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, datagen clippy,
+  `cargo doc`, `cargo test` (647 passed), `cargo test --features datagen` (736 passed);
+  example clippy and all-targets clippy again after the last code commit. Not run:
+  `gpu_parity` (no backend-sensitive code).
+- Decisions: none new (the placeholders: the author, 2026-12-02).
+- Review: plan review PASS (advisories: the plan's wording on `common.rs`'s doc, root
+  `CLAUDE.md` and `TIME_BUDGET_S`, fixed). Code quality APPROVE with findings, A−: G1 (the
+  plot and resolution guards repeat `FNOConfig::init`'s check) fixed by removing them; G2
+  and G3 to the roadmap; nits (an older over-long doc line in `common.rs`, `arg` in two
+  examples) left.
+- 2D: unchanged (no 2D test or oracle edited; `evaluate` builds the same record;
+  `poisson_matrix` gains a check every 2D run passes).
+- Follow-ups: CL4.3's roadmap line (G2, `Option<GnLiterals>`); CL5.1d's (G3, one 2D/3D
+  choice in `evaluate_core`).
+
+## 2026-12-02: CL5.1a Face boundary family
+- Done: `pde/poisson/laplace3d` (behind `datagen`): `draw_xi` (six faces' K_MAX² normals on
+  ChaCha8 stream 4, face-major, nested in K), `face_coeffs` (each face `grf::forcing_coeffs`:
+  τ = 3, α = 2, unit mean square), `extension` (the exact harmonic u, the sinh profile as
+  e^{κ(t − 2)}(1 − e^{−2κt})/(1 − e^{−4κ}), no overflow at any K), `eps_k_u` and `T_INF`.
+  Faces x = −1, +1, y = −1, +1, z = −1, +1, coordinates the other two axes ascending.
+  Plan `docs/laplace3d/tasks/CL5.1a.md`, measurements `docs/laplace3d/results/cl5-1a.md`.
+- Tests: ten in `laplace3d::tests`: u = g on all six faces at n = 33, K = 16 (1.1e-15
+  relative); Δu by CGL D² at n = 33, K = 4 (1.9e-13 relative) and by the stencil (2.0e-8,
+  O(h²)); the fast evaluation against the plain sinh sum (6.9e-16); m(κ) against Simpson;
+  draws (face-major order, nesting, stream 4 against streams 0 and 3); the ε_K table (g: the
+  2D table, 1.86e-2 at n = 33, 4.92e-3 at n = 65; u: 1.72e-3, 2.32e-4).
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, datagen clippy,
+  `cargo doc`, `cargo test` (660 passed), `cargo test --features datagen` (759 passed). Not
+  run: metal, `gpu_parity` (no backend code).
+- Decisions: none new (D7 as signed off at the L4 gate).
+- Review: plan review PASS (advisories: `T_INF` named in root `CLAUDE.md`, the full test
+  path in the results file, fixed; the nesting test folded into `face_coeffs_are_the_2d_draws`,
+  kept). Code quality APPROVE with findings, A−: F1 (one `face` helper, values written in
+  (x, y, z) order), F2 (comment), F5 (`kappa`) fixed; F3 to CL5.1c's roadmap line; F4, F6,
+  F7 nits left.
+- 2D: not touched (new module; `grf` read, not edited; streams 0 and 3 unchanged).
+- Follow-ups: CL5.1c's roadmap line (F3: the face order and draw order in its CONVENTIONS
+  change). For CL5.1c also: ε_K of g at n = 33 is above 5e-3 (u's is within it); n = 33 is
+  for tests and Mac runs only.

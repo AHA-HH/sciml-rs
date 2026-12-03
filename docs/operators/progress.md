@@ -897,3 +897,108 @@ template:
   `forward`, `phase5_epoch`, `gauss_newton_epoch`, `lbfgs_epoch` `cmp` same).
 - Matrix: no row changes (no behaviour added).
 - Follow-ups: CM1.5e's line (CONVENTIONS §4's reference, T1).
+
+## 2026-12-02: CM2.4a The continuation layer
+- Done: CM2.4's *Needs: M1* waived by the author 2026-12-02 (no code dependency on CM1.7 or
+  CM1.8; D6's order otherwise kept for the M1 gate); CM2.4 split into CM2.4a (this layer)
+  and CM2.4b (`FourierDiff`'s options). `layers/fourier_continuation.rs`:
+  `FourierContinuation` (`legendre`, `gram`, `gram_from_matrices`, `extension_matrix`,
+  `extend` along listed axes, `restrict`), 2.0.0's slice assignments in its order.
+  `FCLegendre`'s boundary map in closed form (the Lagrange basis of the fitting nodes),
+  exact where 2.0.0's `Q pinv(X)` carries cond(X) · ε; `rcond` not offered (no effect below
+  cond 1e15; 8.2e6 at d = 8). 2.0.0's FC-Gram matrices (d = 2–8, c = 25; git blob hashes
+  equal to tag 2.0.0's) vendored in `layers/fcgram_matrices/` with its MIT notice, read by
+  `include_bytes!` and `ndarray-npy`.
+- Tests: unit (a polynomial of degree 2d − 1 reproduced, 1e-10; `restrict ∘ extend` bit for
+  bit; the vendored matrices load; each Gram end reads its own values; the gradient through
+  `extend`; four panics). Parity `fourier_continuation_{f32,f64}` (`generate_losses.py`):
+  f32 ≤ 3.3e-7; f64 Gram ≤ 1.5e-16, Legendre 3.2e-12 against 2.0.0 and 5.9e-16 against the
+  exact matrix (`ext_mat_exact`, rational arithmetic). Control: d = 4 against d = 5 fails.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, `--features datagen
+  --all-targets`), `cargo test`, `cargo doc --no-deps`, the generator's `--check`, the
+  bit-identity dumps; `--features metal` for the layer's unit tests and `parity_losses`'
+  continuation tests: passed. `cargo test --features datagen` run by the plan review: passed.
+  `gpu_parity` with `--features metal`: passed (9 tests).
+- Decisions: the f64 bound on Legendre, signed off 2026-12-02: in f64, FCLegendre outputs
+  against 2.0.0 within 1e-11 (cond(X)·ε at d = 5), plus an exact-arithmetic matrix key in
+  the fixture checked within D3 (1e-12); FCGram stays at D3.
+- Review: plan review PASS (advisories: the bound's scope d ≤ 5 and the shapes in
+  `extend`/`restrict`'s docs, fixed; the plan's control text, fixed). Code quality APPROVE
+  with findings: F2 (Gram ends stored `[c, d]`), F3, F4 (one check path), F5 (a test that
+  each Gram end reads its own values), F7, F8 and the fixture size (629 kB) fixed; F1 (one
+  axis-contraction helper with `MatrixDiff`) and F6 (upload the matrix once) moved to CM2.4b.
+- FNO: not touched; `fno_bit_identity`'s four dumps (`forward`, `phase5_epoch`,
+  `gauss_newton_epoch`, `lbfgs_epoch`) `cmp` equal to `main`'s (e7735b6).
+- Matrix: `FourierContinuation` row.
+- Follow-ups: CM2.4b (roadmap line, with F1 and F6).
+
+## 2026-12-02: CM2.4b `FourierDiff` options
+- Done: `FourierDiff` gains `fc` (a `FourierContinuation`: 2.0.0's `use_fc`, `fc_degree`,
+  `fc_n_additional_pts`), `low_pass_filter_ratio`, `derivative` (mixed orders) and
+  `derivatives` (2.0.0's `compute_multiple_derivatives`), on 2.0.0's paths: 1D `rfft`/`irfft`;
+  2D and 3D the complex transform over the spatial axes and the real part of the inverse;
+  with continuation every axis extended, each length scaled by (n + added) / n, restricted
+  after; the filter as 2.0.0 writes it (x and y cutoffs exchanged, negative frequencies
+  included). `partial` keeps CM1.6c's code when no option is set. `FourierDiff::new`; no
+  longer `Copy`. CM2.4a's F1 (`utils/axis.rs`: `contract_axis`, `upload_transposed`, used by
+  `extend` and `MatrixDiff`) and F6 (uploads cached per length and device); `utils/fft.rs`:
+  `cfft_axes`, `icfft_axes`. Departure: `FCGram` with an odd count scales the domain by the
+  points added (2.0.0: the requested count).
+- Tests: parity `fourier_diff_options_{f32,f64}` (smooth non-periodic inputs on 32,
+  24 × 19, 10 × 9 × 8: on random inputs the continuation extrapolates noise and 2.0.0's own
+  f32 and f64 differ by O(1)): f32 without continuation ≤ 1.0e-6, with it ≤ 9.5e-4 (2.0.0's
+  own f32 against f64: 2e-5 to 1.2e-3); f64 `#[ignore]`d, 1.5e-7 (Flex's f32 twiddles).
+  Control: a domain one point too long fails the bound. Unit: one-axis `derivative` against
+  `partial`; `derivatives` against `derivative`; the 1D filter on two modes; continuation on
+  t² (2.2e-3, the periodic path > 1); one upload per length. A bug found by the fixtures and
+  fixed: the filter's exchanged cutoff applied with no filter set.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, `--features datagen
+  --all-targets`), `cargo test`, `cargo test --features datagen`, `cargo doc --no-deps`, the
+  generator's `--check`, the bit-identity dumps; `--features metal` for the touched unit
+  and parity tests and `gpu_parity` (9 passed, before the review fixes, which touch no FNO
+  code): passed.
+- Decisions: the f32 bound, signed off 2026-12-02: in f32, the use_fc configurations against
+  2.0.0's f32 fixture within 2e-3, with the control test showing a one-point domain-scaling
+  error fails it; every configuration without continuation stays at D3; the f64 test
+  `#[ignore]`d as in CM1.6c with its error recorded.
+- Review: plan review PASS (advisories: the f64 test's record and the cache's growth
+  documented, the plan's grids fixed; it confirmed by recomputation that the fixture fails
+  without the exchanged cutoffs, 4.2e-1, and that the cache serves an autodiff device and its
+  inner one correctly). Code quality APPROVE with findings: 2 (`cfft_axes`,
+  `icfft_axes`), 3 (one wavenumber table), 4 (axis helpers in `utils/`), 7, 8, 9 fixed; 5
+  (the cache in a value type) accepted; 1 (one 1D kernel, which replaces CM1.6c's code) and
+  6 (split the file) are CM2.4c. My `derivatives` test asserted bit equality, which Metal's
+  fusion breaks: now within 1e-6, bit for bit on Flex.
+- FNO: not touched; `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (61129a5).
+  `MatrixDiff` bit for bit: the same op sequence, its tests unedited.
+- Matrix: `FourierDiff` row.
+- Follow-ups: CM2.4c (roadmap line).
+
+## 2026-12-02: CM1.7a AdamW as 2.0.0's
+- Done: CM1.7 split into CM1.7a–e (AdamW; its GaLore options; incremental modes and
+  resolution; multigrid patching; mixed precision, a spike first). `optim/adamw.rs`:
+  `NeuralopAdamWConfig` (2.0.0's defaults: β 0.9/0.999, ε 1e-6, decay 0, `correct_bias`),
+  `NeuralopAdamW` as Burn's per-parameter `Optimizer` in 2.0.0's order (ε on the uncorrected
+  √v, the decay after the update on the updated weights), `NeuralopAdamWState` with
+  `RecordState` by hand; `OptimizerConfig::NeuralopAdamW`, built by `build_components` on
+  Adam's path. Burn's `AdamWConfig` differs in ε's placement, the decay's order and has no
+  `correct_bias`, so it stays as optimisers CO1.1's arm. Generator
+  `tools/parity/generate_adamw.py`, fixtures `adamw_{f32,f64}`.
+- Tests: parity over 5 steps, `correct_bias` on and off, decay 0.1, cases matrix, bias,
+  small (|g| ≈ ε), rank-4 weight, complex as (re, im): f32 ≤ 5.1e-8, f64 ≤ 8.8e-17. Control:
+  2.0.0 on the complex weight (shared |g|²) misses by 5.6e-2. Unit: first steps against
+  closed forms, a `RecordState` round trip bit for bit. Trainer: the variant trains as the
+  optimiser installed by hand (bit for bit on flex) and not as Adam; the config round-trips.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, `--features datagen
+  --all-targets`), `cargo test`, `cargo test --features datagen`, `cargo doc --no-deps`, the
+  generator's `--check`, `parity_adamw` with `--features metal`; passed.
+- Decisions: question 1, signed off 2026-12-02: (A), per-part second moments for `weights_re` and `weights_im`, as implemented (2.0.0's shared |g|² differs by rel. max 0.4 % after 1 step, 1.3 % after 5, 5.7 % without `correct_bias`); flagged for CM1.8: if training parity misses, (B) becomes its own task.
+- Review: plan review FAIL on two plan items: the feature-matrix row (written) and a
+  weight-decay-0 unit test (dropped from the plan: it restated the same ops); a wrong figure
+  in a test comment fixed. Code quality APPROVE with findings: F2, F6 (this file), F7 fixed;
+  F1 (one Adam core for `NeuralopAdamW` and SOAP) in CM1.7b's line; F3 (SOAP and
+  NeuralopAdamW ignore `TrainingConfig::weight_decay` silently), F5 (`trainer/tests.rs` over
+  1,000 lines) and F6 for the other `parity_*_f64.rs` files in the PR text.
+- FNO: no FNO code touched; `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (683a248).
+- Matrix: `AdamW` row.
+- Follow-ups: CM1.7b (F1 in its line).

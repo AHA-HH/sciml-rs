@@ -3,10 +3,12 @@
 //! `tests/fixtures/parity/losses{1,2,3}d_{f32,f64}`; CM1.6b: the aggregators on
 //! `meta_losses_{f32,f64}`; CM2.5: the equation losses on `equation_losses_{f32,f64}` (all
 //! written by `tools/parity/generate_losses.py`); CM1.6c: `FourierDiff` and `non_uniform_fd`
-//! on `derivatives_{f32,f64}`.
+//! on `derivatives_{f32,f64}`; CM2.4a: `FourierContinuation` on `fourier_continuation_{f32,f64}`;
+//! CM2.4b: `FourierDiff`'s options on `fourier_diff_options_{f32,f64}`.
 //! Used by `tests/parity_losses.rs` (f32) and `tests/parity_losses_f64.rs`.
 
 use burn::{prelude::*, tensor::TensorData};
+use sciml_rs::neural_operators::layers::fourier_continuation::FourierContinuation;
 use sciml_rs::neural_operators::losses::{
     data_losses::{LpLoss, Reduction},
     differentiation::{FiniteDiff, FourierDiff, GridDiff},
@@ -38,6 +40,19 @@ const FOURIER_ORDERS: [usize; 3] = [1, 2, 3];
 /// (measured: 6.4e-11).
 const RIDGE_BOUND_F64: f64 = 1e-9;
 
+/// The bound on 2.0.0's `FCLegendre` in f64: its boundary map `Q pinv(X)` is off by about
+/// cond(X) · ε, cond(X) = 5.2e4 at d = 5 (measured: 1.9e-12 against exact rational arithmetic,
+/// where ours is 5.9e-16); ours is checked against the exact map within D3. Valid for the
+/// fixture's d ≤ 5 (2.0.0's error is 3.6e-10 at d = 8). Signed off by the author 2026-12-02.
+const LEGENDRE_BOUND_F64: f64 = 1e-11;
+
+/// The bound on `FourierDiff` with Fourier continuation: each axis extended to n + 50
+/// points, f32 rounding grows with k² in a second derivative, and 2.0.0's own f32 and f64
+/// differ by up to 1.2e-3 on these keys (ours against its f32: 9.5e-4 at most). A domain
+/// scaled by one point too many is off by about 1e-2 (`fourier_fc_domain_scale_fails_parity`).
+/// Signed off by the author 2026-12-02.
+pub const FC_DIFF_BOUND: f64 = 2e-3;
+
 /// The Poisson point cloud's boundary points, first in the list (`generate_losses.py`).
 const POISSON_BOUNDARY: usize = 6;
 
@@ -50,8 +65,13 @@ struct Checks {
 impl Checks {
     /// Asserts `actual` matches the fixture's `key` within D3, and keeps the worst error.
     fn check<const N: usize>(&mut self, actual: Tensor<N>, key: &str) {
+        self.check_within(actual, key, self.fx.precision.d3());
+    }
+
+    /// Asserts `actual` matches the fixture's `key` within `tol`, and keeps the worst error.
+    fn check_within<const N: usize>(&mut self, actual: Tensor<N>, key: &str, tol: f64) {
         let expected = self.fx.array(key);
-        let err = assert_parity(actual, &expected, self.fx.precision.d3(), key);
+        let err = assert_parity(actual, &expected, tol, key);
         self.worst = self.worst.max(err);
     }
 }
@@ -307,9 +327,7 @@ pub fn run_fourier<const D: usize, const R: usize, const G: usize, const V: usiz
     let u: Tensor<R> = fx.tensor(&format!("u{D}"), device);
     let v: Tensor<R> = fx.tensor(&format!("v{D}"), device);
     let mut c = Checks { fx, worst: 0.0 };
-    let fd = FourierDiff::<D> {
-        l: std::array::from_fn(|a| FOURIER_L[a]),
-    };
+    let fd = FourierDiff::<D>::new(std::array::from_fn(|a| FOURIER_L[a]));
     let key = |what: &str| format!("fourier{D}.{what}");
     for (a, axis) in ["x", "y", "z"].into_iter().take(D).enumerate() {
         for order in FOURIER_ORDERS {
@@ -387,6 +405,142 @@ pub fn run_non_uniform(name: &str, ridge_reference: &str, device: &Device) {
     }
     println!(
         "{name} non_uniform_fd: worst relative max error {:.3e}",
+        c.worst
+    );
+}
+
+/// The configurations of `fourier_continuation_*` (`generate_losses.py`): 2.0.0's
+/// `FCLegendre` and `FCGram` at their defaults, and each with an odd count of points; whether
+/// it is Legendre's.
+fn fc_configs() -> [(&'static str, FourierContinuation, bool); 4] {
+    [
+        ("legendre", FourierContinuation::legendre(5, 50), true),
+        ("legendre_odd", FourierContinuation::legendre(3, 21), true),
+        ("gram", FourierContinuation::gram(5, 50), false),
+        ("gram_odd", FourierContinuation::gram(3, 51), false),
+    ]
+}
+
+/// The `FourierContinuation` comparisons of `fourier_continuation_<precision>` (CM2.4a), on
+/// `device`: per configuration the extension matrix of an axis of 20 points, and `extend`
+/// and `restrict` of `x1` (2, 2, 20) along its last axis, `x2` (2, 1, 16, 13) along its last
+/// two, `x3` (1, 1, 12, 3, 11) along axes 2 and 4. Legendre's in f64 within
+/// [`LEGENDRE_BOUND_F64`] of 2.0.0's and within D3 of the exact extension matrix.
+pub fn run_fourier_continuation(name: &str, device: &Device) {
+    let mut fx = Fixture::open(name);
+    let x1: Tensor<3> = fx.tensor("x1", device);
+    let x2: Tensor<4> = fx.tensor("x2", device);
+    let x3: Tensor<5> = fx.tensor("x3", device);
+    let precision = fx.precision;
+    let mut c = Checks { fx, worst: 0.0 };
+    for (config, fc, legendre) in fc_configs() {
+        let tol = match (legendre, precision) {
+            (true, Precision::F64) => LEGENDRE_BOUND_F64,
+            _ => precision.d3(),
+        };
+        let m = fc.extension_matrix(20);
+        let (rows, cols) = m.dim();
+        let m = Tensor::<2>::from_data(
+            TensorData::new(m.iter().copied().collect(), [rows, cols]),
+            device,
+        );
+        if legendre {
+            let key = format!("{config}.ext_mat_exact");
+            let exact = c.fx.array(&key);
+            let err = assert_parity(m.clone(), &exact, precision.d3(), &key);
+            println!("{name} {config}: exact matrix {err:.3e}");
+        }
+        c.check_within(m, &format!("{config}.ext_mat"), tol);
+        let key = |op: &str, x: &str| format!("{config}.{op}.{x}");
+        let e1 = fc.extend(x1.clone(), &[2]);
+        c.check_within(fc.restrict(e1.clone(), &[2]), &key("restrict", "x1"), tol);
+        c.check_within(e1, &key("extend", "x1"), tol);
+        let e2 = fc.extend(x2.clone(), &[2, 3]);
+        c.check_within(
+            fc.restrict(e2.clone(), &[2, 3]),
+            &key("restrict", "x2"),
+            tol,
+        );
+        c.check_within(e2, &key("extend", "x2"), tol);
+        let e3 = fc.extend(x3.clone(), &[2, 4]);
+        c.check_within(
+            fc.restrict(e3.clone(), &[2, 4]),
+            &key("restrict", "x3"),
+            tol,
+        );
+        c.check_within(e3, &key("extend", "x3"), tol);
+        println!("{name} {config}: worst relative max error {:.3e}", c.worst);
+        c.worst = 0.0;
+    }
+}
+
+/// The `FourierDiff` configurations of `fourier_diff_options_*` (`generate_losses.py`) present
+/// in `D` dimensions: 2.0.0's `use_fc` at its defaults (degree 4, 50 points), Legendre at
+/// degree 3 with 21 points (1D), the low-pass filter at r = 0.5, alone and with Legendre.
+pub fn fourier_options<const D: usize>() -> Vec<(&'static str, FourierDiff<D>)> {
+    let with = |fc: Option<FourierContinuation>, r: Option<f64>| FourierDiff {
+        fc,
+        low_pass_filter_ratio: r,
+        ..FourierDiff::<D>::new(std::array::from_fn(|a| FOURIER_L[a]))
+    };
+    let legendre = || Some(FourierContinuation::legendre(4, 50));
+    // name, configuration, the largest D it is in (`FD_OPTIONS` in `generate_losses.py`)
+    [
+        ("legendre", with(legendre(), None), 3),
+        (
+            "gram",
+            with(Some(FourierContinuation::gram(4, 50)), None),
+            3,
+        ),
+        ("low_pass", with(None, Some(0.5)), 3),
+        (
+            "legendre3_21",
+            with(Some(FourierContinuation::legendre(3, 21)), None),
+            1,
+        ),
+        ("low_pass_legendre", with(legendre(), Some(0.5)), 2),
+    ]
+    .into_iter()
+    .filter(|&(_, _, max_d)| D <= max_d)
+    .map(|(name, fd, _)| (name, fd))
+    .collect()
+}
+
+/// The comparisons of `fourier_diff_options_<precision>` (CM2.4b) in `D` dimensions, on
+/// `device`: each configuration's `dx` of orders 1 and 2, `dy` (D ≥ 2) and Laplacian; without
+/// options `derivative` at mixed orders and `derivatives` (2.0.0's
+/// `compute_multiple_derivatives`). `R` = D + 2. Within D3, those with Fourier continuation
+/// within [`FC_DIFF_BOUND`].
+pub fn run_fourier_options<const D: usize, const R: usize>(
+    name: &str,
+    mixed: [usize; D],
+    multiple: &[[usize; D]],
+    device: &Device,
+) {
+    let mut fx = Fixture::open(name);
+    let u: Tensor<R> = fx.tensor(&format!("u{D}"), device);
+    let mut c = Checks { fx, worst: 0.0 };
+    let d3 = c.fx.precision.d3();
+    for (config, fd) in fourier_options::<D>() {
+        let key = |what: &str| format!("{config}{D}.{what}");
+        let tol = if fd.fc.is_some() { FC_DIFF_BOUND } else { d3 };
+        c.check_within(fd.partial(u.clone(), 0, 1), &key("dx1"), tol);
+        c.check_within(fd.partial(u.clone(), 0, 2), &key("dx2"), tol);
+        if D >= 2 {
+            c.check_within(fd.partial(u.clone(), 1, 1), &key("dy1"), tol);
+        }
+        c.check_within(fd.laplacian(u.clone()), &key("laplacian"), tol);
+    }
+    let fd = FourierDiff::<D>::new(std::array::from_fn(|a| FOURIER_L[a]));
+    c.check(
+        fd.derivative(u.clone(), mixed),
+        &format!("mixed{D}.derivative"),
+    );
+    for (i, t) in fd.derivatives(u, multiple).into_iter().enumerate() {
+        c.check(t, &format!("mixed{D}.multiple.{i}"));
+    }
+    println!(
+        "{name} options {D}D: worst relative max error {:.3e}",
         c.worst
     );
 }

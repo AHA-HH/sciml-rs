@@ -8,8 +8,8 @@
 //!
 //! `predict_poisson` for 3D: loads the model (`FNO<5>`), both normalizers and the dataset
 //! config from the run directory, whose n picks the 3D set (`catalogue::set_3d`);
-//! the test inputs come from `load_poisson3d_uniform_test`, encoded with the run's x
-//! normalizer, the raw CGL solutions from `load_poisson3d_cheb_field`; predictions are
+//! the test inputs come from `load_poisson_uniform_test_3d`, encoded with the run's x
+//! normalizer, the raw CGL solutions from `load_poisson_cheb_field_3d`; predictions are
 //! decoded with the y normalizer and copied to the host as f64. `poisson_errors_nd` gives
 //! the per-sample errors and `metrics::poisson::evaluate_3d` the report: error 1 quoted
 //! from 3D CL2.1, error 2 cross-checked against the test sidecar (at s = n − 1 only), the
@@ -27,8 +27,8 @@ use sciml_rs::neural_operators::{
     data::{
         catalogue::set_3d,
         loaders::poisson::{
-            PoissonConfig, PoissonField, SidecarRecord, load_poisson3d_cheb_field,
-            load_poisson3d_uniform_test,
+            PoissonConfig, PoissonField, SidecarRecord, load_poisson_cheb_field_3d,
+            load_poisson_uniform_test_3d,
         },
     },
     metrics::poisson::{ERRORS_JSON, evaluate_3d, poisson_errors_nd},
@@ -65,13 +65,13 @@ fn main() {
         .unwrap_or_else(|e| panic!("load the normalizers: {e}"))
         .unwrap_or_else(|| panic!("{}/y_normalizer.json not found", dir.display()));
     let datasets = Path::new(env!("CARGO_MANIFEST_DIR")).join("datasets/poisson");
-    let test_data = load_poisson3d_uniform_test::<f32>(
+    let test_data = load_poisson_uniform_test_3d::<f32>(
         datasets.join(set.npz("test")),
         &dataset_cfg,
         &normalizers,
     )
     .unwrap_or_else(|e| panic!("could not load the 3D Poisson data: {e}"));
-    let u = load_poisson3d_cheb_field(datasets.join(set.npz("test")), PoissonField::U, n, n_test)
+    let u = load_poisson_cheb_field_3d(datasets.join(set.npz("test")), PoissonField::U, n, n_test)
         .unwrap_or_else(|e| panic!("could not load the CGL solutions: {e}"));
 
     // Forward pass in batches, in sample order; outputs are normalized [N, s, s, s]. The

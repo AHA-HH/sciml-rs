@@ -164,14 +164,17 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `tests/parity_embeddings*.rs`; since CM1.5a `conv_bias`, `separable`, `max_modes`,
   `tanh_stabilizer`, and 2.0.0's whole `FNO` in `tests/parity_fno*.rs`; since CM1.5b
   `domain_padding`, `resolution_scaling_factor`, `FNO::forward_with_output_shape`,
-  `SpectralConv::forward_to` and `layers/resample.rs`, 2.0.0's `resample`), `losses/` (LpLoss; since library CM1.6a 2.0.0's
+  `SpectralConv::forward_to` and `layers/resample.rs`, 2.0.0's `resample`; since CM2.4a
+  `layers/fourier_continuation.rs`: `FourierContinuation` (2.0.0's `FCLegendre`, `FCGram`;
+  the Gram matrices vendored in `layers/fcgram_matrices/`), parity in `tests/parity_losses*.rs`), `losses/` (LpLoss; since library CM1.6a 2.0.0's
   `differentiation::FiniteDiff`, `sobolev::SobolevLoss` (H1, Hdiv) and
   `pointwise::{PointwiseQuantileLoss, mse_loss}`; since CM1.6b `meta_losses`:
   `WeightedSumLoss`, `FieldwiseAggregatorLoss`, `SoftAdapt`, `Relobralo`; since CM2.5
   `equation_losses`: `BurgersEqnLoss`, `ic_loss`, the nonlinear Poisson losses, on a
   `differentiation::GridDiff` (`FiniteDiff`, or `MatrixDiff`, a matrix per axis,
   `chebyshev` behind `datagen`), with `pointwise::mean_squared_error` (`F.mse_loss`);
-  since CM1.6c `differentiation::FourierDiff` (periodic spectral derivatives), `GridDiff`
+  since CM1.6c `differentiation::FourierDiff` (periodic spectral derivatives; since CM2.4b
+  its `fc` (Fourier continuation), `low_pass_filter_ratio`, `derivative`, `derivatives`), `GridDiff`
   carrying `dx`/`dy`/`dz`, `gradient`, `divergence`, `curl_2d`/`curl_3d` for every grid
   operator, and `non_uniform_fd::NonUniformFd` (point-cloud first derivatives, host f64
   weights); parity in `tests/parity_losses*.rs`), `data/` (loaders, `device_loader`, io for
@@ -186,7 +189,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `OptimizerConfig`, `None` meaning Adam; since T5 `adam_epochs`, the Hybrid arm's Adam
   epochs before Gauss–Newton; since optimisers CO1.1 `OptimizerConfig::AdamW`,
   `lr_schedule` (`None` the cosine, `LrSchedule::Step` halving every k epochs) and `loss`
-  (`TrainLoss::SquaredRelL2`, PETScML's eq. 6, for the Adam path)), `step` (`flatten_pair`, `forward_loss`,
+  (`TrainLoss::SquaredRelL2`, PETScML's eq. 6, for the Adam path); since CO3.3
+  `OptimizerConfig::Soap(SoapConfig)`, SOAP built in Adam's place, one device; since library
+  CM1.7a `OptimizerConfig::NeuralopAdamW(NeuralopAdamWConfig)`, 2.0.0's AdamW in Adam's place), `step` (`flatten_pair`, `forward_loss`,
   `evaluate`: the per-sample mean test loss), `trainer` (components, `train_epoch`,
   `training_loop` with its `EpochObserver<'_, M>`, `train`), `gn` (Phase 10 T3:
   `GridResidual`, any `GridOperator`'s Gauss–Newton residual, and `train_epoch_gn`, the epoch the loop
@@ -208,10 +213,19 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   twiddles).
 - `optim/soap/` (optimisers CO3.2, any tensor rank; imports nothing from `models/` or
   `training/`): `SoapConfig` (reference defaults; `init` a `ModuleOptimizer`), `Soap`, Burn's
-  per-parameter `Optimizer` (one factor per dimension, D8; first basis by Burn's host `svd`,
-  refreshes by a host f64 Householder QR, D9; M kept in the original space, V in the bases),
+  per-parameter `Optimizer` (one factor per dimension, D8; first basis by a host f64 Jacobi
+  eigendecomposition (CO3.3; Burn's `svd` failed on rank-deficient factors), refreshes by a
+  host f64 Householder QR, D9; M kept in the original space, V in the bases),
   `SoapState` (`RecordState` by hand: Burn's derive works only inside `burn-optim`) and
-  `Factor`; tests in `soap/tests.rs`. Nothing calls it before CO3.3.
+  `Factor`; tests in `soap/tests.rs`; since CO3.3 `log_first_refresh` (the factors'
+  eigenvalue ratios at the first refresh, f64 Jacobi). The trainer builds it for
+  `OptimizerConfig::Soap`.
+- `optim/adamw.rs` (library CM1.7a; imports nothing from `models/` or
+  `training/`): `NeuralopAdamWConfig` (2.0.0's defaults: ε 1e-6, `correct_bias`, decay 0),
+  `NeuralopAdamW`, 2.0.0's `AdamW` without GaLore as Burn's per-parameter `Optimizer` (ε on
+  the uncorrected √v, the decay after the update; complex weights per part, as `weights_re`
+  and `weights_im` are two parameters), `NeuralopAdamWState`; parity
+  `tests/parity_adamw*.rs`. The trainer builds it for `OptimizerConfig::NeuralopAdamW`.
 - `optim/galore.rs` (library CM3.6a, real tensors of any rank; CM3.6b complex ones; imports
   nothing from `models/` or `training/`): 2.0.0's `TensorGaLoreProjector<D, T>` (`T` a
   `Tensor<D>` or a `ComplexTensor<D>`, through the sealed `GaLoreTensor`; `TensorGaLoreConfig`,
@@ -252,15 +266,23 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   N-D helpers: `apply_nd` (one 1D matrix along each axis, any rank), `as_matrix`, `kron`,
   `rank2`, `check_per_axis`.
 - `chebyshev/clencurt` is ungated (ndarray only): `clencurt` (closed-form Clenshaw–Curtis
-  weights, Trefethen) and `cc_rel_l2_error` (relative CC-L² error on the CGL tensor grid).
+  weights, Trefethen) and `cc_rel_l2_error` (relative CC-L² error on the CGL tensor grid);
+  since 3D CL3.6b `cc_norm_sq`, `cc_rel_l2_error` and `cc_rel_l2_error_weighted` take any
+  rank (the `_nd` twins merged, as `Transfers::to_uniform`, `to_cheb`, `to_uniform_all`).
 - `src/neural_operators/pde/poisson/` (behind `datagen`): `collocation`
   (`CollocationSolver`, solver A, fast diagonalisation; `CollocationSolver3d`, A3, its 3D
   form, laplace3d CL2.1); `sparse` (`SparseSolver`, solver C, Q1 + unpreconditioned CG,
   validation oracle, test-only); `manufactured` (test-only fixtures).
 - `pde/poisson/grf3d` (3D laplace3d CL3.1): the 3D GRF, α = 3, ChaCha8 stream 3, separable
   evaluation; shares `grf::{TAU, K_MAX, sine_basis}`.
+- `pde/poisson/laplace3d` (3D laplace3d CL5.1a, D7): the Laplace face data, six independent
+  2D GRF draws (`grf::forcing_coeffs`) on ChaCha8 stream 4 (`draw_xi`, `face_coeffs`, faces
+  x = −1, +1, y = −1, +1, z = −1, +1), their exact harmonic extension (`extension`, the sinh
+  profile in a stable form) and `eps_k_u` with `T_INF` (ε_K of u; ε_K of g is `grf::eps_k`).
 - `pde/poisson/dataset3d` (laplace3d CL3.2): `generate_3d` / `write_split_3d`, the 3D splits
-  (`Split3d`, A3 labels, the 2D `SplitSpec` and `SidecarRecord`), named by
+  (`Split3d`, A3 labels, the 2D `SplitSpec` and `SidecarRecord`); since CL3.6a only the
+  `Ix3` `PoissonDim` and the 3D names, wrappers of `dataset`'s generic `PoissonSplit<D>`,
+  generator, label check and writer; named by
   `catalogue::Poisson3dSet` (`poisson3d_n{n}_K{K}_{split}`, `GENERATED_3D`), driven by
   `examples/generate/poisson3d.rs` (`generate_poisson3d [-- <n> ...]`).
 - `pde/poisson/grf` (GRF forcings, ChaCha8 draws, exact sine series) and `pde/poisson/dataset`
@@ -272,7 +294,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `DarcyFiles`, and `PoissonSet { n, k }` for a Poisson dataset's split files
   (`poisson_n{n}_K{K}_{split}`); `STAGES` / `stage(n)` are the training stages and
   `GENERATED` the sets `generate_poisson` writes; in 3D `Poisson3dSet`, `GENERATED_3D`
-  and `set_3d(n)` (3D CL4.2). The loaders' callers and the generator
+  and `set_3d(n)` (3D CL4.2). Since 3D CL3.6a `PoissonSet` and `Poisson3dSet` are aliases
+  of one `PoissonDataset<const D: usize>`. The loaders' callers and the generator
   take file names from here, not literals.
 - `data/loaders/poisson/` is ungated: `mod.rs` (`PoissonConfig` with the learning grid `s`,
   unset meaning n − 1, and since Phase 5 T4 K, d and the split files with their sidecar
@@ -283,9 +306,13 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `.npz` files and applies T_cu at load time, giving Darcy-shaped datasets on the uniform
   grid of s points, so one dataset serves every s) and `cheb`
   (`load_poisson_cheb_field` reads one split's raw field, `PoissonField::F` or `U`, on the
-  CGL grid, untransferred); since 3D CL3.3 `uniform3d` (`load_poisson3d_uniform`,
-  `load_poisson3d_uniform_test`: the 3D splits, 'ijk', nodes `x`, `y`, `z`, T_cu along every
-  axis, the same `PoissonConfig`) and `load_poisson3d_cheb_field` in `cheb`.
+  CGL grid, untransferred); since 3D CL3.3 `uniform3d` (`load_poisson_uniform_3d`,
+  `load_poisson_uniform_test_3d`: the 3D splits, 'ijk', nodes `x`, `y`, `z`, T_cu along every
+  axis, the same `PoissonConfig`) and `load_poisson_cheb_field_3d` in `cheb`.
+  3D naming (laplace3d CL3.6b, the author's rule A, 2026-12-02): a 3D type or module takes
+  the suffix `3d` (`Split3d`, `Poisson3dSet`, `CollocationSolver3d`, `grf3d`, `uniform3d`),
+  a 3D function or constant `_3d` (`generate_3d`, `load_poisson_uniform_3d`,
+  `GENERATED_3D`); data-format names (`poisson3d_` files, the `*_poisson3d` examples) stay.
 - `metrics/poisson` is ungated (ndarray, f64): `poisson_errors` gives design §7's errors 2–5
   on the Chebyshev grid with the run's `Transfers` (any s since Phase 5 T6: error 2 is the
   transfer-only floor, 3 the coarse error, 4 the fine-grid error) and `check_error3` the
@@ -314,9 +341,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
 - Examples are registered in `Cargo.toml`; hyperparameters are literals at the top of
   each file. Training writes `runs/<name>_<unix_secs>/`. `examples/train/common.rs`
   (optimisers CO1.2) is no example but `mod common;` of `train_burgers`, `train_darcy` and
-  `train_poisson`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
+  `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
   `GN_*` variables over each example's `Literals`), `session` (new run or `--resume`),
-  `run_costs`; every item must be used by all three (no `dead_code` allows).
+  `run_costs`; every item must be used by all four (no `dead_code` allows).
 - `datasets/` (.mat files and `datasets/poisson/`, see `datasets/README.md`) and `runs/` are
   git-ignored.
 - `Cargo.lock` is committed: CI builds from it, so a yanked dependency (e.g. `zip 6.0.0`)
@@ -435,7 +462,10 @@ than trusting prose when checking how an API behaves.
   those literals (Phase 10 follow-ups). `OPTIMIZER=lbfgs` (optimisers CO2.1) trains with
   Burn's L-BFGS on Φ, one step per epoch on the full batch of N (the `LBFGS_*` literals,
   overridden by `LBFGS_HISTORY`, `LBFGS_MAX_ITER`, `LBFGS_MAX_EVAL`, `LBFGS_WEIGHT_DECAY`;
-  `TIME_BUDGET_S`; one device; run name `_lbfgs`; writes `lbfgs_steps.csv`)
+  `TIME_BUDGET_S`; one device; run name `_lbfgs`; writes `lbfgs_steps.csv`).
+  `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP on Adam's batch and cosine (the
+  `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`,
+  `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`)
 - Export run directories to a local MLflow server (Phase 8 T1; server: `mlflow server
   --host 127.0.0.1 --port 5001 --backend-store-uri sqlite:///$HOME/mlflow/mlflow.db
   --artifacts-destination $HOME/mlflow/artifacts`, see `README.md`):

@@ -154,7 +154,8 @@ S_K = \frac{1}{8}\sum_{k, l, m = 1}^{K} \lambda_{klm}
 
 ### 3.4 Boundary data (Laplace)
 
-Designed in detail at the L4 gate (D6, D7). This draft fixes the approach:
+D6 and D7 signed off at the L4 gate (2026-12-02, `docs/laplace3d/gates/L4.md`), as
+recommended there; the details are planned in CL5.1. The approach:
 
 - **Why not a smooth continuous lifting.** With G a smooth extension of g, u = w + G and
   −Δw = ΔG, w = 0 on ∂Ω. ΔG is in general nonzero on the cube's edges, which is the edge and
@@ -169,8 +170,18 @@ Designed in detail at the L4 gate (D6, D7). This draft fixes the approach:
   term has the exact harmonic extension φ_k(x) φ_l(y) sinh(κ(z + 1)) / sinh(2κ),
   κ = (π/2)√(k² + l²): a closed-form oracle like Section 3.3's. Data that do not vanish on
   the edges are a later extension.
-- **Input representation for the FNO:** g on the boundary nodes with zeros inside; a
-  harmonic or simple extension of g as the input field; six face channels. D6.
+- **Face draws (D7):** each face an independent 2D draw with the 2D GRF's spectrum (τ = 3,
+  α = 2, K = (n − 1)/2 per face axis), on ChaCha8 stream 4 with the 2D seed numbering; ε_K
+  of the face series measured before the datasets are written.
+- **Input representation for the FNO (D6):** one channel, the linear blend of the six
+  faces' data along each face's normal (on z = 1, g(x, y) (1 + z)/2, and so on). It equals g
+  on ∂Ω because the face data vanish on every edge, and keeps `FNO<5>`, the loader, T_cu and
+  the normalisers as for Poisson; the target is u. (Not taken: g on the boundary nodes with
+  zeros inside; six face channels.)
+- **Boundary error (L4 gate):** error 5 for Laplace is relative to ‖g‖ on ∂Ω in the face
+  CC norm, not to ‖u‖; a CONVENTIONS change in CL5.1.
+- **Learning grid (L4 gate):** s = 32 for the Laplace baseline (s = 64 gave Poisson nothing
+  at n = 65), s = 64 only if error 2 or error 5 dominates error 4.
 
 ### 3.5 Norms, quadrature and errors
 
@@ -233,6 +244,7 @@ Only §12 needs additions; §1 and §2 are already rank-generic (Section 3.2).
 | Activations kept for backward, f32, per sample | about 30 MB (s = 64) | about 0.25 GB; measured 0.15 (flex), 0.17 (cuda) GB | about 1.6–2 GB; measured 1.15–1.19 (flex), 1.44 (cuda) GB | – |
 | Same at the 2D batch of 20 | 1128 MiB peak in all (Phase 5, s = 64) | about 5 GB; measured 5.87 GB peak in all (cuda, 12³) | about 35–40 GB; measured 30.6 GB peak in all (cuda, 12³) | – |
 | Time per epoch, 1000 + 200, batch 20, modes 12³ (measured) | 1.7 s (s = 64, cuda) | 11.4 s cuda, 60–66 s metal | 64.0 s cuda, 388–419 s metal (batch ≤ 4) | – |
+| Inference, 200 test samples, cuda (measured, 3D CL4.2) | – | 0.79–0.81 s | 4.29–4.30 s | – |
 | Train split on the device, f32 | – | about 0.3 GB | about 2.1 GB | – |
 | Solver A3 per sample | – | 12 (n − 2)⁴ ≈ 1.1e7 flops; measured 0.38–0.49 ms (M2 Pro) | ≈ 1.9e8; measured 5.5–17.6 ms | ≈ 3.1e9 |
 | Generation, 1200 samples (GRF, A3, label check, error 2; the write not timed; measured, M2 Pro, release) | – | 4.6 s | 31.2 s | – |
@@ -251,7 +263,8 @@ Only §12 needs additions; §1 and §2 are already rank-generic (Section 3.2).
   s = 64 is compute-bound on cuda (64 s whatever the batch or the modes), s = 32
   overhead-bound (batch 10 → 20 halves it), and the modes cost at most 11 %. 500 epochs at
   batch 20 take about 1.6 h (s = 32) and 8.9 h (s = 64) on an A100, about 8 h and 55 h on
-  metal.
+  metal. Measured over whole runs (3D CL4.2, `docs/laplace3d/results/cl4-2.md`, seeds 42–44):
+  1.60–1.64 h and 8.87–8.96 h, as predicted.
 - The n = 65 set (5.27 GB, train held in memory while written) was generated on the Mac
   and uploaded to the VM, SHA-256 identical on both (3D CL3.2, the author's choice of
   2026-11-25: the VM's `datagen` build then lacked FFTW; fixed afterwards, #159). Files above 4 GiB need zip64 in the npz
@@ -272,8 +285,8 @@ Only §12 needs additions; §1 and §2 are already rank-generic (Section 3.2).
   in-process bit-identity tests of D2, with rank 2 routed to the existing code.
 - **R3:** Burn backend bugs at rank 5 (the Metal cat and fusion bugs seen in 2D);
   `tests/gpu_parity.rs` gains 3D cases (CL0.2) before 3D trains on metal. Retired on metal
-  at L0 (all pass, worst error 1.5e-6 against 1e-5); on cuda the cases run before CL4.2's
-  first cuda run.
+  at L0 (all pass, worst error 1.5e-6 against 1e-5); retired on cuda at L4 (CL0.2's cases
+  9/9 before CL4.2's first cuda run).
 - **R4:** the GRF truncation (Section 3.3); with α = 3 every stage meets ε_K ≤ 5e-3. If
   the author keeps α = 2 (D3), the tolerance moves to u and f's truncation error stays at
   10–20 %.
@@ -340,8 +353,8 @@ parity cases; L1 feeds L4 through the 3D errors (CL1.3).
 | D3 | GRF parameters and K in 3D | τ = 3, α = 3, K(n) = (n − 1)/2, ε_K ≤ 5e-3 on f; alternative α = 2 with the tolerance on u |
 | D4 | Model size and batch at s = 32 and 64 | from L0: width 32, 4 layers, modes 8³ unless 12³ fits; batch 20 unless memory says less |
 | D5 | Stages, sizes, names and storage | n = 33 (tests), 65 (training); 129 test-only if the resolution study needs it; 1000/200 split; names `poisson3d_n{n}_K{K}_{split}`; storage precision and file split (zip64) from L0 |
-| D6 | Laplace input representation | after L4 |
-| D7 | Laplace boundary data family | after L4; face sine series proposed (Section 3.4) |
+| D6 | Laplace input representation | one channel, the linear blend of the face data (Section 3.4; signed off at the L4 gate) |
+| D7 | Laplace boundary data family | face sine series, the 2D GRF's spectrum per face, stream 4 (Section 3.4; signed off at the L4 gate) |
 | D8 | Where runs happen | n = 33 on the Mac, n = 65 generation and training on one A100 80 GB |
 
 ## 13. References
@@ -385,3 +398,7 @@ The 2D design and its references; `docs/CONVENTIONS.md`.
 - **Draft 0.2, amended at the 3D L3 gate (2026-11-26, `docs/laplace3d/gates/L3.md`).** No
   change to the plan: Section 7 gives 3D CL3.2's measured storage and generation time, and
   records that the n = 65 set was generated on the Mac and uploaded to the VM (C1).
+- **Draft 0.2, amended at the 3D L4 gate (2026-12-02, `docs/laplace3d/gates/L4.md`).** No
+  change to the plan: Section 7 gives 3D CL4.2's whole-run times and inference (C1);
+  Section 8 retires R3 on cuda (C2); Section 3.4 and Section 12 record D6, D7, the Laplace
+  boundary norm (relative to ‖g‖ on ∂Ω) and s = 32 for L5, as signed off.

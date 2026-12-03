@@ -31,8 +31,8 @@
 //!
 //! The 3D splits of `generate_poisson3d` (`Poisson3dSet`, stored 'ijk' with node fields
 //! `x`, `y`, `z`; 3D CL3.3) load through the same `PoissonConfig`, validation and rows:
-//! `load_poisson3d_uniform` and `load_poisson3d_uniform_test` (in `uniform3d`) and
-//! `load_poisson3d_cheb_field` (in `cheb`).
+//! `load_poisson_uniform_3d` and `load_poisson_uniform_test_3d` (in `uniform3d`) and
+//! `load_poisson_cheb_field_3d` (in `cheb`).
 //!
 //! Normalization (CONVENTIONS §10, as in `load_darcy_uniform`): both inputs are encoded
 //! with the `x` normalizer fit on `x_train`; both target splits stay in physical units, and
@@ -48,10 +48,10 @@ mod subset;
 mod uniform;
 mod uniform3d;
 
-pub use cheb::{load_poisson_cheb_field, load_poisson3d_cheb_field};
+pub use cheb::{load_poisson_cheb_field, load_poisson_cheb_field_3d};
 pub use subset::{SubsetConfig, indices_hash, subset_indices};
 pub use uniform::{load_poisson_uniform, load_poisson_uniform_test};
-pub use uniform3d::{load_poisson3d_uniform, load_poisson3d_uniform_test};
+pub use uniform3d::{load_poisson_uniform_3d, load_poisson_uniform_test_3d};
 
 use crate::neural_operators::data::io::{errors::LoadError, readers::npz::NpzFileReader};
 use crate::neural_operators::data::loaders::base_dataset::DatasetConfig;
