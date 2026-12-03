@@ -1,6 +1,6 @@
 # PETScML's environment for the replication objective (D2): conda-forge, linux-aarch64,
 # CUDA 12. Top-level packages pinned exactly to the newest conda-forge builds on
-# 2026-12-03; pixi.lock pins the rest (solved on the VM). Installed by
+# 2026-12-03 (PETSc excepted, below); pixi.lock pins the rest (solved on the VM). Installed by
 # vm_install_smoke.sh under ~/petscml. PETScML itself is not here: its packaging drops the
 # subpackages without __init__.py (petsc/tao, petsc/pc, torch/models), so the script
 # clones it at the pinned commit and puts its src/ on the path (GPL-3.0, not vendored).

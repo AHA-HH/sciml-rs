@@ -130,8 +130,16 @@ versions. Returns the log, `~/petscml/pixi.lock` and `~/petscml/logs/smoke-*.jso
   environment files leave PETSc unpinned (about 3.22 in November 2024); 3.25.6 keeps the
   rest of the stack as solved. JAX's `cuInit CUDA_ERROR_NO_DEVICE` on the CPU run is
   expected with no visible GPU; `smoke.py` records and asserts JAX's device (`cpu`).
-- Attempt 4: `vm_install_smoke.sh` on the VM (re-solves the lock), waiting for the author's
-  go.
+- Attempt 4 (`1fd5e91`, 2026-12-03): EXIT 0, `SMOKE PASSED gpu`; the lock solved on the VM
+  is committed (no PyPI entries). PETSc `cuda` and f64, vectors `seqcuda`; JAX and PyTorch
+  `cuda:0`, f64. `bntr` (KSP `stcg`) 6 iterations, |θ − θ*|∞ 4.7e-14, loss 2.0e-28, 10
+  Gauss–Newton products; `bnls` (`stcg`) 5, 8.0e-15, 7.0e-30, 10; `lmvm` 12, 1.4e-11,
+  1.7e-23; PyTorch `lmvm` 2, 0. Every case TAO reason 3 (gradient tolerance). The CPU
+  fallback was not needed. Versions: PETSc and petsc4py 3.25.6, JAX and jaxlib 0.12.1,
+  PyTorch 2.14.1 (CUDA 12.9), CuPy 14.2.0, Flax 0.12.12, Optax 0.2.9, DM-Haiku 0.0.17
+  (imports), NumPy 2.5.5, mpi4py 4.1.2, Python 3.12.16, PETScML `a253a8bf`; A100 80GB
+  PCIe, driver 610.57.04. `~/petscml` on the VM is the replication environment from now on.
+- Pending: none.
 
 ## Open questions
 1. CP0.2's model library: answered by the author 2026-12-03: Flax with Haiku's default

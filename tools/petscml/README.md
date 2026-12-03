@@ -9,7 +9,7 @@ its own `LICENSE` (GPL-3.0); PETScML is cloned at its pinned commit on the VM, n
 ## What is pinned
 
 `pixi.toml` (conda-forge, `linux-aarch64`, CUDA 12 on an A100, compute capability 8.0) pins the top-level packages exactly, to
-the newest conda-forge builds on 2026-12-03; `pixi.lock` pins everything else, with hashes.
+the newest conda-forge builds on 2026-12-03 (PETSc excepted, below); `pixi.lock` pins everything else, with hashes.
 
 | Package | Version | Build |
 | --- | --- | --- |
@@ -70,4 +70,4 @@ default), PyTorch's `TorchModel`.
 
 | Date | Machine | Mode | Result |
 | --- | --- | --- | --- |
-| (pending) | VM, 2× A100 | GPU | |
+| 2026-12-03 | VM (aarch64), A100 80GB PCIe, driver 610.57.04 | GPU (`cuda:0`), f64 | passed: `bntr` 6 iterations, \|θ − θ*\|∞ 4.7e-14; `bnls` 5, 8.0e-15; `lmvm` 12, 1.4e-11; PyTorch `lmvm` 2, 0; all TAO reason 3 (gradient tolerance), vectors `seqcuda`, Gauss–Newton products 10 each for `bntr` and `bnls`. No fallback. |
