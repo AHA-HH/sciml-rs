@@ -42,8 +42,11 @@ map hook; test code only). CM1.5e done 2026-11-27 (the spectral layer split, the
 (`FourierDiff`'s Fourier continuation, low-pass filter and mixed derivatives; FNO outputs
 unchanged bit for bit). CM1.7 split 2026-12-02 into CM1.7a–e; CM1.7a done 2026-12-02
 (2.0.0's AdamW without GaLore; FNO outputs unchanged bit for bit). CM1.7b done 2026-12-03
-(AdamW's GaLore options; FNO, SOAP and AdamW outputs unchanged bit for bit). CM1.7d done
-2026-12-03 (multigrid patching, bit for bit as 2.0.0; new code only). Next CM1.7c.
+(AdamW's GaLore options; FNO, SOAP and AdamW outputs unchanged bit for bit). CM1.8 split
+2026-12-03 into CM1.8a–b; CM1.8a done 2026-12-03 (the training-parity harness; FNO outputs
+unchanged bit for bit). CM1.7d done 2026-12-03 (multigrid patching, bit for bit as 2.0.0;
+new code only). Next CM1.7c, and
+CM1.8b's VM runs on the author's go.
 
 ## How to read this file
 
@@ -387,6 +390,21 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
   2.0.0's AdamW here keeps a complex weight's second moment per part (CM1.7a, signed off
   2026-12-02): if training parity misses, 2.0.0's shared |g|² becomes its own task.
   *Machines:* the VM.
+  Plan `docs/operators/tasks/CM1.8.md` (2026-12-03); split signed off 2026-12-03: CM1.8a and CM1.8b, approved:
+  - [x] **CM1.8a The parity harness for training.** Done 2026-12-03: plan's
+    "Implementation notes" and "Smoke" in `docs/operators/tasks/CM1.8.md`. `FNOConfig::with_neuralop_defaults`,
+    `OPTIMIZER=neuralop-adamw` and `FNO_PRESET=neuralop` in `train_poisson`, the
+    `poisson_parity` example (`export`, `score`), the `fno2d_crate` fixture, and
+    `tools/parity/train/` (a CUDA torch environment, the training script, the summary).
+    *Done when:* `fno2d_crate_f32` within D3 with its control; `score` reproduces a crate
+    run's `errors.json` (identical values; `device` and `backend_features` differ by design); a 2-epoch smoke of both arms and both libraries; the
+    FNO's dumps equal `main`'s. *Needs:* CM1.5, CM1.7a.
+  - [ ] **CM1.8b The runs and the report.** The plan's 12 runs (2 arms × 2 libraries × 3
+    seeds) on the VM, scored by `poisson_errors`; `docs/operators/results/cm1-8.md`.
+    *Done when:* the report's table and the parity verdict per arm (signed off 2026-12-03: the
+    crate's seed-mean error 4 within 10 % of 2.0.0's). *Needs:* CM1.8a, CM1.7b (2.0.0's
+    step-size order), D7.
+    *Machines:* the VM.
 
 ## M2: New building blocks
 

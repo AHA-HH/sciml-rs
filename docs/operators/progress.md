@@ -1042,6 +1042,39 @@ template:
 - Matrix: `AdamW`, `TensorGaLoreProjector` rows.
 - Follow-ups: none (the step-size order done in this PR).
 
+## 2026-12-03: CM1.8a The parity harness for training
+- Done: `FNOConfig::with_neuralop_defaults` (2.0.0's `FNO` defaults for every option its
+  forward depends on; the parity fixtures' `defaults` now call it). `train_poisson`:
+  `OPTIMIZER=neuralop-adamw` (`NeuralopAdamW` at 2.0.0's defaults, `WEIGHT_DECAY` its decay,
+  run name `_nadamw`) and `FNO_PRESET=neuralop` (`_neuralop`). `poisson_parity` (`export`,
+  `predict`, `score`), `score` and `predict_poisson` on one scoring function
+  (`examples/predict/poisson_score.rs`). `generate.py`'s `CrateFNO` (the crate's default FNO
+  from 2.0.0's legacy convolution and torch layers) and its fixture `fno2d_crate_f32`.
+  `tools/parity/train/`: a uv project (torch 2.9.0+cu128 on Linux aarch64, PyPI's on macOS,
+  everything else at `tools/parity/uv.lock`'s versions), `train_poisson.py` (arms a and b),
+  `summarise.py` (the report's table and verdict). Plan corrections in the plan's
+  "Implementation notes" (the loss is the batch sum; arm A's 2.0.0 side is `CrateFNO`).
+- Tests: `fno2d_crate_matches_crate_fno` (2.7e-7, D3) and its control (swapped corners);
+  `neuralop_preset_is_the_helpers_defaults`; the whole `parity_fno` family through the
+  preset. Smoke (Mac, 2 epochs, all four runs): `current_lr` columns identical; `score`
+  equals `predict_poisson`'s `errors.json` but for `device` and `backend_features`;
+  `predict_poisson`'s own `errors.json` unchanged by the refactor.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, datagen `--all-targets`),
+  `cargo test` and `--features datagen` (1,487 passed), `cargo doc`, `generate.py --check`
+  (every fixture "same"), `uv lock --check` in `tools/parity/train`; `--features metal` not
+  run (no backend code touched); the Linux CUDA install untested (CM1.8b's setup step).
+- Decisions: questions for sign-off: 1, the batch-sum loss (the crate's objective) for both
+  libraries; 2, arm B's initialisation differs by library (crate initialisers in the crate,
+  2.0.0's in 2.0.0).
+- Review: plan review PASS (advisories A1–A4, A6 fixed; A5, the string search for the
+  device, kept). Code quality APPROVE with findings: F1 (one scoring path), F2, F3 (summarise
+  rejects runs that are neither arm), F5 (a test pins the preset to the helpers), F6, F7
+  fixed; F4 (the `_nadamw` tag by `matches!`) left.
+- FNO: no FNO forward or trainer code changed; `fno_bit_identity`'s four dumps `cmp` equal
+  to `main`'s (d80a750).
+- Matrix: unchanged (the `FNO` row's training-parity column is CM1.8b's).
+- Follow-ups: CM1.8b (its line), after question 2.
+
 ## 2026-12-03: CM1.7d Multigrid patching
 - Done: `data/transforms/patching.rs`: 2.0.0's `make_patches`, `MultigridPatching2D`
   (`patch`, `unpatch`, `stitch`; levels, padding fraction with Python's ties-to-even

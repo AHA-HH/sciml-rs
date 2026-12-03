@@ -8,10 +8,7 @@ use ndarray::{ArrayD, Axis};
 use sciml_rs::neural_operators::models::fno::{FNO, FNOConfig};
 
 use crate::{
-    fno_map::{
-        block_defaults, block_parts, leak, lift_defaults, lift_project, to_channels_first,
-        to_channels_last,
-    },
+    fno_map::{block_parts, leak, lift_project, to_channels_first, to_channels_last},
     parity_common::{
         Conversion, Fixture, MapEntry, Precision, Take, centred_to_corners, check_d3, load_into,
     },
@@ -36,10 +33,10 @@ pub struct Case {
     pub output_shape: Option<&'static [usize]>,
 }
 
-/// 2.0.0's `FNO` defaults: the block's and the lifting's ([`block_defaults`],
-/// [`lift_defaults`]), and the convolution's bias.
+/// 2.0.0's `FNO` defaults: the crate's preset, [`FNOConfig::with_neuralop_defaults`], so
+/// every fixture of the family checks the preset itself (library CM1.8a).
 pub fn defaults(c: FNOConfig) -> FNOConfig {
-    lift_defaults(block_defaults(c)).with_conv_bias(Some(true))
+    c.with_neuralop_defaults()
 }
 
 /// 2.0.0's defaults, `FNO(n_modes=(8,), in=1, out=1, hidden=8)` on (2, 1, 64): Burgers-shaped.
