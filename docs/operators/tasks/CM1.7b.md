@@ -67,7 +67,9 @@ the parameter has no projector.
   `with_refresh` is removed (F4), its test sets the config's field instead (a call-site
   change, assertions unchanged); `TensorGaLoreConfig::init_with` (a projector from saved
   factors) and `TensorGaLoreProjector::into_factors`, for the optimiser's state.
-- `optim/adamw.rs`: `NeuralopAdamWConfig` gains 2.0.0's `galore_params` (here: path
+- `optim/adamw.rs` (as built: the five options in `galore: Option<AdamWGaLoreConfig>`, so a
+  CM1.7a config without them loads; Burn's `Config` gives a missing non-`Option` field no
+  default): `NeuralopAdamWConfig` gains 2.0.0's `galore_params` (here: path
   predicates, a parameter whose Burn path contains any of them gets GaLore; empty, the
   default, none), `galore_rank` (default `Fraction(1.0)`), `galore_update_proj_gap` (50),
   `galore_scale` (1.0) and `galore_refresh` (false); `init` adds a second group

@@ -8,7 +8,7 @@
 use burn::{optim::Optimizer, prelude::*};
 use ndarray::Axis;
 use sciml_rs::neural_operators::optim::{
-    adamw::{NeuralopAdamW, NeuralopAdamWConfig},
+    adamw::{AdamWGaLoreConfig, NeuralopAdamW, NeuralopAdamWConfig},
     galore::GaLoreRank,
 };
 
@@ -78,10 +78,13 @@ fn galore_case(case: &str) -> (GaLoreRank, f64) {
 /// [`NeuralopAdamW`]: sciml_rs::neural_operators::optim::adamw::NeuralopAdamW
 fn galore_adamw(case: &str) -> NeuralopAdamW {
     let (rank, scale) = galore_case(case);
+    // `params` names nothing: stepped by hand, every parameter gets GaLore
+    let galore = AdamWGaLoreConfig::new(vec![])
+        .with_rank(rank)
+        .with_scale(scale);
     NeuralopAdamWConfig::new()
         .with_weight_decay(WEIGHT_DECAY)
-        .with_galore_rank(rank)
-        .with_galore_scale(scale)
+        .with_galore(Some(galore))
         .build_galore()
 }
 
@@ -142,8 +145,9 @@ pub fn complex_parts_error(key: &str, device: &Device) -> f64 {
     let parts = [trajectory(&adamw, re0, gre), trajectory(&adamw, im0, gim)];
     let expected = fx.array(&format!("{key}.params"));
     let mut worst = 0.0_f64;
-    for i in 0..parts[0].len() {
-        let ours = Tensor::stack::<5>(vec![parts[0][i].clone(), parts[1][i].clone()], 4);
+    let [re, im] = parts;
+    for (i, (re, im)) in re.into_iter().zip(im).enumerate() {
+        let ours = Tensor::stack::<5>(vec![re, im], 4);
         let want = expected.index_axis(Axis(0), i).to_owned();
         worst = worst.max(assert_parity(ours, &want, f64::INFINITY, key));
     }

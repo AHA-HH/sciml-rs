@@ -226,9 +226,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   the uncorrected √v, the decay after the update; complex weights per part, as `weights_re`
   and `weights_im` are two parameters), `NeuralopAdamWState`; parity
   `tests/parity_adamw*.rs`. The trainer builds it for `OptimizerConfig::NeuralopAdamW`.
-  Since CM1.7b 2.0.0's GaLore options: `galore_params` (path substrings; `init` adds a
-  `with_group` of `build_galore`'s optimiser), `galore_rank`, `galore_update_proj_gap`,
-  `galore_scale`, `galore_refresh`; the moments in the low-rank space, the factors in the
+  Since CM1.7b 2.0.0's GaLore options, `galore: Option<AdamWGaLoreConfig>` (`params`, path
+  substrings: `init` adds a `with_group` of `build_galore`'s optimiser; `rank`,
+  `update_proj_gap`, `scale`, `refresh`; an `Option` so CM1.7a configs load); the moments in the low-rank space, the factors in the
   state's record; a real projector per part of a complex weight. `optim/mod.rs`: `ema` and
   `bias_corrections`, shared with SOAP bit for bit (CM1.7b F1).
 - `optim/galore.rs` (library CM3.6a, real tensors of any rank; CM3.6b complex ones; imports

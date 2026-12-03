@@ -16,12 +16,12 @@
 //! with its own second moment: 2.0.0's `AdamW` on `torch.view_as_real` of the weight. 2.0.0
 //! on the complex weight shares |g|² between the two parts.
 //!
-//! GaLore (CM1.7b): a parameter whose Burn path contains one of `galore_params` has its
+//! GaLore (CM1.7b): a parameter whose Burn path contains one of `galore.params` has its
 //! gradient projected by a [`TensorGaLoreProjector`] at the step count (0 first), Adam's
 //! moments kept in the low-rank space, and the normalised step m / (√v + ε) projected back
-//! (times `galore_scale`) before the update and the decay, as 2.0.0. The projector's factors
+//! (times `galore.scale`) before the update and the decay, as 2.0.0. The projector's factors
 //! are computed from the first gradient and kept (2.0.0 never recomputes them;
-//! `galore_refresh` opts into GaLore's refresh every `galore_update_proj_gap` steps). A
+//! `galore.refresh` opts into GaLore's refresh every `galore.update_proj_gap` steps). A
 //! complex weight's parts each get their own real projector, where 2.0.0 projects the complex
 //! weight as one complex tensor.
 
@@ -57,25 +57,33 @@ pub struct NeuralopAdamWConfig {
     /// Scale the step by √(1 − β₂ᵗ) / (1 − β₁ᵗ).
     #[config(default = true)]
     pub correct_bias: bool,
+    /// 2.0.0's GaLore options (CM1.7b); `None` (the default, 2.0.0's `galore_params=None`),
+    /// no GaLore. An `Option` so a config saved before CM1.7b, without the field, still
+    /// loads.
+    pub galore: Option<AdamWGaLoreConfig>,
+}
+
+/// 2.0.0's `AdamW` GaLore options, at its defaults (`galore_` prefix dropped).
+#[derive(Config, Debug)]
+pub struct AdamWGaLoreConfig {
     /// 2.0.0's `galore_params`, by name: a parameter whose Burn path (e.g.
     /// `fourier_layers.0.spectral.weights_re.0`) contains any of these strings is optimised
-    /// with GaLore; empty (the default), none is.
-    #[config(default = "Vec::new()")]
-    pub galore_params: Vec<String>,
+    /// with GaLore.
+    pub params: Vec<String>,
     /// The Tucker rank of a GaLore parameter's projected gradient (2.0.0's default 1.0).
     #[config(default = "GaLoreRank::Fraction(1.0)")]
-    pub galore_rank: GaLoreRank,
+    pub rank: GaLoreRank,
     /// The projector's `update_proj_gap` (2.0.0's `AdamW` default 50; see
     /// [`TensorGaLoreConfig`]).
     #[config(default = 50)]
-    pub galore_update_proj_gap: usize,
+    pub update_proj_gap: usize,
     /// The factor on the projected-back step (2.0.0's default 1.0).
     #[config(default = 1.0)]
-    pub galore_scale: f64,
-    /// Recompute the projector's factors every `galore_update_proj_gap` steps (GaLore's
-    /// schedule; [`TensorGaLoreConfig::refresh`]); off (the default), 2.0.0's: once.
+    pub scale: f64,
+    /// Recompute the projector's factors every `update_proj_gap` steps (GaLore's schedule;
+    /// [`TensorGaLoreConfig::refresh`]); off (the default), 2.0.0's: once.
     #[config(default = false)]
-    pub galore_refresh: bool,
+    pub refresh: bool,
 }
 
 impl NeuralopAdamWConfig {
@@ -103,19 +111,23 @@ impl NeuralopAdamWConfig {
     }
 
     /// As [`build`](Self::build), projecting every parameter it steps with GaLore: the
-    /// optimiser of `galore_params`' group, or of a parameter stepped by hand.
+    /// optimiser of the `galore.params` group, or of a parameter stepped by hand.
     ///
     /// # Panics
-    /// As [`build`](Self::build), or if `galore_update_proj_gap` is 0.
+    /// As [`build`](Self::build), if `galore` is `None`, or if its `update_proj_gap` is 0.
     pub fn build_galore(&self) -> NeuralopAdamW {
+        let g = self
+            .galore
+            .as_ref()
+            .expect("NeuralopAdamWConfig: build_galore needs the galore options");
         assert!(
-            self.galore_update_proj_gap > 0,
-            "NeuralopAdamWConfig: galore_update_proj_gap must be positive"
+            g.update_proj_gap > 0,
+            "NeuralopAdamWConfig: galore update_proj_gap must be positive"
         );
-        let galore = TensorGaLoreConfig::new(self.galore_rank.clone())
-            .with_update_proj_gap(self.galore_update_proj_gap)
-            .with_scale(self.galore_scale)
-            .with_refresh(self.galore_refresh);
+        let galore = TensorGaLoreConfig::new(g.rank.clone())
+            .with_update_proj_gap(g.update_proj_gap)
+            .with_scale(g.scale)
+            .with_refresh(g.refresh);
         NeuralopAdamW {
             galore: Some(galore),
             ..self.build()
@@ -123,17 +135,19 @@ impl NeuralopAdamWConfig {
     }
 
     /// The whole-module optimiser: [`build`](Self::build)'s for every parameter, and
-    /// [`build_galore`](Self::build_galore)'s for those `galore_params` names, if any.
+    /// [`build_galore`](Self::build_galore)'s for those `galore.params` names, if any.
     ///
     /// # Panics
     /// As [`build_galore`](Self::build_galore).
     pub fn init(&self) -> ModuleOptimizer {
         let all = ModuleOptimizer::from(self.build());
-        if self.galore_params.is_empty() {
-            return all;
+        match &self.galore {
+            Some(g) if !g.params.is_empty() => {
+                let group = ParamGroup::from_any_predicates(g.params.clone());
+                all.with_group(group, self.build_galore(), None)
+            }
+            _ => all,
         }
-        let group = ParamGroup::from_any_predicates(self.galore_params.clone());
-        all.with_group(group, self.build_galore(), None)
     }
 }
 
@@ -379,34 +393,36 @@ mod tests {
     }
 
     fn galore_config() -> NeuralopAdamWConfig {
+        let galore = AdamWGaLoreConfig::new(vec!["a".into()]).with_rank(GaLoreRank::Uniform(2));
         NeuralopAdamWConfig::new()
             .with_weight_decay(0.1)
-            .with_galore_params(vec!["a".into()])
-            .with_galore_rank(GaLoreRank::Uniform(2))
+            .with_galore(Some(galore))
     }
 
-    /// `galore_params` selects by path: `a` is projected, and `b` steps exactly as without
+    /// `galore.params` selects by path: `a` is projected, and `b` steps exactly as without
     /// GaLore (bit for bit), while `a` does not.
     #[test]
     fn galore_params_select_by_path() {
         let device = Device::default().autodiff();
         let with = train(&mut galore_config().init(), Pair::new(&device), 3);
-        let plain_config = galore_config().with_galore_params(vec![]);
+        let plain_config = galore_config().with_galore(None);
         let without = train(&mut plain_config.init(), Pair::new(&device), 3);
         assert_eq!(bits(&with.b), bits(&without.b));
         assert_ne!(bits(&with.a), bits(&without.a));
     }
 
-    /// The factors are kept (2.0.0) unless `galore_refresh`, which recomputes them at every
-    /// multiple of `galore_update_proj_gap`.
+    /// The factors are kept (2.0.0) unless `refresh`, which recomputes them at every multiple
+    /// of `update_proj_gap`.
     #[test]
     fn galore_refresh_recomputes_factors_at_the_gap() {
         let device = Device::default();
         let run = |refresh: bool| {
+            let galore = AdamWGaLoreConfig::new(vec![])
+                .with_rank(GaLoreRank::Uniform(2))
+                .with_update_proj_gap(2)
+                .with_refresh(refresh);
             let adamw = NeuralopAdamWConfig::new()
-                .with_galore_rank(GaLoreRank::Uniform(2))
-                .with_galore_update_proj_gap(2)
-                .with_galore_refresh(refresh)
+                .with_galore(Some(galore))
                 .build_galore();
             let (mut theta, mut state) = (wave([6, 5], 0.1, &device), None);
             let mut factors = Vec::new();
@@ -450,7 +466,7 @@ mod tests {
     fn cm1_7a_config_loads_without_galore() {
         let json = r#"{"beta_1":0.9,"beta_2":0.999,"epsilon":1e-6,"weight_decay":0.1,"correct_bias":true}"#;
         let c = NeuralopAdamWConfig::load_binary(json.as_bytes()).unwrap();
-        assert!(c.galore_params.is_empty() && !c.galore_refresh);
-        assert_eq!((c.weight_decay, c.galore_update_proj_gap), (0.1, 50));
+        assert!(c.galore.is_none());
+        assert_eq!(c.weight_decay, 0.1);
     }
 }
