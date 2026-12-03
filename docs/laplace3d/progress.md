@@ -590,3 +590,30 @@ template:
 - Follow-ups: CL5.1c's roadmap line (F3: the face order and draw order in its CONVENTIONS
   change). For CL5.1c also: ε_K of g at n = 33 is above 5e-3 (u's is within it); n = 33 is
   for tests and Mac runs only.
+
+## 2026-12-03: CL5.1b Discrete-lifting solver
+- Done: `CollocationSolver3d::solve_laplace` (`pde/poisson/collocation`): g read on the six
+  faces, the boundary columns of D² at the interior rows (a private field, built in `new`)
+  moved to the right-hand side, the interior solved by A3's unchanged `solve`; the faces
+  returned bit for bit. Plan `docs/laplace3d/tasks/CL5.1b.md`, measurements
+  `docs/laplace3d/results/cl5-1b.md`.
+- Tests: `solver_3d_laplace_closed_form_reaches_floor` (CL5.1a's closed form, interior
+  zeroed: ≤ 1e-12 max and CC L² from n = 33 for K ≤ (n − 1)/4; 3.2e-8 ≤ 1e-7 at n = 65,
+  K = 32; decay in n), `solver_3d_laplace_keeps_boundary`,
+  `solver_3d_laplace_residual_at_round_off` (≤ 1.5e-16 scaled),
+  `solver_3d_laplace_non_cubic_grid` ([33, 41, 49], 2.0e-13), the wrong-shape panic.
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, datagen clippy,
+  `cargo doc` (with and without `datagen`), `cargo test` (676 passed), `cargo test --features
+  datagen` (780 passed). Not run: metal, `gpu_parity` (no backend code).
+- Decisions: none taken; Q1 (CL5.1c's labels: closed form or A3) put to the author.
+- Review: plan review FAIL on the docs only: the results file and CL5.1c's roadmap line
+  said Poisson's label check is 1e-12 and that A3 reached the floor at Poisson's production
+  K; it is CC-L² ≤ 1e-8 from n = 65, and A3 is 4e-10 there (`results/cl3-2.md`). Corrected,
+  with Q1 restated (Laplace 9.7e-9 CC-L² at n = 65, at the edge of that check). Code quality
+  APPROVE with findings, A−: F3 (a non-cubic Laplace test) and F1 (D² built once per axis
+  in `new`, the 2D-shared `interior_d2` untouched) fixed; F4 (a shared Laplacian test
+  helper), F2 (the column-to-face pairing, now commented) and the size note (move A3 to its
+  own file before `collocation.rs` reaches 1,000 lines, now 889) left.
+- 2D: not touched (`CollocationSolver` unedited; A3's `solve` and `solve_full` unedited, so
+  the 3D Poisson labels are unchanged; the existing tests unedited).
+- Follow-ups: CL5.1c's roadmap line (Q1, the label tolerance).
