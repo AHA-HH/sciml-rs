@@ -275,6 +275,10 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   validation oracle, test-only); `manufactured` (test-only fixtures).
 - `pde/poisson/grf3d` (3D laplace3d CL3.1): the 3D GRF, α = 3, ChaCha8 stream 3, separable
   evaluation; shares `grf::{TAU, K_MAX, sine_basis}`.
+- `pde/poisson/laplace3d` (3D laplace3d CL5.1a, D7): the Laplace face data, six independent
+  2D GRF draws (`grf::forcing_coeffs`) on ChaCha8 stream 4 (`draw_xi`, `face_coeffs`, faces
+  x = −1, +1, y = −1, +1, z = −1, +1), their exact harmonic extension (`extension`, the sinh
+  profile in a stable form) and `eps_k_u` with `T_INF` (ε_K of u; ε_K of g is `grf::eps_k`).
 - `pde/poisson/dataset3d` (laplace3d CL3.2): `generate_3d` / `write_split_3d`, the 3D splits
   (`Split3d`, A3 labels, the 2D `SplitSpec` and `SidecarRecord`); since CL3.6a only the
   `Ix3` `PoissonDim` and the 3D names, wrappers of `dataset`'s generic `PoissonSplit<D>`,
