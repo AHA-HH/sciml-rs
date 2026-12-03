@@ -31,6 +31,13 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   log docs/optimisers/progress.md; reading notes docs/optimisers/references.md.
   Constraint 1: every existing output, Adam and Gauss–Newton included, stays bit for bit
   identical.
+- Objective replication (PETScML's FNO results, Burgers 1D then Navier–Stokes, for REF,
+  TR-GN, LS-GN and L-BFGS in their own library, and why their second-order solvers
+  plateau): proposal docs/design/petscml-replication.md (draft 0.1, 2026-12-03; D0–D8
+  signed off 2026-12-03); milestones P0–P4, tasks `CP<m>.<n>`, decisions in
+  docs/replication/roadmap.md; log docs/replication/progress.md. Python in
+  `tools/petscml/` (GPL-3.0, outside the crate and CI). Constraint 1: every existing output
+  stays bit for bit identical.
 - Objective 2D (everything below; phases in docs/poisson2d/).
 - Current phase: none planned after Phase 10. Candidates: an optimiser comparison
   (L-BFGS, SOAP; more GN seeds at μ = 0 and a long Adam run, post-Phase 10) and the 3D
