@@ -62,11 +62,12 @@ Findings that shape the task:
 
 ## Tests that prove it
 `smoke.py` on the VM, each case against a closed-form minimiser:
-- y = a e^{bx} fitted to exact data (a = 2, b = −1.5, 64 points on [0, 2]) by a Flax
+- y = a e^{bx} fitted to exact data (a = 2.1, b = −1.5, 64 points on [0, 2]) by a Flax
   module through `FlaxModel` (full batch, mean squared error), from (1, 0), with `bntr`,
   `bnls` (both on PETScML's Gauss–Newton product) and `lmvm`: each converges (TAO reason
-  > 0) to |θ − θ*|∞ ≤ 1e-8, loss ≤ 1e-16. That tolerance is beyond f32 (≈1e-7 relative),
-  so passing it shows f64.
+  > 0) to |θ − θ*|∞ ≤ 1e-8, loss ≤ 1e-16, with Gauss–Newton products counted (> 0) for
+  `bntr` and `bnls`. f32 rounds a = 2.1 by 9.5e-8, so passing
+  the tolerance shows f64 (the dtype asserts below show it directly).
 - PyTorch backend: `lmvm` on Σ (p − c)² through `TorchFunction`, |p − c|∞ ≤ 1e-8.
 - Device and precision asserted, not assumed: PETSc's device type `cuda` and its solution
   vector a CUDA type, JAX's and PyTorch's device `cuda`, PETSc scalars and the parameters

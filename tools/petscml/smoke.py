@@ -1,6 +1,6 @@
 """Replication CP0.1 smoke test: PETScML's TAO solvers in f64 on the GPU.
 
-Fits y = a exp(b x) to exact data (a = 2, b = -1.5) through PETScML's `FlaxModel` with
+Fits y = a exp(b x) to exact data (a = 2.1, b = -1.5) through PETScML's `FlaxModel` with
 TAO's trust-region Newton (`bntr`) and line-search Newton (`bnls`), both on PETScML's
 Gauss-Newton Hessian product, and L-BFGS (`lmvm`); then L-BFGS on a quadratic through the
 PyTorch backend. Each must reach the known minimiser to 1e-8, which f32 cannot. Asserts
@@ -39,8 +39,9 @@ from petscml.torch.function import TorchFunction  # noqa: E402
 import flax.linen as nn  # noqa: E402
 import jax.numpy as jnp  # noqa: E402
 
-TOL = 1e-8  # on the parameters; f32's resolution at a = 2 is about 2.4e-7
-A, B = 2.0, -1.5
+TOL = 1e-8  # on the parameters; f32 rounds a = 2.1 by about 9.5e-8
+LOSS_TOL = 1e-16
+A, B = 2.1, -1.5  # a off f32's grid, so reaching it to TOL needs f64
 OPTIONS = {'tao_gatol': 1e-11, 'tao_grtol': 0.0, 'tao_gttol': 0.0}
 MAX_STEPS = 500
 
@@ -131,7 +132,7 @@ def solve(func, x0, tao_type, name):
         'loss': solver.dm.compute_objective(x),
         'oracle_calls': {k: sum(v.values()) for k, v in solver.dm.oracle_log.items()},
         'params': {k: np.asarray(func.to_numpy(v)).tolist() for k, v in params.items()},
-        'param_dtypes': sorted({str(v.dtype) for v in params.values()}),
+        'param_dtypes': sorted({str(v.dtype).removeprefix('torch.') for v in params.values()}),
     }
     solver.destroy()
     return result
@@ -180,6 +181,16 @@ def main():
             failures.append(f'{name}: PETSc vector {case["vec_type"]}')
         if not case['error'] <= TOL:
             failures.append(f'{name}: |θ - θ*| = {case["error"]:.3e} > {TOL}')
+        if not case['reason'] > 0:
+            failures.append(f'{name}: TAO did not converge (reason {case["reason"]})')
+        if name.startswith('torch'):
+            continue
+        if not case['loss'] <= LOSS_TOL:
+            failures.append(f'{name}: loss {case["loss"]:.3e} > {LOSS_TOL}')
+        if name in ('bntr', 'bnls') and not (
+            case['gauss_newton'] and case['oracle_calls']['h'] > 0
+        ):
+            failures.append(f'{name}: no Gauss-Newton products ({case["oracle_calls"]})')
     report['failures'] = failures
 
     with open(args.out, 'w') as f:

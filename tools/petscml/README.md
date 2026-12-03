@@ -46,7 +46,7 @@ environment is solved on the VM and the new `~/petscml/pixi.lock` is committed h
 environment's interpreter is `~/petscml/.pixi/envs/default/bin/python`.
 
 `smoke.py` then runs on one GPU (`CUDA_VISIBLE_DEVICES`, default 0): y = a e^{bx} fitted
-to exact data (a = 2, b = −1.5) through PETScML's `FlaxModel`, with TAO's trust-region
+to exact data (a = 2.1, b = −1.5) through PETScML's `FlaxModel`, with TAO's trust-region
 Newton (`bntr`) and line-search Newton (`bnls`), both on PETScML's Gauss–Newton Hessian
 product, and L-BFGS (`lmvm`); then `lmvm` on a quadratic through the PyTorch backend. Each
 must reach the known minimiser to 1e-8 (beyond f32). It asserts PETSc's device and vectors
