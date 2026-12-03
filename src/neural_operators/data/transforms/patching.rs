@@ -96,18 +96,23 @@ pub struct MultigridPatching2D {
     levels: u32,
     padding_fraction: [f64; 2],
     stitching: bool,
-    /// The margin of the last [`patch`](Self::patch), in points on H and W.
-    padding: [usize; 2],
+    /// The margin of the last [`patch`](Self::patch), in points on H and W; `None` before
+    /// the first.
+    padding: Option<[usize; 2]>,
 }
 
 impl MultigridPatching2D {
     /// A patcher; 2.0.0's defaults are `levels` 0, `padding_fraction` 0, `stitching` true.
+    ///
+    /// # Panics
+    /// If 2^`levels` overflows a `usize`.
     pub fn new(levels: u32, padding_fraction: [f64; 2], stitching: bool) -> Self {
+        assert!(levels < usize::BITS, "MultigridPatching2D: levels {levels}");
         Self {
             levels,
             padding_fraction,
             stitching,
-            padding: [0, 0],
+            padding: None,
         }
     }
 
@@ -137,6 +142,7 @@ impl MultigridPatching2D {
     /// 2.0.0's `_make_mg_patches`.
     fn mg_patches(&mut self, x: Tensor<4>) -> Tensor<4> {
         if self.levels == 0 {
+            self.padding = Some([0, 0]);
             return x;
         }
         let n = self.n_patches();
@@ -144,13 +150,14 @@ impl MultigridPatching2D {
         let extent = [h, w];
         let p = [0, 1]
             .map(|a| (extent[a] as f64 * self.padding_fraction[a]).round_ties_even() as usize);
-        self.padding = p;
+        self.padding = Some(p);
         let mut channels = vec![make_patches(x.clone(), [n, n], p)];
         let patch = [h / n, w / n];
         let sizes = [patch[0] + 2 * p[0], patch[1] + 2 * p[1]];
         for level in 1..=self.levels {
             let sub = 1usize << level;
             let stride = patch.map(|s| s / sub);
+            // x[:, ::sub, ::sub]: windows of one point every `sub`
             let x_sub = [1, 2].into_iter().fold(x.clone(), |t, axis| {
                 let len = t.dims()[axis];
                 periodic_windows(t, axis, len.div_ceil(sub), 1, sub, 0)
@@ -159,20 +166,20 @@ impl MultigridPatching2D {
             let offsets = [0, 1].map(|a| {
                 // math.ceil((s_patched + (n − 1) · stride − extent) / 2) + padding
                 let over = (patch[a] + (n - 1) * stride[a]) as i64 - sub_extent[a] as i64;
-                over.div_euclid(2) + over.rem_euclid(2) + p[a] as i64
+                (over + 1).div_euclid(2) + p[a] as i64
             });
             for a in 0..2 {
                 // torch's unfold over the padded extent
                 let span = sub_extent[a] as i64 + 2 * offsets[a] - sizes[a] as i64;
+                let windows = if stride[a] > 0 && span >= 0 {
+                    span / stride[a] as i64 + 1
+                } else {
+                    0
+                };
                 assert!(
-                    stride[a] > 0 && span >= 0 && span / stride[a] as i64 + 1 == n as i64,
-                    "MultigridPatching2D: level {level} has stride {} and {} windows on axis {}, not {n}",
+                    windows == n as i64,
+                    "MultigridPatching2D: level {level} has stride {} and {windows} windows on axis {}, not {n}",
                     stride[a],
-                    if stride[a] > 0 {
-                        span / stride[a] as i64 + 1
-                    } else {
-                        0
-                    },
                     a + 1
                 );
             }
@@ -187,18 +194,25 @@ impl MultigridPatching2D {
     /// stitched too. Returns `(out, y)`.
     ///
     /// # Panics
-    /// If `out` is narrower than its margin, or its batch is not a multiple of n² where it
-    /// is stitched.
+    /// If no [`patch`](Self::patch) came first, `out` is narrower than its margin, or its
+    /// batch is not a multiple of n² where it is stitched.
     pub fn unpatch(
         &self,
         out: Tensor<4>,
         y: Tensor<4>,
         evaluation: bool,
     ) -> (Tensor<4>, Tensor<4>) {
+        let padding = self
+            .padding
+            .expect("MultigridPatching2D: unpatch before patch");
         let mut out = out;
-        for (axis, p) in [(1, self.padding[0]), (2, self.padding[1])] {
+        for (axis, p) in [(1, padding[0]), (2, padding[1])] {
             if p > 0 {
                 let len = out.dims()[axis];
+                assert!(
+                    len >= 2 * p,
+                    "unpatch: extent {len} under a margin of 2 · {p}"
+                );
                 out = out.narrow(axis, p, len - 2 * p);
             }
         }
@@ -236,13 +250,15 @@ impl MultigridPatching2D {
 /// 2.0.0's `training` flag is the `evaluation` argument (its negation).
 #[derive(Clone, Debug)]
 pub struct MGPatchingDataProcessor {
-    /// The patcher, built from the processor's `levels`, `padding_fraction` and `stitching`.
-    pub patcher: MultigridPatching2D,
+    patcher: MultigridPatching2D,
 }
 
 impl MGPatchingDataProcessor {
     /// A processor patching with `levels`, `padding_fraction` and `stitching`
     /// ([`MultigridPatching2D::new`]).
+    ///
+    /// # Panics
+    /// As [`MultigridPatching2D::new`].
     pub fn new(levels: u32, padding_fraction: [f64; 2], stitching: bool) -> Self {
         Self {
             patcher: MultigridPatching2D::new(levels, padding_fraction, stitching),
@@ -335,6 +351,14 @@ mod tests {
         assert_eq!(px.dims(), [4, 16, 8, 2]);
         let (out, _) = patcher.unpatch(px.narrow(3, 0, 1), y, false);
         assert_same(out, x);
+    }
+
+    /// 2.0.0 raises here too (`padding_height` unset); no margin is guessed.
+    #[test]
+    #[should_panic(expected = "unpatch before patch")]
+    fn unpatch_before_patch_panics() {
+        let x = draw([1, 8, 8, 1]);
+        MultigridPatching2D::new(1, [0.0, 0.0], true).unpatch(x.clone(), x, true);
     }
 
     #[test]
