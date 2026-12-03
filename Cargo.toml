@@ -47,6 +47,10 @@ name = "predict_poisson"
 path = "examples/predict/poisson.rs"
 
 [[example]]
+name = "poisson_parity"
+path = "examples/poisson_parity.rs"
+
+[[example]]
 name = "predict_poisson3d"
 path = "examples/predict/poisson3d.rs"
 
@@ -88,6 +92,12 @@ test = true
 name = "poisson_matrix"
 path = "examples/predict/poisson_matrix.rs"
 # its unit tests run under `cargo test` (phase 7 T3)
+test = true
+
+[[example]]
+name = "replication_plots"
+path = "examples/predict/replication_plots.rs"
+# its unit tests (the plateau statistic) run under `cargo test` (replication CP0.3)
 test = true
 
 [[example]]

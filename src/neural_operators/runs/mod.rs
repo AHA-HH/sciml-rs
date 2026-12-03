@@ -13,7 +13,9 @@
 //! - `gn_steps.csv` ([`GnStepRecord`]): one row per Gauss–Newton step, Gauss–Newton runs
 //!   only (Phase 10 T3);
 //! - `lbfgs_steps.csv` ([`LbfgsStepRecord`]): one row per L-BFGS step (epoch), L-BFGS runs
-//!   only (optimisers CO2.1).
+//!   only (optimisers CO2.1);
+//! - `steps.csv`: one row per optimiser step, in the layout shared with `tools/petscml/`
+//!   (replication CP0.3), which only [`RunDir::curve`] reads.
 //!
 //! [`RunDir`] writes these and reads them back. File names live only here. Runs written
 //! since Phase 3 open, including Learner runs from before Phase 4s T2, which lack
@@ -28,12 +30,14 @@
 mod checkpoint;
 mod costs;
 mod csv;
+mod curve;
 mod gn_steps;
 mod lbfgs_steps;
 mod plots;
 
 pub use checkpoint::{CheckpointState, OperatorCheckpoint};
 pub use costs::RunCosts;
+pub use curve::{CurvePoint, RunCurve};
 pub use gn_steps::{GnPasses, GnStepRecord};
 pub use lbfgs_steps::LbfgsStepRecord;
 
@@ -71,6 +75,7 @@ const DATA_CFG: &str = "data_cfg.json";
 const METRICS_CSV: &str = "metrics.csv";
 const GN_STEPS_CSV: &str = "gn_steps.csv";
 const LBFGS_STEPS_CSV: &str = "lbfgs_steps.csv";
+const STEPS_CSV: &str = "steps.csv";
 const PLOTS_PNG: &str = "plots.png";
 const X_NORMALIZER: &str = "x_normalizer.json";
 const Y_NORMALIZER: &str = "y_normalizer.json";

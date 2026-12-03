@@ -185,7 +185,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   carrying `dx`/`dy`/`dz`, `gradient`, `divergence`, `curl_2d`/`curl_3d` for every grid
   operator, and `non_uniform_fd::NonUniformFd` (point-cloud first derivatives, host f64
   weights); parity in `tests/parity_losses*.rs`), `data/` (loaders, `device_loader`, io for
-  npz/.mat, transforms: normalizers and `take_strided`; `host_oracle` is the test-only host
+  npz/.mat, transforms: normalizers and `take_strided`, and since library CM1.7d `patching`
+  (2.0.0's `make_patches`, `MultigridPatching2D`, `MGPatchingDataProcessor`, channels-last,
+  parity bit for bit in `tests/parity_patching*.rs`); `host_oracle` is the test-only host
   batcher), `metrics/` (Poisson
   errors, `ErrorStats`; `pod`, behind `datagen`: `Pod`, the weighted POD of a snapshot set, by LAPACK `gesvd`
   since Accelerate's `gesdd` returned wrong singular values), `utils/fft.rs` (icfft_full_spectrum; since library CM1.5e the spectral layers' N-d
@@ -258,7 +260,7 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   CO2.1), `truncate_metrics`, and since Phase 10 T3
   `append_gn_step` (`gn_steps.csv`, `GnStepRecord`, the only writer), `truncate_gn_steps`
   and `gn_passes`; since CO2.1 `append_lbfgs_step` (`lbfgs_steps.csv`, `LbfgsStepRecord`),
-  `truncate_lbfgs_steps` and `lbfgs_passes`; `open(dir)`, `load_model::<M>`, `model_config`,
+  `truncate_lbfgs_steps` and `lbfgs_passes`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`); `open(dir)`, `load_model::<M>`, `model_config`,
   `training_config`, `data_config::<C>`, `normalizers()`, `costs()`, `metrics()`, `artifacts()` (the files the MLflow export uploads). Run-file names appear
   nowhere else; examples pass `CARGO_MANIFEST_DIR/runs` as the root.
 - `tracking/` (behind `mlflow`, Phase 8 T1): `export_requests` (pure: a Poisson
@@ -358,6 +360,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
   `GN_*` variables over each example's `Literals`), `session` (new run or `--resume`),
   `run_costs`; every item must be used by all four (no `dead_code` allows).
+  `examples/predict/poisson_score.rs` (library CM1.8a) is no example either: the scoring tail
+  (`poisson_errors`, `evaluate`, `errors.json`) that `predict_poisson` and `poisson_parity`
+  include with `#[path]`.
 - `datasets/` (.mat files and `datasets/poisson/`, see `datasets/README.md`) and `runs/` are
   git-ignored.
 - `Cargo.lock` is committed: CI builds from it, so a yanked dependency (e.g. `zip 6.0.0`)
@@ -480,6 +485,12 @@ than trusting prose when checking how an API behaves.
   `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP on Adam's batch and cosine (the
   `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`,
   `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`)
+- Training parity with 2.0.0 (library CM1.8): `train_poisson` takes `FNO_PRESET=neuralop`
+  (`FNOConfig::with_neuralop_defaults`, run name `_neuralop`) and `OPTIMIZER=neuralop-adamw`
+  (`_nadamw`); `cargo run --release --example poisson_parity -- export <out.npz> | predict
+  <run_dir> | score <run_dir>` (the baseline's data for Python; a crate run's predictions;
+  `predictions.npz` scored by `poisson_errors` into `errors.json`); the Python side in
+  `tools/parity/train/` (its own uv lock, CUDA torch on Linux)
 - Export run directories to a local MLflow server (Phase 8 T1; server: `mlflow server
   --host 127.0.0.1 --port 5001 --backend-store-uri sqlite:///$HOME/mlflow/mlflow.db
   --artifacts-destination $HOME/mlflow/artifacts`, see `README.md`):
@@ -502,6 +513,10 @@ than trusting prose when checking how an API behaves.
   `EPOCHS` overrides 500; `--resume runs/<run_dir>` as in 2D):
   `cargo run --release --example train_poisson3d [--features metal] [-- [<padding>] [<n>] [<s>] [<seed>]]`,
   then `cargo run --release --example predict_poisson3d [--features metal] -- runs/<run_dir>`
+- Plateau table and four-axis plots (replication CP0.3) over run directories from both code
+  bases (ours, and `tools/petscml/`'s shared layout): `cargo run --release --example
+  replication_plots -- <out.md> [<label>=]runs/<run_dir> ...` (plots `<stem>_test.png`,
+  `<stem>_loss.png` beside it)
 - Phase 5 comparison table and plots from evaluated Poisson runs (mean and min–max over
   seeds per (padding, s); plots `<stem>_*.png` beside the table, skipped without gnuplot):
   `cargo run --release --example poisson_matrix -- docs/poisson2d/phase5/results.md runs/<run_dir> ...`;
