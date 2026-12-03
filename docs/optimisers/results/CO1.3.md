@@ -59,7 +59,7 @@ Per seed (final test L²):
 | cell | 42 | 43 | 44 | 45 | 46 |
 | --- | --- | --- | --- | --- | --- |
 | A1 | 8.65e-4 | 1.37e-3 | 1.34e-3 | 9.17e-4 | 7.45e-4 |
-| A0 | 8.82e-4 | 1.44e-3 | 1.43e-3 | 7.80e-4 | 7.02e-4 |
+| A0 | 8.82e-4 | 1.44e-3 | 1.42e-3 | 7.80e-4 | 7.02e-4 |
 | C1 | 8.11e-3 | 8.36e-3 | 8.28e-3 | 8.33e-3 | 8.81e-3 |
 | C0 | 6.36e-4 | 6.64e-4 | 6.50e-4 | 6.35e-4 | 6.08e-4 |
 | G0 | 2.35e-4 | 1.88e-4 | 2.28e-4 | 1.81e-4 | 2.35e-4 |
@@ -152,7 +152,7 @@ C0 7,230 s (1.01). The GN cells stop at 6T. G1 and C1 were not run (above). Mean
 | cell | final test L² | best so far | mean of the last 600 epochs | final train L² | time (s) | epochs | steps | oracle calls |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A1 | **6.70e-4** [5.97e-4, 7.17e-4] | 4.60e-4 [4.27e-4, 4.77e-4] | 6.05e-4 | 4.09e-4 | 6,911 | 3,000 | 150,000 | 6,000 |
-| A0 | 1.11e-3 [5.53e-4, 2.01e-3] | 4.53e-4 [4.24e-4, 4.75e-4] | 6.05e-4 | 4.91e-4 | 6,205 | 3,000 | 150,000 | 6,000 |
+| A0 | 1.11e-3 [5.53e-4, 2.01e-3] | 4.53e-4 [4.24e-4, 4.75e-4] | 6.04e-4 | 4.91e-4 | 6,205 | 3,000 | 150,000 | 6,000 |
 | C0 | 5.06e-4 [4.89e-4, 5.34e-4] | 4.94e-4 [4.74e-4, 5.15e-4] | 5.81e-4 | 1.96e-4 | 7,230 | 3,000 | 150,000 | 6,000 |
 | G0 | **1.34e-4** [1.17e-4, 1.56e-4] | 1.34e-4 [1.17e-4, 1.56e-4] | – | 2.53e-5 | 7,195 | 944 | 944 | 129,623 |
 | G0-200 | 1.25e-4 [1.12e-4, 1.34e-4] | 1.24e-4 [1.10e-4, 1.34e-4] | – | 4.09e-5 | 7,231 | 122 | 610 | 24,618 |
@@ -162,7 +162,7 @@ Per seed, final test L² at T (stages 1–2) → at 6T:
 | cell | 42 | 43 | 44 | mean |
 | --- | --- | --- | --- | --- |
 | A1 | 8.65e-4 → 7.17e-4 | 1.37e-3 → 5.97e-4 | 1.34e-3 → 6.94e-4 | 1.19e-3 → 6.70e-4 |
-| A0 | 8.82e-4 → 5.53e-4 | 1.44e-3 → 2.01e-3 | 1.43e-3 → 7.69e-4 | 1.25e-3 → 1.11e-3 |
+| A0 | 8.82e-4 → 5.53e-4 | 1.44e-3 → 2.01e-3 | 1.42e-3 → 7.69e-4 | 1.25e-3 → 1.11e-3 |
 | C0 | 6.36e-4 → 5.34e-4 | 6.64e-4 → 4.96e-4 | 6.50e-4 → 4.89e-4 | 6.50e-4 → 5.06e-4 |
 | G0 | 2.35e-4 → 1.29e-4 | 1.88e-4 → 1.17e-4 | 2.28e-4 → 1.56e-4 | 2.17e-4 → 1.34e-4 |
 | G0-200 | 2.48e-4 → 1.34e-4 | 2.12e-4 → 1.12e-4 | 2.41e-4 → 1.30e-4 | 2.34e-4 → 1.25e-4 |
@@ -177,13 +177,13 @@ Mean test L² against time (the last epoch ending at or before that time; the lo
 runs' schedules are stretched over 3,000 epochs, so at T they are behind their equal-time
 runs):
 
-| cell | T | 1.5T | 3T | 4.5T | 6T (final) |
+| cell | T | 1.5T | 3T | 4.5T | 6T |
 | --- | --- | --- | --- | --- | --- |
-| A1 | 4.52e-3 | 2.08e-3 | 1.13e-3 | 6.69e-4 | 6.70e-4 |
-| A0 | 2.89e-3 | 1.83e-3 | 1.27e-3 | 5.64e-4 | 1.11e-3 |
-| C0 | 7.30e-3 | 3.22e-3 | 3.79e-3 | 9.03e-4 | 5.06e-4 |
+| A1 | 4.52e-3 | 2.58e-3 | 1.13e-3 | 7.32e-4 | 6.70e-4 |
+| A0 | 2.89e-3 | 1.83e-3 | 1.22e-3 | 5.95e-4 | 1.11e-3 |
+| C0 | 7.30e-3 | 4.02e-3 | 3.11e-3 | 9.03e-4 | 5.06e-4 |
 | G0 | 2.20e-4 | 1.82e-4 | 1.52e-4 | 1.40e-4 | 1.34e-4 |
-| G0-200 | 2.49e-4 | 1.94e-4 | 1.49e-4 | 1.34e-4 | 1.25e-4 |
+| G0-200 | 2.49e-4 | 1.94e-4 | 1.49e-4 | 1.34e-4 | 1.24e-4 |
 
 Time and oracle calls to reach a test L² (first epoch at or below it; mean over the seeds
 that reach it):
@@ -201,7 +201,7 @@ floor 1e-8 in each; CG used on average 64–66 of its 100 iterations in G0 (81�
 time: later steps converge sooner, so G0's median step took 8.9 s here against 11.3 s) and
 98 in G0-200.
 
-Peak GPU memory: 3.8–18.1 GiB in 12 of the 15 runs, far above any run of stages 1–2, and
+Peak GPU memory: 3.7–17.7 GiB in 12 of the 15 runs, far above any run of stages 1–2, and
 459–1,344 MiB in the last three (A0 and C0 seed 44, G0-200 seed 44), as in stages 1–2. The
 sampling is of the whole device, so the 12 high values most likely include another process;
 they are not a measure of these runs.
@@ -214,7 +214,7 @@ they are not a measure of these runs.
   the gap: A1 gains 1.8× from T to 6T (paired seeds 42–44), G0 1.6×.
 - **A1 → A0 (the weight decay): none, again.** The final means differ (6.70e-4 against
   1.11e-3) only through A0 seed 43's last epoch; the means of the last 600 epochs are equal
-  (6.05e-4 both) and so are the best-so-far means (4.60e-4 against 4.53e-4).
+  (6.05e-4 and 6.04e-4) and so are the best-so-far means (4.60e-4 against 4.53e-4).
 - **A0 → G0 (the optimiser): all of the gap**, 4.5× on the last 600 epochs' mean (8.3× on
   the final, inflated by seed 43).
 - **In time:** G0 reaches A1's final mean in 419 s, 8.1× sooner than A1 (3,403 s), and A1's
