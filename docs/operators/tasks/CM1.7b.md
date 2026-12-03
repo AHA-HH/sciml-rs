@@ -41,8 +41,9 @@ again (CM3.6a), so `update_proj_gap` (AdamW's default 50) only gates step 0 and
 
 SOAP and `NeuralopAdamW` round three things differently: the step size (SOAP `lr ·
 √(1 − β₂ᵗ) / (1 − β₁ᵗ)` left to right, which is also 2.0.0's order; `NeuralopAdamW`
-`lr · (√(1 − β₂ᵗ) / (1 − β₁ᵗ))` since CM1.7a, an f64 rounding from 2.0.0's, kept for
-CM1.7a's bits: corrected at the plan review, a follow-up), the second moment's input (SOAP `g²`, 2.0.0 `addcmul`'s
+`lr · (√(1 − β₂ᵗ) / (1 − β₁ᵗ))` since CM1.7a, an f64 rounding from 2.0.0's: corrected at
+the plan review; switched to 2.0.0's order in this task at the author's request, 2026-12-03,
+see Findings), the second moment's input (SOAP `g²`, 2.0.0 `addcmul`'s
 `(1 − β₂) g · g`) and the decay (SOAP `θ (1 − lr·wd)`, 2.0.0 `θ + (−lr·wd) θ`). Unifying any
 of them changes one optimiser's bits, which F1 rules out. So the shared core is what is the
 same bit for bit in both: the moving average `x β + new (1 − β)` (both first moments,
@@ -135,13 +136,24 @@ None.
   rank 2.
 - **F1** shared `ema` and `bias_corrections`; SOAP's and `NeuralopAdamW`'s trajectories
   (SOAP 8 steps across two refreshes; AdamW both `correct_bias`) dumped on `main` and the
-  branch: identical bytes (a throwaway probe, not committed).
+  branch: identical bytes (a throwaway probe, not committed), before the step-size switch.
+- **Step size in 2.0.0's order** (the author, 2026-12-03, the plan review's follow-up):
+  `NeuralopAdamW` now rounds `(lr · √(1 − β₂ᵗ)) / (1 − β₁ᵗ)` left to right, as 2.0.0 and
+  SOAP. The f64 step size differs by one rounding on about 6 % of steps (117 of the first
+  2,000 at lr 1e-2), so f64 parameters can move by an ulp; the probe's f32 trajectories
+  (`correct_bias` on and off) and SOAP's stay identical bytes to `main`, and the CM1.7a
+  parity errors are unchanged. No stored run or dump uses `NeuralopAdamW`.
 
 ## Pending runs
 
 None.
 
 ## Open questions
+
+Both signed off 2026-12-03 by the author: question 1, (A) each part projected separately,
+2.0.0's complex projector left as its own task; question 2, the implemented bound accepted
+(ours no further from 2.0.0's f64 run than 2.0.0's own f32 run), recorded like CM1.6c's
+ridge case.
 
 2. **The `matrix` case in f32** (Findings): D3 cannot hold in f32 for any implementation
    (2.0.0's own f32 run is 1.4e-5 from its f64 run). Ours against 2.0.0's f64 run: 8.3e-6 on

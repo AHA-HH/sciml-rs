@@ -1026,8 +1026,12 @@ template:
   `cargo test`, `cargo test --features datagen`, `cargo doc`, the generator's `--check`,
   `--features metal` for the AdamW parity and unit tests (the matrix f32 case 1.3e-5, over D3: question 2); the FNO dumps and a throwaway
   probe of SOAP's and `NeuralopAdamW`'s trajectories, identical bytes to `main`.
-- Decisions: questions 1 (complex weights under GaLore per part) and 2 (the matrix case)
-  of the PR, open.
+- Decisions (the author, 2026-12-03): question 1 signed off, (A) each part projected
+  separately, 2.0.0's complex projector its own task; question 2 signed off, the
+  implemented bound accepted, as CM1.6c's ridge case. `NeuralopAdamW`'s step size switched
+  to 2.0.0's order, (lr · √c₂) / c₁, in this PR: the f64 step size differs by one rounding on ~6 % of steps, so CM1.7a's f64
+  bits can change by an ulp; the probe's f32 bytes (SOAP, `correct_bias` on and off) and
+  the CM1.7a parity errors are unchanged; no stored run or dump used it.
 - Review: plan review FAIL on the plan's by-hand step test (written) and the matrix case
   (question 2); a wrong comment on 2.0.0's step-size order corrected (a follow-up in
   CM1.7b's line). Code quality APPROVE with findings: F2 (one GaLore source), F3
@@ -1036,4 +1040,4 @@ template:
   not CI (no golden bits).
 - FNO: no FNO code touched; `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (aeee481).
 - Matrix: `AdamW`, `TensorGaLoreProjector` rows.
-- Follow-ups: the step-size order (CM1.7b's line).
+- Follow-ups: none (the step-size order done in this PR).

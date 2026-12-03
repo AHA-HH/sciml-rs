@@ -221,10 +221,9 @@ impl Optimizer for NeuralopAdamW {
         let denom = exp_avg_sq.clone().sqrt().add_scalar(c.epsilon);
         let mut step_size = lr;
         if c.correct_bias {
-            // lr · (√(1 − β₂ᵗ) / (1 − β₁ᵗ)), CM1.7a's order, kept for its bits; 2.0.0 writes
-            // (lr · √(1 − β₂ᵗ)) / (1 − β₁ᵗ), SOAP's order (an f64 rounding apart)
+            // (lr · √(1 − β₂ᵗ)) / (1 − β₁ᵗ), left to right as 2.0.0 (and SOAP) round it
             let (c1, c2) = bias_corrections(c.beta_1, c.beta_2, step);
-            step_size *= c2 / c1;
+            step_size = step_size * c2 / c1;
         }
         let mut direction = exp_avg.clone().div(denom);
         if let Some(p) = &projector {
@@ -505,7 +504,7 @@ mod tests {
             .add(low.clone().mul_scalar(1.0 - c.beta_2).mul(low));
         let (c1, c2) = bias_corrections(c.beta_1, c.beta_2, 1);
         let direction = p.project_back(m.div(v.sqrt().add_scalar(c.epsilon)));
-        let updated = theta.sub(direction.mul_scalar(lr * (c2 / c1)));
+        let updated = theta.sub(direction.mul_scalar(lr * c2 / c1));
         let want = updated.clone().add(updated.mul_scalar(-lr * wd));
 
         let host = |t: Tensor<2>| t.into_data().try_to_vec::<f32>().unwrap();

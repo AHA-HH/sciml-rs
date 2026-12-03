@@ -356,10 +356,13 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     CM3.6c. Done 2026-12-03: plan `docs/operators/tasks/CM1.7b.md`; `NeuralopAdamWConfig::galore`
     (`AdamWGaLoreConfig`), `TensorGaLoreConfig::refresh`, `optim::{ema, bias_corrections}`;
     parity `tests/parity_adamw_galore{,_f64}.rs` (f32 ≤ 1.2e-7, the matrix case 8.3e-6
-    against 2.0.0's f64 run, bounded by 2.0.0's own f32 error, question 2; f64 ≤ 2.5e-14). Questions 1 (complex weights per part) and 2
-    (the matrix case) of the PR. Follow-up: `NeuralopAdamW`'s step size in 2.0.0's order
-    ((lr · √c₂) / c₁; today lr · (√c₂ / c₁), an f64 rounding apart), a change of CM1.7a's
-    bits, for the author.
+    against 2.0.0's f64 run, bounded by 2.0.0's own f32 error, question 2; f64 ≤ 2.5e-14). Question 1 signed off 2026-12-03: (A) each part
+    projected separately, 2.0.0's complex projector left as its own task; question 2 signed
+    off 2026-12-03: the implemented bound accepted (ours no further from 2.0.0's f64 run
+    than 2.0.0's own f32 run), as CM1.6c's ridge case. `NeuralopAdamW`'s step size now in
+    2.0.0's order, (lr · √c₂) / c₁ (the author, 2026-12-03; was lr · (√c₂ / c₁), an f64
+    rounding apart on ~6 % of steps): CM1.7a's f64 bits can change by an ulp, its f32
+    probe bytes did not; no stored run or dump used it.
   - [ ] **CM1.7c Incremental modes and resolution.** `IncrementalFNOTrainer` (modes grown
     by the gradient criterion or the loss gap) and `IncrementalDataProcessor` (resolution
     schedule), on `SpectralConv::with_modes`. *Done when:* the mode and resolution
