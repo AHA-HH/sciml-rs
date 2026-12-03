@@ -1,0 +1,114 @@
+# CP0.1 Their environment
+
+Started 2026-12-03 on `replication/cp0-1`. Roadmap: "CP0.1 Their environment" (P0).
+Proposal: §10; §2.1, §2.3, §8, §9 (R1), §12 (D2), §13.
+
+## Goal
+A locked environment for PETScML on the VM (aarch64 Linux, 2× A100), installed under the
+VM's home and outside the Spack environment, with a smoke test that runs TAO's
+trust-region and line-search Newton (Gauss–Newton Hessian) and L-BFGS through PETScML in
+f64 on the GPU.
+
+## Acceptance (roadmap *Done when*, verbatim, and the proposal's matching text)
+"a smoke script solves a small nonlinear least-squares problem with TAO's trust-region and
+line-search Newton (with a Gauss–Newton Hessian) and L-BFGS through PETScML's
+`createSolver`, in f64 on the GPU, and its result matches the known minimiser; the versions
+are recorded; the fallback taken, if any, is stated."
+
+D2 (signed off 2026-12-03): their library at its latest commit; the newest JAX and PETSc
+that install on the VM's aarch64 with CUDA, locked and recorded; CPU for Burgers if the GPU
+stack fails.
+
+## Read first
+- PETScML at `a253a8bf` (2024-11-04, its latest commit): `src/petscml/petsc/solver.py`
+  (`create_solver`, `TAOSolver`), `petsc/__init__.py` (`-device_enable eager`, the PETSc
+  device), `runtime/__init__.py` (CuPy as the device array module when PETSc's device is
+  CUDA, else NumPy and the CPU), `jax/__init__.py` (x64 always on; JAX on PETSc's device),
+  `jax/flax.py` (`FlaxModel`, `gauss_newton = True`: J ᵀ ∇²ℓ J v), `petsc/dm.py` (CUDA
+  vectors when the model's device matches), `tests/test_solver.py`.
+- Their `conf/conda-environment-cuda118.yml` (conda-forge: `petsc=*=*cuda*`, jaxlib cuda,
+  cupy, mpi4py, flax, optax, dm-tree).
+
+Findings that shape the task:
+1. JAX runs on the GPU only if PETSc itself is a CUDA build and CuPy is installed: with a
+   host PETSc, `runtime_backend.device_type` is `cpu` and JAX and PyTorch fall back to the
+   CPU. So "f64 on the GPU" needs a CUDA PETSc.
+2. The entry point is `petscml.petsc.solver.create_solver` (snake case; the roadmap's
+   `createSolver`). TAO's types are `bntr` (trust-region Newton), `bnls` (line-search
+   Newton) and `lmvm` (L-BFGS); the Hessian is PETScML's shell matrix, Gauss–Newton for
+   `FlaxModel` and `TorchModel` by default.
+3. The library's JAX model class is `FlaxModel` (Flax linen), not DM-Haiku; the paper's
+   Burgers FNO was in Haiku. CP0.2's question, recorded below; DM-Haiku is installed so
+   either way stays open.
+
+## Changes
+`tools/petscml/` only (new; Python and shell, outside the crate and CI):
+- `pixi.toml`: a conda-forge environment for `linux-aarch64`, CUDA 12 (`cuda-version
+  12.9`), top-level packages pinned exactly to the newest conda-forge builds on 2026-12-03:
+  PETSc and petsc4py 3.26.2 (`cuda12_real`, MPICH), JAX and jaxlib 0.12.1 (CUDA 12.9),
+  PyTorch 2.14.1 (CUDA 12.9), CuPy 14.2.0, Flax 0.12.12, Optax 0.2.9, DM-Haiku 0.0.17,
+  dm-tree, mpi4py 4.1.2, Python 3.12; PETScML from git at `a253a8bf`. Why conda-forge: it
+  is the one channel with CUDA builds of PETSc, jaxlib and PyTorch for linux-aarch64 that
+  share one CUDA runtime, and it is what PETScML's own environment files use.
+- `pixi.lock`: solved on the VM by the first install (pixi could not be run on the Mac in
+  this session), then committed; later installs use `--locked`.
+- `vm_install_smoke.sh`: installs pixi (pinned 0.85.0, SHA-256 checked) and the
+  environment into `~/petscml/` (manifest, lock, `.pixi/envs/default`, logs), refuses to
+  run with a Spack environment active, then runs the smoke test on one GPU and, if it
+  fails, on the CPU (D2's fallback, exit code 3).
+- `smoke.py`: the acceptance test (below); writes the versions and results as JSON.
+- `README.md` (versions, setup, how to run), `LICENSE` (GPL-3.0, gnu.org's text).
+- Conventions: none. Crate: untouched.
+
+## Tests that prove it
+`smoke.py` on the VM, each case against a closed-form minimiser:
+- y = a e^{bx} fitted to exact data (a = 2, b = −1.5, 64 points on [0, 2]) by a Flax
+  module through `FlaxModel` (full batch, mean squared error), from (1, 0), with `bntr`,
+  `bnls` (both on PETScML's Gauss–Newton product) and `lmvm`: each converges (TAO reason
+  > 0) to |θ − θ*|∞ ≤ 1e-8, loss ≤ 1e-16. That tolerance is beyond f32 (≈1e-7 relative),
+  so passing it shows f64.
+- PyTorch backend: `lmvm` on Σ (p − c)² through `TorchFunction`, |p − c|∞ ≤ 1e-8.
+- Device and precision asserted, not assumed: PETSc's device type `cuda` and its solution
+  vector a CUDA type, JAX's and PyTorch's device `cuda`, PETSc scalars and the parameters
+  float64 (on the CPU fallback the device asserts are `host`/`cpu` and stated as such).
+- Versions recorded: PETSc, every Python package, PETScML's commit, the CUDA driver and
+  the GPU.
+
+## Checks
+- `/verify`: the change touches none of `src/`, `examples/`, `tests/`, `Cargo.*`, so CI's
+  `changes` job skips the Rust jobs; nothing in the crate to run beyond confirming that.
+- `bash -n vm_install_smoke.sh`, `python3 -m py_compile smoke.py`, `ruff` if present, on
+  the Mac (PETScML itself cannot run on the Mac without its stack).
+- The VM run (below).
+
+## VM runs
+`bash tools/petscml/vm_install_smoke.sh 2>&1 | tee ~/sciml-rs/logs/cp0-1.log` from a fresh
+login shell (no `~/sciml-gpu.sh`), in the worktree `~/sciml-rs-wt/cp0-1`; the orchestrator
+runs it at the author's go. About 10–20 minutes (a few GB of conda packages, then seconds
+of smoke). Decides: the GPU stack works (or the CPU fallback is taken), the lock, the
+versions. Returns the log, `~/petscml/pixi.lock` and `~/petscml/logs/smoke-*.json`.
+
+## Constraints and risks
+- Constraint 1: no Rust, no existing output touched.
+- Python outside the crate and CI, GPL-3.0 kept inside `tools/petscml/` (proposal §1.5,
+  §13); PETScML installed from git, not vendored.
+- Never inside the Spack environment (the script refuses when `SPACK_ENV` is set and
+  clears `LD_LIBRARY_PATH` and `PYTHONPATH`).
+- R1: PETScML was written for JAX 0.4.21 and PETSc 3.21; on JAX 0.12 or PETSc 3.26 an API
+  may have moved. A failure is reported with its traceback; a fix in our code goes in the
+  smoke test, a fix in theirs is a question (a patch applied at install, recorded).
+- The VM's driver must support CUDA 12.9 (driver ≥ 525 with conda-forge's minor-version
+  compatibility); the script prints `nvidia-smi` first, and pixi refuses to solve if the
+  driver's CUDA is older than 12.
+
+## Pending runs
+- `vm_install_smoke.sh` on the VM, waiting for the author's go (sent to the orchestrator).
+
+## Open questions
+1. CP0.2's model library: PETScML's JAX model class is `FlaxModel`; the paper's Burgers
+   FNO was DM-Haiku. Recommendation: Flax, through `FlaxModel` (their library's own path,
+   its Gauss–Newton product as they ran it), with the initialisation set to Haiku's
+   defaults so H6/H7 keep their scheme; alternative: a `HaikuModel` written here on
+   `petscml.model.Model`.
+2. The roadmap's `createSolver` is `create_solver` in the code (`petscml.petsc.solver`); the
+   roadmap's text is left verbatim and the name recorded here and in the README.
