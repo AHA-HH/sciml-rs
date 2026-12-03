@@ -61,7 +61,8 @@
 //! (`NeuralopAdamW`, its defaults, `WEIGHT_DECAY` its decoupled decay) in place of Adam, on
 //! Adam's batch and cosine; the run name gains `_nadamw`. `FNO_PRESET=neuralop` builds a new
 //! run's FNO with 2.0.0's `FNO` defaults (`FNOConfig::with_neuralop_defaults`) on top of the
-//! literals below; the run name gains `_neuralop`. `--resume` takes both from the run's
+//! literals below, its spectral weights drawn as 2.0.0's (`SpectralInit::NeuralopAuto` since
+//! library CM1.8c; earlier `_neuralop` runs used Li's); the run name gains `_neuralop`. `--resume` takes both from the run's
 //! saved configs, not from the environment. Together they are CM1.8's arm B:
 //! FNO_PRESET=neuralop OPTIMIZER=neuralop-adamw cargo run --release --no-default-features \
 //!     --features cuda --example train_poisson -- 0 129 64 42

@@ -56,7 +56,9 @@ corners, CONVENTIONS §5), which does not matter for i.i.d. entries.
   parts and corners. Expected values written from 2.0.0's formula, not the code.
 - `tests/parity_fno.rs::neuralop_preset_is_the_helpers_defaults`: the preset now includes the
   initialisation.
-- A unit test: the preset sets `spectral_init` to `NeuralopAuto`.
+- The preset setting `NeuralopAuto` is shown by `neuralop_preset_is_the_helpers_defaults`
+  (above); `models/fno/tests/checkpoint.rs`: the variant reaches every layer and survives the
+  `model_cfg.json` round trip (review F1).
 - Constraint 1: `fno_bit_identity` dumps equal `main`'s (the default path is untouched); the
   existing `default_spectral_init_is_bit_identical`.
 
