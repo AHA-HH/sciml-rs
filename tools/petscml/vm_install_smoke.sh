@@ -14,6 +14,8 @@ unset LD_LIBRARY_PATH PYTHONPATH
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=${PETSCML_ROOT:-$HOME/petscml}
+PETSCML_URL=https://gitlab.com/stefanozampini/petscml.git
+PETSCML_REV=a253a8bf774814938311bb1d03e6840b26b26f59  # their latest commit, 2024-11-04
 PIXI_VERSION=0.85.0
 PIXI_SHA256=053b714663e5721d1362290279d66df98d3389f07cc4bb2782a9afa5a94d7ab3
 PIXI="$ROOT/bin/pixi"
@@ -37,7 +39,9 @@ echo "== environment"
 cp "$HERE/pixi.toml" "$ROOT/pixi.toml"
 if [ -f "$HERE/pixi.lock" ]; then
   cp "$HERE/pixi.lock" "$ROOT/pixi.lock"
-  "$PIXI" install --manifest-path "$ROOT/pixi.toml" --locked
+  # --frozen: install exactly the lock. shortcut: no manifest-vs-lock check (the lock was
+  # solved on the VM, then PETScML's PyPI entry removed by hand); re-lock after editing pixi.toml.
+  "$PIXI" install --manifest-path "$ROOT/pixi.toml" --frozen
 else
   rm -f "$ROOT/pixi.lock"  # first install: solve here, then commit the lock
   "$PIXI" install --manifest-path "$ROOT/pixi.toml"
@@ -45,8 +49,8 @@ else
 fi
 "$PIXI" list --manifest-path "$ROOT/pixi.toml" > "$ROOT/logs/pixi-list.txt"
 PY="$ROOT/.pixi/envs/default/bin/python"
-# Only PETScML may come from PyPI: a PyPI wheel of one of its dependencies would shadow the
-# locked conda-forge build (e.g. a CPU torch).
+# Nothing may come from PyPI: a PyPI wheel would shadow a locked conda-forge build (e.g. a
+# CPU torch). PETScML is put on the path below, not installed.
 "$PIXI" list --manifest-path "$ROOT/pixi.toml" --json | "$PY" -I -c '
 import json, sys
 try:
@@ -54,8 +58,21 @@ try:
 except Exception as e:  # unknown pixi list format: check logs/pixi-list.txt by hand
     sys.exit(print("warning: could not check the PyPI packages:", repr(e)))
 print("from PyPI:", pypi)
-sys.exit(pypi != ["petscml"])
+sys.exit(pypi != [])
 '
+
+echo "== PETScML $PETSCML_REV"
+# A clone on the path, not a wheel: their setuptools config (namespaces = false) leaves out
+# petsc/tao, petsc/pc and torch/models, which have no __init__.py.
+SRC="$ROOT/src/petscml"
+[ -d "$SRC/.git" ] || git clone -q "$PETSCML_URL" "$SRC"
+git -C "$SRC" cat-file -e "$PETSCML_REV^{commit}" 2>/dev/null || git -C "$SRC" fetch -q origin
+git -C "$SRC" checkout -q --detach "$PETSCML_REV"
+test -z "$(git -C "$SRC" status --porcelain)" || { echo "error: $SRC has local changes" >&2; exit 1; }
+SITE=$("$PY" -I -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
+rm -rf "$SITE/petscml" "$SITE"/petscml-*.dist-info  # attempt 2's incomplete wheel, if left
+echo "$SRC/src" > "$SITE/petscml.pth"
+"$PY" -I -c "import petscml, sys; f = petscml.__file__; print(f); sys.exit(not f.startswith('$SRC/src/'))"
 
 echo "== smoke (GPU ${CUDA_VISIBLE_DEVICES:-0})"
 if CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0} "$PY" "$HERE/smoke.py" --out "$ROOT/logs/smoke-gpu.json"; then

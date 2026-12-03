@@ -17,6 +17,7 @@ import platform
 import subprocess
 import sys
 from importlib import metadata
+from pathlib import Path
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--cpu', action='store_true', help='hide the GPUs (D2 fallback)')
@@ -26,9 +27,23 @@ args = parser.parse_args()
 if args.cpu:
     os.environ['CUDA_VISIBLE_DEVICES'] = ''
 
+import petscml  # noqa: E402
 from petscml import rc  # noqa: E402
 
-rc.petsc_args = [sys.argv[0]]  # keep this script's flags away from PETSc's options
+# Fail early if the install lost PETScML's subpackages without __init__.py (a wheel built
+# from their pyproject leaves them out; vm_install_smoke.sh puts the clone on the path).
+PETSCML_DIR = Path(petscml.__file__).parent
+MISSING = [
+    m
+    for m in ('petsc/tao/optax.py', 'petsc/pc/martens.py', 'torch/models/resnet.py')
+    if not (PETSCML_DIR / m).is_file()
+]
+if MISSING:
+    sys.exit(f'error: PETScML at {PETSCML_DIR} lacks {MISSING}; install it from a clone')
+
+# This script's flags stay away from PETSc's options. One process, and conda-forge's MPICH
+# is not CUDA-aware, so PETSc's CUDA build must be told not to expect it (else MPI_Abort 76).
+rc.petsc_args = [sys.argv[0], '-use_gpu_aware_mpi', '0']
 
 import numpy as np  # noqa: E402
 from petscml.petsc import PETSc, petsc_backend  # noqa: E402
@@ -63,17 +78,19 @@ def versions():
         'dm-tree',
         'torch',
         'cupy',
-        'petscml',
     ]:
         try:
             out[dist] = metadata.version(dist)
         except metadata.PackageNotFoundError:
             out[dist] = None
-    try:
-        url = json.loads(metadata.distribution('petscml').read_text('direct_url.json'))
-        out['petscml_commit'] = url.get('vcs_info', {}).get('commit_id')
-    except (FileNotFoundError, TypeError, json.JSONDecodeError):
-        out['petscml_commit'] = None
+    out['petscml'] = petscml.__version__
+    out['petscml_path'] = str(PETSCML_DIR)
+    out['petscml_commit'] = (
+        subprocess.run(
+            ['git', '-C', str(PETSCML_DIR), 'rev-parse', 'HEAD'], capture_output=True, text=True
+        ).stdout.strip()
+        or None
+    )
     out['torch_cuda'] = torch.version.cuda
     try:
         out['nvidia_smi'] = subprocess.run(

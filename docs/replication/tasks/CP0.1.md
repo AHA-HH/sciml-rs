@@ -49,11 +49,12 @@ Findings that shape the task:
   12.9`), top-level packages pinned exactly to the newest conda-forge builds on 2026-12-03:
   PETSc and petsc4py 3.26.2 (`cuda12_real`, MPICH), JAX and jaxlib 0.12.1 (CUDA 12.9),
   PyTorch 2.14.1 (CUDA 12.9), CuPy 14.2.0, Flax 0.12.12, Optax 0.2.9, DM-Haiku 0.0.17,
-  dm-tree, mpi4py 4.1.2, Python 3.12; PETScML from git at `a253a8bf`. Why conda-forge: it
+  dm-tree, mpi4py 4.1.2, Python 3.12. PETScML is cloned by the script at `a253a8bf`
+  and put on the path (a wheel drops its subpackages without `__init__.py`). Why conda-forge: it
   is the one channel with CUDA builds of PETSc, jaxlib and PyTorch for linux-aarch64 that
   share one CUDA runtime, and it is what PETScML's own environment files use.
-- `pixi.lock`: solved on the VM by the first install (pixi could not be run on the Mac in
-  this session), then committed; later installs use `--locked`.
+- `pixi.lock`: solved on the VM by attempt 2 (pixi could not be run on the Mac in this
+  session), PETScML's PyPI entry then removed by hand; installs use `--frozen`.
 - `vm_install_smoke.sh`: installs pixi (pinned 0.85.0, SHA-256 checked) and the
   environment into `~/petscml/` (manifest, lock, `.pixi/envs/default`, logs), refuses to
   run with a Spack environment active, then runs the smoke test on one GPU and, if it
@@ -94,7 +95,7 @@ versions. Returns the log, `~/petscml/pixi.lock` and `~/petscml/logs/smoke-*.jso
 ## Constraints and risks
 - Constraint 1: no Rust, no existing output touched.
 - Python outside the crate and CI, GPL-3.0 kept inside `tools/petscml/` (proposal §1.5,
-  §13); PETScML installed from git, not vendored.
+  §13); PETScML cloned on the VM, not vendored.
 - Never inside the Spack environment (the script refuses when `SPACK_ENV` is set and
   clears `LD_LIBRARY_PATH` and `PYTHONPATH`).
 - R1: PETScML was written for JAX 0.4.21 and PETSc 3.21; on JAX 0.12 or PETSc 3.26 an API
@@ -110,7 +111,15 @@ versions. Returns the log, `~/petscml/pixi.lock` and `~/petscml/logs/smoke-*.jso
   `__cuda_arch` virtual package, which the manifest did not declare (pixi 0.85 also
   deprecates `[system-requirements]`). Fixed by declaring the platform with CUDA 12 and
   arch 8.0.
-- Attempt 2: `vm_install_smoke.sh` on the VM, waiting for the author's go.
+- Attempt 2 (`ef53c57`): solve and install passed, nothing from PyPI but PETScML; the
+  lock is committed from it. The GPU smoke aborted in PETSc ("your MPI is not GPU-aware",
+  MPI_Abort 76): fixed by `-use_gpu_aware_mpi 0` in `rc.petsc_args`. The CPU fallback
+  failed at `import petscml.petsc.tao`: their setuptools config (`namespaces = false`)
+  leaves out `petsc/tao`, `petsc/pc` and `torch/models`, which have no `__init__.py`.
+  Fixed by cloning at the pin and adding its `src/` by a `.pth`; `smoke.py` now stops at
+  once if those files are missing. UCX's `cuDeviceGetCount ... initialization error` on the
+  CPU run is UCX probing CUDA with no visible device: it logs and drops the transport.
+- Attempt 3: `vm_install_smoke.sh` on the VM, waiting for the author's go.
 
 ## Open questions
 1. CP0.2's model library: answered by the author 2026-12-03: Flax with Haiku's default

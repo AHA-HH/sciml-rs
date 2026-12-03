@@ -4,7 +4,7 @@ The Python side of the replication objective (`docs/design/petscml-replication.m
 a locked environment with [PETScML](https://gitlab.com/stefanozampini/petscml) (Zampini et
 al., PASC '24) and the drivers that run its solvers on our problems. It stays outside the
 crate and CI; the crate imports nothing from here. PETScML is GPL-3.0, so this folder carries
-its own `LICENSE` (GPL-3.0); PETScML is installed from git, not copied into the repository.
+its own `LICENSE` (GPL-3.0); PETScML is cloned at its pinned commit on the VM, not copied into the repository.
 
 ## What is pinned
 
@@ -41,9 +41,14 @@ bash tools/petscml/vm_install_smoke.sh 2>&1 | tee ~/sciml-rs/logs/cp0-1.log
 
 It installs pixi 0.85.0 (SHA-256 checked) and the environment into `~/petscml/`
 (`PETSCML_ROOT` overrides): the manifest and lock, `.pixi/envs/default/`, the package
-cache and `logs/`. With `pixi.lock` present the install is `--locked`; without it the
-environment is solved on the VM and the new `~/petscml/pixi.lock` is committed here. The
-environment's interpreter is `~/petscml/.pixi/envs/default/bin/python`.
+cache and `logs/`. The install is `--frozen`: exactly `pixi.lock` (solved on the VM),
+without checking it against `pixi.toml`, so re-lock after editing the manifest; without a
+lock the environment is solved on the VM. Nothing comes from PyPI. PETScML is cloned at
+`a253a8bf` into `~/petscml/src/petscml` and its `src/` put on the path by a `.pth` file: a
+wheel of it leaves out `petsc/tao`, `petsc/pc` and `torch/models` (no `__init__.py`, and
+their setuptools config does not look for namespace packages). The environment's
+interpreter is `~/petscml/.pixi/envs/default/bin/python`. PETSc runs with
+`-use_gpu_aware_mpi 0` (one process; conda-forge's MPICH is not CUDA-aware).
 
 `smoke.py` then runs on one GPU (`CUDA_VISIBLE_DEVICES`, default 0): y = a e^{bx} fitted
 to exact data (a = 2.1, b = −1.5) through PETScML's `FlaxModel`, with TAO's trust-region

@@ -1,6 +1,9 @@
 # PETScML's environment for the replication objective (D2): conda-forge, linux-aarch64,
 # CUDA 12. Top-level packages pinned exactly to the newest conda-forge builds on
-# 2026-12-03; pixi.lock pins the rest. Installed by vm_install_smoke.sh under ~/petscml.
+# 2026-12-03; pixi.lock pins the rest (solved on the VM, attempt 2). Installed by
+# vm_install_smoke.sh under ~/petscml. PETScML itself is not here: its packaging drops the
+# subpackages without __init__.py (petsc/tao, petsc/pc, torch/models), so the script
+# clones it at the pinned commit and puts its src/ on the path (GPL-3.0, not vendored).
 [workspace]
 name = "sciml-rs-petscml"
 channels = ["conda-forge"]
@@ -26,7 +29,3 @@ dm-haiku = "==0.0.17"
 dm-tree = "*"
 numpy = "*"
 scipy = "*"
-
-[pypi-dependencies]
-# Their latest commit (2024-11-04); installed, not vendored (GPL-3.0).
-petscml = { git = "https://gitlab.com/stefanozampini/petscml.git", rev = "a253a8bf774814938311bb1d03e6840b26b26f59" }
