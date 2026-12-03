@@ -1065,7 +1065,10 @@ template:
   run (no backend code touched); the Linux CUDA install untested (CM1.8b's setup step).
 - Decisions: questions for sign-off: 1, the batch-sum loss (the crate's objective) for both
   libraries; 2, arm B's initialisation differs by library (crate initialisers in the crate,
-  2.0.0's in 2.0.0).
+  2.0.0's in 2.0.0). Answered by the author 2026-12-03 (after #214's merge): 1, the batch
+  sum (`LpLoss` `Reduction::Sum`) signed off, CM1.8b to confirm 2.0.0's `LpLoss` reduction
+  from its source; 2, option (B): 2.0.0's initialisation as a `SpectralInit` variant in a
+  small task before CM1.8b (CM1.8c).
 - Review: plan review PASS (advisories A1–A4, A6 fixed; A5, the string search for the
   device, kept). Code quality APPROVE with findings: F1 (one scoring path), F2, F3 (summarise
   rejects runs that are neither arm), F5 (a test pins the preset to the helpers), F6, F7
@@ -1073,4 +1076,4 @@ template:
 - FNO: no FNO forward or trainer code changed; `fno_bit_identity`'s four dumps `cmp` equal
   to `main`'s (d80a750).
 - Matrix: unchanged (the `FNO` row's training-parity column is CM1.8b's).
-- Follow-ups: CM1.8b (its line), after question 2.
+- Follow-ups: CM1.8c (its line), then CM1.8b (its line).
