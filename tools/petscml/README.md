@@ -100,12 +100,15 @@ Seconds per step are `costs.json`'s `seconds_per_step` (the mean over steps afte
 which includes JIT compilation). For `tr-gn` and `ls-gn` a step's time also includes one
 full-batch objective evaluation that PETScML's SNES monitor wrapper makes for the monitor
 (not counted as an oracle call); `l-bfgs` and `ref` get theirs from the solver.
+Oracle calls, and the passes in `costs.json`, follow PETScML's own log: the first row also
+holds the evaluation at the initial parameters, and REF's count leaves out the gradient the
+Optax wrapper recomputes after each batch change, which their log does not book (so REF's
+real gradient work is about twice its booked count).
 
 The tests of everything but the PETScML run (model, initialisation, loss, metric, data,
 oracle count, layout) need JAX, Flax, DM-Haiku, Optax, SciPy and pytest at `pixi.toml`'s
 pins, not PETSc: `python -m pytest tools/petscml/test_burgers_fno.py` (one test also runs
-`replication_plots` through cargo). Format: `ruff format --config "format.quote-style='single'"
---config line-length=100`.
+`replication_plots` through cargo). Format: `ruff format` (`ruff.toml`: CP0.1's single quotes, line length 100).
 
 ## Recorded runs
 

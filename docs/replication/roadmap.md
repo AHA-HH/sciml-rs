@@ -11,8 +11,9 @@ recommended, the author). CP0.1 and CP0.3 can start at once (CP0.1 on the VM at 
 go, CP0.3 on the Mac). CP0.3 done 2026-12-03 (`replication_plots`, the plateau
 statistic; G0 seed 42 stalls 3 steps at the zero level, A1 none). CP0.1 done 2026-12-03
 (`tools/petscml/`: PETScML `a253a8bf`, PETSc 3.25.6, JAX 0.12.1, PyTorch 2.14.1, locked;
-smoke passed on the VM's GPU in f64, no fallback); next CP0.2, which writes the shared
-layout's exact columns recorded below.
+smoke passed on the VM's GPU in f64, no fallback). CP0.2 (the Burgers driver, D9: Flax with
+Haiku's initialisation) written and tested on the Mac 2026-12-03, its PR a draft until the VM
+probe (10 steps per solver) runs at the author's go; then P0's gate.
 
 ## How to read this file
 
@@ -50,6 +51,15 @@ layout's exact columns recorded below.
   `oracle_calls`, `forward_passes`, `backward_passes`, `optimisation_steps`. A run with
   `steps.csv` is read as this layout. Our runs' oracle calls follow CO1.3's rule (objective
   evaluations not counted) until CP2.4 adds them (the author, 2026-12-03).
+  **Additions (CP0.2, 2026-12-03; the reader ignores them):** `steps.csv` also has
+  `objective_evals`, `gradient_evals` and `gn_products` (the step's raw counts in PETScML's
+  log, before the weights and the batch fraction); `phi_before`, `phi_after` are their
+  objective (eq. 6), `actual_reduction` is after − before and `grad_norm` is at the step's
+  incoming parameters, as `gn_steps.csv`; `train_cfg.json` has `initial` (train loss, train
+  and test metric, output norm ratio at the initial parameters, since the first row is after
+  the first step); `costs.json` has `seconds_per_step` (mean after the first step) and
+  `first_step_s` (with JIT compilation). A row's oracle calls are those booked since the
+  previous row, so the first includes the initial evaluation.
 
 ## Decisions
 
@@ -145,7 +155,10 @@ only P3 can answer, listed (or none, and P3 closes empty).
   against 10³; LS-GN with ν₀ ∈ {0.9, 0.1, 0.01}; L-BFGS with history 30 against 5 and the
   initial scaling varied. *Done when:* the plateau statistic per ablation, the per-step
   evidence named in proposal §5 (boundary hits, CG iterations and ν, step lengths), and the
-  verdicts H1–H3, in `docs/replication/results/CP2.2.md`. *Needs:* CP1.1. *Machines:* the
+  verdicts H1–H3, in `docs/replication/results/CP2.2.md`. First, TR-GN's radius δ per step
+  in `steps.csv`'s `delta` (CP0.2 leaves it empty: petsc4py 3.25.6 has no getter for SNES `newtontr`'s
+  radius; CG's stop at the radius and ‖s‖ show boundary steps meanwhile), and CG's
+  per-step values made reliable on a TR step taken at the Cauchy point (KSP not solved). *Needs:* CP1.1. *Machines:* the
   VM.
 - [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
   scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix

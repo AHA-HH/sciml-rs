@@ -496,7 +496,6 @@ def build_second_order(pl, args, model_def, xtr, ytr):
     """TR-GN, LS-GN (SNES) or L-BFGS (TAO), full batch, with `pasc.py`'s options."""
     full = pl.PreloadLoader([(xtr, ytr)], randomized=False, to_device='jax')
     model = pl.FlaxModel(model_def, loss_eq6, full, stochastic=False)
-    model.gauss_newton = True
     key = {'tr-gn': 'tr', 'ls-gn': 'ls', 'l-bfgs': 'l-bfgs'}[args.solver]
     opts = _pasc_options(pl.petscml)[key]
     option_db = pl.PETSc.Options()
@@ -504,7 +503,7 @@ def build_second_order(pl, args, model_def, xtr, ytr):
         option_db[k] = v
     kind = 'tao' if key == 'l-bfgs' else 'snes'
     solver = pl.create_solver(model, solver_type=kind, max_steps=args.steps)
-    settings = {'max_steps': args.steps, 'petsc_options': opts, 'gauss_newton': True}
+    settings = {'max_steps': args.steps, 'petsc_options': opts}
 
     if kind == 'tao':
 
@@ -515,6 +514,7 @@ def build_second_order(pl, args, model_def, xtr, ytr):
         return Run(solver, 1, 1.0, args.steps, settings, lbfgs_info)
 
     snes = solver.snes
+    settings['gauss_newton'] = model.gauss_newton  # FlaxModel's default, True
     if key == 'tr':
         names = ('eta1', 'eta2', 'eta3', 't1', 't2')
         settings['tr_update'] = dict(zip(names, snes.getTRUpdateParameters()))
@@ -533,6 +533,8 @@ def build_second_order(pl, args, model_def, xtr, ytr):
 
         snes.setLineSearchPreCheck(precheck)
 
+    # shortcut: a TR step taken at the Cauchy point skips KSPSolve, so these then repeat the
+    # previous solve's values; detect it (e.g. a KSP solve counter) if CP2.2 needs CG per step.
     def snes_info():
         history = ksp.getConvergenceHistory()
         info = {

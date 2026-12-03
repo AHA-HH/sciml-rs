@@ -123,8 +123,9 @@ On the Mac (`tools/petscml/test_burgers_fno.py`, the pixi pins in a scratch venv
   a key equal Haiku 0.0.17's `TruncatedNormal(σ)` and `RandomUniform(0, scale)` drawn inside
   `hk.transform` on the same key; and our Dense layers equal `hk.Linear(n)`'s init in
   distribution parameters (fan-in, σ) for every layer of the model: each kernel's draws
-  within ±2σ, its sample σ within 5 % of Haiku's truncated σ, biases zero; spectral parts in
-  [0, 1/4096).
+  within ±2σ, its sample σ within 5 % of Haiku's truncated σ (30 % for fc0 and fc2, 128
+  draws each, where 5 % is under one standard error), biases zero; spectral parts in
+  [0, 1/4096) with mean 1/8192 to 2 %.
 - Same seed, same parameters (bit for bit); different seed, different.
 - The forward pass against a direct NumPy evaluation of Li's FNO1d with the same weights
   (rfft, 16 modes, GELU after the first three layers and fc1), to 1e-12 in f64.
@@ -140,7 +141,8 @@ On the Mac (`tools/petscml/test_burgers_fno.py`, the pixi pins in a scratch venv
 On the VM: the acceptance run below.
 
 ## Checks
-- `ruff check` and `ruff format --check` on `tools/petscml/`; `python -m pytest
+- `ruff check` and `ruff format --check` on `tools/petscml/` (its `ruff.toml`: single quotes,
+  line length 100, CP0.1's style); `python -m pytest
   tools/petscml/test_burgers_fno.py` in the scratch venv; `replication_plots` on the
   synthetic directory.
 - `/verify`: no Rust changed; CI's `changes` filter skips the Rust jobs.
@@ -165,7 +167,11 @@ Returns: the log and the four run directories.
   so the driver lists unused options (`-options_left`) in the log.
 
 ## Pending runs
-(step 6)
+- The acceptance run on the VM (at the author's go): `vm_burgers_probe.sh`, the four solvers,
+  10 steps each (REF 2 epochs), seed 42, GPU 0, in `~/sciml-rs-wt/cp0-2`; tmux session
+  `cp0-2`, log `~/sciml-rs/logs/cp0-2.log`. Decides the acceptance, seconds per step and
+  peak memory per solver (R3), and confirms on the VM: δ_max = 10 read back (`pasc.py`'s
+  deprecated `-snes_tr_deltaM`), the KSP norm type, no unused options (`-options_left`).
 
 ## Open questions
 1. The spectral weights' initialisation (finding 2): Li's U[0, 1/(c_in c_out)) per part,

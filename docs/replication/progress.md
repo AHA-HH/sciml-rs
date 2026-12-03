@@ -69,3 +69,32 @@ template:
   subpackages without `__init__.py`), non-GPU-aware MPICH and the petsc4py 3.26 removals;
   all fixed here, recorded in the plan. Their packaging bug could be reported upstream
   (the author's call).
+
+## 2026-12-03: CP0.2 The Burgers driver
+- Done: `tools/petscml/burgers_fno.py`: PETScML's Burgers case (§4.1.1) through their
+  library: the FNO in Flax with DM-Haiku 0.0.17's default initialisation per layer (D9;
+  549,569 parameters asserted), eq. 6 and 7, REF (OPTAX, AdamW) and TR-GN, LS-GN (SNES
+  `newtontr`, `newtonls`) and L-BFGS (TAO `blmvm`) with the paper's options from the pinned
+  clone's `demo/options/pasc.py`, one initialisation from the seed, a monitor writing the
+  shared layout every step; `vm_burgers_probe.sh` (the timing probe), `test_burgers_fno.py`,
+  `ruff.toml`, README. Plan `docs/replication/tasks/CP0.2.md`. At seed 42 the initial test
+  metric is 1.026 with ‖ŷ‖ / ‖y‖ = 0.03: Haiku's initialisation starts at the zero
+  predictor's level (H7).
+- Tests: on the Mac without PETSc (15, pytest): parameter count; Haiku's `TruncatedNormal`,
+  `Linear` and `RandomUniform` bit for bit; every layer's distribution; the seed; the forward
+  pass against a NumPy FNO1d (1e-12); eq. 6, eq. 7 and the output ratio in closed form; the
+  loader on a synthetic `.mat`; the oracle rule; the layout's columns (the `gn_steps.csv`
+  ones parsed from the Rust source) and rows; `replication_plots` on a directory the monitor
+  wrote.
+- Checks: ran ruff check and format, pytest, `replication_plots`; no Rust changed (the plan
+  review also ran fmt, clippy, doc and `cargo test`: 712 passed). Pending: the VM probe
+  (the acceptance).
+- Decisions: D9 signed off by the author 2026-12-03 (Flax with Haiku's initialisation; §13
+  amended). Questions for sign-off: the spectral weights' initialisation (no Haiku default;
+  Li's U[0, 1/(c_in c_out)) per part) and GELU's form (JAX's tanh default, not Li's erf).
+- Review: plan review FAIL → fixed (the layout additions recorded in the roadmap; the plan's
+  σ bound for 128-draw kernels); code quality APPROVE with findings (builders without
+  solver conditionals, a one-norm CG residual, the LS direction before its line search, the
+  header test against the Rust source, versions; the rest in the PR).
+- Existing outputs: not touched (no Rust, no existing file changed outside the docs).
+- Follow-ups: TR-GN's radius δ and CG values on Cauchy-point steps, first in CP2.2's line.
