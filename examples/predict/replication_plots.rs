@@ -1,0 +1,268 @@
+//! The plateau table and PETScML's four-axis plots (replication CP0.3) for run directories
+//! from both code bases: ours (`metrics.csv`, `gn_steps.csv`, `costs.json`) and the layout
+//! `tools/petscml/` writes (`steps.csv` beside them), read by [`RunDir::curve`].
+//!
+//! Run with:
+//! cargo run --release --example replication_plots -- <out.md> [<label>=]runs/<run_dir> ...
+//!
+//! Writes to `<out.md>` a Markdown table, one row per run: the plateau (D5: steps and
+//! seconds from the first epoch whose test metric is at most 1.1, the zero predictor's
+//! level, to the first below 0.5), best and final test metric, epochs, steps, oracle calls
+//! (PETScML's rule), passes, training time and peak memory. Draws two figures beside it
+//! with gnuplot (skipped with a warning if it is missing), four log–log panels each, against
+//! epochs, optimiser steps, oracle calls and wall clock: the best-so-far test metric, as
+//! PETScML draw it (`<stem>_test.png`), and the training loss, eq. 6, for the runs that
+//! record it (`<stem>_loss.png`). A run's label is the directory name unless given.
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+use gnuplot::{AxesCommon, Caption, Figure, LineWidth};
+use sciml_rs::neural_operators::runs::{CurvePoint, RunCurve, RunDir};
+
+/// D5: the plateau starts at the first epoch with test metric at most this (the zero
+/// predictor scores 1).
+const ENTER: f64 = 1.1;
+/// D5: the plateau ends at the first epoch with test metric below this.
+const LEAVE: f64 = 0.5;
+
+/// D5's plateau statistic of one run.
+#[derive(Debug, PartialEq)]
+enum Plateau {
+    /// The test metric never comes down to [`ENTER`].
+    None,
+    /// It never falls below [`LEAVE`]: a lower bound, to the run's last epoch.
+    Open { steps: usize, seconds: f64 },
+    /// From the first epoch at or below [`ENTER`] to the first below [`LEAVE`].
+    Closed { steps: usize, seconds: f64 },
+}
+
+fn plateau(points: &[CurvePoint]) -> Plateau {
+    let Some(i) = points.iter().position(|p| p.test_metric <= ENTER) else {
+        return Plateau::None;
+    };
+    let start = &points[i];
+    let span = |p: &CurvePoint| (p.steps - start.steps, p.time_s - start.time_s);
+    match points[i..].iter().find(|p| p.test_metric < LEAVE) {
+        Some(p) => {
+            let (steps, seconds) = span(p);
+            Plateau::Closed { steps, seconds }
+        }
+        None => {
+            let (steps, seconds) = span(points.last().unwrap_or(start));
+            Plateau::Open { steps, seconds }
+        }
+    }
+}
+
+/// The table's two plateau cells: steps and seconds.
+fn plateau_cells(p: &Plateau) -> (String, String) {
+    match p {
+        Plateau::None => ("none".into(), "none".into()),
+        Plateau::Open { steps, seconds } => (format!("≥ {steps}"), format!("≥ {seconds:.1}")),
+        Plateau::Closed { steps, seconds } => (steps.to_string(), format!("{seconds:.1}")),
+    }
+}
+
+/// `[<label>=]<dir>`: a label before the first `=` if it has no path separator.
+fn parse_run(arg: &str) -> (String, PathBuf) {
+    match arg.split_once('=') {
+        Some((label, dir)) if !label.contains('/') => (label.to_string(), dir.into()),
+        _ => {
+            let dir = PathBuf::from(arg.trim_end_matches('/'));
+            let label = dir
+                .file_name()
+                .map_or(arg.into(), |n| n.to_string_lossy().into());
+            (label, dir)
+        }
+    }
+}
+
+fn table(runs: &[(String, RunCurve)]) -> String {
+    let mut s = String::from(
+        "| run | plateau steps | plateau s | best test | final test | epochs | steps | \
+         oracle calls | passes (fwd / bwd) | time (s) | peak memory |\n\
+         | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n",
+    );
+    for (label, c) in runs {
+        let (ps, pt) = plateau_cells(&plateau(&c.points));
+        let best = c
+            .points
+            .iter()
+            .map(|p| p.test_metric)
+            .fold(f64::INFINITY, f64::min);
+        let last = c.points.last();
+        let passes = c.passes.map_or("–".into(), |(f, b)| format!("{f} / {b}"));
+        let time = c.training_time_s.or(last.map(|p| p.time_s));
+        writeln!(
+            s,
+            "| {label} | {ps} | {pt} | {best:.3e} | {:.3e} | {} | {} | {:.0} | {passes} | {} | {} |",
+            last.map_or(f64::NAN, |p| p.test_metric),
+            c.points.len(),
+            last.map_or(0, |p| p.steps),
+            last.map_or(0.0, |p| p.oracle_calls),
+            time.map_or("–".into(), |t| format!("{t:.1}")),
+            c.peak_gpu_memory.as_deref().unwrap_or("–"),
+        )
+        .unwrap();
+    }
+    s
+}
+
+/// The four x axes: epochs completed, steps, oracle calls, wall clock.
+const AXES: [(&str, fn(&CurvePoint) -> f64); 4] = [
+    ("epochs", |p| (p.epoch + 1) as f64),
+    ("optimiser steps", |p| p.steps as f64),
+    ("oracle calls", |p| p.oracle_calls),
+    ("wall clock (s)", |p| p.time_s),
+];
+
+/// One figure, four panels, a line per run of `y` (points where it is `None` dropped).
+fn figure(
+    path: &Path,
+    title: &str,
+    runs: &[(String, RunCurve)],
+    y: impl Fn(&[CurvePoint]) -> Vec<Option<f64>>,
+) -> Result<(), gnuplot::GnuplotInitError> {
+    let mut fig = Figure::new();
+    fig.set_multiplot_layout(2, 2).set_title(title);
+    for (x_label, x) in AXES {
+        let axes = fig
+            .axes2d()
+            .set_x_label(x_label, &[])
+            .set_y_label(title, &[])
+            .set_x_log(Some(10.0))
+            .set_y_log(Some(10.0));
+        for (label, c) in runs {
+            let (xs, ys): (Vec<f64>, Vec<f64>) = c
+                .points
+                .iter()
+                .zip(y(&c.points))
+                .filter_map(|(p, v)| v.map(|v| (x(p), v)))
+                .unzip();
+            if !xs.is_empty() {
+                axes.lines(&xs, &ys, &[Caption(label), LineWidth(1.5)]);
+            }
+        }
+    }
+    fig.save_to_png(path, 1400, 1000)
+}
+
+fn best_so_far(points: &[CurvePoint]) -> Vec<Option<f64>> {
+    points
+        .iter()
+        .scan(f64::INFINITY, |best, p| {
+            *best = best.min(p.test_metric);
+            Some(Some(*best))
+        })
+        .collect()
+}
+
+fn main() {
+    let usage = "usage: replication_plots <out.md> [<label>=]<run_dir> ...";
+    let mut args = std::env::args().skip(1);
+    let out = PathBuf::from(args.next().expect(usage));
+    let runs: Vec<(String, RunCurve)> = args
+        .map(|a| {
+            let (label, dir) = parse_run(&a);
+            let curve = RunDir::open(&dir)
+                .map_err(Into::into)
+                .and_then(|r| r.curve())
+                .unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+            (label, curve)
+        })
+        .collect();
+    assert!(!runs.is_empty(), "{usage}");
+
+    std::fs::write(&out, table(&runs)).expect("write the table");
+    println!("{} runs, table written to {}", runs.len(), out.display());
+
+    let stem = out.with_extension("");
+    let png = |suffix: &str| PathBuf::from(format!("{}_{suffix}.png", stem.display()));
+    let with_loss: Vec<_> = runs
+        .iter()
+        .filter(|(_, c)| c.points.iter().any(|p| p.loss.is_some()))
+        .cloned()
+        .collect();
+    let drawn = figure(&png("test"), "best test metric", &runs, best_so_far).and_then(|()| {
+        if with_loss.is_empty() {
+            return Ok(());
+        }
+        figure(&png("loss"), "training loss (eq. 6)", &with_loss, |ps| {
+            ps.iter().map(|p| p.loss).collect()
+        })
+    });
+    match drawn {
+        Ok(()) => println!("plots written beside {}", out.display()),
+        Err(e) => eprintln!("plots skipped: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A curve with one step and one second per epoch.
+    fn curve(test: &[f64]) -> Vec<CurvePoint> {
+        test.iter()
+            .enumerate()
+            .map(|(i, &t)| CurvePoint {
+                epoch: i,
+                steps: i + 1,
+                oracle_calls: 2.0 * (i + 1) as f64,
+                time_s: (i + 1) as f64,
+                loss: None,
+                test_metric: t,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn never_reaching_the_zero_level_is_none() {
+        assert_eq!(plateau(&curve(&[2.5, 1.8, 1.2, 1.11])), Plateau::None);
+    }
+
+    #[test]
+    fn never_falling_below_half_is_open_to_the_last_epoch() {
+        let p = plateau(&curve(&[2.5, 1.0, 0.99, 0.7, 0.5]));
+        assert_eq!(
+            p,
+            Plateau::Open {
+                steps: 3,
+                seconds: 3.0
+            }
+        );
+    }
+
+    #[test]
+    fn starting_below_half_is_no_plateau() {
+        let p = plateau(&curve(&[0.08, 0.03]));
+        assert_eq!(
+            p,
+            Plateau::Closed {
+                steps: 0,
+                seconds: 0.0
+            }
+        );
+    }
+
+    // CO1.3's G0, seed 42: 0.996, 0.988, 0.953, 0.453 → three steps (proposal §2.4)
+    #[test]
+    fn a_stall_at_the_zero_level_is_counted_in_steps_and_seconds() {
+        let p = plateau(&curve(&[2.5, 0.996, 0.988, 0.953, 0.453, 0.28]));
+        assert_eq!(
+            p,
+            Plateau::Closed {
+                steps: 3,
+                seconds: 3.0
+            }
+        );
+    }
+
+    #[test]
+    fn a_label_is_split_off_only_before_a_path() {
+        assert_eq!(parse_run("G0=runs/a"), ("G0".into(), "runs/a".into()));
+        assert_eq!(parse_run("runs/b/"), ("b".into(), "runs/b".into()));
+        assert_eq!(parse_run("runs/x=y"), ("x=y".into(), "runs/x=y".into()));
+    }
+}

@@ -91,6 +91,12 @@ path = "examples/predict/poisson_matrix.rs"
 test = true
 
 [[example]]
+name = "replication_plots"
+path = "examples/predict/replication_plots.rs"
+# its unit tests (the plateau statistic) run under `cargo test` (replication CP0.3)
+test = true
+
+[[example]]
 name = "poisson_pod"
 path = "examples/predict/poisson_pod.rs"
 required-features = ["datagen"]
