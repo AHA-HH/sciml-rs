@@ -47,6 +47,10 @@ name = "predict_poisson"
 path = "examples/predict/poisson.rs"
 
 [[example]]
+name = "poisson_parity"
+path = "examples/poisson_parity.rs"
+
+[[example]]
 name = "predict_poisson3d"
 path = "examples/predict/poisson3d.rs"
 

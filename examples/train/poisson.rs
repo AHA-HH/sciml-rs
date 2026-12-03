@@ -57,6 +57,14 @@
 //! OPTIMIZER=soap TIME_BUDGET_S=2952 EPOCHS=269 cargo run --release --no-default-features \
 //!     --features cuda --example train_poisson -- 0 129 64 42
 //!
+//! `OPTIMIZER=neuralop-adamw` (library CM1.8a) trains with `neuraloperator` 2.0.0's AdamW
+//! (`NeuralopAdamW`, its defaults, `WEIGHT_DECAY` its decoupled decay) in place of Adam, on
+//! Adam's batch and cosine; the run name gains `_nadamw`. `FNO_PRESET=neuralop` builds a new
+//! run's FNO with 2.0.0's `FNO` defaults (`FNOConfig::with_neuralop_defaults`) on top of the
+//! literals below; the run name gains `_neuralop`. Together they are CM1.8's arm B:
+//! FNO_PRESET=neuralop OPTIMIZER=neuralop-adamw cargo run --release --no-default-features \
+//!     --features cuda --example train_poisson -- 0 129 64 42
+//!
 //! `OPTIMIZER=hybrid` (Phase 10 T5's Hybrid arm) is Gauss–Newton whose first
 //! `HYBRID_ADAM_EPOCHS` epochs train with Adam (`TrainingConfig::adam_epochs`), the
 //! cosine schedule spanning those epochs; the run name gains `_hybrid`. Everything below
@@ -134,7 +142,7 @@ use sciml_rs::neural_operators::{
     optim::soap::SoapConfig,
     runs::{RunCosts, RunDir},
     training::{
-        config::{LbfgsArm, TrainingConfig},
+        config::{LbfgsArm, OptimizerConfig, TrainingConfig},
         data_parallel::replicas,
         trainer::{build_components, train_components},
     },
@@ -317,6 +325,16 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         // Poisson is non-periodic: pad each axis with zero cells before the
         // spectral layers (cropped after). Some(0) means no padding
         .with_padding(Some(padding));
+    let neuralop = match std::env::var("FNO_PRESET").as_deref() {
+        Err(_) => false,
+        Ok("neuralop") => true,
+        Ok(other) => panic!("FNO_PRESET must be neuralop, got {other:?}"),
+    };
+    let model_cfg = if neuralop {
+        model_cfg.with_neuralop_defaults()
+    } else {
+        model_cfg
+    };
 
     let lit = Literals {
         epochs: common::env_var("EPOCHS").unwrap_or(EPOCHS),
@@ -352,7 +370,14 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
                 .with_precondition_frequency(SOAP_FREQUENCY),
         ),
     };
-    let allowed = ["adam", "gauss-newton", "hybrid", "lbfgs", "soap"];
+    let allowed = [
+        "adam",
+        "gauss-newton",
+        "hybrid",
+        "lbfgs",
+        "soap",
+        "neuralop-adamw",
+    ];
     let train_cfg = common::training_config(&allowed, seed, &lit);
     let gn = train_cfg.gauss_newton().is_some();
     // Adam's long budget is more epochs, its cosine schedule spanning them; Gauss-Newton
@@ -383,9 +408,13 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         (true, None) => "_gn",
         (false, None) if train_cfg.lbfgs().is_some() => "_lbfgs",
         (false, None) if train_cfg.soap().is_some() => "_soap",
+        (false, None) if matches!(train_cfg.optimizer, Some(OptimizerConfig::NeuralopAdamW(_))) => {
+            "_nadamw"
+        }
         (false, None) => "",
     };
-    let name = format!("poisson_fno{grid}_p{padding}{subset_tag}{seed_tag}{gn_tag}");
+    let preset_tag = if neuralop { "_neuralop" } else { "" };
+    let name = format!("poisson_fno{grid}_p{padding}{subset_tag}{seed_tag}{preset_tag}{gn_tag}");
     // Writes configs, metrics, checkpoints, normalizers and weights to
     // runs/<name>_<timestamp>/. Created before training: train_components appends each
     // epoch's row of metrics.csv to it

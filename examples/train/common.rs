@@ -7,9 +7,10 @@
 //! - `OPTIMIZER`: `adam` (the default, Adam with coupled weight decay and the cosine),
 //!   `adamw` (AdamW with the learning rate halved every `epochs / 5` epochs: every 100 at
 //!   500, D11), `gauss-newton`, `hybrid` (Gauss–Newton after Adam epochs, Phase 10 T5), or
-//!   `lbfgs` (L-BFGS on the full batch, optimisers CO2.1), or `soap` (SOAP on Adam's path,
-//!   the cosine, optimisers CO3.3); each example names those it takes.
-//! - `WEIGHT_DECAY`: Adam's, AdamW's and SOAP's (decoupled) weight decay.
+//!   `lbfgs` (L-BFGS on the full batch, optimisers CO2.1), `soap` (SOAP on Adam's path,
+//!   the cosine, optimisers CO3.3), or `neuralop-adamw` (2.0.0's AdamW at its defaults on
+//!   Adam's path, the cosine, library CM1.8a); each example names those it takes.
+//! - `WEIGHT_DECAY`: Adam's, AdamW's, SOAP's and 2.0.0's AdamW's (decoupled) weight decay.
 //! - `LEARNING_RATE`: the initial learning rate of Adam, AdamW and SOAP (and of a hybrid
 //!   run's Adam epochs; Gauss–Newton and L-BFGS ignore it).
 //! - `SOAP_FREQUENCY` (steps between basis refreshes) and `SOAP_LOG_FIRST_REFRESH=1` (print
@@ -25,7 +26,7 @@ use burn::{config::Config, tensor::Device};
 use sciml_rs::neural_operators::{
     models::fno::{FNO, FNOConfig},
     optim::gauss_newton::{GaussNewtonConfig, Preconditioner},
-    optim::soap::SoapConfig,
+    optim::{adamw::NeuralopAdamWConfig, soap::SoapConfig},
     runs::{OperatorCheckpoint, RunCosts, RunDir},
     training::{
         config::{LbfgsArm, LrSchedule, OptimizerConfig, TrainingConfig},
@@ -154,6 +155,13 @@ pub fn training_config(allowed: &[&str], seed: u64, lit: &Literals) -> TrainingC
         "lbfgs" => (Some(OptimizerConfig::Lbfgs(lbfgs(lit))), None, None),
         "soap" => (
             Some(OptimizerConfig::Soap(soap(lit, weight_decay))),
+            None,
+            None,
+        ),
+        "neuralop-adamw" => (
+            Some(OptimizerConfig::NeuralopAdamW(
+                NeuralopAdamWConfig::new().with_weight_decay(f64::from(weight_decay)),
+            )),
             None,
             None,
         ),
