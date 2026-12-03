@@ -44,3 +44,28 @@ template:
 - Follow-ups: our L-BFGS runs are refused by the reader until their oracle count is
   defined, and our oracle calls leave out objective evaluations until CP2.4 adds them
   (both CP2.4 sentences in the roadmap).
+
+## 2026-12-03: CP0.1 Their environment
+- Done: `tools/petscml/`: `pixi.toml` and `pixi.lock` (conda-forge, linux-aarch64, CUDA 12
+  on the A100: PETSc and petsc4py 3.25.6 `cuda12_real`, JAX and jaxlib 0.12.1, PyTorch
+  2.14.1, CuPy, Flax, Optax, DM-Haiku; nothing from PyPI), `vm_install_smoke.sh` (pixi
+  0.85.0 and the environment under `~/petscml`, never the Spack environment; PETScML
+  cloned at `a253a8bf` and put on the path), `smoke.py`, `README.md`, `LICENSE` (GPL-3.0).
+  Plan and run record `docs/replication/tasks/CP0.1.md`.
+- Tests: `smoke.py` on the VM's GPU (attempt 4, `1fd5e91`): y = 2.1 e^{−1.5x} through
+  `FlaxModel` with `bntr` (|θ − θ*|∞ 4.7e-14), `bnls` (8.0e-15), both on Gauss–Newton
+  products, and `lmvm` (1.4e-11); PyTorch `lmvm` on a quadratic (0); devices and f64
+  asserted. Passed; no fallback.
+- Checks: ran `bash -n`, `py_compile`, ruff on the Mac; the VM run above. No Rust changed,
+  so CI's Rust jobs are skipped by its `changes` filter.
+- Decisions: within D2, PETSc 3.25.6 rather than 3.26.2: 3.26 removed `TAO.setInitial`
+  and `TAO.Reason`, which PETScML calls (every petsc4py name in their source checked
+  against both). The roadmap's `createSolver` is `create_solver` in the code.
+- Review: plan review FAIL → fixed (the torch dtype check that could never pass, TAO's
+  reason and the loss bound unchecked); code quality APPROVE with findings (PyPI shadow
+  guard, `x0=None`, non-fatal nvidia-smi, torch device fixed; three left, in the PR).
+- Existing outputs: not touched (no Rust, no existing file changed outside the docs).
+- Follow-ups: VM attempts 1–3 found the platform's CUDA arch, PETScML's packaging (its
+  subpackages without `__init__.py`), non-GPU-aware MPICH and the petsc4py 3.26 removals;
+  all fixed here, recorded in the plan. Their packaging bug could be reported upstream
+  (the author's call).

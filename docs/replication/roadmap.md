@@ -9,8 +9,10 @@ report is `docs/replication/gates/<milestone>.md`; results in `docs/replication/
 Status: **P0 runnable.** Draft 0.1 written 2026-12-03 and signed off the same day (D0–D8 as
 recommended, the author). CP0.1 and CP0.3 can start at once (CP0.1 on the VM at the author's
 go, CP0.3 on the Mac). CP0.3 done 2026-12-03 (`replication_plots`, the plateau
-statistic; G0 seed 42 stalls 3 steps at the zero level, A1 none); next CP0.1, then CP0.2,
-which writes the shared layout's exact columns recorded below.
+statistic; G0 seed 42 stalls 3 steps at the zero level, A1 none). CP0.1 done 2026-12-03
+(`tools/petscml/`: PETScML `a253a8bf`, PETSc 3.25.6, JAX 0.12.1, PyTorch 2.14.1, locked;
+smoke passed on the VM's GPU in f64, no fallback); next CP0.2, which writes the shared
+layout's exact columns recorded below.
 
 ## How to read this file
 
@@ -73,7 +75,7 @@ the Burgers driver reproduces §4.1.1's model (549,569 parameters) and writes th
 layout for all four solvers; seconds per step measured for each; the plot and plateau
 example reads both code bases.
 
-- [ ] **CP0.1 Their environment.** `tools/petscml/`: a locked environment (D2) with
+- [x] **CP0.1 Their environment.** (Plan and run record `docs/replication/tasks/CP0.1.md`; `tools/petscml/README.md`.) `tools/petscml/`: a locked environment (D2) with
   PETScML at its latest commit (`gitlab.com/stefanozampini/petscml`, installed, not
   vendored), petsc4py, JAX with CUDA, DM-Haiku, Optax and PyTorch; its own `LICENSE`
   (GPL-3.0) and a `README.md` (versions, setup, how to run), as `tools/parity/`. Installed
