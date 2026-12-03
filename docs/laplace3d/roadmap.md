@@ -25,7 +25,9 @@ CL4.3 (`train_poisson3d` on `examples/train/common.rs`, the commit read first; o
 evaluation record; `poisson_matrix` refuses a 3D run; 2026-12-02, `results/cl4-3.md`).
 CL5.1a (the Laplace face data on stream 4 and their exact harmonic extension, u = g on ∂Ω to
 1.1e-15, harmonic to the D² floor; ε_K of u 2.3e-4 at n = 65; 2026-12-02, `results/cl5-1a.md`).
-Next: CL5.1b.
+CL5.1b (`CollocationSolver3d::solve_laplace`, the discrete lifting; the f64 floor from n = 33
+for K ≤ (n − 1)/4, 3.2e-8 at n = 65 and the production K = 32; 2026-12-03, `results/cl5-1b.md`).
+Next: CL5.1c (its labels: CL5.1b's Q1 to the author).
 
 ## How to read this file
 
@@ -274,7 +276,8 @@ CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning 
   extension (proposal §3.4), the ε_K table. *Done when:* the extension is harmonic and
   equals g on ∂Ω to the f64 floor; ε_K measured per K. *Needs:* L4, D7, CL4.3 (the
   author's condition on the L4 gate's sign-off).
-- [ ] **CL5.1b Discrete-lifting solver.** A3 with the boundary columns moved to the
+- [x] **CL5.1b Discrete-lifting solver.** (2026-12-03, plan `tasks/CL5.1b.md`, measurements
+  `results/cl5-1b.md`) A3 with the boundary columns moved to the
   right-hand side. *Done when:* CL5.1a's closed form reached to the f64 floor from n = 33.
   *Needs:* CL5.1a.
 - [ ] **CL5.1c Laplace datasets and loader.** Generation, label check against CL5.1a,
@@ -282,7 +285,8 @@ CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning 
   boundary norm relative to ‖g‖ in CONVENTIONS (a version bump, the author's sign-off).
   Built on CL3.6's single split and set types. The same CONVENTIONS change records
   `laplace3d`'s face order and face-major draw order (CL5.1a review F3), now only in its
-  doc comments. *Needs:* CL5.1b, CL3.6, D6.
+  doc comments. Labels and their check (CL5.1b Q1): A3 with the lifting is 3.2e-8 from the
+  closed form at n = 65, K = 32, not the 1e-12 of Poisson's check. *Needs:* CL5.1b, CL3.6, D6.
 - [ ] **CL5.1d Laplace training and prediction.** The Laplace errors with the ‖g‖ boundary
   norm, reusing `train_poisson3d` / `predict_poisson3d`'s bodies (after CL4.3) rather than
   copying them. *Done when:* a short n = 33 run on the Mac is evaluated. *Needs:* CL5.1c,

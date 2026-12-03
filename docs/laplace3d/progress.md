@@ -590,3 +590,22 @@ template:
 - Follow-ups: CL5.1c's roadmap line (F3: the face order and draw order in its CONVENTIONS
   change). For CL5.1c also: ε_K of g at n = 33 is above 5e-3 (u's is within it); n = 33 is
   for tests and Mac runs only.
+
+## 2026-12-03: CL5.1b Discrete-lifting solver
+- Done: `CollocationSolver3d::solve_laplace` (`pde/poisson/collocation`): g read on the six
+  faces, the boundary columns of D² at the interior rows (a private field, built in `new`)
+  moved to the right-hand side, the interior solved by A3's unchanged `solve`; the faces
+  returned bit for bit. Plan `docs/laplace3d/tasks/CL5.1b.md`, measurements
+  `docs/laplace3d/results/cl5-1b.md`.
+- Tests: `solver_3d_laplace_closed_form_reaches_floor` (CL5.1a's closed form, interior
+  zeroed: ≤ 1e-12 max and CC L² from n = 33 for K ≤ (n − 1)/4; 3.2e-8 ≤ 1e-7 at n = 65,
+  K = 32; decay in n), `solver_3d_laplace_keeps_boundary`,
+  `solver_3d_laplace_residual_at_round_off` (≤ 1.5e-16 scaled), the wrong-shape panic.
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, datagen clippy,
+  `cargo doc` (with and without `datagen`), `cargo test` (676 passed), `cargo test --features
+  datagen` (779 passed). Not run: metal, `gpu_parity` (no backend code).
+- Decisions: none taken; Q1 (CL5.1c's labels: closed form or A3) put to the author.
+- Review: see the PR.
+- 2D: not touched (`CollocationSolver` unedited; A3's `solve` and `solve_full` unedited, so
+  the 3D Poisson labels are unchanged; the existing tests unedited).
+- Follow-ups: CL5.1c's roadmap line (Q1, the label tolerance).
