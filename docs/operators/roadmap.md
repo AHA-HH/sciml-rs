@@ -372,7 +372,9 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     by the gradient criterion or the loss gap) and `IncrementalDataProcessor` (resolution
     schedule), on `SpectralConv::with_modes`. *Done when:* the mode and resolution
     schedules match 2.0.0's on a fixed sequence of losses and gradients; default training
-    unchanged bit for bit. *Needs:* CM0.3, CM1.2.
+    unchanged bit for bit. *Needs:* CM0.3, CM1.2. Split 2026-12-03 (plan
+    `docs/operators/tasks/CM1.7c.md`): this task the two schedules and
+    `FNO::with_layer_modes`, the trainer wiring CM1.7f.
   - [x] **CM1.7d Multigrid patching.** `MultigridPatching2D` (`make_patches`, stitching,
     levels, padding fraction) and `MGPatchingDataProcessor`. *Done when:* patching and
     stitching match 2.0.0 fixtures within D3. *Needs:* CM0.5. Done 2026-12-03: plan
@@ -381,6 +383,13 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     processor has no normalisers (question 1 of its PR) and is not wired into the trainer:
     wiring it, with 2.0.0's `patching_transforms.py`, waits for a task that may change
     `training/`.
+  - [ ] **CM1.7f Incremental training.** CM1.7c's schedules in `training_loop`: a
+    `TrainingConfig` option (`None` today's training), the mode schedule after each epoch
+    on an FNO, the resolution schedule on each training batch, both schedules' state in
+    checkpoints and `--resume`, and the option in the training examples. *Done when:* an
+    incremental run trains, its modes and resolutions per epoch those of CM1.7c's schedules
+    on the run's losses and weights, a resumed run continues them; default training
+    unchanged bit for bit. *Needs:* CM1.7c.
   - [ ] **CM1.7e Mixed precision.** `Trainer(mixed_precision=True)` and
     `fno_block_precision` (`half`, `mixed`). First a spike on Burn's f16/bf16 on Flex,
     metal and cuda. *Done when:* the spike's report, and if half precision works, the
