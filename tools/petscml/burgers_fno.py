@@ -506,6 +506,12 @@ def build_second_order(pl, args, model_def, xtr, ytr):
     settings = {'max_steps': args.steps, 'petsc_options': opts}
 
     if kind == 'tao':
+        # PETScML's setMaximumFunctionEvaluations(-1) meant "unlimited" up to PETSc 3.21; since
+        # 3.22, -1 is PETSC_DETERMINE, blmvm's default 4,000, which stopped CP1.1's first L-BFGS
+        # run at step 1,918. Any other negative is PETSC_UNLIMITED (-3), as in their PETSc.
+        solver.tao.setMaximumFunctionEvaluations(-3)
+        settings['tao_max_funcs'] = 'unlimited (-3; PETScML asks -1, unlimited in PETSc 3.21)'
+        assert solver.tao.getMaximumFunctionEvaluations() < 0
 
         def lbfgs_info():
             _its, _f, _gnorm, _cnorm, step, _reason = solver.tao.getSolutionStatus()
