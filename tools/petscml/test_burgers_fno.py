@@ -196,12 +196,22 @@ def test_oracle_calls_by_petscmls_rule():
 def test_exact_hessian_products_cost_four_oracle_calls():
     raw = {'o': 2, 'g': 1, 'h': 7}
     assert bf.oracle_calls(raw, 1.0) == 2 + 2 + 7 * 2
-    assert bf.oracle_calls(raw, 1.0, exact_hessian=True) == 2 + 2 + 7 * 4
+    assert bf.oracle_calls(raw, 1.0, bf.EXACT_PRODUCT) == 2 + 2 + 7 * 4
     assert bf.passes(raw) == {'forward_passes': 2 + 1 + 14, 'backward_passes': 1 + 7}
-    assert bf.passes(raw, exact_hessian=True) == {
+    assert bf.passes(raw, bf.EXACT_PRODUCT) == {
         'forward_passes': 2 + 1 + 14,
         'backward_passes': 1 + 14,
     }
+
+
+def test_oracle_rule_text():
+    # the existing solvers' train_cfg.json text, unchanged since CP0.2
+    assert bf.oracle_rule() == 'objective 1, gradient 2, GN product 2, x B/N'
+    assert bf.oracle_rule(bf.EXACT_PRODUCT) == (
+        'objective 1, gradient 2, exact Hessian product 4, x B/N'
+    )
+    assert bf.SECOND_ORDER['ls-h'] == ('ls', bf.EXACT_PRODUCT)
+    assert all(bf.SECOND_ORDER[s][1] is bf.GN_PRODUCT for s in ('tr-gn', 'ls-gn', 'l-bfgs'))
 
 
 def test_ls_h_is_a_solver():
@@ -215,7 +225,7 @@ def _read_csv(path):
         return list(csv.DictReader(f))
 
 
-def _fake_run(root, fraction, steps_per_epoch, n_steps, exact_hessian=False):
+def _fake_run(root, fraction, steps_per_epoch, n_steps, product=bf.GN_PRODUCT):
     """A run through `Monitor` with made-up solver values: what the PETSc monitor feeds it."""
     writer = bf.RunWriter(root / 'fake', {'solver': 'fake'})
     t = iter(float(k) for k in range(1000))
@@ -234,7 +244,7 @@ def _fake_run(root, fraction, steps_per_epoch, n_steps, exact_hessian=False):
         fraction=fraction,
         steps_per_epoch=steps_per_epoch,
         clock=lambda: next(t),
-        exact_hessian=exact_hessian,
+        product=product,
     )
     log = {'o': {}, 'g': {}, 'h': {}}
     for it in range(n_steps + 1):
@@ -289,7 +299,7 @@ def test_run_writer_columns_and_rows(tmp_path):
 
 
 def test_monitor_books_exact_hessian_products_at_four(tmp_path):
-    path = _fake_run(tmp_path, fraction=1.0, steps_per_epoch=1, n_steps=3, exact_hessian=True)
+    path = _fake_run(tmp_path, fraction=1.0, steps_per_epoch=1, n_steps=3, product=bf.EXACT_PRODUCT)
     steps = _read_csv(path / 'steps.csv')
     assert [float(r['oracle_calls']) for r in steps] == [2 + 2 + 20] * 3
     costs = json.loads((path / 'costs.json').read_text())

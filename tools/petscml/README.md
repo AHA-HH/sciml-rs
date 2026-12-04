@@ -102,11 +102,12 @@ CP1.1's full runs at the published setting are the same script with D5's caps
 the exact commands in `docs/replication/tasks/CP1.1.md`).
 
 Seconds per step are `costs.json`'s `seconds_per_step` (the mean over steps after the first,
-which includes JIT compilation). For `tr-gn` and `ls-gn` a step's time also includes one
-full-batch objective evaluation that PETScML's SNES monitor wrapper makes for the monitor
-(not counted as an oracle call); `l-bfgs` and `ref` get theirs from the solver.
-Oracle calls weight an exact Hessian product (`ls-h`) 4, as the paper's §4, and its passes
-2 forward + 2 backward. Oracle calls, and the passes in `costs.json`, follow PETScML's own log: the first row also
+which includes JIT compilation). For `tr-gn`, `ls-gn` and `ls-h` a step's time also
+includes one full-batch objective evaluation that PETScML's SNES monitor wrapper makes for
+the monitor (not counted as an oracle call); `l-bfgs` and `ref` get theirs from the solver.
+Oracle calls, and the passes in `costs.json`, follow PETScML's own log, weighted by the
+paper's §4 (a Gauss–Newton product 2 oracle calls, 2 forward + 1 backward passes; an exact
+Hessian product, `ls-h`, 4 calls, 2 + 2 passes): the first row also
 holds the evaluation at the initial parameters, and REF's count leaves out the gradient the
 Optax wrapper recomputes after each batch change, which their log does not book (so REF's
 real gradient work is about twice its booked count).
