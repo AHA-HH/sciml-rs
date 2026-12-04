@@ -13,13 +13,17 @@ use std::path::Path;
 
 use burn::config::Config;
 
-use super::{COSTS, GN_STEPS_CSV, LBFGS_STEPS_CSV, METRICS_CSV, RunDir, STEPS_CSV};
+use super::{
+    COSTS, GN_STEPS_CSV, INITIAL_JSON, LBFGS_STEPS_CSV, METRICS_CSV, RunDir, STEPS_CSV, TRAIN_CFG,
+};
 
-/// A run's state at the end of one epoch; the counts and the time are cumulative.
+/// A run's state at the end of one epoch, or before its first step (the initial point,
+/// replication CP0.4); the counts and the time are cumulative.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CurvePoint {
-    /// Zero-based epoch.
-    pub epoch: usize,
+    /// Epochs completed: the zero-based epoch + 1, or 0 at the initial point (0 steps,
+    /// oracle calls and seconds too).
+    pub epochs: usize,
     /// Optimiser steps since the run's start.
     pub steps: usize,
     /// Oracle calls since the run's start, by PETScML's rule (the module docs).
@@ -32,7 +36,41 @@ pub struct CurvePoint {
     pub test_metric: f64,
 }
 
+/// A run's state at its initial parameters, before the first step (replication CP0.4): the
+/// shared layout's `train_cfg.json` `initial` (other keys there ignored), and our runs'
+/// `initial.json` ([`RunDir::save_initial`]).
+#[derive(Config, Debug, PartialEq)]
+pub struct InitialPoint {
+    /// The training loss, PETScML's eq. 6; `None` in our runs (our loss is the MSE).
+    pub train_loss: Option<f64>,
+    /// The test metric, mean relative L² (eq. 7).
+    pub test_metric: f64,
+}
+
+impl From<InitialPoint> for CurvePoint {
+    fn from(p: InitialPoint) -> Self {
+        CurvePoint {
+            epochs: 0,
+            steps: 0,
+            oracle_calls: 0.0,
+            time_s: 0.0,
+            loss: p.train_loss,
+            test_metric: p.test_metric,
+        }
+    }
+}
+
+/// The keys of a shared layout's `train_cfg.json` this reader uses.
+#[derive(Config, Debug)]
+struct SharedTrainConfig {
+    initial: Option<InitialPoint>,
+}
+
 /// A run's curve and costs, from either layout.
+///
+/// The first point is the initial one (0 epochs) where the run records it: the shared
+/// layout's `train_cfg.json` `initial`, our `initial.json`; runs without it start at their
+/// first epoch.
 ///
 /// **The shared layout** (`docs/replication/roadmap.md`), a run with `steps.csv`, as
 /// `tools/petscml/` writes it:
@@ -54,7 +92,7 @@ pub struct CurvePoint {
 /// evenly. L-BFGS runs are refused: their oracle count is not defined yet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunCurve {
-    /// One point per epoch, in order.
+    /// The initial point, if recorded, then one point per epoch, in order.
     pub points: Vec<CurvePoint>,
     /// `costs.json`'s training time, if recorded.
     pub training_time_s: Option<f64>,
@@ -136,17 +174,32 @@ impl RunDir {
     /// has `steps.csv`, else from our files (the layouts in [`RunCurve`]'s docs).
     ///
     /// # Errors
-    /// A missing or malformed file; an empty required field or an epoch that is not a
+    /// A missing or malformed file (`initial.json` and, for the shared layout,
+    /// `train_cfg.json` only if present); an empty required field or an epoch that is not a
     /// whole number; a shared run whose `steps.csv` and `metrics.csv` epochs differ; an
     /// L-BFGS run; one of our
     /// runs with Adam epochs but no `optimisation_steps` in `costs.json`, or an epoch
     /// without `epoch_time_s`.
     pub fn curve(&self) -> Result<RunCurve, Box<dyn Error>> {
-        if self.path.join(STEPS_CSV).exists() {
-            self.shared_curve()
+        let (mut curve, initial) = if self.path.join(STEPS_CSV).exists() {
+            let cfg: Option<SharedTrainConfig> = self.optional_config(TRAIN_CFG)?;
+            (self.shared_curve()?, cfg.and_then(|c| c.initial))
         } else {
-            self.our_curve()
+            (self.our_curve()?, self.optional_config(INITIAL_JSON)?)
+        };
+        if let Some(p) = initial {
+            curve.points.insert(0, p.into());
         }
+        Ok(curve)
+    }
+
+    /// Writes `initial.json`, the run's state before its first step (replication CP0.4),
+    /// replacing it if present.
+    ///
+    /// # Errors
+    /// If the file can't be written.
+    pub fn save_initial(&self, initial: &InitialPoint) -> io::Result<()> {
+        initial.save(self.path.join(INITIAL_JSON))
     }
 
     fn shared_curve(&self) -> Result<RunCurve, Box<dyn Error>> {
@@ -175,7 +228,7 @@ impl RunDir {
             oracle_calls += o;
             time_s += required(row[3], "epoch_time_s", &path)?;
             points.push(CurvePoint {
-                epoch,
+                epochs: epoch + 1,
                 steps,
                 oracle_calls,
                 time_s,
@@ -189,11 +242,7 @@ impl RunDir {
                 steps_path.display()
             )));
         }
-        let costs: Option<SharedCosts> = if self.path.join(COSTS).exists() {
-            Some(self.load_config(COSTS)?)
-        } else {
-            None
-        };
+        let costs: Option<SharedCosts> = self.optional_config(COSTS)?;
         Ok(RunCurve {
             points,
             training_time_s: costs.as_ref().and_then(|c| c.training_time_s),
@@ -274,7 +323,7 @@ impl RunDir {
                 ))
             })?;
             points.push(CurvePoint {
-                epoch: m.epoch,
+                epochs: m.epoch + 1,
                 steps: gn_done + adam_done * adam_steps / adam_epochs.max(1),
                 oracle_calls,
                 time_s,
@@ -311,7 +360,7 @@ mod tests {
         test_metric: f64,
     ) -> CurvePoint {
         CurvePoint {
-            epoch,
+            epochs: epoch + 1,
             steps,
             oracle_calls,
             time_s,
@@ -336,6 +385,52 @@ mod tests {
         assert_eq!(c.passes, Some((30, 12)));
     }
 
+    // the shared fixture with `train_cfg.json`'s `initial` first, at 0 steps, calls and time
+    #[test]
+    fn reads_the_shared_initial_point() {
+        let c = fixture("shared_initial");
+        assert_eq!(c.points[0], initial(Some(1.06), 1.03));
+        assert_eq!(c.points[1..], fixture("shared").points[..]);
+    }
+
+    // `initial.json` before our epochs, without a loss (ours is not eq. 6)
+    #[test]
+    fn reads_our_initial_point() {
+        let c = fixture("ours_gn_initial");
+        assert_eq!(c.points[0], initial(None, 1.02));
+        assert_eq!(c.points[1..], fixture("ours_gn").points[..]);
+    }
+
+    #[test]
+    fn runs_without_the_file_have_no_initial_point() {
+        for name in ["shared", "ours_gn", "ours_adam"] {
+            assert!(fixture(name).points.iter().all(|p| p.epochs > 0));
+        }
+    }
+
+    fn initial(loss: Option<f64>, test_metric: f64) -> CurvePoint {
+        CurvePoint {
+            epochs: 0,
+            steps: 0,
+            oracle_calls: 0.0,
+            time_s: 0.0,
+            loss,
+            test_metric,
+        }
+    }
+
+    #[test]
+    fn save_initial_round_trips() {
+        let dir = std::env::temp_dir().join(format!("sciml_rs_initial_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let run = RunDir::open(&dir).unwrap();
+        run.save_initial(&InitialPoint::new(0.75)).unwrap();
+        let read = InitialPoint::load(dir.join(INITIAL_JSON));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(CurvePoint::from(read.unwrap()), initial(None, 0.75));
+    }
+
     // epoch 0: B/N = 1/2, (11 − 1 adjoint) + 7 backward → 2 · 17 / 2 = 17; epoch 1: 2 · 5
     #[test]
     fn reads_our_gauss_newton_run() {
@@ -347,7 +442,7 @@ mod tests {
         ];
         assert_eq!(c.points.len(), 2);
         for (p, e) in c.points.iter().zip(&expected) {
-            assert_eq!((p.epoch, p.steps), (e.epoch, e.steps));
+            assert_eq!((p.epochs, p.steps), (e.epochs, e.steps));
             assert!(close(p.oracle_calls, e.oracle_calls) && close(p.time_s, e.time_s));
             assert!(close(p.loss.unwrap(), e.loss.unwrap()));
             assert!(close(p.test_metric, e.test_metric));

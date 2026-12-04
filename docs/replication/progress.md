@@ -105,3 +105,38 @@ template:
 - Existing outputs: not touched (no Rust, no existing file changed outside the docs).
 - Follow-ups: TR-GN's radius δ and CG values on Cauchy-point steps, first in CP2.2's line;
   CP0.4, the initial point (proposed); the D6 email asks the authors about GELU.
+
+## 2026-12-04: CP0.4a The reader (the initial point)
+- Done: `RunCurve` starts at the run's state before its first step where the run records
+  it: the shared layout's `train_cfg.json` `initial`, our new optional `initial.json`
+  (`InitialPoint`, `RunDir::save_initial`, the writer CP0.4b calls). `CurvePoint::epoch`
+  became `epochs` (completed, 0 at the initial point). `replication_plots`: the plateau,
+  the table's best count the point, the table's epochs do not, the plots (log–log, as
+  CP0.3) leave it out; legends keep their underscores. Plan `docs/replication/tasks/CP0.4.md`.
+  CP0.2's VM runs now plateau from step 0 (initial test metric 1.026): TR-GN 3 steps,
+  LS-GN 2, L-BFGS 4, REF 50 (one epoch).
+- Tests: the reader on the fixtures with (`shared_initial`, `ours_gn_initial`) and without
+  the point, the writer's round trip; the plateau of a run starting at 1.03 (3 steps from
+  step 0); the table row of a run with and without the point.
+- Checks: ran fmt, clippy (lib, examples, all targets), `cargo doc`, `cargo test
+  --no-fail-fast` (718 passed, 0 failed); `fno_bit_identity` (release) dumps `cmp`-equal to
+  `main`'s (4 of 4). CP0.3's table regenerated from CO1.3's four runs: byte for byte
+  `docs/replication/results/CP0.3.md`'s. No datagen, metal or VM check needed (no tensor
+  or gated code). One run of the full suite under a parallel release build failed
+  `training::lbfgs::tests::strong_wolfe_converges_on_a_small_problem` (untouched here); it
+  passed alone three times and in the rerun.
+- Decisions: CP0.4 signed off 2026-12-04 (the author; roadmap); split into CP0.4a and
+  CP0.4b by the author's sequencing. Signed off 2026-12-04 on the PR (the author): "keep log-log x
+  axes (as Fig. 1) …; the initial point goes into the plateau statistic and the table
+  only, not as a forced linear axis" (a first version had linear x; reverted).
+- Review: plan review PASS (advisories: docs wording, the new error path documented, the
+  test-only method removed; all fixed); code quality APPROVE with findings (`epochs`
+  completed instead of an `Option`, `optional_config` beside `load_config`, stale docs,
+  test helper; all fixed; its point on linear x settled by the sign-off).
+- Existing outputs: not touched (no writer changed; `artifacts()` unchanged; runs without
+  the file read as before; the plots as CP0.3's but for the legends' underscores).
+- Follow-ups: CP0.4b (its roadmap line). A flaky test outside this objective:
+  `training::lbfgs::tests::strong_wolfe_converges_on_a_small_problem` (optimisers CO2.1)
+  failed once in `cargo test` while a release build ran in parallel; it passed alone three
+  times and in the full rerun. For the optimisers objective to look at (the cause is not
+  checked).
