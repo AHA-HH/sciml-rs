@@ -336,7 +336,8 @@ left it. Log and the four runs: `~/Code/sciml-rs/runs/vm-cm1-8b/` on the Mac.
 ## Pending runs
 
 CM1.8b: step 1 (setup and smoke) done 2026-12-03; step 3, the queue, on the author's go of
-2026-12-04, started by the orchestrator; step 4 (scoring) waits for its own go.
+2026-12-04, started by the orchestrator at 09:31 (VM time; crate arm A seed 42, epochs 2–5:
+5.94, 5.93, 6.01, 6.06 s); step 4 (scoring) waits for its own go.
 VM worktree `~/sciml-rs-wt/cm1-8b`, tmux sessions `cm1-8b` (the queue) and `cm1-8b-dmon`,
 logs `~/sciml-rs/logs/cm1-8b{,-dmon,-score}.log`, table `~/sciml-rs/logs/cm1-8b-table.md`.
 They decide the parity verdict per arm (decision 2).
