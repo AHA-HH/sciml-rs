@@ -2,13 +2,14 @@
 //!
 //! One file, little-endian: the magic `SCIMLCK1`, then `next_epoch`, `resumes` (u64) and
 //! `training_time_s` (f64), then three length-prefixed (u64) Burnpack blobs: the model
-//! weights, the optimiser record and the scheduler record. A Gauss–Newton run (Phase 10
-//! T3) appends a fourth length-prefixed blob, its optimiser state
-//! ([`GaussNewtonState::to_bytes`]); an Adam checkpoint has none, so files written before
-//! T3 decode unchanged. An L-BFGS run (optimisers CO2.1) writes that fourth blob empty and a
-//! fifth, its optimiser record (`LBFGS::to_record`'s Burnpack bytes); a Gauss–Newton state
-//! is never empty, so the two stay apart. A short or overlong file is an error, never a
-//! panic.
+//! weights, the optimiser record and the scheduler record. Then an optional tail of up to
+//! three length-prefixed blobs, [`CheckpointExtras`] in order: a Gauss–Newton run's state
+//! (Phase 10 T3, [`GaussNewtonState::to_bytes`]), an L-BFGS run's record (optimisers CO2.1,
+//! `LBFGS::to_record`'s Burnpack bytes), an incremental run's schedules (library CM1.7f,
+//! [`IncrementalState::to_bytes`]). Trailing absent ones are left out and an earlier absent
+//! one is written empty (none of the three is ever empty), so an Adam checkpoint has no tail
+//! and files written before each section decode unchanged. A short or overlong file is an
+//! error, never a panic.
 
 use std::error::Error;
 use std::io;
@@ -21,7 +22,10 @@ use burn::{
     tensor::{Bytes, Device},
 };
 
-use crate::neural_operators::{models::operator::Operator, optim::gauss_newton::GaussNewtonState};
+use crate::neural_operators::{
+    models::operator::Operator, optim::gauss_newton::GaussNewtonState,
+    training::incremental::IncrementalState,
+};
 
 const MAGIC: &[u8; 8] = b"SCIMLCK1";
 
@@ -54,6 +58,19 @@ pub struct OperatorCheckpoint<M> {
     pub gn: Option<GaussNewtonState>,
     /// The L-BFGS record of an L-BFGS run (`LBFGS::load_record` takes it), else `None`.
     pub lbfgs: Option<OptimizerRecord>,
+    /// The schedules of an incremental run (library CM1.7f), else `None`.
+    pub incremental: Option<IncrementalState>,
+}
+
+/// The optional sections of a checkpoint, each `None` for a run without it.
+#[derive(Clone, Copy, Default)]
+pub struct CheckpointExtras<'a> {
+    /// A Gauss–Newton run's state (Phase 10 T3).
+    pub gn: Option<&'a GaussNewtonState>,
+    /// An L-BFGS run's optimiser (optimisers CO2.1).
+    pub lbfgs: Option<&'a LBFGS>,
+    /// An incremental run's schedules (library CM1.7f).
+    pub incremental: Option<&'a IncrementalState>,
 }
 
 /// Encodes a checkpoint as the bytes of `checkpoint.bin`.
@@ -62,8 +79,7 @@ pub(super) fn encode(
     model: &impl Module,
     optim: OptimizerRecord,
     scheduler: LrSchedulerRecord,
-    gn: Option<&GaussNewtonState>,
-    lbfgs: Option<&LBFGS>,
+    extras: CheckpointExtras<'_>,
 ) -> Result<Vec<u8>, Box<dyn Error>> {
     let mut store = BurnpackStore::from_bytes(None);
     model.save_into(&mut store)?;
@@ -77,20 +93,26 @@ pub(super) fn encode(
     out.extend_from_slice(&(state.next_epoch as u64).to_le_bytes());
     out.extend_from_slice(&(state.resumes as u64).to_le_bytes());
     out.extend_from_slice(&state.training_time_s.to_le_bytes());
-    let gn = gn.map(GaussNewtonState::to_bytes);
-    // decode tells an L-BFGS checkpoint by its empty fourth blob
+    let mut tail = vec![
+        extras.gn.map(GaussNewtonState::to_bytes),
+        extras
+            .lbfgs
+            .map(|l| l.into_bytes().map(|b| b.to_vec()))
+            .transpose()?,
+        extras.incremental.map(IncrementalState::to_bytes),
+    ];
+    // decode reads an empty blob as an absent section
     assert!(
-        gn.as_ref().is_none_or(|b| !b.is_empty()),
-        "a Gauss-Newton state is never empty (it starts with its magic)"
+        tail.iter().flatten().all(|b| !b.is_empty()),
+        "a checkpoint section is never empty"
     );
-    let lbfgs = lbfgs.map(LBFGS::into_bytes).transpose()?;
-    // an L-BFGS run's fourth (Gauss-Newton) blob is empty
-    let gn = gn.or_else(|| lbfgs.as_ref().map(|_| Vec::new()));
+    while tail.last().is_some_and(Option::is_none) {
+        tail.pop();
+    }
     let blobs = blobs
         .iter()
         .map(|b| &b[..])
-        .chain(gn.as_deref())
-        .chain(lbfgs.as_deref());
+        .chain(tail.iter().map(|b| b.as_deref().unwrap_or_default()));
     for blob in blobs {
         out.extend_from_slice(&(blob.len() as u64).to_le_bytes());
         out.extend_from_slice(blob);
@@ -123,19 +145,23 @@ pub(super) fn decode<M: Operator>(
         Ok(Bytes::from_bytes_vec(take(rest, len)?.to_vec()))
     };
     let (weights, optim, scheduler) = (blob(&mut rest)?, blob(&mut rest)?, blob(&mut rest)?);
-    let (mut gn, mut lbfgs) = (None, None);
-    if !rest.is_empty() {
+    // the optional tail: Gauss-Newton, L-BFGS, incremental; an empty blob is absent
+    let mut tail = Vec::new();
+    while !rest.is_empty() && tail.len() < 3 {
         let len = read_u64(&mut rest)? as usize;
-        let state = take(&mut rest, len)?;
-        if len == 0 {
-            lbfgs = Some(OptimizerRecord::from_bytes(blob(&mut rest)?)?);
-        } else {
-            gn = Some(GaussNewtonState::from_bytes(state, device)?);
-        }
-        if !rest.is_empty() {
-            return Err(invalid("trailing bytes after the checkpoint").into());
-        }
+        tail.push(Some(take(&mut rest, len)?).filter(|b| !b.is_empty()));
     }
+    if !rest.is_empty() {
+        return Err(invalid("trailing bytes after the checkpoint").into());
+    }
+    tail.resize(3, None);
+    let gn = tail[0]
+        .map(|b| GaussNewtonState::from_bytes(b, device))
+        .transpose()?;
+    let lbfgs = tail[1]
+        .map(|b| OptimizerRecord::from_bytes(Bytes::from_bytes_vec(b.to_vec())))
+        .transpose()?;
+    let incremental = tail[2].map(IncrementalState::from_bytes).transpose()?;
 
     let mut model = M::init(model_cfg, device);
     model.load_from(&mut BurnpackStore::from_bytes(Some(weights)))?;
@@ -146,6 +172,7 @@ pub(super) fn decode<M: Operator>(
         scheduler: LrSchedulerRecord::from_bytes(scheduler)?,
         gn,
         lbfgs,
+        incremental,
     })
 }
 
@@ -166,4 +193,73 @@ fn take<'a>(rest: &mut &'a [u8], n: usize) -> io::Result<&'a [u8]> {
 fn read_u64(rest: &mut &[u8]) -> io::Result<u64> {
     let bytes = take(rest, 8)?;
     Ok(u64::from_le_bytes(bytes.try_into().expect("8 bytes")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::neural_operators::{
+        models::fno::{FNO, FNOConfig},
+        training::incremental::{IncrementalAlgorithm, IncrementalModes, IncrementalResolution},
+    };
+    use burn::{
+        lr_scheduler::cosine::CosineAnnealingLrSchedulerConfig,
+        optim::{AdamConfig, LBFGSConfig, ModuleOptimizer},
+    };
+
+    /// Library CM1.7f: an incremental run's schedules round-trip, alone and after an
+    /// L-BFGS record; a checkpoint without them reads `None`, and its bytes end where an
+    /// Adam checkpoint's did (no tail).
+    #[test]
+    fn incremental_state_round_trips() {
+        let device = Device::default();
+        let cfg = FNOConfig::new(vec![3, 3], 1, 1)
+            .with_hidden_channels(4)
+            .with_n_layers(1);
+        let model: FNO<4> = cfg.init::<4>(&device);
+        let optim: ModuleOptimizer = AdamConfig::new().init();
+        let scheduler = CosineAnnealingLrSchedulerConfig::new(1e-3, 10)
+            .init()
+            .unwrap();
+        let mut modes = IncrementalModes::new(IncrementalAlgorithm::loss_gap(), &[4, 4], &[6, 6]);
+        modes.update_host(0.5, &[]);
+        let mut resolution = IncrementalResolution::new(&[2, 1], 16, &[1, 2], 1);
+        resolution.step(1);
+        let mut incremental = IncrementalState::default();
+        incremental.modes = Some(modes);
+        incremental.resolution = Some(resolution);
+        let lbfgs = LBFGSConfig::new().init();
+        let bytes = |extras| {
+            encode(
+                &CheckpointState::default(),
+                &model,
+                optim.to_record(),
+                scheduler.to_record(),
+                extras,
+            )
+            .unwrap()
+        };
+        let read = |b: &[u8]| decode::<FNO<4>>(b, &cfg, &device).unwrap();
+
+        for lbfgs in [None, Some(&lbfgs)] {
+            let ck = read(&bytes(CheckpointExtras {
+                lbfgs,
+                incremental: Some(&incremental),
+                ..Default::default()
+            }));
+            assert!(ck.gn.is_none());
+            assert_eq!(ck.lbfgs.is_some(), lbfgs.is_some());
+            let state = ck.incremental.expect("the schedules");
+            assert_eq!(state.to_bytes(), incremental.to_bytes());
+        }
+        let adam = bytes(CheckpointExtras::default());
+        assert!(read(&adam).incremental.is_none());
+        let with = bytes(CheckpointExtras {
+            incremental: Some(&incremental),
+            ..Default::default()
+        });
+        // two empty sections, then the schedules, after the same three records
+        let tail = 8 + 8 + 8 + incremental.to_bytes().len();
+        assert_eq!(with.len(), adam.len() + tail);
+    }
 }

@@ -37,7 +37,7 @@ mod gn_steps;
 mod lbfgs_steps;
 mod plots;
 
-pub use checkpoint::{CheckpointState, OperatorCheckpoint};
+pub use checkpoint::{CheckpointExtras, CheckpointState, OperatorCheckpoint};
 pub use costs::RunCosts;
 pub use curve::{CurvePoint, InitialPoint, RunCurve};
 pub use gn_steps::{GnPasses, GnStepRecord};
@@ -51,7 +51,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use burn::{
     config::Config,
     module::Module,
-    optim::{LBFGS, ModuleOptimizer, lr_scheduler::module_lr_scheduler::ModuleLrScheduler},
+    optim::{ModuleOptimizer, lr_scheduler::module_lr_scheduler::ModuleLrScheduler},
     store::{BurnpackStore, ModuleSnapshot},
     tensor::Device,
 };
@@ -67,7 +67,6 @@ use crate::neural_operators::{
         operator::Operator,
         registry::{KindField, ModelConfig, OperatorConfig, Tagged},
     },
-    optim::gauss_newton::GaussNewtonState,
     training::config::TrainingConfig,
 };
 
@@ -499,53 +498,29 @@ impl RunDir {
         optim: &ModuleOptimizer,
         scheduler: &ModuleLrScheduler,
     ) -> Result<(), Box<dyn Error>> {
-        self.save_checkpoint_gn(state, model, optim, scheduler, None)
+        self.save_checkpoint_with(state, model, optim, scheduler, CheckpointExtras::default())
     }
 
-    /// [`save_checkpoint`](Self::save_checkpoint) with the Gauss–Newton state of a
-    /// Gauss–Newton run, if `gn` is given, as the checkpoint's optional fourth section.
+    /// [`save_checkpoint`](Self::save_checkpoint) with a run's optional sections: the
+    /// Gauss–Newton state (Phase 10 T3), the L-BFGS record (optimisers CO2.1), the
+    /// incremental schedules (library CM1.7f).
     ///
     /// # Errors
     /// As [`save_checkpoint`](Self::save_checkpoint).
-    pub fn save_checkpoint_gn(
+    pub fn save_checkpoint_with(
         &self,
         state: &CheckpointState,
         model: &impl Module,
         optim: &ModuleOptimizer,
         scheduler: &ModuleLrScheduler,
-        gn: Option<&GaussNewtonState>,
+        extras: CheckpointExtras<'_>,
     ) -> Result<(), Box<dyn Error>> {
         let bytes = checkpoint::encode(
             state,
             model,
             optim.to_record(),
             scheduler.to_record(),
-            gn,
-            None,
-        )?;
-        self.write_checkpoint(&bytes)
-    }
-
-    /// [`save_checkpoint`](Self::save_checkpoint) with the L-BFGS state of an L-BFGS run
-    /// (optimisers CO2.1), the checkpoint's fifth section after an empty fourth.
-    ///
-    /// # Errors
-    /// As [`save_checkpoint`](Self::save_checkpoint).
-    pub fn save_checkpoint_lbfgs(
-        &self,
-        state: &CheckpointState,
-        model: &impl Module,
-        optim: &ModuleOptimizer,
-        scheduler: &ModuleLrScheduler,
-        lbfgs: &LBFGS,
-    ) -> Result<(), Box<dyn Error>> {
-        let bytes = checkpoint::encode(
-            state,
-            model,
-            optim.to_record(),
-            scheduler.to_record(),
-            None,
-            Some(lbfgs),
+            extras,
         )?;
         self.write_checkpoint(&bytes)
     }

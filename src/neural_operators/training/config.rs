@@ -2,8 +2,9 @@
 
 use burn::{config::Config, optim::LBFGSConfig};
 
-use crate::neural_operators::optim::{
-    adamw::NeuralopAdamWConfig, gauss_newton::GaussNewtonConfig, soap::SoapConfig,
+use crate::neural_operators::{
+    optim::{adamw::NeuralopAdamWConfig, gauss_newton::GaussNewtonConfig, soap::SoapConfig},
+    training::incremental::{IncrementalAlgorithm, IncrementalModes},
 };
 
 /// Which optimiser trains the model (Phase 10 T3).
@@ -73,6 +74,53 @@ pub enum TrainLoss {
     SquaredRelL2,
 }
 
+/// Incremental training (library CM1.7f): 2.0.0's `IncrementalFNOTrainer` mode schedule
+/// and `IncrementalDataProcessor` resolution schedule
+/// ([`incremental`](crate::neural_operators::training::incremental)), either or both.
+#[derive(Config, Debug)]
+pub struct IncrementalConfig {
+    /// Fourier layer 0's modes grown after each epoch; `None` keeps the model's.
+    pub modes: Option<IncrementalModesConfig>,
+    /// The training batches subsampled; `None` trains at the data's resolution.
+    pub resolution: Option<IncrementalResolutionConfig>,
+}
+
+/// The mode schedule, in 2.0.0's terms (`IncrementalFNOTrainer` and its FNO's arguments).
+#[derive(Config, Debug)]
+pub struct IncrementalModesConfig {
+    /// The criterion and its settings.
+    pub algorithm: IncrementalAlgorithm,
+    /// 2.0.0's `n_modes`, one per spatial axis, before its setter halves the last axis.
+    pub n_modes: Vec<usize>,
+    /// 2.0.0's `max_n_modes`, one per spatial axis.
+    pub max_n_modes: Vec<usize>,
+}
+
+impl IncrementalModesConfig {
+    /// The schedule at its start. Its [`modes`](IncrementalModes::modes) and
+    /// [`max_modes`](IncrementalModes::max_modes) are the FNO's
+    /// [`FNOConfig::modes`](crate::neural_operators::models::fno::FNOConfig::modes) and
+    /// [`FNOConfig::max_modes`](crate::neural_operators::models::fno::FNOConfig::max_modes).
+    ///
+    /// # Panics
+    /// As [`IncrementalModes::new`].
+    pub fn schedule(&self) -> IncrementalModes {
+        IncrementalModes::new(self.algorithm.clone(), &self.n_modes, &self.max_n_modes)
+    }
+}
+
+/// The resolution schedule: every spatial axis of the training batches subsampled (2.0.0's
+/// default `dataset_indices`), the rate stepping through `subsampling_rates` every
+/// `epoch_gap` epochs. Evaluation stays at the data's resolution, as 2.0.0's.
+#[derive(Config, Debug)]
+pub struct IncrementalResolutionConfig {
+    /// 2.0.0's `subsampling_rates`, e.g. `[4, 2, 1]`; each at least 1.
+    pub subsampling_rates: Vec<usize>,
+    /// 2.0.0's `epoch_gap`; at least 1.
+    #[config(default = 10)]
+    pub epoch_gap: usize,
+}
+
 /// Optimizer, schedule and batching settings, saved with every run
 /// ([`RunDir::save_configs`](crate::neural_operators::runs::RunDir::save_configs)).
 #[derive(Config, Debug)]
@@ -119,6 +167,9 @@ pub struct TrainingConfig {
     /// The Adam path's training objective; `None` (the default, and every config before
     /// optimisers CO1.1) is [`TrainLoss::RelL2`]. Gauss–Newton's Φ is unchanged by it.
     pub loss: Option<TrainLoss>,
+    /// Incremental training (library CM1.7f); `None` (the default, and every config before
+    /// it) trains the model as built at the data's resolution.
+    pub incremental: Option<IncrementalConfig>,
 }
 
 impl TrainingConfig {
@@ -287,6 +338,36 @@ mod tests {
             (1e-4, false, 1e-6)
         );
         assert!(back.gauss_newton().is_none() && back.lbfgs().is_none() && back.soap().is_none());
+    }
+
+    /// Library CM1.7f: an old config has no incremental training; the option round-trips.
+    #[test]
+    fn incremental_defaults_to_none_and_round_trips() {
+        let old = r#"{"epochs": 500, "batch_size": 20, "test_batch_size": 20,
+            "learning_rate": 0.001, "weight_decay": 0.0001, "min_lr": 1e-5, "seed": 42}"#;
+        assert!(
+            TrainingConfig::load_binary(old.as_bytes())
+                .unwrap()
+                .incremental
+                .is_none()
+        );
+        let cfg = TrainingConfig::new().with_incremental(Some(
+            IncrementalConfig::new()
+                .with_modes(Some(IncrementalModesConfig::new(
+                    IncrementalAlgorithm::grad(),
+                    vec![4, 4],
+                    vec![8, 8],
+                )))
+                .with_resolution(Some(IncrementalResolutionConfig::new(vec![4, 2, 1]))),
+        ));
+        let back: TrainingConfig =
+            TrainingConfig::load_binary(burn::config::config_to_json(&cfg).as_bytes()).unwrap();
+        let inc = back.incremental.expect("the option");
+        let modes = inc.modes.expect("a mode schedule");
+        assert_eq!(modes.algorithm, IncrementalAlgorithm::grad());
+        assert_eq!((modes.n_modes, modes.max_n_modes), (vec![4, 4], vec![8, 8]));
+        let res = inc.resolution.expect("a resolution schedule");
+        assert_eq!((res.subsampling_rates, res.epoch_gap), (vec![4, 2, 1], 10));
     }
 
     /// Optimisers CO3.3: a SOAP arm round-trips, and is no other arm.

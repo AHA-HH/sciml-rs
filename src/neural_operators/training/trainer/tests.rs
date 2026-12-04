@@ -1607,3 +1607,7 @@ fn initial_point_is_written_and_changes_nothing_else() {
     assert_same_metrics(&with_metrics, &without_metrics);
     assert_same_weights(&with_model, &without_model);
 }
+
+// --- library CM1.7f: incremental training ---
+
+mod incremental;
