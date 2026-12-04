@@ -178,3 +178,30 @@ template:
 - Existing outputs: unchanged (above). `training_time_s` and the printed total leave the
   test pass before training out (the decision above).
 - Follow-ups: none.
+
+## 2026-12-04: CP1.1 The four solvers at the published setting
+- Done: REF (500 epochs), TR-GN and LS-GN (500 steps) at PETScML's Burgers setting through
+  `burgers_fno.py`, seed 42, f64, on the VM's GPU 0; results
+  `docs/replication/results/CP1.1.md`, plan `docs/replication/tasks/CP1.1.md`. Best test
+  metric TR-GN 3.58e-5, LS-GN 5.03e-5, REF 8.32e-4 (Fig. 1's legend 3.2e-5, 4.8e-5,
+  1.4e-3); no plateau (below 0.5 within 1–3 steps of the initial point at 1.026). An epoch of
+  a full-batch solver is one SNES or TAO iteration in PETScML's logs, as in ours, so H4 does
+  not explain the missing plateau; H6 is the lead (Fig. 1's start of about 2.5 needs
+  ‖ŷ‖ / ‖y‖ ≥ 1.5; ours is 0.03). L-BFGS stopped at step 1,918 of 10⁴: PETScML's
+  `setMaximumFunctionEvaluations(-1)` is `PETSC_DETERMINE` in PETSc 3.25.6, `blmvm`'s
+  default 4,000; the driver now sets `PETSC_UNLIMITED` (−3), asserted and recorded.
+- Tests: no new code beyond the cap (asserted in the driver at run time); the evidence is
+  the run directories and `replication_plots`' table.
+- Checks: ran `ruff check`, `ruff format --check`, `bash -n`; the plan review ran fmt,
+  clippy and `cargo test` (712 passed) and regenerated the table, identical. Not run:
+  pytest (no JAX on the Mac; the change needs PETSc). Pending: the L-BFGS rerun to 10⁴.
+- Decisions: the author, 2026-12-04: D3 "accuracy reproduced; plateau not reproduced from
+  our initialisation" (REF, TR-GN, LS-GN); new task CP1.3 (a start like Fig. 1's) before
+  CP1.2 and P2; new task CP1.4 (LS with the exact Hessian), D3 amended to cover it; CP1.1
+  merges with L-BFGS capped, its rerun a follow-up.
+- Review: plan review FAIL → fixed (D3's scope, a table cell, the ratio bound; advisories
+  fixed); code quality APPROVE (record the held cap: fixed; the bare −3 kept with a comment;
+  the duplicated run commands left).
+- Existing outputs: not touched (no Rust).
+- Follow-ups: the L-BFGS rerun (CP1.1's roadmap line, the plan's "Pending runs"); CP1.3;
+  CP1.4.

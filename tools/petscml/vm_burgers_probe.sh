@@ -3,7 +3,8 @@
 # epochs) on one GPU, with ~/petscml's interpreter (CP0.1), never in the Spack environment
 # ~/sciml-gpu.sh activates. Run from a fresh login shell, in the repository or a worktree:
 #   bash tools/petscml/vm_burgers_probe.sh <burgers_data_R10.mat> <runs dir> 2>&1 | tee <log>
-# STEPS (10), EPOCHS (2), SEED (42), SOLVERS ("tr-gn ls-gn l-bfgs ref") override.
+# STEPS (10), EPOCHS (2), SEED (42), SOLVERS ("tr-gn ls-gn l-bfgs ref") override; CP1.1's
+# full runs are this script with the caps of D5 (docs/replication/tasks/CP1.1.md).
 # Exit 0: every solver finished; 1: at least one failed (the others still ran).
 set -uo pipefail
 

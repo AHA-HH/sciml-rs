@@ -96,6 +96,10 @@ bash tools/petscml/vm_burgers_probe.sh ~/sciml-rs/datasets/burgers_data_R10.mat 
   2>&1 | tee ~/sciml-rs/logs/cp0-2.log
 ```
 
+CP1.1's full runs at the published setting are the same script with D5's caps
+(`SOLVERS="tr-gn ls-gn" STEPS=500`, `SOLVERS=l-bfgs STEPS=10000`, `SOLVERS=ref EPOCHS=500`;
+the exact commands in `docs/replication/tasks/CP1.1.md`).
+
 Seconds per step are `costs.json`'s `seconds_per_step` (the mean over steps after the first,
 which includes JIT compilation). For `tr-gn` and `ls-gn` a step's time also includes one
 full-batch objective evaluation that PETScML's SNES monitor wrapper makes for the monitor
@@ -116,3 +120,4 @@ pins, not PETSc: `python -m pytest tools/petscml/test_burgers_fno.py` (one test 
 | --- | --- | --- | --- |
 | 2026-12-03 | VM (aarch64), A100 80GB PCIe, driver 610.57.04 | GPU (`cuda:0`), f64 | passed: `bntr` 6 iterations, \|θ − θ*\|∞ 4.7e-14; `bnls` 5, 8.0e-15; `lmvm` 12, 1.4e-11; PyTorch `lmvm` 2, 0; all TAO reason 3 (gradient tolerance), vectors `seqcuda`, Gauss–Newton products 10 each for `bntr` and `bnls`. No fallback. |
 | 2026-12-03 | VM, A100 80GB PCIe | `vm_burgers_probe.sh` (CP0.2), seed 42, f64 | EXIT 0: TR-GN 10 steps 0.73 s/step, 494 oracle calls, 1,299 MiB; LS-GN 0.56, 368, 1,295 MiB; L-BFGS 0.051, 46, 1,122 MiB; REF 2 epochs 0.029 s/step, 6.06, 698 MiB (JAX's peak). Test metric after: 1.45e-2, 3.93e-2, 2.11e-1, 2.99e-2. |
+| 2026-12-04 | VM, A100 80GB PCIe, GPU 0 | CP1.1, D5's caps, seed 42, f64 (`17ca9ba`) | TR-GN 500 steps, best test 3.58e-5, 2.82 s/step, 1,299 MiB; LS-GN 500, 5.03e-5, 2.69 s/step; REF 500 epochs, 8.32e-4, 0.027 s/step, 698 MiB; L-BFGS stopped at 1,918 of 10⁴ by `blmvm`'s 4,000-evaluation default (fixed after, rerun pending), 4.91e-4. No plateau (`docs/replication/results/CP1.1.md`). |

@@ -16,7 +16,11 @@ D9; the VM probe: 10 steps each, 0.029–0.73 s a step, at most 1.3 GB; no plate
 steps, R4). CP0.4 signed off 2026-12-04 and split; CP0.4a done 2026-12-04 (the initial
 point in `RunCurve` and `replication_plots`: CP0.2's runs now plateau from step 0). CP0.4b done
 2026-12-04 (`train_components` writes `initial.json` on a fresh run; constraint 1 shown by
-the dumps and a short run). Next: CP1.1, then P0's gate.
+the dumps and a short run). CP1.1 done 2026-12-04 (REF, TR-GN, LS-GN at D5's caps: best
+test metric within a factor 2 of Fig. 1's legend, no plateau from our initialisation; an
+epoch of a full-batch solver is one iteration, so not H4; H6 the lead; L-BFGS capped at
+1,918 steps by PETSc 3.25.6's evaluation default, its rerun a follow-up). Next: P0's gate;
+CP1.3 and CP1.4 (both need only CP1.1), the L-BFGS rerun when GPU 0 is free.
 
 ## How to read this file
 
@@ -74,7 +78,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D0 | This proposal as the plan of record | draft 0.1 | – | every task | signed off 2026-12-03: as recommended |
 | D1 | Objective name and IDs | "replication", P0–P4, `CP<m>.<n>`, `docs/replication/` | – | every task | signed off 2026-12-03: as recommended |
 | D2 | Their environment | their latest commit; newest JAX and PETSc that install on the VM's aarch64 with CUDA, locked; CPU for Burgers if the GPU stack fails | – | CP0.1 | signed off 2026-12-03: as recommended |
-| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP4.2 | signed off 2026-12-03: as recommended |
+| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP1.4, CP4.2 | signed off 2026-12-03: as recommended. Amended 2026-12-04 (the author): D3's acceptance also covers LS with the exact Hessian (LS-H, Fig. 1's cyan curve; CP1.4); TR with the exact Hessian is not added |
 | D4 | Seeds | P1 one shared initialisation; P2's ablations at that seed; the published setting at seeds 42–44 | – | CP1.1, CP2.1 | signed off 2026-12-03: as recommended |
 | D5 | Plateau thresholds and run caps | from the first step with test metric ≤ 1.1 to the first below 0.5; each run capped where its curve ends in their figure, or 24 h | – | CP0.3, CP1.1 | signed off 2026-12-03: as recommended |
 | D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended |
@@ -151,22 +155,48 @@ example reads both code bases.
 
 ## P1: Burgers in their code
 
-**Gate:** D3's verdict for REF, TR-GN, LS-GN and L-BFGS on Burgers; the plateau seen or
+**Gate:** D3's verdict for REF, TR-GN, LS-GN and L-BFGS on Burgers, and LS-H's (CP1.4, D3 as amended 2026-12-04); the plateau seen or
 not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every solver.
 
-- [ ] **CP1.1 The four solvers at the published setting.** Each solver once, from one
+- [x] **CP1.1 The four solvers at the published setting.** Each solver once, from one
   shared initialisation (D4), f64, full batch, to the end of its curve in Fig. 1 (REF about
   500 epochs, TR-GN and LS-GN about 500, L-BFGS about 10⁴) or 24 h (D5). *Done when:*
   `docs/replication/results/CP1.1.md`: best and final test metric against proposal §2.2
   (D3's verdict per solver), the plateau statistic, steps, oracle calls, time and memory;
   the four-axis plots; on a miss, data, model and settings checked first and the gap
   reported. *Needs:* CP0.2, CP0.3, D3, D4, D5. *Machines:* the VM. *Sign-off:* D3's verdict
-  where a solver misses.
+  where a solver misses. D3's verdict signed off 2026-12-04: accuracy reproduced; plateau not
+  reproduced from our initialisation (REF, TR-GN and LS-GN; L-BFGS open until its rerun
+  without the 4,000-evaluation cap). Done 2026-12-04: `docs/replication/results/CP1.1.md`,
+  ticked with L-BFGS capped at 1,918 of 10⁴ steps (the author, 2026-12-04: #220 merges
+  now). Follow-up, a small PR of its own: the L-BFGS rerun to 10⁴ steps on GPU 0 (the
+  plan's "Pending runs"), which decides L-BFGS's D3 verdict.
+- [ ] **CP1.3 A start like Fig. 1's (H6; added on CP1.1's PR, the author, 2026-12-04; runs
+  before CP1.2 and before P2).** CP1.1 starts at the zero predictor's level (test metric 1.026, ‖ŷ‖ / ‖y‖
+  0.03) and shows no plateau; Fig. 1 starts at about 2.5, a large output. On the Mac, a
+  forward-pass survey (no PETSc) of candidate initialisations (for example the spectral
+  weights without Li's 1/(c_in c_out) scale, Haiku `VarianceScaling` variants), the one
+  whose initial test metric is closest to 2.5 chosen and added to `burgers_fno.py` as an
+  option (today's default unchanged); then TR-GN, LS-GN and L-BFGS from it on the VM at
+  CP1.1's caps. *Done when:* `docs/replication/results/CP1.3.md`: the survey table, the
+  chosen draw, and per solver the plateau statistic, best and final test metric and the
+  four axes beside CP1.1's; whether the plateau appears (H6) and at which ‖ŷ‖ / ‖y‖ (H7).
+  *Needs:* CP1.1. *Machines:* the Mac, then the VM.
 - [ ] **CP1.2 The hybrid.** REF for k epochs, then TR-GN, LS-GN and L-BFGS from REF's
   weights, at the k values of Fig. 2 (read from the figure in the task's plan). Also the
   first test of H7: a plateau that disappears after a few REF epochs points to the
   zero-output saddle. *Done when:* `docs/replication/results/CP1.2.md`: best test metric
-  and plateau per (solver, k) against Fig. 2. *Needs:* CP1.1. *Machines:* the VM.
+  and plateau per (solver, k) against Fig. 2. *Needs:* CP1.1, CP1.3 (the hybrid needs a
+  plateau to avoid; the author, 2026-12-04). *Machines:* the VM.
+- [ ] **CP1.4 LS with the exact Hessian (LS-H; added on CP1.1's PR, the author,
+  2026-12-04).** Fig. 1's cyan curve, the one with the long plateau (about 40–50 epochs).
+  A driver option in `tools/petscml/burgers_fno.py` for PETScML's exact-Hessian line
+  search (default runs unchanged), a short check on the Mac and the VM, then one run on
+  the VM from CP1.1's initialisation at seed 42, capped where its curve ends in Fig. 1
+  (D5); the legend value and the cap are read in the task's plan. Independent of CP1.3;
+  CP1.2 and P2 do not wait for it. *Done when:* `docs/replication/results/CP1.4.md`: D3's
+  verdict (best test metric within a factor 2 of the legend; the plateau statistic) beside
+  CP1.1's four solvers. *Needs:* CP1.1. *Machines:* the Mac, then the VM.
 
 ## P2: The plateau
 
@@ -178,7 +208,8 @@ only P3 can answer, listed (or none, and P3 closes empty).
   L-BFGS at seeds 42–44 (D4), with the output norm ratio and the projection layer's weight
   norm per step. *Done when:* the plateau's spread across seeds (H6's initialisation part)
   and whether every plateau sits at ‖ŷ‖ / ‖y‖ near 0 (H7's evidence), in
-  `docs/replication/results/CP2.1.md`. *Needs:* CP1.1. *Machines:* the VM.
+  `docs/replication/results/CP2.1.md`. LS-H (CP1.4) joins the seeds if CP1.4, done by
+  the time CP2.1 runs, shows a plateau. *Needs:* CP1.1, CP1.3. *Machines:* the VM.
 - [ ] **CP2.2 The globalisation ablations (H1–H3).** One factor at a time from the
   published setting, at CP1.1's seed: TR-GN with δ₀ ∈ {0.2, 2, 10} and the radius cap 10
   against 10³; LS-GN with ν₀ ∈ {0.9, 0.1, 0.01}; L-BFGS with history 30 against 5 and the
@@ -188,7 +219,7 @@ only P3 can answer, listed (or none, and P3 closes empty).
   in `steps.csv`'s `delta` (CP0.2 leaves it empty: petsc4py 3.25.6 has no getter for SNES
   `newtontr`'s radius; CG's stop at the radius and ‖s‖ show boundary steps meanwhile), and
   CG's per-step values made reliable on a TR step taken at the Cauchy point (KSP not
-  solved). *Needs:* CP1.1. *Machines:* the VM.
+  solved). *Needs:* CP1.1, CP1.3. *Machines:* the VM.
 - [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
   scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
   at a few steps, by Lanczos on PETScML's operator); TR-GN in f32. *Done when:* the
@@ -204,7 +235,7 @@ only P3 can answer, listed (or none, and P3 closes empty).
   PR: our oracle calls counted by PETScML's rule, objective evaluations included, folded
   into CP2.4), with the fixture test updated. An L-BFGS run of ours, if one is
   set beside theirs, needs its oracle count defined in `RunDir::curve` first (CP0.3 refuses
-  them). *Needs:* CP0.3, CP1.1.
+  them). *Needs:* CP0.3, CP1.1, CP1.3.
   *Machines:* the VM.
 
 ## P3: Their solvers in Rust (conditional)
