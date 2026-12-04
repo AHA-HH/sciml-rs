@@ -1602,6 +1602,7 @@ fn initial_point_is_written_and_changes_nothing_else() {
     // f32 precision: serde_json (no `float_roundtrip`) may read the f64 back an ulp off
     assert_eq!(initial.test_metric as f32, expected);
     assert_eq!(initial.train_loss, None);
+    assert!(initial.eval_time_s.is_some_and(|t| t >= 0.0));
     assert_same_metrics(&written, &without_metrics);
     assert_same_metrics(&with_metrics, &without_metrics);
     assert_same_weights(&with_model, &without_model);

@@ -630,8 +630,8 @@ pub fn train<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>
 /// ([`RunDir::truncate_metrics`], and [`RunDir::truncate_gn_steps`] for Gauss–Newton).
 /// A fresh run (no `resume`) first writes `initial.json` ([`RunDir::save_initial`]): the
 /// initial model's test metric, before the first step (replication CP0.4b), from the test
-/// loader only (each `iter()` of the training loader draws an epoch's shuffle); a failed
-/// write warns. A Gauss–Newton run appends each step's row to `gn_steps.csv`
+/// loader only (each `iter()` of the training loader draws an epoch's shuffle), with
+/// the seconds it took, outside the printed total; a failed write warns. A Gauss–Newton run appends each step's row to `gn_steps.csv`
 /// ([`RunDir::append_gn_step`]); a failed append warns, as for `metrics.csv`. `also`, if
 /// given, is called after each epoch's line
 /// and row (live MLflow logging in `train_poisson`, Phase 8 T1). Returns the metrics of
@@ -653,7 +653,6 @@ pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
     resume: Option<OperatorCheckpoint<M>>,
     mut also: Option<&mut EpochObserver<'_, M>>,
 ) -> (M, Vec<EpochMetrics>) {
-    let start = Instant::now();
     let mut on_epoch = |m: &EpochMetrics, model: &M| {
         print_epoch(m, model);
         if let Err(e) = run.append_metrics(m) {
@@ -684,16 +683,20 @@ pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
     };
     let decoder = y_norm.map(|y| FlatDecoder::new(y, device));
     if resume.is_none() {
+        let eval_start = Instant::now();
         let eval_decoder = decoder.as_ref().map(FlatDecoder::inner);
         let test_metric = evaluate(
             &components.model.valid(),
             &components.test_loader,
             eval_decoder.as_ref(),
         );
-        if let Err(e) = run.save_initial(&InitialPoint::new(f64::from(test_metric))) {
+        let initial = InitialPoint::new(f64::from(test_metric))
+            .with_eval_time_s(Some(eval_start.elapsed().as_secs_f64()));
+        if let Err(e) = run.save_initial(&initial) {
             eprintln!("warning: could not write initial.json ({e})");
         }
     }
+    let start = Instant::now();
     let sinks = StepSinks {
         gn: &mut on_gn_step,
         lbfgs: &mut on_lbfgs_step,

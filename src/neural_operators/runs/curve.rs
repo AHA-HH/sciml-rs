@@ -45,6 +45,9 @@ pub struct InitialPoint {
     pub train_loss: Option<f64>,
     /// The test metric, mean relative L² (eq. 7).
     pub test_metric: f64,
+    /// Seconds the evaluation took, which `costs.json`'s `training_time_s` leaves out (the
+    /// author, 2026-12-04); `None` in the shared layout.
+    pub eval_time_s: Option<f64>,
 }
 
 impl From<InitialPoint> for CurvePoint {
