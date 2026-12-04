@@ -1130,3 +1130,34 @@ template:
   arm B used Li's initialisation).
 - Matrix: the `FNO` and `SpectralConv` rows.
 - Follow-ups: CM1.8b (its line).
+
+## 2026-12-03: CM1.7c Incremental modes and resolution
+- Split: the trainer wiring (config option, per-epoch hook, batches, checkpoints) is CM1.7f.
+- Done: `training/incremental.rs`: `IncrementalModes` (2.0.0's `IncrementalFNOTrainer`
+  schedule: `update(loss, weights)`, loss gap and gradient criterion in a private enum,
+  `step_fno` through the new `FNO::with_layer_modes`; 2.0.0's `n_modes` and ours, `k −
+  k/2` on a non-last axis) and `IncrementalResolution` (2.0.0's `IncrementalDataProcessor`
+  schedule, `regularize` by a stepped `select`). Reproduced as 2.0.0: layer 0 only, the
+  weight (not its gradient) accumulated, the 1D halving (16 → 9 → 5 → 3 → 2), Python's
+  negative slice in the explained variance. Departures: a separable layer, `epoch_gap` 0,
+  a halved last axis above the stored count panic; no normalisers. Generator
+  `tools/parity/generate_incremental.py`, fixture `incremental_f32` (287 kB). Scoped
+  exception (agreed with the orchestrator): `SpectralConv::corner_weights` un-gated and
+  `is_separable` added, getters only, in CM1.8c's module.
+- Tests: parity: loss gap 2D and 1D, gradient 2D and 1D (n_modes exact; ratios ≤ 1.1e-6,
+  D3), resolution (rate, resolution exact; tensors bit for bit), a control (ε 0.5 differs).
+  Unit: `with_layer_modes` as building with the modes, layer 0 only, `step_fno` reads layer
+  0's corners, Python's slices, NaN with nothing accumulated, resolution steps, panics.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, datagen `--all-targets`),
+  `cargo test`, `cargo doc`, the generator's `--check`; passed. `cargo test --features
+  datagen` and metal not run (no datagen code; host-side schedules).
+- Decisions: question 1 answered by the author 2026-12-03: CM1.7f wires 2.0.0's schedules
+  only; the iFNO paper's form is not offered (no 2.0.0 fixture), a later task if ever needed.
+- Review: plan review FAIL at 70b5fd9 on a clippy lint and a doc link, both fixed;
+  advisories (D3's ratio measure, the odd-row note, `preprocess`'s panics, y's indices
+  from x) fixed. Code quality round 1 BLOCKED on F1 (weights read by record path), fixed
+  with F2–F9 in 2159cd6; round 2 APPROVE with findings: N1 (`update`'s panics) fixed, N2
+  (`update`'s unused argument per criterion) left for CM1.7f.
+- FNO: `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (69ac489).
+- Matrix: `IncrementalFNOTrainer`, `IncrementalDataProcessor` rows (partial).
+- Follow-ups: CM1.7f (its line).
