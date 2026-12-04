@@ -144,12 +144,25 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   (D3's verdict per solver), the plateau statistic, steps, oracle calls, time and memory;
   the four-axis plots; on a miss, data, model and settings checked first and the gap
   reported. *Needs:* CP0.2, CP0.3, D3, D4, D5. *Machines:* the VM. *Sign-off:* D3's verdict
-  where a solver misses.
+  where a solver misses. D3's verdict signed off 2026-12-04: accuracy reproduced; plateau not
+  reproduced from our initialisation.
+- [ ] **CP1.3 A start like Fig. 1's (H6; added on CP1.1's PR, the author, 2026-12-04; runs
+  before CP1.2).** CP1.1 starts at the zero predictor's level (test metric 1.026, ‖ŷ‖ / ‖y‖
+  0.03) and shows no plateau; Fig. 1 starts at about 2.5, a large output. On the Mac, a
+  forward-pass survey (no PETSc) of candidate initialisations (for example the spectral
+  weights without Li's 1/(c_in c_out) scale, Haiku `VarianceScaling` variants), the one
+  whose initial test metric is closest to 2.5 chosen and added to `burgers_fno.py` as an
+  option (today's default unchanged); then TR-GN, LS-GN and L-BFGS from it on the VM at
+  CP1.1's caps. *Done when:* `docs/replication/results/CP1.3.md`: the survey table, the
+  chosen draw, and per solver the plateau statistic, best and final test metric and the
+  four axes beside CP1.1's; whether the plateau appears (H6) and at which ‖ŷ‖ / ‖y‖ (H7).
+  *Needs:* CP1.1. *Machines:* the Mac, then the VM.
 - [ ] **CP1.2 The hybrid.** REF for k epochs, then TR-GN, LS-GN and L-BFGS from REF's
   weights, at the k values of Fig. 2 (read from the figure in the task's plan). Also the
   first test of H7: a plateau that disappears after a few REF epochs points to the
   zero-output saddle. *Done when:* `docs/replication/results/CP1.2.md`: best test metric
-  and plateau per (solver, k) against Fig. 2. *Needs:* CP1.1. *Machines:* the VM.
+  and plateau per (solver, k) against Fig. 2. *Needs:* CP1.1, CP1.3 (the hybrid needs a
+  plateau to avoid; the author, 2026-12-04). *Machines:* the VM.
 
 ## P2: The plateau
 

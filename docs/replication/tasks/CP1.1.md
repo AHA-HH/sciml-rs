@@ -116,6 +116,8 @@ plateau. Returns: `~/sciml-rs/logs/cp1-1.log` and the four run directories.
    initialisations' initial test metric by a forward pass (no PETSc), the one nearest 2.5
    chosen; then TR-GN, LS-GN and L-BFGS from it on the VM (about 1.5 h). Alternatives: fold
    it into CP2.1 (H6's seed spread); or wait for the authors' answer (D6) before any run.
+   **Signed off 2026-12-04 (the author):** yes, a new task CP1.3 before P2, and before CP1.2
+   (the hybrid needs a plateau to avoid); the author sends the D6 email.
 2. **D3's verdict** for TR-GN and LS-GN (and L-BFGS after its rerun): the best test metric
    met (1.12× and 1.05× theirs), the plateau missed. Proposed: recorded as "accuracy
    reproduced, plateau not reproduced from our initialisation", P1 goes on (CP1.2).

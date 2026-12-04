@@ -33,7 +33,12 @@ Since 3.22, −1 is `PETSC_DETERMINE`, which restores the type's default, and `b
 4,000 (`blmvm.c` v3.25.6, line 240): the run stopped after 4,002 objective evaluations.
 `pasc.py` sets no `tao_max_funcs`, so the paper's runs had no such limit. The driver now sets
 `PETSC_UNLIMITED` (−3) for L-BFGS, asserted and recorded in `train_cfg.json`; TR-GN and
-LS-GN (SNES) are unaffected. The rerun is pending.
+LS-GN (SNES) are unaffected. The rerun is pending (worktree at `ef45f08`). Another user's
+job (gemma3-12b) shared both GPUs from about 11:17 on 2026-12-04, during the rerun, so its
+seconds per step may be slower than the other three runs'.
+
+**D3, signed off 2026-12-04 (the author):** accuracy reproduced; plateau not reproduced from
+our initialisation. A start like Fig. 1's is CP1.3, before CP1.2.
 
 ## D3's verdicts
 
