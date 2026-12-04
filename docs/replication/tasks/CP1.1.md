@@ -98,8 +98,24 @@ plateau. Returns: `~/sciml-rs/logs/cp1-1.log` and the four run directories.
   still their epoch.
 
 ## Pending runs
-- The CP1.1 runs, commands in the PR and the message to the orchestrator; waiting for the
-  author's go.
+- **Done 2026-12-04** (`17ca9ba`, run by the orchestrator at the author's go; log and run
+  directories in the main checkout's `runs/vm-cp1-1/`): TR-GN and LS-GN 500 steps (SNES −5,
+  the cap), REF 500 epochs, all EXIT 0, no unused options. Results in
+  `docs/replication/results/CP1.1.md`.
+- **L-BFGS stopped at step 1,918 of 10⁴** (TAO −5, `TAO_DIVERGED_MAXFCN`). Cause: PETScML
+  calls `setMaximumFunctionEvaluations(-1)`, unlimited in PETSc 3.21 and `PETSC_DETERMINE`
+  (blmvm's default 4,000) since 3.22. Fixed in the driver (`d9219e9`: `PETSC_UNLIMITED`,
+  asserted, recorded). **The L-BFGS-only rerun** (`SOLVERS=l-bfgs STEPS=10000`, about 13
+  min, log `~/sciml-rs/logs/cp1-1-lbfgs.log`, tmux `cp1-1`) waits for the author's go;
+  it decides L-BFGS's D3 verdict.
 
 ## Open questions
-(filled when they arise)
+1. **H6: a start like Fig. 1's.** Our runs start at test metric 1.026 (‖ŷ‖ / ‖y‖ 0.03) and
+   show no plateau; Fig. 1 starts at about 2.5, a large output. Recommended: a task CP1.3
+   before P2 (P2's ablations need a plateau to ablate): on the Mac, candidate
+   initialisations' initial test metric by a forward pass (no PETSc), the one nearest 2.5
+   chosen; then TR-GN, LS-GN and L-BFGS from it on the VM (about 1.5 h). Alternatives: fold
+   it into CP2.1 (H6's seed spread); or wait for the authors' answer (D6) before any run.
+2. **D3's verdict** for TR-GN and LS-GN (and L-BFGS after its rerun): the best test metric
+   met (1.12× and 1.05× theirs), the plateau missed. Proposed: recorded as "accuracy
+   reproduced, plateau not reproduced from our initialisation", P1 goes on (CP1.2).
