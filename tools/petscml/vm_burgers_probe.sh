@@ -3,8 +3,9 @@
 # epochs) on one GPU, with ~/petscml's interpreter (CP0.1), never in the Spack environment
 # ~/sciml-gpu.sh activates. Run from a fresh login shell, in the repository or a worktree:
 #   bash tools/petscml/vm_burgers_probe.sh <burgers_data_R10.mat> <runs dir> 2>&1 | tee <log>
-# STEPS (10), EPOCHS (2), SEED (42), SOLVERS ("tr-gn ls-gn l-bfgs ref") override; CP1.1's
-# full runs are this script with the caps of D5 (docs/replication/tasks/CP1.1.md).
+# STEPS (10), EPOCHS (2), SEED (42), SOLVERS ("tr-gn ls-gn l-bfgs ref"), INIT (haiku) override;
+# CP1.1's full runs are this script with the caps of D5 (docs/replication/tasks/CP1.1.md), and
+# CP1.3's with INIT=he (docs/replication/tasks/CP1.3.md).
 # Exit 0: every solver finished; 1: at least one failed (the others still ran).
 set -uo pipefail
 
@@ -26,7 +27,7 @@ status=0
 for solver in ${SOLVERS:-tr-gn ls-gn l-bfgs ref}; do
   echo "== $solver"
   if ! "$PY" "$HERE/burgers_fno.py" --solver "$solver" --steps "${STEPS:-10}" \
-    --epochs "${EPOCHS:-2}" --seed "${SEED:-42}" --data "$DATA" --runs "$RUNS"; then
+    --epochs "${EPOCHS:-2}" --seed "${SEED:-42}" --init "${INIT:-haiku}" --data "$DATA" --runs "$RUNS"; then
     echo "FAILED $solver"
     status=1
   fi
