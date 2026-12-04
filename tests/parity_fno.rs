@@ -19,7 +19,7 @@ use parity_common::{
     D3_F32, Fixture, MapEntry, Precision::F32, Take, check_d3, load_into, rel_max_error, take,
 };
 use sciml_rs::neural_operators::{
-    layers::{norm::NormKind, skip::SkipKind},
+    layers::{norm::NormKind, skip::SkipKind, spectral_convolution::SpectralInit},
     models::fno::{Activation, BlockMlpConfig, FNOConfig, PositionalEmbedding},
 };
 
@@ -347,11 +347,14 @@ fn swapped_corners_fail_parity() {
 }
 
 /// The preset `FNOConfig::with_neuralop_defaults` is the test helpers' defaults (the block's,
-/// the lifting's, the bias), which `parity_fno_blocks` and `parity_embeddings` still use.
+/// the lifting's, the bias), which `parity_fno_blocks` and `parity_embeddings` still use, and
+/// 2.0.0's spectral initialisation (library CM1.8c).
 #[test]
 fn neuralop_preset_is_the_helpers_defaults() {
     let c = FNOConfig::new(vec![4, 4], 1, 1);
-    let helpers = lift_defaults(block_defaults(c.clone())).with_conv_bias(Some(true));
+    let helpers = lift_defaults(block_defaults(c.clone()))
+        .with_conv_bias(Some(true))
+        .with_spectral_init(Some(SpectralInit::NeuralopAuto));
     assert_eq!(c.with_neuralop_defaults().to_string(), helpers.to_string());
 }
 

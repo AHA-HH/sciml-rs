@@ -263,8 +263,10 @@ impl FNOConfig {
     /// `self` with `neuraloperator` 2.0.0's `FNO` defaults for every option its forward
     /// depends on (library CM1.8a): GELU, the linear FNO skip, the channel MLP of expansion
     /// 0.5 with a soft-gating skip, lifting and projection ratios 2, the grid on the unit
-    /// square ([`GridEmbeddingNd::unit`]) and the convolution's bias. The modes, widths,
-    /// layer count and initialisation are left as they are.
+    /// square ([`GridEmbeddingNd::unit`]) and the convolution's bias; and since library
+    /// CM1.8c its spectral initialisation, [`SpectralInit::NeuralopAuto`] (every other
+    /// parameter already draws from 2.0.0's distribution: `docs/operators/tasks/CM1.8c.md`).
+    /// The modes, widths and layer count are left as they are.
     pub fn with_neuralop_defaults(self) -> Self {
         let d = self.modes.len();
         self.with_activation(Some(Activation::Gelu))
@@ -274,6 +276,7 @@ impl FNOConfig {
             .with_projection_channel_ratio(Some(2.0))
             .with_positional_embedding(Some(PositionalEmbedding::GridNd(GridEmbeddingNd::unit(d))))
             .with_conv_bias(Some(true))
+            .with_spectral_init(Some(SpectralInit::NeuralopAuto))
     }
 
     /// Builds an `FNO<R>` on `device`, with freshly initialised weights.

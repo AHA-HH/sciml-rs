@@ -1106,6 +1106,31 @@ template:
 - Matrix: `MultigridPatching2D`, `MGPatchingDataProcessor` rows.
 - Follow-ups: wiring the processor into the trainer, in CM1.7d's line.
 
+## 2026-12-03: CM1.8c 2.0.0's spectral initialisation
+- Done: `SpectralInit::NeuralopAuto`, 2.0.0's `init_std="auto"` (each part N(0, 1/(I+O)):
+  torch's complex `normal_(0, √(2/(I+O)))` halves the variance per part, measured in 2.0.0);
+  `FNOConfig::with_neuralop_defaults` sets it; the default (Li's) unchanged. Every other
+  parameter under the preset checked against 2.0.0's source (the plan's table): the conv bias
+  (CM1.5a), lifting, projection, linear skip and channel MLP (Burn's `KaimingUniform` gain 1/√3
+  is torch's U(±1/√fan_in), bias included) and soft gating (ones) already match; the spectral
+  weight was the only difference.
+- Tests: `tests/spectral_init.rs` (moments at (4,4), (2,8), (8,2), Gaussian shape,
+  independence; expected values from 2.0.0's formula); `parity_fno`'s preset test now
+  includes the initialisation; `models/fno/tests/checkpoint.rs` (reaches every layer, config
+  round trip).
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`), `cargo test`, `cargo doc`;
+  `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (69ac489); `spectral_init` with
+  `--features metal`. datagen not run (no datagen code touched; CI runs it).
+- Decisions: none.
+- Review: plan review PASS (advisories: the example's doc, fixed; a separable draw of the
+  variant untested, left: `new_separable` uses the same `distribution`). Code quality APPROVE
+  with findings: F1 (checkpoint lists), F2 (plan's test line), F4 (CLAUDE.md wrap) fixed; F3
+  (a rustdoc link to the plan, as `galore.rs`) and F5 (the name) kept.
+- FNO: the default draws unchanged; only `FNO_PRESET=neuralop` runs change (CM1.8a's smoke of
+  arm B used Li's initialisation).
+- Matrix: the `FNO` and `SpectralConv` rows.
+- Follow-ups: CM1.8b (its line).
+
 ## 2026-12-03: CM1.7c Incremental modes and resolution
 - Split: the trainer wiring (config option, per-epoch hook, batches, checkpoints) is CM1.7f.
 - Done: `training/incremental.rs`: `IncrementalModes` (2.0.0's `IncrementalFNOTrainer`
@@ -1126,7 +1151,8 @@ template:
 - Checks: fmt, clippy (default, `--examples`, `--all-targets`, datagen `--all-targets`),
   `cargo test`, `cargo doc`, the generator's `--check`; passed. `cargo test --features
   datagen` and metal not run (no datagen code; host-side schedules).
-- Decisions: question 1 open (2.0.0's form or the paper's in CM1.7f).
+- Decisions: question 1 answered by the author 2026-12-03: CM1.7f wires 2.0.0's schedules
+  only; the iFNO paper's form is not offered (no 2.0.0 fixture), a later task if ever needed.
 - Review: plan review FAIL at 70b5fd9 on a clippy lint and a doc link, both fixed;
   advisories (D3's ratio measure, the odd-row note, `preprocess`'s panics, y's indices
   from x) fixed. Code quality round 1 BLOCKED on F1 (weights read by record path), fixed
