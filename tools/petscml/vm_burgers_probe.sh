@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Replication CP0.2: the timing probe. Each solver of burgers_fno.py for a few steps (REF:
+# epochs) on one GPU, with ~/petscml's interpreter (CP0.1), never in the Spack environment
+# ~/sciml-gpu.sh activates. Run from a fresh login shell, in the repository or a worktree:
+#   bash tools/petscml/vm_burgers_probe.sh <burgers_data_R10.mat> <runs dir> 2>&1 | tee <log>
+# STEPS (10), EPOCHS (2), SEED (42), SOLVERS ("tr-gn ls-gn l-bfgs ref") override.
+# Exit 0: every solver finished; 1: at least one failed (the others still ran).
+set -uo pipefail
+
+if [ -n "${SPACK_ENV:-}" ]; then
+  echo "error: Spack environment $SPACK_ENV is active (~/sciml-gpu.sh); use a fresh shell" >&2
+  exit 1
+fi
+unset LD_LIBRARY_PATH PYTHONPATH
+DATA=${1:?usage: vm_burgers_probe.sh <burgers_data_R10.mat> <runs dir>}
+RUNS=${2:?usage: vm_burgers_probe.sh <burgers_data_R10.mat> <runs dir>}
+[ -f "$DATA" ] || { echo "error: no $DATA (never downloaded here)" >&2; exit 1; }
+HERE=$(cd "$(dirname "$0")" && pwd)
+PY=${PETSCML_ROOT:-$HOME/petscml}/.pixi/envs/default/bin/python
+export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}
+
+git -C "$HERE" rev-parse HEAD
+nvidia-smi --query-gpu=name,driver_version,memory.used --format=csv,noheader
+status=0
+for solver in ${SOLVERS:-tr-gn ls-gn l-bfgs ref}; do
+  echo "== $solver"
+  if ! "$PY" "$HERE/burgers_fno.py" --solver "$solver" --steps "${STEPS:-10}" \
+    --epochs "${EPOCHS:-2}" --seed "${SEED:-42}" --data "$DATA" --runs "$RUNS"; then
+    echo "FAILED $solver"
+    status=1
+  fi
+done
+echo "EXIT $status"
+exit $status

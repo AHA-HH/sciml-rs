@@ -299,8 +299,11 @@ Calls made in drafting (the author may overrule any):
 
 - **Our runs use our own initialisation** at their seeds, as CO1.3; a converter from their
   weights into Burn's layout is not built unless P3 needs a shared starting point.
-- **The Burgers model in DM-Haiku**, as the paper states (their library's JAX backend takes
-  Haiku or Flax), so their initialisation scheme is kept for H6 and H7.
+- ~~**The Burgers model in DM-Haiku**~~, reversed by the author 2026-12-03 (D9, roadmap):
+  the model is Flax (`flax.linen`), run through PETScML's `FlaxModel` (their library's JAX
+  model class; it has no Haiku wrapper), with DM-Haiku's default initialisation reproduced
+  per layer, so their initialisation scheme is still kept for H6 and H7. The parameter
+  count stays asserted at 549,569.
 - **VM work as in the other objectives:** the builder writes run scripts and the run
   matrix; each VM step runs at the author's go (no ssh without it); the Python stack is
   installed in its own environment under the VM's home, never inside the Spack
@@ -322,3 +325,5 @@ grid within Section 5's values; P0's timing probe; the Navier–Stokes loader's 
   plateau's definition, and the drafting calls (Section 13). The author's choices of 2026-12-03: its own
   design document; replicate and explain the plateau; the preconditioned loss parked.
 - **Signed off (2026-12-03).** D0–D8 as recommended, with the drafting calls of Section 13.
+- **Amended (2026-12-03, CP0.2).** Section 13's Haiku call reversed by the author: a Flax
+  model with Haiku's default initialisation per layer (D9 in the roadmap).

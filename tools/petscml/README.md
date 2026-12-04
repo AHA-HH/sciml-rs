@@ -66,8 +66,53 @@ tao_type=..., max_steps=..., prefix=...)`, with TAO's options under the prefix
 (`-<prefix>tao_...`). PETScML's JAX model class is `FlaxModel` (`gauss_newton = True` by
 default), PyTorch's `TorchModel`.
 
+## The Burgers driver (CP0.2)
+
+`burgers_fno.py` runs PETScML's Burgers FNO case (§4.1.1 of their paper): Li et al.'s
+`burgers_data_R10.mat` at s = 128 (first 1,000 samples train, last 100 test), the FNO as a
+Flax model (549,569 parameters, asserted) with DM-Haiku 0.0.17's default initialisation per
+layer (D9: `Linear`'s `TruncatedNormal(1/sqrt(fan_in))` and zero bias; the spectral weights,
+which have no Haiku default, `RandomUniform(0, 1/(c_in c_out))` per part as Li et al.), eq. 6's
+loss and eq. 7's metric, one solver per process, f64:
+
+| `--solver` | PETScML solver | Settings |
+| --- | --- | --- |
+| `ref` | `OPTAX` (TAO python) | `optax.adamw`, weight decay 1e-4, batch 20, lr 1e-3 halved every 100 epochs |
+| `tr-gn` | SNES `newtontr`, Gauss–Newton | `demo/options/pasc.py`'s `tr` (δ₀ 0.2, δ ≤ 10; CG ≤ 100, LMVM(5) PC) |
+| `ls-gn` | SNES `newtonls`, Gauss–Newton | `pasc.py`'s `ls` (Eisenstat–Walker ν₀ 0.9, backtracking) |
+| `l-bfgs` | TAO `blmvm` | `pasc.py`'s `l-bfgs` (history 30, Armijo) |
+
+The second-order settings are read from the pinned clone's `demo/options/pasc.py`, the
+authors' file, and recorded in the run's `train_cfg.json`. Every solver starts from the
+parameters of `jax.random.PRNGKey(--seed)` (their SHA-256 in `train_cfg.json`). Each run
+writes `<--runs>/burgers_petscml_<solver>_seed<seed>_<unix secs>/` in the shared layout
+(`docs/replication/roadmap.md`), a row per step, which `cargo run --release --example
+replication_plots` reads.
+
+The timing probe (10 steps each, REF 2 epochs), on the VM from a fresh login shell:
+
+```sh
+bash tools/petscml/vm_burgers_probe.sh ~/sciml-rs/datasets/burgers_data_R10.mat runs \
+  2>&1 | tee ~/sciml-rs/logs/cp0-2.log
+```
+
+Seconds per step are `costs.json`'s `seconds_per_step` (the mean over steps after the first,
+which includes JIT compilation). For `tr-gn` and `ls-gn` a step's time also includes one
+full-batch objective evaluation that PETScML's SNES monitor wrapper makes for the monitor
+(not counted as an oracle call); `l-bfgs` and `ref` get theirs from the solver.
+Oracle calls, and the passes in `costs.json`, follow PETScML's own log: the first row also
+holds the evaluation at the initial parameters, and REF's count leaves out the gradient the
+Optax wrapper recomputes after each batch change, which their log does not book (so REF's
+real gradient work is about twice its booked count).
+
+The tests of everything but the PETScML run (model, initialisation, loss, metric, data,
+oracle count, layout) need JAX, Flax, DM-Haiku, Optax, SciPy and pytest at `pixi.toml`'s
+pins, not PETSc: `python -m pytest tools/petscml/test_burgers_fno.py` (one test also runs
+`replication_plots` through cargo). Format: `ruff format` (`ruff.toml`: CP0.1's single quotes, line length 100).
+
 ## Recorded runs
 
 | Date | Machine | Mode | Result |
 | --- | --- | --- | --- |
 | 2026-12-03 | VM (aarch64), A100 80GB PCIe, driver 610.57.04 | GPU (`cuda:0`), f64 | passed: `bntr` 6 iterations, \|θ − θ*\|∞ 4.7e-14; `bnls` 5, 8.0e-15; `lmvm` 12, 1.4e-11; PyTorch `lmvm` 2, 0; all TAO reason 3 (gradient tolerance), vectors `seqcuda`, Gauss–Newton products 10 each for `bntr` and `bnls`. No fallback. |
+| 2026-12-03 | VM, A100 80GB PCIe | `vm_burgers_probe.sh` (CP0.2), seed 42, f64 | EXIT 0: TR-GN 10 steps 0.73 s/step, 494 oracle calls, 1,299 MiB; LS-GN 0.56, 368, 1,295 MiB; L-BFGS 0.051, 46, 1,122 MiB; REF 2 epochs 0.029 s/step, 6.06, 698 MiB (JAX's peak). Test metric after: 1.45e-2, 3.93e-2, 2.11e-1, 2.99e-2. |

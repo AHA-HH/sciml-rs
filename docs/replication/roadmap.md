@@ -11,8 +11,10 @@ recommended, the author). CP0.1 and CP0.3 can start at once (CP0.1 on the VM at 
 go, CP0.3 on the Mac). CP0.3 done 2026-12-03 (`replication_plots`, the plateau
 statistic; G0 seed 42 stalls 3 steps at the zero level, A1 none). CP0.1 done 2026-12-03
 (`tools/petscml/`: PETScML `a253a8bf`, PETSc 3.25.6, JAX 0.12.1, PyTorch 2.14.1, locked;
-smoke passed on the VM's GPU in f64, no fallback); next CP0.2, which writes the shared
-layout's exact columns recorded below.
+smoke passed on the VM's GPU in f64, no fallback). CP0.2 done 2026-12-03 (`burgers_fno.py`,
+D9; the VM probe: 10 steps each, 0.029–0.73 s a step, at most 1.3 GB; no plateau in 10
+steps, R4). Next: CP1.1 (runnable once CP0.2 is merged), CP0.4 (the initial point in the
+reader, proposed), then P0's gate.
 
 ## How to read this file
 
@@ -50,6 +52,15 @@ layout's exact columns recorded below.
   `oracle_calls`, `forward_passes`, `backward_passes`, `optimisation_steps`. A run with
   `steps.csv` is read as this layout. Our runs' oracle calls follow CO1.3's rule (objective
   evaluations not counted) until CP2.4 adds them (the author, 2026-12-03).
+  **Additions (CP0.2, 2026-12-03; the reader ignores them):** `steps.csv` also has
+  `objective_evals`, `gradient_evals` and `gn_products` (the step's raw counts in PETScML's
+  log, before the weights and the batch fraction); `phi_before`, `phi_after` are their
+  objective (eq. 6), `actual_reduction` is after − before and `grad_norm` is at the step's
+  incoming parameters, as `gn_steps.csv`; `train_cfg.json` has `initial` (train loss, train
+  and test metric, output norm ratio at the initial parameters, since the first row is after
+  the first step); `costs.json` has `seconds_per_step` (mean after the first step) and
+  `first_step_s` (with JIT compilation). A row's oracle calls are those booked since the
+  previous row, so the first includes the initial evaluation.
 
 ## Decisions
 
@@ -67,6 +78,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended |
 | D7 | Our Navier–Stokes Gauss–Newton batch | from a memory probe; full batch if it fits | CP4.4 | CP4.4 | signed off 2026-12-03: as recommended (the batch itself is CP4.4's to propose) |
 | D8 | VM priority | P1–P2 before optimisers CO1.4 | – | – | signed off 2026-12-03: as recommended |
+| D9 | CP0.2's model library | (design §13's drafting call: DM-Haiku) | CP0.1 | CP0.2 | signed off 2026-12-03: the FNO is a Flax (`flax.linen`) model, run through PETScML's `FlaxModel`, with DM-Haiku's default initialisation reproduced per layer; the parameter count stays asserted at 549,569 (reverses design §13's drafting call). On CP0.2's PR, signed off 2026-12-03: the spectral weights Li's U[0, 1/(c_in c_out)) per part (matches our crate, CONVENTIONS); GELU JAX's default (tanh approximation), recorded as an assumption about their code, to be asked in the D6 email to the authors |
 
 ## P0: Setup
 
@@ -85,16 +97,18 @@ example reads both code bases.
   Gauss–Newton Hessian) and L-BFGS through PETScML's `createSolver`, in f64 on the GPU,
   and its result matches the known minimiser; the versions are recorded; the fallback taken,
   if any, is stated. *Needs:* D2. *Machines:* the VM.
-- [ ] **CP0.2 The Burgers driver.** `tools/petscml/burgers_fno.py`, to proposal §2.1: Li
+- [x] **CP0.2 The Burgers driver.** Done 2026-12-03: `docs/replication/tasks/CP0.2.md`
+  (the VM probe in its "Pending runs"). `tools/petscml/burgers_fno.py`, to proposal §2.1: Li
   et al.'s `burgers_data_R10.mat` at s = 128, 1,000 train and 100 test pairs; the FNO in
-  DM-Haiku (dense 64, 4 Fourier layers, 16 modes, width 64, dense 128, GELU), its parameter
+  Flax, run through PETScML's `FlaxModel`, with DM-Haiku's default initialisation per layer
+  (D9) (dense 64, 4 Fourier layers, 16 modes, width 64, dense 128, GELU), its parameter
   count asserted at 549,569; eq. 6's loss, eq. 7's metric; REF (Optax AdamW, weight decay
   1e-4, batch 20, lr 1e-3 halved every 100 epochs) and TR-GN, LS-GN and L-BFGS at §2.1's
   settings, f64, full batch, one shared initialisation from a seed; a monitor writing the
   shared run layout every step, with the output norm ratio ‖ŷ‖ / ‖y‖ on the test set. *Done
   when:* on the VM, 10 steps (REF: 2 epochs) of each solver write complete run
   directories; seconds per step and peak memory per solver are recorded (P0's timing
-  probe, proposal R3). *Needs:* CP0.1. *Machines:* the VM.
+  probe, proposal R3). *Needs:* CP0.1, D9. *Machines:* the VM.
 - [x] **CP0.3 Plots and the plateau statistic.** Done 2026-12-03:
   `docs/replication/results/CP0.3.md`. A Rust example, `replication_plots`, over
   run directories from both code bases (the shared layout, and our existing `metrics.csv`,
@@ -107,6 +121,16 @@ example reads both code bases.
   reaches 1.1, one that never falls below 0.5, one that starts below 0.5) and of the
   layout reader on a fixture directory; the table and plots for CO1.3's G0 and A1 runs on
   seed 42 in the PR. *Needs:* CO1.3. *Machines:* the Mac.
+- [ ] **CP0.4 The initial point (proposed on CP0.2's PR, awaiting the author).** `RunCurve`
+  gains the run's state before its first step, so D5's plateau can start at step 0: for the
+  shared layout from `train_cfg.json`'s `initial` (CP0.2 writes it: train loss, train and
+  test metric, ‖ŷ‖ / ‖y‖), drawn at epoch 0, steps 0, oracle calls 0, time 0;
+  `replication_plots`' plateau and plots use it. Our runs have none today: either the same
+  from a pre-training evaluation added to our runs' files (additive, constraint 1), or
+  absent and stated in the table. *Done when:* the reader's fixture test with and without an
+  initial point; the plateau statistic's test for a run that starts at or below 1.1; CP0.3's
+  table unchanged for our runs. *Needs:* CP0.2. *Machines:* the Mac. *Sign-off:* whether
+  our runs get the point.
 
 ## P1: Burgers in their code
 
@@ -143,8 +167,11 @@ only P3 can answer, listed (or none, and P3 closes empty).
   against 10³; LS-GN with ν₀ ∈ {0.9, 0.1, 0.01}; L-BFGS with history 30 against 5 and the
   initial scaling varied. *Done when:* the plateau statistic per ablation, the per-step
   evidence named in proposal §5 (boundary hits, CG iterations and ν, step lengths), and the
-  verdicts H1–H3, in `docs/replication/results/CP2.2.md`. *Needs:* CP1.1. *Machines:* the
-  VM.
+  verdicts H1–H3, in `docs/replication/results/CP2.2.md`. First, TR-GN's radius δ per step
+  in `steps.csv`'s `delta` (CP0.2 leaves it empty: petsc4py 3.25.6 has no getter for SNES
+  `newtontr`'s radius; CG's stop at the radius and ‖s‖ show boundary steps meanwhile), and
+  CG's per-step values made reliable on a TR step taken at the Cauchy point (KSP not
+  solved). *Needs:* CP1.1. *Machines:* the VM.
 - [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
   scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
   at a few steps, by Lanczos on PETScML's operator); TR-GN in f32. *Done when:* the
