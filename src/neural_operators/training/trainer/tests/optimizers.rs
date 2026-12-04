@@ -2,6 +2,7 @@
 
 use super::*;
 
+/// `optimizer` for 3 epochs in batches of 2, the lr halved every epoch.
 fn step_schedule_cfg(optimizer: OptimizerConfig, weight_decay: f32) -> TrainingConfig {
     TrainingConfig::new()
         .with_epochs(3)

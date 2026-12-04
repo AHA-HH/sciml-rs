@@ -79,7 +79,7 @@ fn tiny_components(
 }
 
 /// `run`'s configs for a run of `tiny_dataset`s, which the checkpoint reader needs
-/// (`model_cfg.json`); the data config names the sizes the tests use, and nothing reads it.
+/// (`model_cfg.json`); the data config's sizes are nominal, and nothing reads it.
 fn save_tiny_configs(run: &RunDir, model_cfg: &FNOConfig, train_cfg: &TrainingConfig) {
     let data = DatasetConfig {
         n_train: 5,
@@ -312,7 +312,7 @@ fn parallel_components(
     c
 }
 
-/// `a` and `b` on 5 tiny Burgers-shaped samples (3 batches of 2 per epoch) from one
+/// `a` and `b` on `n_train` tiny Burgers-shaped training samples from one
 /// initial model: two builds draw different weights while tests share Flex's RNG.
 fn trained_pair(
     a: &TrainingConfig,

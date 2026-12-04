@@ -50,11 +50,11 @@ relies on it: `build_components` and every loop already name `M`).
     included).
 - Submodules by subject (test names unchanged):
   - `components`: what `build_components` builds and refuses, the old config's Adam;
-  - `train`: `train` and `train_components` against the loop and older paths, the observer,
+  - `train_paths`: `train` and `train_components` against the loop and older paths, the observer,
     the budget, the initial point, device against host loaders;
   - `poisson`: `train_poisson_smoke`;
   - `resume`: checkpoint and resume on Adam;
-  - `data_parallel`: replicas, and every optimiser's refusal of them;
+  - `replicas`: replicas, and every optimiser's refusal of them;
   - `gauss_newton`, `lbfgs`: their smoke and resume tests;
   - `optimizers`: AdamW, 2.0.0's AdamW and SOAP;
   - `schedule_and_loss`: the step schedule and the squared loss;
@@ -87,3 +87,6 @@ None.
 
 ## Open questions
 None.
+
+Named in the code `train_paths` and `replicas`, not `train` and `data_parallel`, which
+would clash with `trainer::train` and the `training::data_parallel` import (both reviews).
