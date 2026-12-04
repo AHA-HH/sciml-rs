@@ -205,3 +205,30 @@ template:
 - Existing outputs: not touched (no Rust).
 - Follow-ups: the L-BFGS rerun (CP1.1's roadmap line, the plan's "Pending runs"); CP1.3;
   CP1.4.
+
+## 2026-12-04: CP1.4 LS with the exact Hessian (Mac part)
+- Done: `tools/petscml/burgers_fno.py --solver ls-h`: `pasc.py`'s `ls` options (as `ls-gn`)
+  with `FlaxModel.gauss_newton = False`, PETScML's exact Hessian–vector product (`jax.jvp`
+  of `jax.grad`), as their demos run `ls` (read at `a253a8bf`). Oracle calls weight an exact
+  product 4 (the paper's §4; GN 2), passes 2 + 2; one `Product` record and one
+  `SECOND_ORDER` table carry it. Read from Fig. 1 (p. 12): LS's legend test 1.2e-4, loss
+  2.8e-10; plateau at about 1.0 from epoch ~3 to ~40–50; the curve ends at about 600–630
+  epochs, so D5's cap is 650 steps. Plan `docs/replication/tasks/CP1.4.md`.
+- Tests: `test_exact_hessian_products_cost_four_oracle_calls`, `test_oracle_rule_text` (the
+  existing solvers' `train_cfg.json` text pinned), `test_ls_h_is_a_solver`,
+  `test_monitor_books_exact_hessian_products_at_four`; the existing tests unchanged.
+- Checks: ran `ruff check`, `ruff format --check`, `bash -n`, `py_compile`; pytest
+  `test_burgers_fno.py` on the Mac in a throwaway `uv` environment (PyPI JAX, Flax,
+  DM-Haiku, SciPy; not the pixi lock, which is linux-aarch64 + CUDA): 19 passed, the Haiku
+  bit-identity tests included; the default path's `oracle_calls` and `passes` against
+  `main`'s on 20,000 random counts: identical. No Rust changed. Pending: the VM smoke (5
+  steps) and the 650-step seed-42 run (the plan's "Pending runs"), then
+  `docs/replication/results/CP1.4.md` with D3's verdict.
+- Decisions: none.
+- Review: plan review PASS (advisories: the cap 600 → 650, copying the run directories out
+  before the worktree is removed, a README line; all fixed); code quality APPROVE with
+  findings (F1–F6: the `exact_hessian` boolean replaced by the `Product` record, one solver
+  table, `oracle_rule` testable and pinned, the README paragraph; all fixed).
+- Existing outputs: unchanged (the existing solvers' options, `gauss_newton` and
+  `oracle_rule` text the same; the cost arithmetic identical, shown above). No Rust.
+- Follow-ups: CP1.4's run and results (its roadmap line).

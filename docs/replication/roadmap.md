@@ -19,8 +19,9 @@ point in `RunCurve` and `replication_plots`: CP0.2's runs now plateau from step 
 the dumps and a short run). CP1.1 done 2026-12-04 (REF, TR-GN, LS-GN at D5's caps: best
 test metric within a factor 2 of Fig. 1's legend, no plateau from our initialisation; an
 epoch of a full-batch solver is one iteration, so not H4; H6 the lead; L-BFGS capped at
-1,918 steps by PETSc 3.25.6's evaluation default, its rerun a follow-up). Next: P0's gate;
-CP1.3 and CP1.4 (both need only CP1.1), the L-BFGS rerun when GPU 0 is free.
+1,918 steps by PETSc 3.25.6's evaluation default, its rerun a follow-up). CP1.4's Mac part done 2026-12-04 (`burgers_fno.py --solver ls-h`, PETScML's exact-Hessian
+line search; Fig. 1's LS legend 1.2e-4, cap 650 steps); its VM smoke and run pending. Next:
+P0's gate; CP1.3; CP1.4's run and results; the L-BFGS rerun when GPU 0 is free.
 
 ## How to read this file
 
@@ -194,7 +195,10 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   search (default runs unchanged), a short check on the Mac and the VM, then one run on
   the VM from CP1.1's initialisation at seed 42, capped where its curve ends in Fig. 1
   (D5); the legend value and the cap are read in the task's plan. Independent of CP1.3;
-  CP1.2 and P2 do not wait for it. *Done when:* `docs/replication/results/CP1.4.md`: D3's
+  CP1.2 and P2 do not wait for it. Plan `docs/replication/tasks/CP1.4.md`; the Mac part
+  (the `ls-h` option) done 2026-12-04, the VM smoke and the 650-step run in its "Pending
+  runs" (Fig. 1's LS legend: test 1.2e-4, loss 2.8e-10; the curve ends at about 600–630
+  epochs). *Done when:* `docs/replication/results/CP1.4.md`: D3's
   verdict (best test metric within a factor 2 of the legend; the plateau statistic) beside
   CP1.1's four solvers. *Needs:* CP1.1. *Machines:* the Mac, then the VM.
 
