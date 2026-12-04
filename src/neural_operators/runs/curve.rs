@@ -21,8 +21,9 @@ use super::{
 /// replication CP0.4); the counts and the time are cumulative.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CurvePoint {
-    /// Zero-based epoch; `None` for the initial point, at 0 steps, oracle calls and seconds.
-    pub epoch: Option<usize>,
+    /// Epochs completed: the zero-based epoch + 1, or 0 at the initial point (0 steps,
+    /// oracle calls and seconds too).
+    pub epochs: usize,
     /// Optimiser steps since the run's start.
     pub steps: usize,
     /// Oracle calls since the run's start, by PETScML's rule (the module docs).
@@ -49,7 +50,7 @@ pub struct InitialPoint {
 impl From<InitialPoint> for CurvePoint {
     fn from(p: InitialPoint) -> Self {
         CurvePoint {
-            epoch: None,
+            epochs: 0,
             steps: 0,
             oracle_calls: 0.0,
             time_s: 0.0,
@@ -67,7 +68,7 @@ struct SharedTrainConfig {
 
 /// A run's curve and costs, from either layout.
 ///
-/// The first point is the initial one (epoch `None`) where the run records it: the shared
+/// The first point is the initial one (0 epochs) where the run records it: the shared
 /// layout's `train_cfg.json` `initial`, our `initial.json`; runs without it start at their
 /// first epoch.
 ///
@@ -91,7 +92,7 @@ struct SharedTrainConfig {
 /// evenly. L-BFGS runs are refused: their oracle count is not defined yet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunCurve {
-    /// One point per epoch, in order.
+    /// The initial point, if recorded, then one point per epoch, in order.
     pub points: Vec<CurvePoint>,
     /// `costs.json`'s training time, if recorded.
     pub training_time_s: Option<f64>,
@@ -201,15 +202,6 @@ impl RunDir {
         initial.save(self.path.join(INITIAL_JSON))
     }
 
-    /// The config file `name`, or `None` if the run has none.
-    fn optional_config<C: Config>(&self, name: &str) -> Result<Option<C>, Box<dyn Error>> {
-        if self.path.join(name).exists() {
-            self.load_config(name).map(Some)
-        } else {
-            Ok(None)
-        }
-    }
-
     fn shared_curve(&self) -> Result<RunCurve, Box<dyn Error>> {
         let steps_path = self.path.join(STEPS_CSV);
         // per epoch: (steps, oracle calls)
@@ -236,7 +228,7 @@ impl RunDir {
             oracle_calls += o;
             time_s += required(row[3], "epoch_time_s", &path)?;
             points.push(CurvePoint {
-                epoch: Some(epoch),
+                epochs: epoch + 1,
                 steps,
                 oracle_calls,
                 time_s,
@@ -331,7 +323,7 @@ impl RunDir {
                 ))
             })?;
             points.push(CurvePoint {
-                epoch: Some(m.epoch),
+                epochs: m.epoch + 1,
                 steps: gn_done + adam_done * adam_steps / adam_epochs.max(1),
                 oracle_calls,
                 time_s,
@@ -368,7 +360,7 @@ mod tests {
         test_metric: f64,
     ) -> CurvePoint {
         CurvePoint {
-            epoch: Some(epoch),
+            epochs: epoch + 1,
             steps,
             oracle_calls,
             time_s,
@@ -412,13 +404,13 @@ mod tests {
     #[test]
     fn runs_without_the_file_have_no_initial_point() {
         for name in ["shared", "ours_gn", "ours_adam"] {
-            assert!(fixture(name).points.iter().all(|p| p.epoch.is_some()));
+            assert!(fixture(name).points.iter().all(|p| p.epochs > 0));
         }
     }
 
     fn initial(loss: Option<f64>, test_metric: f64) -> CurvePoint {
         CurvePoint {
-            epoch: None,
+            epochs: 0,
             steps: 0,
             oracle_calls: 0.0,
             time_s: 0.0,
@@ -450,7 +442,7 @@ mod tests {
         ];
         assert_eq!(c.points.len(), 2);
         for (p, e) in c.points.iter().zip(&expected) {
-            assert_eq!((p.epoch, p.steps), (e.epoch, e.steps));
+            assert_eq!((p.epochs, p.steps), (e.epochs, e.steps));
             assert!(close(p.oracle_calls, e.oracle_calls) && close(p.time_s, e.time_s));
             assert!(close(p.loss.unwrap(), e.loss.unwrap()));
             assert!(close(p.test_metric, e.test_metric));

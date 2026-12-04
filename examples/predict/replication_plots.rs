@@ -23,12 +23,14 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use gnuplot::{AxesCommon, Caption, Figure, LineWidth};
+#[cfg(test)]
+use sciml_rs::neural_operators::runs::InitialPoint;
 use sciml_rs::neural_operators::runs::{CurvePoint, RunCurve, RunDir};
 
-/// D5: the plateau starts at the first epoch with test metric at most this (the zero
+/// D5: the plateau starts at the first point with test metric at most this (the zero
 /// predictor scores 1).
 const ENTER: f64 = 1.1;
-/// D5: the plateau ends at the first epoch with test metric below this.
+/// D5: the plateau ends at the first point with test metric below this.
 const LEAVE: f64 = 0.5;
 
 /// D5's plateau statistic of one run.
@@ -36,9 +38,9 @@ const LEAVE: f64 = 0.5;
 enum Plateau {
     /// The test metric never comes down to [`ENTER`].
     None,
-    /// It never falls below [`LEAVE`]: a lower bound, to the run's last epoch.
+    /// It never falls below [`LEAVE`]: a lower bound, to the run's last point.
     Open { steps: usize, seconds: f64 },
-    /// From the first epoch at or below [`ENTER`] to the first below [`LEAVE`].
+    /// From the first point at or below [`ENTER`] to the first below [`LEAVE`].
     Closed { steps: usize, seconds: f64 },
 }
 
@@ -103,7 +105,7 @@ fn table(runs: &[(String, RunCurve)]) -> String {
             s,
             "| {label} | {ps} | {pt} | {best:.3e} | {:.3e} | {} | {} | {:.0} | {passes} | {} | {} |",
             last.map_or(f64::NAN, |p| p.test_metric),
-            c.points.iter().filter(|p| p.epoch.is_some()).count(),
+            last.map_or(0, |p| p.epochs),
             last.map_or(0, |p| p.steps),
             last.map_or(0.0, |p| p.oracle_calls),
             time.map_or("–".into(), |t| format!("{t:.1}")),
@@ -120,7 +122,7 @@ type Axis = fn(&CurvePoint) -> f64;
 /// The four x axes: epochs completed (0 at the initial point), steps, oracle calls, wall
 /// clock.
 const AXES: [(&str, Axis); 4] = [
-    ("epochs", |p| p.epoch.map_or(0.0, |e| (e + 1) as f64)),
+    ("epochs", |p| p.epochs as f64),
     ("optimiser steps", |p| p.steps as f64),
     ("oracle calls", |p| p.oracle_calls),
     ("wall clock (s)", |p| p.time_s),
@@ -215,7 +217,7 @@ mod tests {
         test.iter()
             .enumerate()
             .map(|(i, &t)| CurvePoint {
-                epoch: Some(i),
+                epochs: i + 1,
                 steps: i + 1,
                 oracle_calls: 2.0 * (i + 1) as f64,
                 time_s: (i + 1) as f64,
@@ -269,14 +271,7 @@ mod tests {
 
     /// `curve(test)` after an initial point at 0 steps and seconds.
     fn with_initial(initial: f64, test: &[f64]) -> Vec<CurvePoint> {
-        let start = CurvePoint {
-            epoch: None,
-            steps: 0,
-            oracle_calls: 0.0,
-            time_s: 0.0,
-            loss: None,
-            test_metric: initial,
-        };
+        let start = InitialPoint::new(initial).into();
         std::iter::once(start).chain(curve(test)).collect()
     }
 
