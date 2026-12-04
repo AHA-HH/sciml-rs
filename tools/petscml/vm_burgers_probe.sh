@@ -27,7 +27,8 @@ status=0
 for solver in ${SOLVERS:-tr-gn ls-gn l-bfgs ref}; do
   echo "== $solver"
   if ! "$PY" "$HERE/burgers_fno.py" --solver "$solver" --steps "${STEPS:-10}" \
-    --epochs "${EPOCHS:-2}" --seed "${SEED:-42}" --init "${INIT:-haiku}" --data "$DATA" --runs "$RUNS"; then
+    --epochs "${EPOCHS:-2}" --seed "${SEED:-42}" --init "${INIT:-haiku}" \
+    --data "$DATA" --runs "$RUNS"; then
     echo "FAILED $solver"
     status=1
   fi

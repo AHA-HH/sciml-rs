@@ -117,7 +117,8 @@ def test_the_initialisation_is_the_seeds():
 # The default draw at seed 42 before CP1.3, per JAX backend: the GPU's from CP0.2's and CP1.1's
 # runs on the VM (`train_cfg.json`'s `init_sha256`), the CPU's from `main` at 1fced52 on the
 # Mac (aarch64). XLA's truncated normal differs between the two in the last bits.
-# shortcut: one CPU recorded, add another platform's hash if it differs there.
+# shortcut: one CPU (aarch64) recorded; another CPU architecture or backend may need its own
+# hash, add it here if the test fails there.
 INIT_SHA256_SEED42 = {
     'gpu': 'ee364c503971cfcf2f1bc4d61f875fb1865af8bf3ae751593a798a8baf648534',
     'cpu': '582cad03b025c22fd425bd2d431dd036efbccf55aef6f5c259b21e1d35ab151d',

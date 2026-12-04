@@ -54,11 +54,11 @@ CANDIDATES = {
     'spectral U[0, 1/sqrt(c_in))': {'spectral_init': uniform(lambda i, o: 1.0 / np.sqrt(i))},
     "spectral neuraloperator 'auto'": {'spectral_init': neuralop_spectral},
     'dense he_normal + spectral U[0, 1/c_in)': {
-        'dense_init': init.he_normal(),
+        **bf.INITS['he'],
         'spectral_init': uniform(lambda i, o: 1.0 / i),
     },
     "dense he_normal + spectral neuraloperator 'auto'": {
-        'dense_init': init.he_normal(),
+        **bf.INITS['he'],
         'spectral_init': neuralop_spectral,
     },
 }

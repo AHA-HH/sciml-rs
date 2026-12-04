@@ -128,7 +128,7 @@ INIT_DESCRIPTIONS = {
 }
 
 
-def _dense(features, name, kernel_init=haiku_linear_init):
+def _dense(features, name, kernel_init):
     return nn.Dense(
         features,
         kernel_init=kernel_init,
@@ -142,16 +142,16 @@ def _dense(features, name, kernel_init=haiku_linear_init):
 class SpectralConv1d(nn.Module):
     """Li et al.'s `SpectralConv1d`, channels last; the complex weights as two real
     parameters, each part U[0, 1/(c_in c_out)) (Li's initialisation, question 1) unless
-    `init(c_in, c_out)` gives another initialiser."""
+    `weight_init(c_in, c_out)` gives another initialiser."""
 
     channels: int = WIDTH
     modes: int = MODES
-    init: Callable = haiku_spectral_init
+    weight_init: Callable = haiku_spectral_init  # not `init`: that is nn.Module.init
 
     @nn.compact
     def __call__(self, x):  # (batch, s, c_in) -> (batch, s, channels)
         shape = (x.shape[-1], self.channels, self.modes)
-        init = self.init(x.shape[-1], self.channels)
+        init = self.weight_init(x.shape[-1], self.channels)
         w = self.param('weights_re', init, shape, jnp.float64) + 1j * self.param(
             'weights_im', init, shape, jnp.float64
         )
@@ -180,7 +180,7 @@ class FNO1d(nn.Module):
 
         h = dense(WIDTH, 'fc0')(x)
         for i in range(LAYERS):
-            spectral = SpectralConv1d(init=self.spectral_init, name=f'spectral_{i}')
+            spectral = SpectralConv1d(weight_init=self.spectral_init, name=f'spectral_{i}')
             h = spectral(h) + dense(WIDTH, f'w_{i}')(h)
             if i < LAYERS - 1:
                 h = gelu(h)
