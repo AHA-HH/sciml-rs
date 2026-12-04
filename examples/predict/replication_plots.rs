@@ -9,15 +9,15 @@
 //! seconds from the first point whose test metric is at most 1.1, the zero predictor's
 //! level, to the first below 0.5), best and final test metric, epochs, steps, oracle calls
 //! (PETScML's rule), passes, training time and peak memory. Draws two figures beside it
-//! with gnuplot (skipped with a warning if it is missing), four panels each (log y, linear
-//! x, so a run's initial point is drawn at 0), against epochs, optimiser steps, oracle
-//! calls and wall clock: the best-so-far test metric, as PETScML draw it
-//! (`<stem>_test.png`), and the training loss, eq. 6, for the runs that record it
-//! (`<stem>_loss.png`). A run's label is the directory name unless given.
+//! with gnuplot (skipped with a warning if it is missing), four log–log panels each, against
+//! epochs, optimiser steps, oracle calls and wall clock: the best-so-far test metric, as
+//! PETScML draw it (`<stem>_test.png`), and the training loss, eq. 6, for the runs that
+//! record it (`<stem>_loss.png`). A run's label is the directory name unless given.
 //!
 //! A run's initial point (replication CP0.4: the shared layout's `train_cfg.json`
 //! `initial`, our `initial.json`), where it has one, is its curve's first point, at step 0:
-//! the plateau, best and plots count it; the table's epochs do not.
+//! the plateau and the table's best count it, the table's epochs do not, and the plots
+//! leave it out (log axes have no 0; the author, 2026-12-04).
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -119,8 +119,7 @@ fn table(runs: &[(String, RunCurve)]) -> String {
 /// An x axis: a point's coordinate.
 type Axis = fn(&CurvePoint) -> f64;
 
-/// The four x axes: epochs completed (0 at the initial point), steps, oracle calls, wall
-/// clock.
+/// The four x axes: epochs completed, steps, oracle calls, wall clock.
 const AXES: [(&str, Axis); 4] = [
     ("epochs", |p| p.epochs as f64),
     ("optimiser steps", |p| p.steps as f64),
@@ -128,7 +127,8 @@ const AXES: [(&str, Axis); 4] = [
     ("wall clock (s)", |p| p.time_s),
 ];
 
-/// One figure, four panels, a line per run of `y` (points where it is `None` dropped).
+/// One figure, four log–log panels, a line per run of `y` (points where it is `None`
+/// dropped), from the run's first epoch: the initial point is left out.
 fn figure(
     path: &Path,
     title: &str,
@@ -142,12 +142,13 @@ fn figure(
             .axes2d()
             .set_x_label(x_label, &[])
             .set_y_label(title, &[])
+            .set_x_log(Some(10.0))
             .set_y_log(Some(10.0));
         for (label, c) in runs {
-            let (xs, ys): (Vec<f64>, Vec<f64>) = c
-                .points
+            let epochs = &c.points[c.points.iter().take_while(|p| p.epochs == 0).count()..];
+            let (xs, ys): (Vec<f64>, Vec<f64>) = epochs
                 .iter()
-                .zip(y(&c.points))
+                .zip(y(epochs))
                 .filter_map(|(p, v)| v.map(|v| (x(p), v)))
                 .unzip();
             if !xs.is_empty() {
