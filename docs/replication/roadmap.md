@@ -74,7 +74,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D0 | This proposal as the plan of record | draft 0.1 | – | every task | signed off 2026-12-03: as recommended |
 | D1 | Objective name and IDs | "replication", P0–P4, `CP<m>.<n>`, `docs/replication/` | – | every task | signed off 2026-12-03: as recommended |
 | D2 | Their environment | their latest commit; newest JAX and PETSc that install on the VM's aarch64 with CUDA, locked; CPU for Burgers if the GPU stack fails | – | CP0.1 | signed off 2026-12-03: as recommended |
-| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP4.2 | signed off 2026-12-03: as recommended |
+| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP1.4, CP4.2 | signed off 2026-12-03: as recommended. Amended 2026-12-04 (the author): D3's acceptance also covers LS with the exact Hessian (LS-H, Fig. 1's cyan curve; CP1.4); TR with the exact Hessian is not added |
 | D4 | Seeds | P1 one shared initialisation; P2's ablations at that seed; the published setting at seeds 42–44 | – | CP1.1, CP2.1 | signed off 2026-12-03: as recommended |
 | D5 | Plateau thresholds and run caps | from the first step with test metric ≤ 1.1 to the first below 0.5; each run capped where its curve ends in their figure, or 24 h | – | CP0.3, CP1.1 | signed off 2026-12-03: as recommended |
 | D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended |
@@ -151,7 +151,7 @@ example reads both code bases.
 
 ## P1: Burgers in their code
 
-**Gate:** D3's verdict for REF, TR-GN, LS-GN and L-BFGS on Burgers; the plateau seen or
+**Gate:** D3's verdict for REF, TR-GN, LS-GN and L-BFGS on Burgers, and LS-H's (CP1.4, D3 as amended 2026-12-04); the plateau seen or
 not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every solver.
 
 - [ ] **CP1.1 The four solvers at the published setting.** Each solver once, from one
@@ -181,6 +181,15 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   zero-output saddle. *Done when:* `docs/replication/results/CP1.2.md`: best test metric
   and plateau per (solver, k) against Fig. 2. *Needs:* CP1.1, CP1.3 (the hybrid needs a
   plateau to avoid; the author, 2026-12-04). *Machines:* the VM.
+- [ ] **CP1.4 LS with the exact Hessian (LS-H; added on CP1.1's PR, the author,
+  2026-12-04).** Fig. 1's cyan curve, the one with the long plateau (about 40–50 epochs).
+  A driver option in `tools/petscml/burgers_fno.py` for PETScML's exact-Hessian line
+  search (default runs unchanged), a short check on the Mac and the VM, then one run on
+  the VM from CP1.1's initialisation at seed 42, capped where its curve ends in Fig. 1
+  (D5); the legend value and the cap are read in the task's plan. Independent of CP1.3;
+  CP1.2 and P2 do not wait for it. *Done when:* `docs/replication/results/CP1.4.md`: D3's
+  verdict (best test metric within a factor 2 of the legend; the plateau statistic) beside
+  CP1.1's four solvers. *Needs:* CP1.1. *Machines:* the Mac, then the VM.
 
 ## P2: The plateau
 
@@ -192,7 +201,8 @@ only P3 can answer, listed (or none, and P3 closes empty).
   L-BFGS at seeds 42–44 (D4), with the output norm ratio and the projection layer's weight
   norm per step. *Done when:* the plateau's spread across seeds (H6's initialisation part)
   and whether every plateau sits at ‖ŷ‖ / ‖y‖ near 0 (H7's evidence), in
-  `docs/replication/results/CP2.1.md`. *Needs:* CP1.1, CP1.3. *Machines:* the VM.
+  `docs/replication/results/CP2.1.md`. LS-H (CP1.4) joins the seeds if CP1.4, done by
+  the time CP2.1 runs, shows a plateau. *Needs:* CP1.1, CP1.3. *Machines:* the VM.
 - [ ] **CP2.2 The globalisation ablations (H1–H3).** One factor at a time from the
   published setting, at CP1.1's seed: TR-GN with δ₀ ∈ {0.2, 2, 10} and the radius cap 10
   against 10³; LS-GN with ν₀ ∈ {0.9, 0.1, 0.01}; L-BFGS with history 30 against 5 and the
