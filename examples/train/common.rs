@@ -408,10 +408,12 @@ pub struct Measured {
 /// epochs `metrics.csv` holds. L-BFGS: one step per epoch, from `lbfgs_steps.csv`, its
 /// closure evaluations as passes (D7) plus one metrics forward per step, as Gauss–Newton's.
 /// SOAP: every step of the epochs `metrics.csv` holds (a budget may stop it), one forward
-/// and one backward each (D7).
+/// and one backward each (D7). `training_time_s` leaves out a fresh run's pre-training
+/// evaluation, the `eval_time_s` of `initial.json` (replication CP0.4b; the author,
+/// 2026-12-04).
 ///
 /// # Panics
-/// If a Gauss–Newton run's `metrics.csv` or `gn_steps.csv` cannot be read, or it has no
+/// If `initial.json` cannot be read; if a Gauss–Newton run's `metrics.csv` or `gn_steps.csv` cannot be read, or it has no
 /// `gn_steps.csv` and no Adam epochs; if a SOAP run's `metrics.csv` cannot be read; if an
 /// L-BFGS run's `lbfgs_steps.csv` is missing or cannot be read.
 pub fn run_costs(
@@ -456,11 +458,18 @@ pub fn run_costs(
             (gn_steps + adam, forward + adam, backward + adam)
         }
     };
+    // a resumed session evaluates nothing before training, and its checkpoint's time is the loop's
+    let eval_time_s = match m.resumes {
+        0 => run.initial().expect("could not read initial.json"),
+        _ => None,
+    }
+    .and_then(|p| p.eval_time_s)
+    .unwrap_or(0.0);
     RunCosts {
         dataset_train_wall_time_s: None,
         dataset_test_wall_time_s: None,
         load_time_s: m.load_time_s,
-        training_time_s: m.training_time_s,
+        training_time_s: m.training_time_s - eval_time_s,
         inference_time_s: None,
         host_to_device_bytes_train: m.host_to_device_bytes_train,
         host_to_device_bytes_test: m.host_to_device_bytes_test,

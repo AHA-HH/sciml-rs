@@ -45,6 +45,9 @@ pub struct InitialPoint {
     pub train_loss: Option<f64>,
     /// The test metric, mean relative L² (eq. 7).
     pub test_metric: f64,
+    /// Seconds the evaluation took, which `costs.json`'s `training_time_s` leaves out (the
+    /// author, 2026-12-04); `None` in the shared layout.
+    pub eval_time_s: Option<f64>,
 }
 
 impl From<InitialPoint> for CurvePoint {
@@ -185,12 +188,20 @@ impl RunDir {
             let cfg: Option<SharedTrainConfig> = self.optional_config(TRAIN_CFG)?;
             (self.shared_curve()?, cfg.and_then(|c| c.initial))
         } else {
-            (self.our_curve()?, self.optional_config(INITIAL_JSON)?)
+            (self.our_curve()?, self.initial()?)
         };
         if let Some(p) = initial {
             curve.points.insert(0, p.into());
         }
         Ok(curve)
+    }
+
+    /// The run's `initial.json` ([`RunDir::save_initial`]), or `None` if it has none.
+    ///
+    /// # Errors
+    /// If `initial.json` exists but can't be read or parsed.
+    pub fn initial(&self) -> Result<Option<InitialPoint>, Box<dyn Error>> {
+        self.optional_config(INITIAL_JSON)
     }
 
     /// Writes `initial.json`, the run's state before its first step (replication CP0.4),

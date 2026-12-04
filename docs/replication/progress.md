@@ -140,3 +140,41 @@ template:
   failed once in `cargo test` while a release build ran in parallel; it passed alone three
   times and in the full rerun. For the optimisers objective to look at (the cause is not
   checked).
+
+## 2026-12-04: CP0.4b The trainer (the initial point)
+- Done: `train_components` evaluates the initial model on the test loader before the first
+  step of a fresh run (no `resume`) and writes `initial.json` (`RunDir::save_initial`; a
+  failed write warns); `RunDir::initial()` reads it. The training loader is not touched
+  (each `iter()` draws an epoch's shuffle), and the evaluation runs before the loop's clock
+  (not in epoch 0's `epoch_time_s` or the budget). Plan `docs/replication/tasks/CP0.4.md`.
+  A 2-epoch Burgers run's initial test metric: 1.007 (the zero predictor's level, as
+  PETScML's runs at 1.026).
+- Tests: `initial_point_is_written_and_changes_nothing_else` (the file equals `evaluate` at
+  f32 precision; metrics, returned and in `metrics.csv`, and weights equal a
+  `training_loop` run's bit for bit; `eval_time_s` recorded); `resumed_run_matches_uninterrupted_run` asserts the
+  fresh run has the point and the resume writes none.
+- Checks: ran fmt, clippy (lib, examples, all targets), `cargo doc`, `cargo test
+  --no-fail-fast` (735 passed, 0 failed, 36 binaries), after the timing change and the
+  merge of `origin/main`. Constraint 1 against `main` `fe90a72` (CP0.4a merged), each
+  side with its own `CARGO_TARGET_DIR` (with a shared one `main`'s checkout ran the
+  branch's test binary, whose dumps go to its own `CARGO_MANIFEST_DIR`): `fno_bit_identity`
+  (release) dumps `cmp`-equal (4 of 4); `EPOCHS=2 train_burgers` on both: `metrics.csv`
+  identical without the `epoch_time_s` column (wall time differs between any two runs),
+  the three configs byte-identical, `costs.json` equal but for `git_commit`,
+  `load_time_s`, `training_time_s`; `model_weights.bpk` differs in 176 header bytes, as two
+  runs of `main` do (Burnpack's random parameter ids); `initial.json` only on the branch
+  (test metric 1.007, `eval_time_s` 0.053 s). No datagen or metal run (flex is the proof; a GPU's extra forward pass may
+  change autotune state, which is not reproducible run to run anyway). No VM.
+- Decisions: the author, 2026-12-04: "costs.json's training_time_s must keep its meaning,
+  so time the pre-training evaluation outside it (record its own duration separately if
+  useful, e.g. in initial.json)." Done: `initial.json`'s `eval_time_s`, subtracted by the
+  examples' `run_costs` on a fresh run; the printed total starts after the evaluation.
+- Review: plan review PASS (advisories: the test now also checks the written
+  `metrics.csv`; the plan's "Darcy-sized" corrected; the timing note below). Code quality
+  round 1 BLOCKED: F1 the test compared an f64 read back from JSON exactly (serde_json
+  without `float_roundtrip` can be an ulp off; failed in one full run) → compared at f32;
+  F2 the evaluation as a `StepSinks` sink → moved into `train_components`, `run_loop_with`
+  untouched. Round 2 APPROVE (two nits fixed).
+- Existing outputs: unchanged (above). `training_time_s` and the printed total leave the
+  test pass before training out (the decision above).
+- Follow-ups: none.

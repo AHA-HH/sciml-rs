@@ -264,7 +264,7 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   CO2.1), `truncate_metrics`, and since Phase 10 T3
   `append_gn_step` (`gn_steps.csv`, `GnStepRecord`, the only writer), `truncate_gn_steps`
   and `gn_passes`; since CO2.1 `append_lbfgs_step` (`lbfgs_steps.csv`, `LbfgsStepRecord`),
-  `truncate_lbfgs_steps` and `lbfgs_passes`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`); `open(dir)`, `load_model::<M>`, `model_config`,
+  `truncate_lbfgs_steps` and `lbfgs_passes`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); `open(dir)`, `load_model::<M>`, `model_config`,
   `training_config`, `data_config::<C>`, `normalizers()`, `costs()`, `metrics()`, `artifacts()` (the files the MLflow export uploads). Run-file names appear
   nowhere else; examples pass `CARGO_MANIFEST_DIR/runs` as the root.
 - `tracking/` (behind `mlflow`, Phase 8 T1): `export_requests` (pure: a Poisson

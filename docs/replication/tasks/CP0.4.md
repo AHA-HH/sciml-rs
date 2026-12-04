@@ -22,7 +22,7 @@ replication_plots' plateau and plots use it." Sequencing: CP0.4a now; CP0.4b's c
 
 ## Read first
 `src/neural_operators/runs/{mod,curve}.rs`; `examples/predict/replication_plots.rs`;
-`src/neural_operators/training/trainer.rs` (`run_loop_with`, `train_components`);
+`src/neural_operators/training/trainer.rs` (`train_components`);
 `tools/petscml/burgers_fno.py` (`initial`: `train_loss`, `train_metric`, `test_metric`,
 `output_norm_ratio` at the initial parameters); `tests/fno_bit_identity.rs`.
 
@@ -47,16 +47,21 @@ replication_plots' plateau and plots use it." Sequencing: CP0.4a now; CP0.4b's c
   `initial.json`).
 
 ### CP0.4b: the trainer (`training/trainer.rs`; after #217 merges)
-- `run_loop_with`: on a fresh run (`state.next_epoch == 0`, not a resume) and only when the
-  caller asks for it, before the loop's clock starts, `evaluate` the initial model on the
-  **test** loader and hand the value to a new sink in `StepSinks`. Never the training
-  loader: each `iter()` draws an epoch's shuffle, so touching it would change every later
-  epoch. Not counted in epoch 0's `epoch_time_s` or the time budget.
-- `train_components`: the sink writes `initial.json` (`RunDir::save_initial`, test metric
-  only: our `metrics.csv` loss is the MSE, not eq. 6, and eq. 6 on the train split would
-  need the training loader); a failed write warns, as `metrics.csv` does.
-  `training_loop`'s callers (tests, the examples that call it directly) pass no sink, so
-  nothing in them changes.
+- `train_components`: on a fresh run (no `resume`), before `run_loop_with` (so before the
+  loop's clock: not in epoch 0's `epoch_time_s` or the time budget), `evaluate` the initial
+  model on the **test** loader and write `initial.json` (`RunDir::save_initial`; a failed
+  write warns, as `metrics.csv` does). Never the training loader: each `iter()` draws an
+  epoch's shuffle, so touching it would change every later epoch. Test metric only: our
+  `metrics.csv` loss is the MSE, not eq. 6, and eq. 6 on the train split would need the
+  training loader. `training_loop` is unchanged (its callers get no file). (First written
+  as a sink in `run_loop_with`'s `StepSinks`; moved here by the code review, finding F2.)
+- Timing (signed off 2026-12-04, the author: "costs.json's training_time_s must keep its
+  meaning, so time the pre-training evaluation outside it (record its own duration
+  separately if useful, e.g. in initial.json)"): `initial.json` holds the evaluation's
+  seconds (`InitialPoint::eval_time_s`, `None` in the shared layout); the examples'
+  `run_costs` subtracts them from `training_time_s` on a fresh run (a resumed session
+  evaluates nothing, and its checkpoint's time is the loop's); the trainer's printed total
+  starts after the evaluation.
 - Additive: one new file per run, no existing file's content changed.
 
 ## Tests that prove it
@@ -70,9 +75,11 @@ replication_plots' plateau and plots use it." Sequencing: CP0.4a now; CP0.4b's c
   epochs only).
 - CP0.4a: CP0.3's table regenerated for CO1.3's A1 and G0 seed-42 runs and compared with
   `docs/replication/results/CP0.3.md` (byte for byte).
-- CP0.4b (trainer tests): a Darcy-sized `train_components` run writes `initial.json`
-  equal to `evaluate` on the initial model, and its `metrics.csv` equals the same run's
-  without the sink (wall times aside); a resumed run writes no second point.
+- CP0.4b (trainer tests): a `train_components` run on the tiny fixtures writes
+  `initial.json` equal to `evaluate` on the initial model (at f32 precision: serde_json
+  may read the f64 back an ulp off) with its `eval_time_s`, and its metrics, returned and in `metrics.csv`, and
+  weights equal a `training_loop` run's from the same model (wall times aside); a resumed
+  run writes no second point.
 - CP0.4b, constraint 1: `fno_bit_identity` dumps on this branch and on `main` `cmp`-equal;
   `train_burgers` with `EPOCHS=2` on `main` and on the branch, `metrics.csv` compared byte
   for byte with the `epoch_time_s` column removed (wall time differs between any two runs,

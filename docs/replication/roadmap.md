@@ -14,9 +14,9 @@ statistic; G0 seed 42 stalls 3 steps at the zero level, A1 none). CP0.1 done 202
 smoke passed on the VM's GPU in f64, no fallback). CP0.2 done 2026-12-03 (`burgers_fno.py`,
 D9; the VM probe: 10 steps each, 0.029–0.73 s a step, at most 1.3 GB; no plateau in 10
 steps, R4). CP0.4 signed off 2026-12-04 and split; CP0.4a done 2026-12-04 (the initial
-point in `RunCurve` and `replication_plots`: CP0.2's runs now plateau from step 0). Next:
-CP0.4b (the trainer writes `initial.json`, once operators CM1.7c's #217 has merged),
-CP1.1, then P0's gate.
+point in `RunCurve` and `replication_plots`: CP0.2's runs now plateau from step 0). CP0.4b done
+2026-12-04 (`train_components` writes `initial.json` on a fresh run; constraint 1 shown by
+the dumps and a short run). Next: CP1.1, then P0's gate.
 
 ## How to read this file
 
@@ -139,12 +139,15 @@ example reads both code bases.
     optional; `RunDir::save_initial` writes it). *Done when:* the reader's fixture test with
     and without an initial point; the plateau statistic's test for a run that starts at or
     below 1.1; CP0.3's table unchanged for our runs. *Needs:* CP0.2. *Machines:* the Mac.
-  - [ ] **CP0.4b The trainer.** `train_components` writes `initial.json` (the test metric
+  - [x] **CP0.4b The trainer.** Done 2026-12-04: plan `docs/replication/tasks/CP0.4.md`. `train_components` writes `initial.json` (the test metric
     of the initial model, before the first step, on a fresh run) without touching the
     training loader or any existing file. *Done when:* a trainer test of the file and of
     `metrics.csv` unchanged; constraint 1 shown by the `fno_bit_identity` dumps against
     `main` and a short `train_burgers` run's `metrics.csv` against `main`'s (wall times
     aside). *Needs:* CP0.4a, operators CM1.7c (#217) merged. *Machines:* the Mac.
+    Signed off 2026-12-04 (the author): "costs.json's training_time_s must keep its
+    meaning, so time the pre-training evaluation outside it (record its own duration
+    separately if useful, e.g. in initial.json)." Done: `initial.json`'s `eval_time_s`.
 
 ## P1: Burgers in their code
 
