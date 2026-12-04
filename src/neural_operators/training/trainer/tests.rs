@@ -1564,8 +1564,8 @@ fn default_observer_prints_the_metrics() {
 
 /// `train_components` writes `initial.json`: the test metric of the initial model, as
 /// `evaluate` gives it, before the first step. Its metrics (returned and in `metrics.csv`)
-/// and weights equal a run without the point (`training_loop`) bit for bit: the evaluation touches neither the
-/// training loader's shuffle nor any state.
+/// and weights equal a run without the point (`training_loop`) bit for bit: the
+/// evaluation touches neither the training loader's shuffle nor any state.
 #[test]
 fn initial_point_is_written_and_changes_nothing_else() {
     let root = std::env::temp_dir().join(format!("sciml_rs_initial_{}", std::process::id()));
@@ -1601,8 +1601,8 @@ fn initial_point_is_written_and_changes_nothing_else() {
     let _ = fs::remove_dir_all(&root);
     // f32 precision: serde_json (no `float_roundtrip`) may read the f64 back an ulp off
     assert_eq!(initial.test_metric as f32, expected);
-    assert_same_metrics(&written, &without_metrics);
     assert_eq!(initial.train_loss, None);
+    assert_same_metrics(&written, &without_metrics);
     assert_same_metrics(&with_metrics, &without_metrics);
     assert_same_weights(&with_model, &without_model);
 }
