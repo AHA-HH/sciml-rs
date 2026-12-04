@@ -145,6 +145,7 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, BurgersConfig) {
         // PETScML's eq. 6
         train_cfg = train_cfg.with_loss(Some(TrainLoss::SquaredRelL2));
     }
+    let (train_cfg, model_cfg) = common::incremental(train_cfg, model_cfg);
 
     // Writes configs, metrics, checkpoints and weights to runs/<name>_<timestamp>/.
     // Created before training: train_components appends each epoch's row of metrics.csv
@@ -161,7 +162,10 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, BurgersConfig) {
     };
     let run = RunDir::create(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("runs"),
-        &format!("burgers_fno{seed_tag}{gn_tag}"),
+        &format!(
+            "burgers_fno{seed_tag}{gn_tag}{}",
+            common::incremental_tag(&train_cfg)
+        ),
     )
     .unwrap_or_else(|e| panic!("could not create the run directory: {e}"));
     run.save_configs(&model_cfg, &train_cfg, &dataset_cfg)

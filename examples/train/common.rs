@@ -21,6 +21,12 @@
 //!   line search included) and `LBFGS_WEIGHT_DECAY` (μ): L-BFGS's settings.
 //! - `GN_BATCH_SIZE`, `GN_CG_MAX_ITERS`, `GN_WEIGHT_DECAY` (μ), and `GN_PRECONDITIONER`
 //!   (`none` or `hutchinson`): Gauss–Newton's settings.
+//! - Incremental training (2.0.0's schedules, library CM1.7f; on Adam's path, one device;
+//!   the run name gains `_incr`): `INCREMENTAL` (`loss-gap` or `grad`, at 2.0.0's defaults)
+//!   grows Fourier layer 0's modes from `INCREMENTAL_N_MODES` to `INCREMENTAL_MAX_N_MODES`
+//!   (2.0.0's `n_modes` and `max_n_modes`, the same on every axis; both required), and
+//!   replaces the FNO's modes and `max_modes`; `INCREMENTAL_RATES` (e.g. `4,2,1`)
+//!   subsamples the training batches, stepping every `INCREMENTAL_EPOCH_GAP` epochs (10).
 
 use burn::{config::Config, tensor::Device};
 use sciml_rs::neural_operators::{
@@ -29,8 +35,12 @@ use sciml_rs::neural_operators::{
     optim::{adamw::NeuralopAdamWConfig, soap::SoapConfig},
     runs::{OperatorCheckpoint, RunCosts, RunDir},
     training::{
-        config::{LbfgsArm, LrSchedule, OptimizerConfig, TrainingConfig},
+        config::{
+            IncrementalConfig, IncrementalModesConfig, IncrementalResolutionConfig, LbfgsArm,
+            LrSchedule, OptimizerConfig, TrainingConfig,
+        },
         gn::training_passes,
+        incremental::IncrementalAlgorithm,
     },
     utils::backend::backend_features,
 };
@@ -290,6 +300,71 @@ fn gauss_newton(seed: u64, lit: &GnLiterals) -> GaussNewtonConfig {
         .with_preconditioner(preconditioner)
         .with_adjoint_check_every(lit.adjoint_check_every)
         .with_seed(seed)
+}
+
+/// `train_cfg` and `model_cfg` with the incremental training the `INCREMENTAL*` variables
+/// ask for (see the module docs); both unchanged when none is set. A mode schedule sets the
+/// FNO's `modes` and `max_modes` from its start.
+///
+/// # Panics
+/// For an `INCREMENTAL` other than `loss-gap` and `grad`, or without both mode counts; for
+/// mode counts or `INCREMENTAL_RATES` entries that do not parse; as
+/// `IncrementalModes::new`.
+pub fn incremental(train_cfg: TrainingConfig, model_cfg: FNOConfig) -> (TrainingConfig, FNOConfig) {
+    let algorithm = std::env::var("INCREMENTAL").ok().map(|a| match a.as_str() {
+        "loss-gap" => IncrementalAlgorithm::loss_gap(),
+        "grad" => IncrementalAlgorithm::grad(),
+        other => panic!("INCREMENTAL must be loss-gap or grad, got {other:?}"),
+    });
+    let modes = algorithm.map(|algorithm| {
+        let d = model_cfg.modes.len();
+        let count = |name: &str| {
+            vec![env_var::<usize>(name).unwrap_or_else(|| panic!("INCREMENTAL needs {name}")); d]
+        };
+        IncrementalModesConfig::new(
+            algorithm,
+            count("INCREMENTAL_N_MODES"),
+            count("INCREMENTAL_MAX_N_MODES"),
+        )
+    });
+    let resolution = std::env::var("INCREMENTAL_RATES").ok().map(|rates| {
+        let rates = rates
+            .split(',')
+            .map(|r| {
+                r.trim()
+                    .parse()
+                    .unwrap_or_else(|e| panic!("INCREMENTAL_RATES has {r:?}: {e}"))
+            })
+            .collect();
+        let gap = env_var("INCREMENTAL_EPOCH_GAP");
+        let cfg = IncrementalResolutionConfig::new(rates);
+        match gap {
+            Some(gap) => cfg.with_epoch_gap(gap),
+            None => cfg,
+        }
+    });
+    if modes.is_none() && resolution.is_none() {
+        return (train_cfg, model_cfg);
+    }
+    let mut model_cfg = model_cfg;
+    if let Some(m) = &modes {
+        let schedule = m.schedule();
+        model_cfg.modes = schedule.modes();
+        model_cfg.max_modes = Some(schedule.max_modes());
+    }
+    let incremental = IncrementalConfig::new()
+        .with_modes(modes)
+        .with_resolution(resolution);
+    (train_cfg.with_incremental(Some(incremental)), model_cfg)
+}
+
+/// The run-name tag of incremental training: `_incr`, or empty.
+pub fn incremental_tag(train_cfg: &TrainingConfig) -> &'static str {
+    if train_cfg.incremental.is_some() {
+        "_incr"
+    } else {
+        ""
+    }
 }
 
 /// Epochs between checkpoints; the last epoch is always checkpointed (Phase 9 P2).
