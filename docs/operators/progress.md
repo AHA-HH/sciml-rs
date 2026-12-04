@@ -1190,6 +1190,12 @@ template:
 - Decisions: question 1 (how the loop reaches the FNO) answered by the orchestrator
   2026-12-04, relayed to the author: `Operator` hooks, not an `Any` downcast. Questions 2–4
   (the decoder's points, the plain optimiser path on one device, `train_l2`) accepted.
-- FNO: `fno_bit_identity`'s four dumps unchanged.
+- Review: plan review PASS (advisories fixed or answered). Code quality round 1 BLOCKED on
+  B1 (`runs/mod.rs` over 1,000 lines) and B2 (incremental logic inlined in the trainer):
+  fixed by the lifecycle on `IncrementalState`, one checkpoint tail rule with
+  `CheckpointExtras` and `RunDir::save_checkpoint_with` (replacing `save_checkpoint_gn` and
+  `save_checkpoint_lbfgs`), `IncrementalModes::step` (replacing `step_fno`), the tests in
+  their own files; round 2 below.
+- FNO: `fno_bit_identity`'s four dumps unchanged, before and after the review's refactor.
 - Matrix: `IncrementalFNOTrainer` have; `IncrementalDataProcessor` partial (no normalisers).
 - Follow-ups: none.

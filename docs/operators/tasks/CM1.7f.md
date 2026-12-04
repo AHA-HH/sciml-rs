@@ -50,7 +50,8 @@ divided by the sample count: the per-sample mean of the relative L² by default,
   `dataset_resolution` the training data's first spatial extent.
 - `training/incremental.rs`: `IncrementalAlgorithm` derives `Config`; `IncrementalState`
   (both schedules, either optional) with `to_bytes` / `from_bytes` (`LeReader`), the
-  gradient criterion's accumulator included; `kept_points(spatial, rate)`, the flat indices
+  gradient criterion's accumulator included, and its lifecycle (`start`, `resume`,
+  `begin_epoch`, `prepare`, `end_epoch`; code-quality review F1); `kept_points(spatial, rate)`, the flat indices
   `regularize` keeps, for the decoder.
 - `training/trainer.rs`:
   - `TrainingComponents::incremental: IncrementalState`, built by `build_components`
@@ -72,12 +73,17 @@ divided by the sample count: the per-sample mean of the relative L² by default,
   data, `None` by default; the FNO's are `with_layer_modes` and layer 0's corners, `None`
   for a separable layer). `models/` imports nothing from `training/`.
 - `training/incremental.rs` also: `IncrementalModes::update_host` (the update on those host
-  arrays; `update` converts tensors and calls it) and `reads_weights`, so the loop copies
+  arrays; `update` converts tensors and calls it), and `IncrementalModes::step` on any
+  `Operator` in place of `step_fno` (review F5); `reads_weights` (private), so the loop copies
   the weight to the host only for the gradient criterion, once per epoch.
 - `runs/checkpoint.rs` (and `RunDir::save_checkpoint*`): a sixth blob, the incremental
   state, after a (possibly empty) Gauss–Newton blob and a (possibly empty) L-BFGS blob.
   Checkpoints without it are written and read as today, so every existing file decodes
   unchanged. `OperatorCheckpoint::incremental: Option<IncrementalState>`.
+  After the code-quality review (F3, F4): one tail rule (`CheckpointExtras { gn, lbfgs,
+  incremental }`, trailing absent sections dropped, an earlier absent one written empty)
+  and one `RunDir::save_checkpoint_with` in place of `save_checkpoint_gn` and
+  `save_checkpoint_lbfgs`; the same bytes for every existing layout.
 - `data/transforms/normalizers.rs`: `FlatDecoder::select_points(points)`, the decoder on a
   subset of its points (question 2).
 - `examples/train/common.rs`: `incremental(train_cfg, model_cfg)` reads `INCREMENTAL`
@@ -143,3 +149,15 @@ None.
 4. The loss-gap criterion reads `train_l2` (the unsquared relative L² per sample, summed in
    f32), 2.0.0's `avg_loss` under the default loss; under `TrainLoss::SquaredRelL2` 2.0.0
    would read the squared one. Kept as `train_l2`.
+
+## Review rounds
+- Plan review: PASS on 1d2f94b (advisories: the progress entry's review line, filled; a
+  Gauss–Newton plus incremental checkpoint not tested, impossible in the trainer;
+  `update`'s host copy for the loss gap, fixed).
+- Code quality round 1: BLOCKED (B1 `runs/mod.rs` over 1,000 lines, B2 incremental logic
+  inlined in the trainer). Fixed with F1 (the lifecycle on `IncrementalState`), F2 (the
+  epoch takes a batch transform and the epoch's decoder), F3–F4 (the checkpoint tail),
+  F5 (`IncrementalModes::step`), F7 (the maximum modes checked at start), F9, F12 (the
+  trainer's incremental tests in `trainer/tests/incremental.rs`; `incremental.rs`'s in
+  `incremental/tests.rs`). Kept: F6 (the replica check in `replicas`, before training, as
+  the orchestrator asked), F8 (the hooks' `Option`), F10, F11 (a `LeWriter`).

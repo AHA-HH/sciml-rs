@@ -174,12 +174,16 @@ impl FlatDecoder {
         }
     }
 
-    /// The decoder at the flat indices `points` (`[n_kept]`, on the decoder's device) of
-    /// its points: a pointwise normaliser on a subsampled grid (library CM1.7f).
+    /// The decoder at the flat indices `points` of its points: a pointwise normaliser on a
+    /// subsampled grid (library CM1.7f).
     ///
     /// # Panics
     /// If an index is past the decoder's points.
-    pub fn select_points(&self, points: Tensor<1, Int>) -> Self {
+    pub fn select_points(&self, points: &[i64]) -> Self {
+        let points = Tensor::<1, Int>::from_data(
+            TensorData::new(points.to_vec(), [points.len()]),
+            &self.mean.device(),
+        );
         Self {
             mean: self.mean.clone().select(0, points.clone()),
             scale: self.scale.clone().select(0, points),
