@@ -9,10 +9,15 @@
 //! seconds from the first epoch whose test metric is at most 1.1, the zero predictor's
 //! level, to the first below 0.5), best and final test metric, epochs, steps, oracle calls
 //! (PETScML's rule), passes, training time and peak memory. Draws two figures beside it
-//! with gnuplot (skipped with a warning if it is missing), four log–log panels each, against
-//! epochs, optimiser steps, oracle calls and wall clock: the best-so-far test metric, as
-//! PETScML draw it (`<stem>_test.png`), and the training loss, eq. 6, for the runs that
-//! record it (`<stem>_loss.png`). A run's label is the directory name unless given.
+//! with gnuplot (skipped with a warning if it is missing), four panels each (log y, linear
+//! x, so a run's initial point is drawn at 0), against epochs, optimiser steps, oracle
+//! calls and wall clock: the best-so-far test metric, as PETScML draw it
+//! (`<stem>_test.png`), and the training loss, eq. 6, for the runs that record it
+//! (`<stem>_loss.png`). A run's label is the directory name unless given.
+//!
+//! A run's initial point (replication CP0.4: the shared layout's `train_cfg.json`
+//! `initial`, our `initial.json`), where it has one, is its curve's first point, at step 0:
+//! the plateau, best and plots count it; the table's epochs do not.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -98,7 +103,7 @@ fn table(runs: &[(String, RunCurve)]) -> String {
             s,
             "| {label} | {ps} | {pt} | {best:.3e} | {:.3e} | {} | {} | {:.0} | {passes} | {} | {} |",
             last.map_or(f64::NAN, |p| p.test_metric),
-            c.points.len(),
+            c.points.iter().filter(|p| p.epoch.is_some()).count(),
             last.map_or(0, |p| p.steps),
             last.map_or(0.0, |p| p.oracle_calls),
             time.map_or("–".into(), |t| format!("{t:.1}")),
@@ -112,9 +117,10 @@ fn table(runs: &[(String, RunCurve)]) -> String {
 /// An x axis: a point's coordinate.
 type Axis = fn(&CurvePoint) -> f64;
 
-/// The four x axes: epochs completed, steps, oracle calls, wall clock.
+/// The four x axes: epochs completed (0 at the initial point), steps, oracle calls, wall
+/// clock.
 const AXES: [(&str, Axis); 4] = [
-    ("epochs", |p| (p.epoch + 1) as f64),
+    ("epochs", |p| p.epoch.map_or(0.0, |e| (e + 1) as f64)),
     ("optimiser steps", |p| p.steps as f64),
     ("oracle calls", |p| p.oracle_calls),
     ("wall clock (s)", |p| p.time_s),
@@ -134,7 +140,6 @@ fn figure(
             .axes2d()
             .set_x_label(x_label, &[])
             .set_y_label(title, &[])
-            .set_x_log(Some(10.0))
             .set_y_log(Some(10.0));
         for (label, c) in runs {
             let (xs, ys): (Vec<f64>, Vec<f64>) = c
@@ -210,7 +215,7 @@ mod tests {
         test.iter()
             .enumerate()
             .map(|(i, &t)| CurvePoint {
-                epoch: i,
+                epoch: Some(i),
                 steps: i + 1,
                 oracle_calls: 2.0 * (i + 1) as f64,
                 time_s: (i + 1) as f64,
@@ -259,6 +264,58 @@ mod tests {
                 steps: 3,
                 seconds: 3.0
             }
+        );
+    }
+
+    /// `curve(test)` after an initial point at 0 steps and seconds.
+    fn with_initial(initial: f64, test: &[f64]) -> Vec<CurvePoint> {
+        let start = CurvePoint {
+            epoch: None,
+            steps: 0,
+            oracle_calls: 0.0,
+            time_s: 0.0,
+            loss: None,
+            test_metric: initial,
+        };
+        std::iter::once(start).chain(curve(test)).collect()
+    }
+
+    // starting at the zero level, the plateau counts from step 0 (replication CP0.4)
+    #[test]
+    fn a_run_starting_at_the_zero_level_plateaus_from_step_0() {
+        let p = plateau(&with_initial(1.03, &[0.99, 0.98, 0.45]));
+        assert_eq!(
+            p,
+            Plateau::Closed {
+                steps: 3,
+                seconds: 3.0
+            }
+        );
+    }
+
+    // the table's epochs leave the initial point out; plateau and best count it
+    #[test]
+    fn the_initial_point_is_no_epoch_in_the_table() {
+        let row = |points| {
+            let c = RunCurve {
+                points,
+                training_time_s: None,
+                peak_gpu_memory: None,
+                passes: None,
+            };
+            table(&[("r".into(), c)])
+                .lines()
+                .nth(2)
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(
+            row(curve(&[0.99, 0.98, 0.45])),
+            "| r | 2 | 2.0 | 4.500e-1 | 4.500e-1 | 3 | 3 | 6 | – | 3.0 | – |"
+        );
+        assert_eq!(
+            row(with_initial(1.03, &[0.99, 0.98, 0.45])),
+            "| r | 3 | 3.0 | 4.500e-1 | 4.500e-1 | 3 | 3 | 6 | – | 3.0 | – |"
         );
     }
 
