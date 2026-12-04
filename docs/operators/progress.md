@@ -1186,7 +1186,9 @@ template:
   checkpoint (alone, after an L-BFGS record); the config round trip. Each of the three
   behaviour tests fails with its wiring removed.
 - Checks: fmt, clippy (default, `--examples`, `--all-targets`), `cargo test`, `cargo doc`;
-  `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (95cb6cb).
+  `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (95cb6cb); the new tests with
+  `--features metal` (21 passed; the exact checks flex only, as the existing resume tests).
+  datagen not run (no datagen code touched; CI runs it).
 - Decisions: question 1 (how the loop reaches the FNO) answered by the orchestrator
   2026-12-04, relayed to the author: `Operator` hooks, not an `Any` downcast. Questions 2–4
   (the decoder's points, the plain optimiser path on one device, `train_l2`) accepted.
@@ -1195,7 +1197,9 @@ template:
   fixed by the lifecycle on `IncrementalState`, one checkpoint tail rule with
   `CheckpointExtras` and `RunDir::save_checkpoint_with` (replacing `save_checkpoint_gn` and
   `save_checkpoint_lbfgs`), `IncrementalModes::step` (replacing `step_fno`), the tests in
-  their own files; round 2 below.
+  their own files. Round 2 APPROVE with findings: N1 (tests of `start`'s checks) and N2 (an
+  assert for a state without a grid) fixed; N3 (the tensor `update`'s own host conversion)
+  left as a follow-up line in the PR.
 - FNO: `fno_bit_identity`'s four dumps unchanged, before and after the review's refactor.
 - Matrix: `IncrementalFNOTrainer` have; `IncrementalDataProcessor` partial (no normalisers).
 - Follow-ups: none.

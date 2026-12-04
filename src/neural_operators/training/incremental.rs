@@ -536,6 +536,9 @@ impl IncrementalState {
 
     /// Steps the resolution schedule into `epoch` (2.0.0 steps it with each batch, once per
     /// epoch) and returns the epoch's decoder: `decoder` at the points the batches keep.
+    ///
+    /// # Panics
+    /// With a decoder below rate 1 on a state not built by [`start`](Self::start) (no grid).
     pub fn begin_epoch(
         &mut self,
         epoch: usize,
@@ -546,7 +549,15 @@ impl IncrementalState {
         };
         r.step(epoch);
         match decoder {
-            Some(d) if r.rate() > 1 => Some(d.select_points(&kept_points(&self.spatial, r.rate()))),
+            Some(d) if r.rate() > 1 => {
+                // a state not built by `start` has no grid to subsample the decoder on
+                assert!(
+                    !self.spatial.is_empty(),
+                    "the resolution schedule needs `start`'s grid"
+                );
+                Some(d.select_points(&kept_points(&self.spatial, r.rate())))
+            }
+
             _ => decoder.cloned(),
         }
     }

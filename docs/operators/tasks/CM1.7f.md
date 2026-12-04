@@ -161,3 +161,8 @@ None.
   trainer's incremental tests in `trainer/tests/incremental.rs`; `incremental.rs`'s in
   `incremental/tests.rs`). Kept: F6 (the replica check in `replicas`, before training, as
   the orchestrator asked), F8 (the hooks' `Option`), F10, F11 (a `LeWriter`).
+- Code quality round 2: APPROVE with findings. N1 (the start-time checks untested) and N2
+  (a state not built by `start` would broadcast a one-point decoder; now an assert) fixed;
+  N3 (the tensor `update`, used by the tests and the parity fixture, keeps its own
+  host conversion) left. F6 accepted with a note: no other one-device mode is checked in
+  `replicas`.

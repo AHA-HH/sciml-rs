@@ -239,3 +239,41 @@ fn missing_layer_panics() {
     let model: FNO<4> = cfg(None, vec![2, 3]).init(&Device::default());
     let _ = model.with_layer_modes(2, &[2, 3]);
 }
+
+/// `start` checks the mode schedule before training: the maximum against the stored modes,
+/// and the gradient criterion against a separable layer 0 (code-quality review r2, N1).
+mod start {
+    use super::*;
+    use crate::neural_operators::training::config::{
+        IncrementalConfig, IncrementalModesConfig, TrainingConfig,
+    };
+
+    fn start_with(algorithm: IncrementalAlgorithm, max: [usize; 2], separable: bool) {
+        let modes = IncrementalModesConfig::new(algorithm, vec![4, 4], max.to_vec());
+        let train_cfg = TrainingConfig::new()
+            .with_incremental(Some(IncrementalConfig::new().with_modes(Some(modes))));
+        // stored [4, 5] in the crate's count (the last axis not halved): 2.0.0's max
+        // (8, 5) fits, (10, 5) does not
+        let model: FNO<4> = cfg(Some(vec![4, 5]), vec![2, 3])
+            .with_separable(Some(separable))
+            .init(&Device::default());
+        let _ = IncrementalState::start(&train_cfg, model, &[12, 10]);
+    }
+
+    #[test]
+    fn a_maximum_that_fits_starts() {
+        start_with(IncrementalAlgorithm::loss_gap(), [8, 5], false);
+    }
+
+    #[test]
+    #[should_panic(expected = "exceeds the stored")]
+    fn a_maximum_above_the_stored_modes_panics_at_start() {
+        start_with(IncrementalAlgorithm::loss_gap(), [10, 5], false);
+    }
+
+    #[test]
+    #[should_panic(expected = "non-separable")]
+    fn the_gradient_criterion_on_a_separable_layer_panics_at_start() {
+        start_with(IncrementalAlgorithm::grad(), [8, 5], true);
+    }
+}
