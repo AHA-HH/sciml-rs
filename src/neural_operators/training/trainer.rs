@@ -24,7 +24,7 @@ use crate::neural_operators::{
         host_float::HostFloat,
         transforms::normalizers::{FlatDecoder, UnitGaussianNormalizer},
     },
-    models::{fno::FNO, operator::GridOperator},
+    models::operator::GridOperator,
     optim::gauss_newton::GaussNewton,
     runs::{
         CheckpointExtras, CheckpointState, EpochMetrics, GnStepRecord, InitialPoint,
@@ -153,9 +153,8 @@ fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
     )
 }
 
-/// Everything [`training_loop`] needs, built by [`build_components`]; `M` is the model,
-/// the FNO by default.
-pub struct TrainingComponents<const R: usize, const RM1: usize, M = FNO<R>> {
+/// Everything [`training_loop`] needs, built by [`build_components`]; `M` is the model.
+pub struct TrainingComponents<const R: usize, const RM1: usize, M> {
     /// The freshly initialised model, on the autodiff device.
     pub model: M,
     /// Adam with coupled weight decay, or AdamW, SOAP or 2.0.0's AdamW when
@@ -738,27 +737,6 @@ pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
     );
     println!("total training time: {:.2?}", start.elapsed());
     trained
-}
-
-/// [`train`] after the build, for the FNO: builds the decoder for `y_norm` and runs the loop. Split
-/// out so tests can give two runs the same initial model.
-#[cfg(test)]
-fn train_built<const R: usize, const RM1: usize>(
-    components: TrainingComponents<R, RM1>,
-    y_norm: Option<&UnitGaussianNormalizer>,
-    train_cfg: &TrainingConfig,
-    device: &Device,
-    on_epoch: &mut EpochObserver<'_, FNO<R>>,
-) -> (FNO<R>, Vec<EpochMetrics>) {
-    let decoder = y_norm.map(|y| FlatDecoder::new(y, device));
-    training_loop(
-        components,
-        train_cfg,
-        decoder.as_ref(),
-        on_epoch,
-        None,
-        None,
-    )
 }
 
 #[cfg(test)]

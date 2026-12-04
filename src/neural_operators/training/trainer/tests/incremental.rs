@@ -152,13 +152,7 @@ fn incremental_resolution_is_training_on_subsampled_data() {
                 .with_incremental(Some(IncrementalConfig::new().with_resolution(Some(
                     IncrementalResolutionConfig::new(rates).with_epoch_gap(1),
                 ))));
-        let mut c = build_components::<FNO<3>, 3, 2, _>(
-            &tiny_model_cfg(),
-            &train_cfg,
-            tiny_dataset(5),
-            tiny_dataset(3),
-            &device,
-        );
+        let mut c = tiny_components(&train_cfg, 5, &device);
         c.model = initial.clone();
         train_built(c, Some(&normalizer), &train_cfg, &device, &mut |_, _| {})
     };
@@ -186,8 +180,7 @@ fn incremental_resolution_is_training_on_subsampled_data() {
 /// metrics and weights, bit for bit on flex; the checkpoint carries the schedules.
 #[test]
 fn incremental_run_resumes_bit_for_bit() {
-    let root = std::env::temp_dir().join(format!("sciml_rs_incr_{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+    let root = temp_root("incr");
     let modes = IncrementalModesConfig::new(
         IncrementalAlgorithm::Grad {
             eps: 2.0,
@@ -233,8 +226,7 @@ fn incremental_run_resumes_bit_for_bit() {
     );
 
     let run = RunDir::create(&root, "resumed").unwrap();
-    run.save_configs(&model_cfg, &train_cfg, &train_cfg)
-        .unwrap();
+    save_tiny_configs(&run, &model_cfg, &train_cfg);
     // killed in epoch 4, resumed after epoch 3: inside the second round (epochs 3, 4, 5)
     interrupt_at(first, &train_cfg, None, &run, 2, 4);
     let ck = run.checkpoint_of::<FNO<4>>(&device).unwrap().unwrap();
