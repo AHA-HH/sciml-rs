@@ -121,16 +121,28 @@ example reads both code bases.
   reaches 1.1, one that never falls below 0.5, one that starts below 0.5) and of the
   layout reader on a fixture directory; the table and plots for CO1.3's G0 and A1 runs on
   seed 42 in the PR. *Needs:* CO1.3. *Machines:* the Mac.
-- [ ] **CP0.4 The initial point (proposed on CP0.2's PR, awaiting the author).** `RunCurve`
-  gains the run's state before its first step, so D5's plateau can start at step 0: for the
+- **CP0.4 The initial point.** (Plan `docs/replication/tasks/CP0.4.md`.) `RunCurve` gains
+  the run's state before its first step, so D5's plateau can start at step 0: for the
   shared layout from `train_cfg.json`'s `initial` (CP0.2 writes it: train loss, train and
   test metric, ‖ŷ‖ / ‖y‖), drawn at epoch 0, steps 0, oracle calls 0, time 0;
-  `replication_plots`' plateau and plots use it. Our runs have none today: either the same
-  from a pre-training evaluation added to our runs' files (additive, constraint 1), or
-  absent and stated in the table. *Done when:* the reader's fixture test with and without an
-  initial point; the plateau statistic's test for a run that starts at or below 1.1; CP0.3's
-  table unchanged for our runs. *Needs:* CP0.2. *Machines:* the Mac. *Sign-off:* whether
-  our runs get the point.
+  `replication_plots`' plateau and plots use it. Signed off 2026-12-04 (the author): "yes,
+  our runs get the same point, from a pre-training evaluation written to a new, separate
+  file (or other additive form you propose), so every existing file and output stays
+  byte-identical (constraint 1; prove it with the fno_bit_identity dumps and a metrics.csv
+  byte comparison of a short run). RunCurve reads train_cfg.json's 'initial' for the shared
+  layout and our new file for our runs; replication_plots' plateau and plots use it." Split
+  2026-12-04 by the author's sequencing (`training/` is CM1.7c's until #217 merges):
+  - [ ] **CP0.4a The reader.** `runs/` and `replication_plots`: the initial point from
+    `train_cfg.json`'s `initial` (shared layout) and from `initial.json` (ours, new,
+    optional; `RunDir::save_initial` writes it). *Done when:* the reader's fixture test with
+    and without an initial point; the plateau statistic's test for a run that starts at or
+    below 1.1; CP0.3's table unchanged for our runs. *Needs:* CP0.2. *Machines:* the Mac.
+  - [ ] **CP0.4b The trainer.** `train_components` writes `initial.json` (the test metric
+    of the initial model, before the first step, on a fresh run) without touching the
+    training loader or any existing file. *Done when:* a trainer test of the file and of
+    `metrics.csv` unchanged; constraint 1 shown by the `fno_bit_identity` dumps against
+    `main` and a short `train_burgers` run's `metrics.csv` against `main`'s (wall times
+    aside). *Needs:* CP0.4a, operators CM1.7c (#217) merged. *Machines:* the Mac.
 
 ## P1: Burgers in their code
 
