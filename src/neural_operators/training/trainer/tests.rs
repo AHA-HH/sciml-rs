@@ -1649,7 +1649,7 @@ fn probe(model: &FNO<4>) -> Vec<f32> {
         .valid()
         .forward(x.inner())
         .into_data()
-        .to_vec()
+        .try_to_vec::<f32>()
         .unwrap()
 }
 

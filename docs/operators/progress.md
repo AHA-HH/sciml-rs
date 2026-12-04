@@ -1161,3 +1161,35 @@ template:
 - FNO: `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (69ac489).
 - Matrix: `IncrementalFNOTrainer`, `IncrementalDataProcessor` rows (partial).
 - Follow-ups: CM1.7f (its line).
+
+## 2026-12-04: CM1.7f Incremental training
+- Done: `TrainingConfig::incremental` (`IncrementalConfig`: `IncrementalModesConfig` in
+  2.0.0's terms, `IncrementalResolutionConfig`; `None`, and every saved config, is today's
+  training). `training_loop` steps the resolution schedule per epoch (2.0.0 per batch, once
+  per epoch), subsamples each training batch and the pointwise decoder's points
+  (`FlatDecoder::select_points`, `kept_points`), then after the epoch steps the mode
+  schedule on `train_l2` (2.0.0's `avg_loss`) and layer 0's weight, before the evaluation,
+  as 2.0.0. The FNO is reached through two provided methods on `Operator`
+  (`try_with_layer_modes`, `layer_spectral_weights`; `None` by default, plain data, so
+  `models/` imports nothing from `training/`). `build_components` validates before training
+  (no hook, a separable layer 0 under the gradient criterion, Gauss–Newton or L-BFGS
+  panic); `data_parallel::replicas` refuses replicas. Checkpoints: an optional sixth blob,
+  `IncrementalState` (the gradient criterion's accumulator kept), after empty fourth and
+  fifth; every other run's file unchanged. The four training examples take `INCREMENTAL`,
+  `INCREMENTAL_N_MODES`, `INCREMENTAL_MAX_N_MODES`, `INCREMENTAL_RATES`,
+  `INCREMENTAL_EPOCH_GAP` (run name `_incr`).
+- Tests: the modes after each epoch equal a hand-driven schedule on the run's losses and
+  weights (loss gap, gradient); a constant rate 2 trains bit for bit as the data subsampled
+  by hand with the normaliser's points, and `[2, 1]` switches after epoch 0; a run resumed
+  inside a gradient round and after the rate change equals the uninterrupted one bit for
+  bit; the panics; the hooks' `None` defaults on `Pointwise`; the state's bytes and the
+  checkpoint (alone, after an L-BFGS record); the config round trip. Each of the three
+  behaviour tests fails with its wiring removed.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`), `cargo test`, `cargo doc`;
+  `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (95cb6cb).
+- Decisions: question 1 (how the loop reaches the FNO) answered by the orchestrator
+  2026-12-04, relayed to the author: `Operator` hooks, not an `Any` downcast. Questions 2–4
+  (the decoder's points, the plain optimiser path on one device, `train_l2`) accepted.
+- FNO: `fno_bit_identity`'s four dumps unchanged.
+- Matrix: `IncrementalFNOTrainer` have; `IncrementalDataProcessor` partial (no normalisers).
+- Follow-ups: none.

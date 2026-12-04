@@ -54,17 +54,26 @@ divided by the sample count: the per-sample mean of the relative L² by default,
   `regularize` keeps, for the decoder.
 - `training/trainer.rs`:
   - `TrainingComponents::incremental: IncrementalState`, built by `build_components`
-    from the config and the training data's shape. It panics for a mode schedule on a model
-    that is not `FNO<R>`, and the loop panics for incremental training with Gauss–Newton,
-    L-BFGS or replicas (2.0.0's trainer has them on the plain optimiser path; one device).
+    from the config and the training data's shape, before training: it panics for a mode
+    schedule on a model whose hook is `None`, the gradient criterion on a separable layer 0,
+    and with Gauss–Newton or L-BFGS (2.0.0's trainer has them on the plain optimiser path);
+    `data_parallel::replicas` panics for any replica (one device), and the loop checks it
+    again before epoch 0.
   - `run_loop_with`: after a resume, the checkpoint's schedules replace the built ones;
     before the first epoch layer 0 takes the schedule's modes (they are not in the weights);
     each epoch steps the resolution schedule, trains with it, then steps the mode schedule
     on `train_l2` and layer 0's weights, then evaluates, observes and checkpoints.
   - `train_epoch_with_loss`: each training batch through `regularize` when the rate is
     above 1, the decoder's points subsampled to match (once per epoch).
-  - The FNO is reached from the generic loop by `Any` downcast (`M: 'static`, a bound added
-    to `training_loop`, `train_components`, `train`); see question 1.
+  - The FNO is reached from the generic loop through two provided methods on `Operator`
+    (question 1, the orchestrator's choice 2026-12-04).
+- `models/operator.rs`: `Operator::try_with_layer_modes(self, layer, modes) -> Option<Self>`
+  and `Operator::layer_spectral_weights(&self, layer) -> Option<Vec<ArrayD<f32>>>` (plain
+  data, `None` by default; the FNO's are `with_layer_modes` and layer 0's corners, `None`
+  for a separable layer). `models/` imports nothing from `training/`.
+- `training/incremental.rs` also: `IncrementalModes::update_host` (the update on those host
+  arrays; `update` converts tensors and calls it) and `reads_weights`, so the loop copies
+  the weight to the host only for the gradient criterion, once per epoch.
 - `runs/checkpoint.rs` (and `RunDir::save_checkpoint*`): a sixth blob, the incremental
   state, after a (possibly empty) Gauss–Newton blob and a (possibly empty) L-BFGS blob.
   Checkpoints without it are written and read as today, so every existing file decodes
@@ -93,7 +102,10 @@ In `training/trainer/tests.rs` unless noted, on flex:
   epoch 1 not.
 - `incremental_run_resumes_bit_for_bit`: both schedules, gradient criterion with a resume
   inside a round, checkpoints every 2 of 5 epochs; resumed = uninterrupted.
-- Panics: a mode schedule on a non-FNO operator; incremental with Gauss–Newton, L-BFGS.
+- Panics: a mode schedule on the test-only `Pointwise` operator (the hooks' `None`
+  defaults); incremental with Gauss–Newton; with replicas.
+- `models/operator.rs`: the hooks are `None` on `Pointwise`; on the FNO they equal
+  `with_layer_modes` and the corners, `None` for a separable layer.
 - `config.rs`: an old config loads with `incremental` `None`; the option round-trips.
 - `runs/checkpoint.rs`: the incremental state round-trips, alone and after an L-BFGS or a
   Gauss–Newton blob; existing decode tests unedited.
@@ -111,17 +123,19 @@ None (Mac only, per the orchestrator).
 
 ## Constraints and risks
 Constraint 1: the default path (`incremental` `None`) takes no new branch in the batch loop
-but a `None` check; checkpoint bytes of every existing run kind unchanged. Four modules
-(`training/`, `runs/`, `data/transforms`, the examples): the roadmap scoped this task after
-CM1.7c's split, and the `data/` change is one method. No dependency changes, no Python.
+but a `None` check; checkpoint bytes of every existing run kind unchanged. Five modules
+(`training/`, `runs/`, `models/operator.rs`, `data/transforms`, the examples), about 1,150
+changed lines with tests: the roadmap scoped this task after CM1.7c's split, and the
+`models/` and `data/` changes are two provided methods and one method. No dependency
+changes, no Python.
 
 ## Pending runs
 None.
 
 ## Open questions
-1. The generic loop reaches the FNO by `Any` downcast (adds `M: 'static` to the trainer's
-   entry points; every model is `'static`). The alternative, a defaulted hook on `Operator`,
-   would make `models/` depend on `training/`. Downcast proposed.
+1. How the generic loop reaches the FNO. Proposed: an `Any` downcast. The orchestrator's
+   answer (2026-12-04, relayed to the author): provided methods on `Operator` taking and
+   giving plain data, `None` by default, validated before training. Adopted.
 2. Our target normaliser is pointwise (2.0.0's per channel), so the decoder is subsampled
    with the batch: `FlatDecoder::select_points` in `data/transforms`, outside `training/`.
 3. Incremental training is limited to the plain optimiser path (Adam, AdamW, SOAP, 2.0.0's

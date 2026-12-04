@@ -50,8 +50,9 @@ off; arm B's initialisation by option (B), CM1.8c added before CM1.8b. CM1.7d do
 2026-12-03 (2.0.0's spectral initialisation, set by the neuralop preset; the only parameter
 whose initial distribution differed; FNO outputs unchanged bit for bit). CM1.7c split
 2026-12-03 (CM1.7f the trainer wiring) and done 2026-12-03 (2.0.0's incremental mode and
-resolution schedules; FNO outputs unchanged bit for bit). Next CM1.8b's VM runs on the
-author's go; CM1.7f.
+resolution schedules; FNO outputs unchanged bit for bit). CM1.7f done 2026-12-04 (the
+schedules in `training_loop`, checkpointed and resumed; FNO outputs unchanged bit for bit).
+Next CM1.8b's VM runs on the author's go; optimisers CO1.6 may take `training/`.
 
 ## How to read this file
 
@@ -393,7 +394,7 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     processor has no normalisers (question 1 of its PR) and is not wired into the trainer:
     wiring it, with 2.0.0's `patching_transforms.py`, waits for a task that may change
     `training/`.
-  - [ ] **CM1.7f Incremental training.** CM1.7c's schedules in `training_loop`: a
+  - [x] **CM1.7f Incremental training.** CM1.7c's schedules in `training_loop`: a
     `TrainingConfig` option (`None` today's training), the mode schedule after each epoch
     on an FNO, the resolution schedule on each training batch, both schedules' state in
     checkpoints and `--resume`, and the option in the training examples. *Done when:* an
@@ -401,7 +402,11 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     on the run's losses and weights, a resumed run continues them; default training
     unchanged bit for bit. *Needs:* CM1.7c. 2.0.0's schedules only (the author,
     2026-12-03, CM1.7c question 1): the iFNO paper's form (every layer, the gradient) is not
-    offered, having no 2.0.0 fixture to test against; a later task if ever needed.
+    offered, having no 2.0.0 fixture to test against; a later task if ever needed. Done
+    2026-12-04: plan `docs/operators/tasks/CM1.7f.md`; `TrainingConfig::incremental`, the
+    FNO reached through `Operator`'s provided hooks (`None` by default), the decoder's points
+    subsampled with the batch (`FlatDecoder::select_points`), an optional sixth checkpoint
+    blob; plain optimiser path, one device; `INCREMENTAL*` in the four training examples.
   - [ ] **CM1.7e Mixed precision.** `Trainer(mixed_precision=True)` and
     `fno_block_precision` (`half`, `mixed`). First a spike on Burn's f16/bf16 on Flex,
     metal and cuda. *Done when:* the spike's report, and if half precision works, the
