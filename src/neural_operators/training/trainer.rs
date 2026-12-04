@@ -30,8 +30,9 @@ use crate::neural_operators::{
         CheckpointState, EpochMetrics, GnStepRecord, InitialPoint, LbfgsStepRecord,
         OperatorCheckpoint, RunDir,
     },
+    training::incremental::{IncrementalResolution, IncrementalState, kept_points},
     training::{
-        config::{LrSchedule, OptimizerConfig, TrainingConfig},
+        config::{IncrementalModesConfig, LrSchedule, OptimizerConfig, TrainingConfig},
         data_parallel::{Peers, Replica, train_epoch_parallel},
         gn::train_epoch_gn,
         lbfgs::train_epoch_lbfgs,
@@ -76,12 +77,14 @@ pub fn train_epoch<const R: usize, const RM1: usize, M: GridOperator<R>>(
     scheduler: &mut ModuleLrScheduler,
     decoder: Option<&FlatDecoder>,
 ) -> (M, EpochMeans) {
-    train_epoch_with_loss(model, loader, optim, scheduler, decoder, false)
+    train_epoch_with_loss(model, loader, optim, scheduler, decoder, false, None)
 }
 
 /// [`train_epoch`], back-propagating the batch mean of the squared relative L² (PETScML's
 /// eq. 6, optimisers CO1.1) instead of the summed relative L² when `squared_loss`; the
-/// means it reports are the same either way.
+/// means it reports are the same either way. With `resolution` at a rate above 1, each
+/// batch is subsampled ([`IncrementalResolution::regularize`]) and `decoder`'s points with
+/// it (library CM1.7f).
 fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
     mut model: M,
     loader: &Arc<dyn DataLoader<Batch<R, RM1>>>,
@@ -89,7 +92,11 @@ fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
     scheduler: &mut ModuleLrScheduler,
     decoder: Option<&FlatDecoder>,
     squared_loss: bool,
+    resolution: Option<&IncrementalResolution>,
 ) -> (M, EpochMeans) {
+    let resolution = resolution.filter(|r| r.rate() > 1);
+    // the pointwise decoder at the batches' points, built at the first batch
+    let mut subsampled_decoder: Option<Option<FlatDecoder>> = None;
     let mut mse_sum_tensor = None;
     let mut l2_sum_tensor = None;
     let mut n_batches = 0_usize;
@@ -103,13 +110,27 @@ fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
             break;
         };
 
-        let batch = batch.expect("dataset error during training");
+        let mut batch = batch.expect("dataset error during training");
+        let mut batch_decoder = decoder;
+        if let Some(r) = resolution {
+            let decoder = subsampled_decoder.get_or_insert_with(|| {
+                let spatial = &batch.targets.dims()[1..];
+                let points = kept_points(spatial, r.rate());
+                let points = Tensor::<1, Int>::from_data(
+                    TensorData::new(points.clone(), [points.len()]),
+                    &batch.targets.device(),
+                );
+                decoder.map(|d| d.select_points(points))
+            });
+            batch_decoder = decoder.as_ref();
+            (batch.inputs, batch.targets) = r.regularize(batch.inputs, batch.targets);
+        }
 
         let StepLoss {
             l2_sum: l2,
             out,
             target,
-        } = forward_loss(&model, batch, decoder);
+        } = forward_loss(&model, batch, batch_decoder);
 
         let objective = if squared_loss {
             squared_rel_l2(out.clone(), target.clone())
@@ -176,6 +197,9 @@ pub struct TrainingComponents<const R: usize, const RM1: usize, M = FNO<R>> {
     /// Burn's L-BFGS when `TrainingConfig::optimizer` asks for it (optimisers CO2.1); like
     /// `gn`, it leaves `optim` and `scheduler` unused.
     pub lbfgs: Option<LBFGS>,
+    /// The incremental schedules `TrainingConfig::incremental` asks for, at their start
+    /// (library CM1.7f); empty, the default, for today's training.
+    pub incremental: IncrementalState,
 }
 
 /// Builds the model (`M::init` from `model_cfg`, after seeding `device` with
@@ -187,10 +211,21 @@ pub struct TrainingComponents<const R: usize, const RM1: usize, M = FNO<R>> {
 /// The schedule length comes from the training set's size, and the metric divisors from
 /// the loaders ([`train_epoch`], [`evaluate`]), so both match the data actually trained on.
 ///
+/// With `train_cfg.incremental` (library CM1.7f) it also builds the schedules, and the
+/// model's spectral layer 0 takes the mode schedule's starting modes
+/// ([`Operator::try_with_layer_modes`](crate::neural_operators::models::operator::Operator::try_with_layer_modes)).
+/// The resolution schedule subsamples every spatial axis; its `dataset_resolution` is the
+/// training data's first spatial extent.
+///
 /// # Panics
 ///
 /// If either dataset is empty, as `M::init`, if `train_cfg.adam_epochs` is set without
-/// Gauss–Newton or outside 1..`epochs`, or if a step schedule's `every_epochs` is 0.
+/// Gauss–Newton or outside 1..`epochs`, or if a step schedule's `every_epochs` is 0. For
+/// incremental training: with Gauss–Newton or L-BFGS (2.0.0's schedules run on the plain
+/// optimiser path), a mode schedule on a model without spectral layers (only the FNO has
+/// them), the gradient criterion on a separable layer 0, the schedules' own panics
+/// ([`IncrementalModes::new`](crate::neural_operators::training::incremental::IncrementalModes::new),
+/// [`IncrementalResolution::new`]), or starting modes above the stored ones.
 pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>(
     model_cfg: &M::Config,
     train_cfg: &TrainingConfig,
@@ -222,6 +257,8 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
     let eval_device = device.clone().inner();
 
     let model = M::init(model_cfg, device);
+    let (model, incremental) =
+        incremental_start(model, train_cfg, &train_data.targets().shape()[1..]);
 
     let optim: ModuleOptimizer = match train_cfg.optimizer {
         // ε as Optax's and our Adam's (Burn's default is 1e-5); the decay is lr-scaled
@@ -283,7 +320,42 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
             .gauss_newton()
             .map(|cfg| GaussNewton::new(cfg.clone())),
         lbfgs: train_cfg.lbfgs().map(|arm| arm.lbfgs.init()),
+        incremental,
     }
+}
+
+/// The schedules of `train_cfg.incremental` at their start, and `model` with the mode
+/// schedule's starting modes on layer 0; see [`build_components`]'s panics.
+fn incremental_start<M: GridOperator<R>, const R: usize>(
+    model: M,
+    train_cfg: &TrainingConfig,
+    spatial: &[usize],
+) -> (M, IncrementalState) {
+    let Some(cfg) = &train_cfg.incremental else {
+        return (model, IncrementalState::default());
+    };
+    assert!(
+        train_cfg.gauss_newton().is_none() && train_cfg.lbfgs().is_none(),
+        "incremental training runs on the plain optimiser path, not Gauss-Newton or L-BFGS"
+    );
+    let modes = cfg.modes.as_ref().map(IncrementalModesConfig::schedule);
+    let model = match &modes {
+        None => model,
+        Some(schedule) => {
+            assert!(
+                !schedule.reads_weights() || model.layer_spectral_weights(0).is_some(),
+                "the gradient criterion needs a non-separable spectral layer 0"
+            );
+            model
+                .try_with_layer_modes(0, &schedule.modes())
+                .expect("the incremental mode schedule needs a model with spectral layers")
+        }
+    };
+    let resolution = cfg.resolution.as_ref().map(|r| {
+        let axes: Vec<usize> = (1..=spatial.len()).collect();
+        IncrementalResolution::new(&r.subsampling_rates, spatial[0], &axes, r.epoch_gap)
+    });
+    (model, IncrementalState { modes, resolution })
 }
 
 /// Per-epoch observer for [`training_loop`]: the epoch's metrics, including its wall time
@@ -434,6 +506,10 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
         !train_cfg.squared_loss() || components.replicas.is_empty(),
         "the squared loss trains on one device (optimisers CO1.1)"
     );
+    assert!(
+        components.incremental.is_empty() || components.replicas.is_empty(),
+        "incremental training runs on one device (library CM1.7f)"
+    );
     // evaluation tensors live on the inner device (model.valid())
     let eval_decoder = decoder.map(FlatDecoder::inner);
     let mut model = components.model;
@@ -455,6 +531,12 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
             (Some(_), None) => panic!("an L-BFGS run's checkpoint has no L-BFGS state"),
             (None, Some(_)) => panic!("the checkpoint has an L-BFGS state the run does not"),
         };
+        components.incremental = match (components.incremental.is_empty(), ck.incremental) {
+            (true, None) => IncrementalState::default(),
+            (false, Some(state)) => state,
+            (false, None) => panic!("an incremental run's checkpoint has no incremental state"),
+            (true, Some(_)) => panic!("the checkpoint has an incremental state the run does not"),
+        };
         let loaders = std::iter::once(&components.train_loader)
             .chain(components.replicas.iter().map(|r| &r.train_loader));
         for loader in loaders {
@@ -463,6 +545,12 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
             }
         }
         state = ck.state;
+    }
+    // the modes are no weights: a resumed model takes its schedule's from the checkpoint
+    if let Some(schedule) = &components.incremental.modes {
+        model = model
+            .try_with_layer_modes(0, &schedule.modes())
+            .expect("checked by build_components");
     }
     let mut peers = (!components.replicas.is_empty())
         .then(|| Peers::new(&model, &components.optim, decoder, &components.replicas));
@@ -506,14 +594,21 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
                     epoch,
                     on_gn_step,
                 ),
-                (None, None) => train_epoch_with_loss(
-                    model,
-                    &components.train_loader,
-                    &mut components.optim,
-                    &mut components.scheduler,
-                    decoder,
-                    train_cfg.squared_loss(),
-                ),
+                (None, None) => {
+                    // 2.0.0 steps the rate with each batch, once per epoch
+                    if let Some(r) = components.incremental.resolution.as_mut() {
+                        r.step(epoch);
+                    }
+                    train_epoch_with_loss(
+                        model,
+                        &components.train_loader,
+                        &mut components.optim,
+                        &mut components.scheduler,
+                        decoder,
+                        train_cfg.squared_loss(),
+                        components.incremental.resolution.as_ref(),
+                    )
+                }
                 (Some(_), Some(_)) => unreachable!("Gauss-Newton with replicas is rejected above"),
                 (None, Some(peers)) => train_epoch_parallel(
                     model,
@@ -526,6 +621,20 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
             }
         };
         model = m;
+        // 2.0.0's incremental_update(avg_loss), after the epoch and before its evaluation
+        if let Some(schedule) = components.incremental.modes.as_mut() {
+            let weights = if schedule.reads_weights() {
+                model
+                    .layer_spectral_weights(0)
+                    .expect("checked by build_components")
+            } else {
+                Vec::new()
+            };
+            schedule.update_host(f64::from(means.train_l2), &weights);
+            model = model
+                .try_with_layer_modes(0, &schedule.modes())
+                .expect("checked by build_components");
+        }
 
         let test_l2 = evaluate(
             &model.valid(),
@@ -563,6 +672,14 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
                     &components.optim,
                     &components.scheduler,
                     lbfgs,
+                ),
+                // incremental runs have neither Gauss-Newton nor L-BFGS
+                None if !components.incremental.is_empty() => run.save_checkpoint_incremental(
+                    &state,
+                    &model,
+                    &components.optim,
+                    &components.scheduler,
+                    &components.incremental,
                 ),
                 None => run.save_checkpoint_gn(
                     &state,

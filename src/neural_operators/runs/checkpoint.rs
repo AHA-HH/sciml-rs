@@ -7,7 +7,9 @@
 //! ([`GaussNewtonState::to_bytes`]); an Adam checkpoint has none, so files written before
 //! T3 decode unchanged. An L-BFGS run (optimisers CO2.1) writes that fourth blob empty and a
 //! fifth, its optimiser record (`LBFGS::to_record`'s Burnpack bytes); a Gauss–Newton state
-//! is never empty, so the two stay apart. A short or overlong file is an error, never a
+//! is never empty, so the two stay apart. An incremental run (library CM1.7f) writes both
+//! empty when it has neither and a sixth, its schedules ([`IncrementalState::to_bytes`]).
+//! Every other run writes the file as before. A short or overlong file is an error, never a
 //! panic.
 
 use std::error::Error;
@@ -21,7 +23,10 @@ use burn::{
     tensor::{Bytes, Device},
 };
 
-use crate::neural_operators::{models::operator::Operator, optim::gauss_newton::GaussNewtonState};
+use crate::neural_operators::{
+    models::operator::Operator, optim::gauss_newton::GaussNewtonState,
+    training::incremental::IncrementalState,
+};
 
 const MAGIC: &[u8; 8] = b"SCIMLCK1";
 
@@ -54,6 +59,8 @@ pub struct OperatorCheckpoint<M> {
     pub gn: Option<GaussNewtonState>,
     /// The L-BFGS record of an L-BFGS run (`LBFGS::load_record` takes it), else `None`.
     pub lbfgs: Option<OptimizerRecord>,
+    /// The schedules of an incremental run (library CM1.7f), else `None`.
+    pub incremental: Option<IncrementalState>,
 }
 
 /// Encodes a checkpoint as the bytes of `checkpoint.bin`.
@@ -64,6 +71,7 @@ pub(super) fn encode(
     scheduler: LrSchedulerRecord,
     gn: Option<&GaussNewtonState>,
     lbfgs: Option<&LBFGS>,
+    incremental: Option<&IncrementalState>,
 ) -> Result<Vec<u8>, Box<dyn Error>> {
     let mut store = BurnpackStore::from_bytes(None);
     model.save_into(&mut store)?;
@@ -84,13 +92,20 @@ pub(super) fn encode(
         "a Gauss-Newton state is never empty (it starts with its magic)"
     );
     let lbfgs = lbfgs.map(LBFGS::into_bytes).transpose()?;
-    // an L-BFGS run's fourth (Gauss-Newton) blob is empty
+    let incremental = incremental.map(IncrementalState::to_bytes);
+    // the blobs before a present one are written, empty if absent
+    let lbfgs = lbfgs.or_else(|| {
+        incremental
+            .as_ref()
+            .map(|_| Bytes::from_bytes_vec(Vec::new()))
+    });
     let gn = gn.or_else(|| lbfgs.as_ref().map(|_| Vec::new()));
     let blobs = blobs
         .iter()
         .map(|b| &b[..])
         .chain(gn.as_deref())
-        .chain(lbfgs.as_deref());
+        .chain(lbfgs.as_deref())
+        .chain(incremental.as_deref());
     for blob in blobs {
         out.extend_from_slice(&(blob.len() as u64).to_le_bytes());
         out.extend_from_slice(blob);
@@ -123,14 +138,23 @@ pub(super) fn decode<M: Operator>(
         Ok(Bytes::from_bytes_vec(take(rest, len)?.to_vec()))
     };
     let (weights, optim, scheduler) = (blob(&mut rest)?, blob(&mut rest)?, blob(&mut rest)?);
-    let (mut gn, mut lbfgs) = (None, None);
+    let (mut gn, mut lbfgs, mut incremental) = (None, None, None);
     if !rest.is_empty() {
         let len = read_u64(&mut rest)? as usize;
         let state = take(&mut rest, len)?;
-        if len == 0 {
-            lbfgs = Some(OptimizerRecord::from_bytes(blob(&mut rest)?)?);
-        } else {
+        if len > 0 {
             gn = Some(GaussNewtonState::from_bytes(state, device)?);
+        }
+        // an empty fourth blob has a fifth after it
+        if len == 0 || !rest.is_empty() {
+            let record = blob(&mut rest)?;
+            if !record.is_empty() {
+                lbfgs = Some(OptimizerRecord::from_bytes(record)?);
+            }
+        }
+        if !rest.is_empty() {
+            let len = read_u64(&mut rest)? as usize;
+            incremental = Some(IncrementalState::from_bytes(take(&mut rest, len)?)?);
         }
         if !rest.is_empty() {
             return Err(invalid("trailing bytes after the checkpoint").into());
@@ -146,6 +170,7 @@ pub(super) fn decode<M: Operator>(
         scheduler: LrSchedulerRecord::from_bytes(scheduler)?,
         gn,
         lbfgs,
+        incremental,
     })
 }
 

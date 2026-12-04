@@ -69,6 +69,7 @@ use crate::neural_operators::{
     },
     optim::gauss_newton::GaussNewtonState,
     training::config::TrainingConfig,
+    training::incremental::IncrementalState,
 };
 
 const MODEL_CFG: &str = "model_cfg.json";
@@ -522,6 +523,7 @@ impl RunDir {
             scheduler.to_record(),
             gn,
             None,
+            None,
         )?;
         self.write_checkpoint(&bytes)
     }
@@ -546,6 +548,32 @@ impl RunDir {
             scheduler.to_record(),
             None,
             Some(lbfgs),
+            None,
+        )?;
+        self.write_checkpoint(&bytes)
+    }
+
+    /// [`save_checkpoint`](Self::save_checkpoint) with the schedules of an incremental run
+    /// (library CM1.7f), the checkpoint's sixth section after an empty fourth and fifth.
+    ///
+    /// # Errors
+    /// As [`save_checkpoint`](Self::save_checkpoint).
+    pub fn save_checkpoint_incremental(
+        &self,
+        state: &CheckpointState,
+        model: &impl Module,
+        optim: &ModuleOptimizer,
+        scheduler: &ModuleLrScheduler,
+        incremental: &IncrementalState,
+    ) -> Result<(), Box<dyn Error>> {
+        let bytes = checkpoint::encode(
+            state,
+            model,
+            optim.to_record(),
+            scheduler.to_record(),
+            None,
+            None,
+            Some(incremental),
         )?;
         self.write_checkpoint(&bytes)
     }
@@ -834,6 +862,68 @@ mod tests {
                 .to_string();
             assert!(msg.contains("checkpoint.bin"), "{msg}");
         }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Library CM1.7f: an incremental run's schedules round-trip through `checkpoint.bin`,
+    /// alone and after an L-BFGS record; a checkpoint without them reads `None`.
+    #[test]
+    fn checkpoint_carries_the_incremental_state() {
+        use crate::neural_operators::training::incremental::{
+            IncrementalAlgorithm, IncrementalModes, IncrementalResolution, IncrementalState,
+        };
+        use burn::{
+            lr_scheduler::cosine::CosineAnnealingLrSchedulerConfig,
+            optim::{AdamConfig, LBFGSConfig},
+        };
+        let device = Device::default();
+        let root = fresh_root("checkpoint_incremental");
+        let run = RunDir::create(&root, "test_fno").unwrap();
+        run.save_configs(&model_config(), &TrainingConfig::new(), &data_config())
+            .unwrap();
+        let model: FNO<4> = model_config().init::<4>(&device);
+        let optim: ModuleOptimizer = AdamConfig::new().init();
+        let scheduler = CosineAnnealingLrSchedulerConfig::new(1e-3, 10)
+            .init()
+            .unwrap();
+        let state = CheckpointState::default();
+        let mut modes = IncrementalModes::new(IncrementalAlgorithm::loss_gap(), &[4, 4], &[6, 6]);
+        modes.update_host(0.5, &[]);
+        let mut resolution = IncrementalResolution::new(&[2, 1], 16, &[1, 2], 1);
+        resolution.step(1);
+        let incremental = IncrementalState {
+            modes: Some(modes),
+            resolution: Some(resolution),
+        };
+
+        run.save_checkpoint_incremental(&state, &model, &optim, &scheduler, &incremental)
+            .unwrap();
+        let read = run.checkpoint_of::<FNO<4>>(&device).unwrap().unwrap();
+        assert!(read.gn.is_none() && read.lbfgs.is_none());
+        assert_eq!(
+            read.incremental.expect("the schedules").to_bytes(),
+            incremental.to_bytes()
+        );
+
+        let lbfgs = LBFGSConfig::new().init();
+        let bytes = checkpoint::encode(
+            &state,
+            &model,
+            optim.to_record(),
+            scheduler.to_record(),
+            None,
+            Some(&lbfgs),
+            Some(&incremental),
+        )
+        .unwrap();
+        let read = checkpoint::decode::<FNO<4>>(&bytes, &model_config(), &device).unwrap();
+        assert!(read.gn.is_none() && read.lbfgs.is_some());
+        assert_eq!(read.incremental.unwrap().to_bytes(), incremental.to_bytes());
+
+        run.save_checkpoint(&state, &model, &optim, &scheduler)
+            .unwrap();
+        let read = run.checkpoint_of::<FNO<4>>(&device).unwrap().unwrap();
+        assert!(read.incremental.is_none());
         std::fs::remove_dir_all(&root).unwrap();
     }
 

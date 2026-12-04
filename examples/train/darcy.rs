@@ -91,6 +91,7 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, DarcyConfig) {
         soap: None,
     };
     let train_cfg = common::training_config(&["adam", "adamw", "gauss-newton"], seed, &lit);
+    let (train_cfg, model_cfg) = common::incremental(train_cfg, model_cfg);
 
     // Writes configs, metrics, checkpoints, normalizers and weights to
     // runs/<name>_<timestamp>/. Created before training: train_components appends each
@@ -107,7 +108,10 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, DarcyConfig) {
     };
     let run = RunDir::create(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("runs"),
-        &format!("darcy_fno{seed_tag}{gn_tag}"),
+        &format!(
+            "darcy_fno{seed_tag}{gn_tag}{}",
+            common::incremental_tag(&train_cfg)
+        ),
     )
     .unwrap_or_else(|e| panic!("could not create the run directory: {e}"));
     run.save_configs(&model_cfg, &train_cfg, &dataset_cfg)

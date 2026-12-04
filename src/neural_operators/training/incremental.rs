@@ -3,21 +3,28 @@
 //! and the resolution schedule of its `IncrementalDataProcessor`
 //! (`neuralop/data/transforms/data_processors.py`) as [`IncrementalResolution`].
 //!
-//! Plain state machines, called once per epoch; the trainer does not call them yet
-//! (CM1.7f). Both reproduce 2.0.0 as it is, including where it departs from the iFNO paper
+//! Plain state machines, called once per epoch; `training_loop` runs them when
+//! [`TrainingConfig::incremental`](crate::neural_operators::training::config::TrainingConfig::incremental)
+//! asks (CM1.7f), and checkpoints them as an [`IncrementalState`]. Both reproduce 2.0.0 as
+//! it is, including where it departs from the iFNO paper
 //! (George et al., TMLR 2024):
 //! - only Fourier layer 0's modes change (2.0.0 sets `fno_blocks.convs[0].n_modes`);
 //! - the gradient criterion accumulates layer 0's **weight**, not its gradient;
 //! - modes are kept in 2.0.0's stored form, the last axis as `k // 2 + 1`, and each update
 //!   sets every axis from the first one's stored count, so in 1D the modes shrink.
 
-use burn::prelude::*;
+use std::io;
+
+use burn::{config::Config, prelude::*};
 use ndarray::{ArrayD, Axis, IxDyn};
 
-use crate::neural_operators::models::fno::FNO;
+use crate::neural_operators::{
+    models::fno::FNO,
+    utils::bytes::{LeReader, invalid},
+};
 
 /// Which of 2.0.0's two mode criteria runs (it asserts exactly one).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Config, Debug, PartialEq)]
 pub enum IncrementalAlgorithm {
     /// `incremental_loss_gap`: one more mode when the training loss changed by at most
     /// `eps` since the previous epoch.
@@ -168,6 +175,26 @@ impl IncrementalModes {
         loss: f64,
         weights: &[(Tensor<R>, Tensor<R>)],
     ) -> Option<f64> {
+        let host = |t: &Tensor<R>| {
+            ArrayD::from_shape_vec(IxDyn(&t.dims()), t.to_data().iter::<f32>().collect())
+                .expect("a tensor's values fill its shape")
+        };
+        let parts: Vec<ArrayD<f32>> = weights
+            .iter()
+            .map(|(re, _)| host(re))
+            .chain(weights.iter().map(|(_, im)| host(im)))
+            .collect();
+        self.update_host(loss, &parts)
+    }
+
+    /// [`IncrementalModes::update`] with layer 0's weight on the host: the corners' real
+    /// parts, then their imaginary ones, each `[in, out, stored..]` (as
+    /// [`Operator::layer_spectral_weights`](crate::neural_operators::models::operator::Operator::layer_spectral_weights)
+    /// gives them). The loss gap ignores `parts`.
+    ///
+    /// # Panics
+    /// As [`IncrementalModes::update`].
+    pub fn update_host(&mut self, loss: f64, parts: &[ArrayD<f32>]) -> Option<f64> {
         let first = self.n_modes[0];
         let below_max = first < self.max_n_modes[0];
         let (grow, ratio) = match &mut self.criterion {
@@ -185,7 +212,7 @@ impl IncrementalModes {
             } => {
                 if *iter <= *max_iter {
                     *iter += 1;
-                    accumulate(accumulated, weights);
+                    accumulate(accumulated, parts);
                     return None;
                 }
                 let s = strengths(accumulated.take().as_deref(), first);
@@ -216,36 +243,33 @@ impl IncrementalModes {
         model.with_layer_modes(0, &self.modes())
     }
 
+    /// Whether [`update_host`](Self::update_host) reads the weight: the gradient criterion.
+    pub fn reads_weights(&self) -> bool {
+        matches!(self.criterion, Criterion::Grad { .. })
+    }
+
     /// 2.0.0's `n_modes = (m,) * d` through its setter.
     fn set_all(&mut self, m: usize) {
         self.n_modes = stored(&vec![m; self.n_modes.len() - 1], m);
     }
 }
 
-/// Adds the weights, the real parts then the imaginary ones, to `acc`.
-fn accumulate<const R: usize>(
-    acc: &mut Option<Vec<ArrayD<f32>>>,
-    weights: &[(Tensor<R>, Tensor<R>)],
-) {
+/// Adds the weight's parts (the corners' real parts, then their imaginary ones) to `acc`.
+fn accumulate(acc: &mut Option<Vec<ArrayD<f32>>>, parts: &[ArrayD<f32>]) {
+    let (re, im) = parts.split_at(parts.len() / 2);
     assert!(
-        !weights.is_empty() && weights.iter().all(|(re, im)| re.dims() == im.dims()),
+        !parts.is_empty()
+            && parts.len().is_multiple_of(2)
+            && re.iter().zip(im).all(|(r, i)| r.shape() == i.shape()),
         "the gradient criterion needs layer 0's corners, each part of one shape"
     );
-    let host = |t: &Tensor<R>| {
-        ArrayD::from_shape_vec(IxDyn(&t.dims()), t.to_data().iter::<f32>().collect())
-            .expect("a tensor's values fill its shape")
-    };
-    let parts = weights
-        .iter()
-        .map(|(re, _)| host(re))
-        .chain(weights.iter().map(|(_, im)| host(im)));
     match acc {
-        None => *acc = Some(parts.collect()),
+        None => *acc = Some(parts.to_vec()),
         Some(sum) => {
-            assert_eq!(sum.len(), 2 * weights.len(), "the corner count changed");
+            assert_eq!(sum.len(), parts.len(), "the corner count changed");
             for (s, p) in sum.iter_mut().zip(parts) {
                 assert_eq!(s.shape(), p.shape(), "the spectral weight changed shape");
-                *s += &p;
+                *s += p;
             }
         }
     }
@@ -409,6 +433,192 @@ impl IncrementalResolution {
     }
 }
 
+/// Both schedules of an incremental run, either optional: what
+/// [`training_loop`](crate::neural_operators::training::trainer::training_loop) steps, and
+/// what its checkpoints carry (CM1.7f).
+#[derive(Clone, Debug, Default)]
+pub struct IncrementalState {
+    /// The mode schedule of Fourier layer 0.
+    pub modes: Option<IncrementalModes>,
+    /// The resolution schedule of the training batches.
+    pub resolution: Option<IncrementalResolution>,
+}
+
+const MAGIC: &[u8; 8] = b"SCIMLIN1";
+
+impl IncrementalState {
+    /// Whether neither schedule runs: today's training.
+    pub fn is_empty(&self) -> bool {
+        self.modes.is_none() && self.resolution.is_none()
+    }
+
+    /// The state as bytes, little-endian: the magic `SCIMLIN1`, then each schedule behind a
+    /// presence byte. The gradient criterion's accumulator is kept, so a run resumed inside
+    /// a round decides as an uninterrupted one.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = MAGIC.to_vec();
+        let u64s = |out: &mut Vec<u8>, xs: &[usize]| {
+            out.extend_from_slice(&(xs.len() as u64).to_le_bytes());
+            for &x in xs {
+                out.extend_from_slice(&(x as u64).to_le_bytes());
+            }
+        };
+        let flag = |out: &mut Vec<u8>, b: bool| out.push(u8::from(b));
+        flag(&mut out, self.modes.is_some());
+        if let Some(m) = &self.modes {
+            u64s(&mut out, &m.n_modes);
+            u64s(&mut out, &m.max_n_modes);
+            match &m.criterion {
+                Criterion::LossGap { eps, previous } => {
+                    out.push(0);
+                    out.extend_from_slice(&eps.to_le_bytes());
+                    flag(&mut out, previous.is_some());
+                    out.extend_from_slice(&previous.unwrap_or(0.0).to_le_bytes());
+                }
+                Criterion::Grad {
+                    eps,
+                    buffer,
+                    max_iter,
+                    iter,
+                    accumulated,
+                } => {
+                    out.push(1);
+                    out.extend_from_slice(&eps.to_le_bytes());
+                    u64s(&mut out, &[*buffer, *max_iter, *iter]);
+                    flag(&mut out, accumulated.is_some());
+                    let parts = accumulated.as_deref().unwrap_or(&[]);
+                    out.extend_from_slice(&(parts.len() as u64).to_le_bytes());
+                    for p in parts {
+                        u64s(&mut out, p.shape());
+                        for v in p {
+                            out.extend_from_slice(&v.to_le_bytes());
+                        }
+                    }
+                }
+            }
+        }
+        flag(&mut out, self.resolution.is_some());
+        if let Some(r) = &self.resolution {
+            u64s(&mut out, &r.rates);
+            u64s(&mut out, &r.axes);
+            let scalars = [r.dataset_resolution, r.epoch_gap, r.index, r.logged_epoch];
+            u64s(&mut out, &scalars);
+        }
+        out
+    }
+
+    /// Decodes [`to_bytes`](Self::to_bytes).
+    ///
+    /// # Errors
+    /// [`io::ErrorKind::InvalidData`] for a wrong magic, an unknown tag, a truncated input,
+    /// an array whose values do not fill its shape, or trailing bytes.
+    pub fn from_bytes(bytes: &[u8]) -> io::Result<Self> {
+        let mut r = LeReader::new(bytes, "incremental state");
+        if r.take(8)? != MAGIC {
+            return Err(invalid("not an incremental state"));
+        }
+        fn usizes(r: &mut LeReader<'_>) -> io::Result<Vec<usize>> {
+            let n = r.u64()? as usize;
+            // collected through Result: no allocation from a corrupt length
+            (0..n).map(|_| Ok(r.u64()? as usize)).collect()
+        }
+        fn flag(r: &mut LeReader<'_>) -> io::Result<bool> {
+            match r.u8()? {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(invalid("incremental state: a flag is neither 0 nor 1")),
+            }
+        }
+        let modes = if flag(&mut r)? {
+            let n_modes = usizes(&mut r)?;
+            let max_n_modes = usizes(&mut r)?;
+            let criterion = match r.u8()? {
+                0 => {
+                    let eps = r.f64()?;
+                    let some = flag(&mut r)?;
+                    let previous = r.f64()?;
+                    Criterion::LossGap {
+                        eps,
+                        previous: some.then_some(previous),
+                    }
+                }
+                1 => {
+                    let eps = r.f64()?;
+                    let [buffer, max_iter, iter] = usizes(&mut r)?[..] else {
+                        return Err(invalid("incremental state: a bad gradient round"));
+                    };
+                    let some = flag(&mut r)?;
+                    let n = r.u64()? as usize;
+                    let mut parts = Vec::new();
+                    for _ in 0..n {
+                        let shape = usizes(&mut r)?;
+                        let len = shape.iter().try_fold(4usize, |a, &d| a.checked_mul(d));
+                        let raw =
+                            r.take(len.ok_or_else(|| {
+                                invalid("incremental state: an array overflows")
+                            })?)?;
+                        let values = raw
+                            .as_chunks::<4>()
+                            .0
+                            .iter()
+                            .map(|c| f32::from_le_bytes(*c))
+                            .collect();
+                        parts.push(
+                            ArrayD::from_shape_vec(IxDyn(&shape), values)
+                                .map_err(|e| invalid(format!("incremental state: {e}")))?,
+                        );
+                    }
+                    Criterion::Grad {
+                        eps,
+                        buffer,
+                        max_iter,
+                        iter,
+                        accumulated: some.then_some(parts),
+                    }
+                }
+                _ => return Err(invalid("incremental state: an unknown criterion")),
+            };
+            Some(IncrementalModes {
+                n_modes,
+                max_n_modes,
+                criterion,
+            })
+        } else {
+            None
+        };
+        let resolution = if flag(&mut r)? {
+            let rates = usizes(&mut r)?;
+            let axes = usizes(&mut r)?;
+            let [dataset_resolution, epoch_gap, index, logged_epoch] = usizes(&mut r)?[..] else {
+                return Err(invalid("incremental state: a bad resolution schedule"));
+            };
+            Some(IncrementalResolution {
+                rates,
+                dataset_resolution,
+                axes,
+                epoch_gap,
+                index,
+                logged_epoch,
+            })
+        } else {
+            None
+        };
+        r.finish()?;
+        Ok(Self { modes, resolution })
+    }
+}
+
+/// The row-major flat indices of the points [`IncrementalResolution::regularize`] keeps on a
+/// grid of extents `spatial` at `rate` (every spatial axis subsampled): the points of a
+/// pointwise normaliser that go with a subsampled batch.
+pub fn kept_points(spatial: &[usize], rate: usize) -> Vec<i64> {
+    spatial.iter().fold(vec![0_i64], |flat, &n| {
+        flat.iter()
+            .flat_map(|&f| (0..n).step_by(rate).map(move |i| f * n as i64 + i as i64))
+            .collect()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -542,6 +752,89 @@ mod tests {
         assert_eq!(
             rates,
             [(4, 4), (4, 4), (2, 8), (2, 8), (1, 16), (1, 16), (1, 16)]
+        );
+    }
+
+    /// The state round-trips with a gradient round in progress (the accumulator kept),
+    /// decides as the original afterwards, and broken bytes are errors.
+    #[test]
+    fn state_bytes_round_trip() {
+        let model: FNO<4> = cfg(Some(vec![4, 5]), vec![2, 3]).init(&Device::default());
+        let weights = model.layer(0).corner_weights();
+        let algorithm = IncrementalAlgorithm::Grad {
+            eps: 2.0,
+            buffer: 1,
+            max_iter: 2,
+        };
+        let mut modes = IncrementalModes::new(algorithm, &[4, 4], &[8, 5]);
+        modes.update(0.0, &weights);
+        let mut resolution = IncrementalResolution::new(&[4, 2, 1], 17, &[1, 2], 3);
+        resolution.step(3);
+        let state = IncrementalState {
+            modes: Some(modes),
+            resolution: Some(resolution),
+        };
+        let bytes = state.to_bytes();
+        let back = IncrementalState::from_bytes(&bytes).unwrap();
+        assert_eq!(back.to_bytes(), bytes);
+        let (mut a, mut b) = (state.modes.unwrap(), back.modes.unwrap());
+        a.update(0.0, &weights);
+        b.update(0.0, &weights);
+        assert_eq!(a.update(0.0, &weights), b.update(0.0, &weights));
+        assert_eq!(a.n_modes(), b.n_modes());
+        let r = back.resolution.unwrap();
+        assert_eq!((r.rate(), r.resolution()), (2, 8));
+
+        let gap = IncrementalState {
+            modes: Some(IncrementalModes::new(
+                IncrementalAlgorithm::loss_gap(),
+                &[4],
+                &[8],
+            )),
+            resolution: None,
+        };
+        let bytes = gap.to_bytes();
+        assert_eq!(
+            IncrementalState::from_bytes(&bytes).unwrap().to_bytes(),
+            bytes
+        );
+        assert_eq!(
+            IncrementalState::from_bytes(&IncrementalState::default().to_bytes())
+                .unwrap()
+                .to_bytes(),
+            IncrementalState::default().to_bytes()
+        );
+        let longer = [bytes.as_slice(), b"x"].concat();
+        for broken in [&bytes[..bytes.len() - 1], &longer[..], &b"SCIMLCK1"[..]] {
+            assert!(IncrementalState::from_bytes(broken).is_err());
+        }
+    }
+
+    /// `kept_points` are the flat indices of the points `regularize` keeps.
+    #[test]
+    fn kept_points_are_the_regularized_points() {
+        let device = Device::default();
+        let index = |n: usize| Tensor::<1, Int>::arange(0..n as i64, &device).float();
+        let at = |rate: usize, d: usize| {
+            IncrementalResolution::new(&[rate], 0, &(1..=d).collect::<Vec<_>>(), 1)
+        };
+        let check = |kept: Tensor<1>, spatial: &[usize], rate: usize| {
+            let kept: Vec<i64> = kept.into_data().iter::<f32>().map(|v| v as i64).collect();
+            assert_eq!(kept, kept_points(spatial, rate), "{spatial:?} at {rate}");
+        };
+        let t = index(8).reshape([1, 8]);
+        check(at(3, 1).regularize(t.clone(), t).0.flatten(0, 1), &[8], 3);
+        let t = index(35).reshape([1, 7, 5]);
+        check(
+            at(2, 2).regularize(t.clone(), t).0.flatten(0, 2),
+            &[7, 5],
+            2,
+        );
+        let t = index(60).reshape([1, 4, 3, 5]);
+        check(
+            at(2, 3).regularize(t.clone(), t).0.flatten(0, 3),
+            &[4, 3, 5],
+            2,
         );
     }
 

@@ -69,12 +69,17 @@ pub struct Replica<const R: usize, const RM1: usize> {
 ///
 /// # Panics
 ///
-/// If `train_data` is not of rank `R` (inputs) and `RM1` (targets).
+/// If `train_data` is not of rank `R` (inputs) and `RM1` (targets), or for any devices
+/// with `train_cfg.incremental` (incremental training runs on one device, library CM1.7f).
 pub fn replicas<const R: usize, const RM1: usize, T: HostFloat>(
     train_data: &OperatorDataset<T>,
     devices: &[Device],
     train_cfg: &TrainingConfig,
 ) -> Vec<Replica<R, RM1>> {
+    assert!(
+        devices.is_empty() || train_cfg.incremental.is_none(),
+        "incremental training runs on one device (library CM1.7f)"
+    );
     devices
         .iter()
         .map(|device| Replica {
