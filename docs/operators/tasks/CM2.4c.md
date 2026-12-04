@@ -58,7 +58,7 @@ One 1D spectral kernel behind `FourierDiff::partial` (no options) and the 1D pat
 ## Checks
 
 `/verify` (fmt, clippy default, `--examples`, `--all-targets`, datagen `--all-targets`,
-`cargo test`, `cargo doc`), the dumps `cmp`ed, `fno_bit_identity` against `main`;
+`cargo test`, `cargo doc`), the dumps `cmp`ed, no FNO code touched, so `fno_bit_identity` not needed;
 `cargo test --features metal` on the losses tests. Every cargo command with
 `CARGO_TARGET_DIR=~/sciml-rs-target/cm2-4c`.
 
