@@ -20,7 +20,9 @@ the dumps and a short run). CP1.1 done 2026-12-04 (REF, TR-GN, LS-GN at D5's cap
 test metric within a factor 2 of Fig. 1's legend, no plateau from our initialisation; an
 epoch of a full-batch solver is one iteration, so not H4; H6 the lead; L-BFGS capped at
 1,918 steps by PETSc 3.25.6's evaluation default, its rerun a follow-up). Next: P0's gate;
-CP1.3 and CP1.4 (both need only CP1.1), the L-BFGS rerun when GPU 0 is free.
+CP1.3 and CP1.4 (both need only CP1.1), the L-BFGS rerun when GPU 0 is free. CP1.3's Mac
+part done 2026-12-04 (the survey; `--init he` starts at 2.973 at seed 42); its VM runs wait
+for the author's go.
 
 ## How to read this file
 
@@ -181,7 +183,10 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   CP1.1's caps. *Done when:* `docs/replication/results/CP1.3.md`: the survey table, the
   chosen draw, and per solver the plateau statistic, best and final test metric and the
   four axes beside CP1.1's; whether the plateau appears (H6) and at which ‖ŷ‖ / ‖y‖ (H7).
-  *Needs:* CP1.1. *Machines:* the Mac, then the VM.
+  *Needs:* CP1.1. *Machines:* the Mac, then the VM. Mac part done 2026-12-04 (plan
+  `docs/replication/tasks/CP1.3.md`, results `docs/replication/results/CP1.3.md`):
+  `--init he` (Haiku `VarianceScaling(2.0)` on the dense kernels), test metric 2.973 at seed
+  42; the VM runs pending.
 - [ ] **CP1.2 The hybrid.** REF for k epochs, then TR-GN, LS-GN and L-BFGS from REF's
   weights, at the k values of Fig. 2 (read from the figure in the task's plan). Also the
   first test of H7: a plateau that disappears after a few REF epochs points to the

@@ -114,6 +114,51 @@ def test_the_initialisation_is_the_seeds():
         np.testing.assert_array_equal(np.asarray(x), np.asarray(y))
 
 
+# The default draw at seed 42 before CP1.3, per JAX backend: the GPU's from CP0.2's and CP1.1's
+# runs on the VM (`train_cfg.json`'s `init_sha256`), the CPU's from `main` at 1fced52 on the
+# Mac (aarch64). XLA's truncated normal differs between the two in the last bits.
+# shortcut: one CPU (aarch64) recorded; another CPU architecture or backend may need its own
+# hash, add it here if the test fails there.
+INIT_SHA256_SEED42 = {
+    'gpu': 'ee364c503971cfcf2f1bc4d61f875fb1865af8bf3ae751593a798a8baf648534',
+    'cpu': '582cad03b025c22fd425bd2d431dd036efbccf55aef6f5c259b21e1d35ab151d',
+}
+
+
+def test_the_default_initialisation_is_unchanged():
+    assert bf.parse_args(['--solver', 'tr-gn', '--data', 'd', '--runs', 'r']).init == 'haiku'
+    want = INIT_SHA256_SEED42[jax.default_backend()]
+    assert bf.params_sha256(bf.init_params(42)) == want
+    assert bf.params_sha256(bf.init_params(42, 'haiku')) == want
+    assert bf.INIT_DESCRIPTIONS['haiku'] == (
+        'dense: Haiku Linear default, TruncatedNormal(1/sqrt(fan_in)) cut at '
+        '±2, zero bias; spectral: Haiku RandomUniform(0, 1/(c_in c_out)) per part; '
+        'jax.random.PRNGKey(seed)'
+    )
+
+
+def test_he_is_haikus_variance_scaling_bit_for_bit():
+    shape = (64, 128)
+    key, want = _haiku_draw(lambda: hk.initializers.VarianceScaling(2.0)(shape, jnp.float64))
+    got = bf.INITS['he']['dense_init'](key, shape, jnp.float64)
+    np.testing.assert_array_equal(np.asarray(got), np.asarray(want))
+
+
+def test_he_changes_only_the_dense_kernels():
+    he = dict(bf.flat_params(bf.init_params(42, 'he')))
+    haiku = dict(bf.flat_params(bf.init_params(42)))
+    assert he.keys() == haiku.keys() and set(bf.INITS) == set(bf.INIT_DESCRIPTIONS)
+    for name, p in he.items():
+        p, q = np.asarray(p), np.asarray(haiku[name])
+        if name.endswith('/kernel'):
+            # VarianceScaling(2.0): N(0, 2 / fan_in) truncated at ±2σ, σ corrected
+            stddev = np.sqrt(2 / p.shape[0]) / 0.8796256610342398
+            assert np.all(np.abs(p) <= 2 * stddev), name
+            assert abs(p.std() / np.sqrt(2 / p.shape[0]) - 1) < (0.3 if p.size < 200 else 0.05)
+        else:
+            np.testing.assert_array_equal(p, q, err_msg=name)
+
+
 def _li_forward(flat, x):
     """Li et al.'s FNO1d (`fourier_1d.py`) in NumPy, GELU for ReLU, channels last."""
 

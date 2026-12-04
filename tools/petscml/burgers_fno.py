@@ -108,10 +108,30 @@ def haiku_uniform(maxval):
 # --- The model --------------------------------------------------------------------------------
 
 
-def _dense(features, name):
+def haiku_spectral_init(c_in, c_out):
+    """The spectral weights' default: each part U[0, 1/(c_in c_out)) (Li's scale, D9)."""
+    return haiku_uniform(1.0 / (c_in * c_out))
+
+
+# The initialisations `--init` offers: 'haiku' is D9's (the default); 'he' starts near Fig. 1's
+# initial test metric of about 2.5 (CP1.3's survey, `init_survey.py`).
+INITS = {
+    'haiku': {},
+    'he': {'dense_init': jax.nn.initializers.he_normal()},
+}
+INIT_DESCRIPTIONS = {
+    'haiku': 'dense: Haiku Linear default, TruncatedNormal(1/sqrt(fan_in)) cut at ±2, zero '
+    'bias; spectral: Haiku RandomUniform(0, 1/(c_in c_out)) per part; jax.random.PRNGKey(seed)',
+    'he': 'dense: jax.nn.initializers.he_normal, Haiku VarianceScaling(2.0) (fan_in, truncated '
+    'normal), zero bias; spectral: Haiku RandomUniform(0, 1/(c_in c_out)) per part; '
+    'jax.random.PRNGKey(seed) (CP1.3)',
+}
+
+
+def _dense(features, name, kernel_init):
     return nn.Dense(
         features,
-        kernel_init=haiku_linear_init,
+        kernel_init=kernel_init,
         bias_init=nn.initializers.zeros,
         dtype=jnp.float64,
         param_dtype=jnp.float64,
@@ -121,15 +141,17 @@ def _dense(features, name):
 
 class SpectralConv1d(nn.Module):
     """Li et al.'s `SpectralConv1d`, channels last; the complex weights as two real
-    parameters, each part U[0, 1/(c_in c_out)) (Li's initialisation, question 1)."""
+    parameters, each part U[0, 1/(c_in c_out)) (Li's initialisation, question 1) unless
+    `weight_init(c_in, c_out)` gives another initialiser."""
 
     channels: int = WIDTH
     modes: int = MODES
+    weight_init: Callable = haiku_spectral_init  # not `init`: that is nn.Module.init
 
     @nn.compact
     def __call__(self, x):  # (batch, s, c_in) -> (batch, s, channels)
         shape = (x.shape[-1], self.channels, self.modes)
-        init = haiku_uniform(1.0 / (x.shape[-1] * self.channels))
+        init = self.weight_init(x.shape[-1], self.channels)
         w = self.param('weights_re', init, shape, jnp.float64) + 1j * self.param(
             'weights_im', init, shape, jnp.float64
         )
@@ -140,7 +162,11 @@ class SpectralConv1d(nn.Module):
 
 
 class FNO1d(nn.Module):
-    """§4.1.1's FNO, laid out as Li et al.'s `FNO1d` with GELU: input (a(x), x)."""
+    """§4.1.1's FNO, laid out as Li et al.'s `FNO1d` with GELU: input (a(x), x). The
+    initialisers default to Haiku's (D9); `INITS` names the alternatives (CP1.3)."""
+
+    dense_init: Callable = haiku_linear_init
+    spectral_init: Callable = haiku_spectral_init
 
     @nn.compact
     def __call__(self, x, train=False):  # (batch, s, 2) -> (batch, s); `train` for FlaxModel
@@ -149,19 +175,23 @@ class FNO1d(nn.Module):
         def gelu(v):
             return jax.nn.gelu(v, approximate=GELU_APPROXIMATE)
 
-        h = _dense(WIDTH, 'fc0')(x)
+        def dense(features, name):
+            return _dense(features, name, self.dense_init)
+
+        h = dense(WIDTH, 'fc0')(x)
         for i in range(LAYERS):
-            h = SpectralConv1d(name=f'spectral_{i}')(h) + _dense(WIDTH, f'w_{i}')(h)
+            spectral = SpectralConv1d(weight_init=self.spectral_init, name=f'spectral_{i}')
+            h = spectral(h) + dense(WIDTH, f'w_{i}')(h)
             if i < LAYERS - 1:
                 h = gelu(h)
-        return _dense(1, 'fc2')(gelu(_dense(PROJ, 'fc1')(h)))[..., 0]
+        return dense(1, 'fc2')(gelu(dense(PROJ, 'fc1')(h)))[..., 0]
 
 
-def init_params(seed):
-    """The run's initial parameters, from `jax.random.PRNGKey(seed)`, the same for every
-    solver."""
+def init_params(seed, init='haiku'):
+    """The run's initial parameters, from `jax.random.PRNGKey(seed)` and the initialisation
+    `INITS[init]`, the same for every solver."""
     sample = jnp.zeros((1, S, 2), jnp.float64)
-    return FNO1d().init(jax.random.PRNGKey(seed), sample, train=False)['params']
+    return FNO1d(**INITS[init]).init(jax.random.PRNGKey(seed), sample, train=False)['params']
 
 
 def flat_params(params):
@@ -416,6 +446,7 @@ def parse_args(argv):
     p.add_argument('--steps', type=int, default=10, help='full-batch solvers: optimiser steps')
     p.add_argument('--epochs', type=int, default=2, help='ref: epochs')
     p.add_argument('--seed', type=int, default=42)
+    p.add_argument('--init', choices=INITS, default='haiku', help='initialisation (CP1.3)')
     p.add_argument('--data', type=Path, required=True, help='burgers_data_R10.mat')
     p.add_argument('--runs', type=Path, required=True, help='parent of the run directory')
     return p.parse_args(argv)
@@ -592,9 +623,9 @@ def main(argv=None):
     assert xtr.shape == (N_TRAIN, S, 2) and xte.shape == (N_TEST, S, 2)
     dev = jax.device_put(dict(xtr=xtr, ytr=ytr, xte=xte, yte=yte), device)
 
-    params = jax.device_put(init_params(args.seed), device)
+    params = jax.device_put(init_params(args.seed, args.init), device)
     assert param_count(params) == PARAM_COUNT, param_count(params)
-    model_def = FNO1d()
+    model_def = FNO1d(**INITS[args.init])
 
     @jax.jit
     def _evaluate(p, dev):
@@ -631,9 +662,7 @@ def main(argv=None):
             'library': 'flax.linen through petscml.jax.flax.FlaxModel (D9)',
             'gelu_approximate': GELU_APPROXIMATE,
             'param_count': PARAM_COUNT,
-            'init': 'dense: Haiku Linear default, TruncatedNormal(1/sqrt(fan_in)) cut at '
-            '±2, zero bias; spectral: Haiku RandomUniform(0, 1/(c_in c_out)) per part; '
-            'jax.random.PRNGKey(seed)',
+            'init': INIT_DESCRIPTIONS[args.init],
             'init_sha256': params_sha256(params),
         },
         'loss': "PETScML's eq. 6 (mean squared relative L2)",
@@ -644,7 +673,8 @@ def main(argv=None):
         'device': str(device),
         'versions': _versions(petscml, PETSc),
     }
-    name = f'burgers_petscml_{args.solver}_seed{args.seed}_{int(time.time())}'
+    init_tag = '' if args.init == 'haiku' else f'_{args.init}'
+    name = f'burgers_petscml_{args.solver}{init_tag}_seed{args.seed}_{int(time.time())}'
     writer = RunWriter(args.runs / name, config)
     monitor = Monitor(writer, evaluate, run.fraction, run.steps_per_epoch)
 
