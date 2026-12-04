@@ -106,8 +106,18 @@ plateau. Returns: `~/sciml-rs/logs/cp1-1.log` and the four run directories.
   calls `setMaximumFunctionEvaluations(-1)`, unlimited in PETSc 3.21 and `PETSC_DETERMINE`
   (blmvm's default 4,000) since 3.22. Fixed in the driver (`d9219e9`: `PETSC_UNLIMITED`,
   asserted, recorded). **The L-BFGS-only rerun** (`SOLVERS=l-bfgs STEPS=10000`, about 13
-  min, log `~/sciml-rs/logs/cp1-1-lbfgs.log`, tmux `cp1-1`) waits for the author's go;
-  it decides L-BFGS's D3 verdict.
+  min, log `~/sciml-rs/logs/cp1-1-lbfgs.log`, tmux `cp1-1`) is **not run**: started
+  2026-12-04 and stopped by the author before its first step (GPU 0 not to be used then;
+  nothing produced). It runs later at the author's go, with the commands below; until then
+  the results show L-BFGS capped at 1,918 steps. It decides L-BFGS's D3 verdict.
+
+  ```sh
+  cd ~/sciml-rs && git fetch origin
+  git worktree add --detach ~/sciml-rs-wt/cp1-1 origin/replication/cp1-1   # if not there
+  tmux new -d -s cp1-1 'env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin CUDA_VISIBLE_DEVICES=0 bash -c "cd ~/sciml-rs-wt/cp1-1 && { SOLVERS=l-bfgs STEPS=10000 bash tools/petscml/vm_burgers_probe.sh ~/sciml-rs/datasets/burgers_data_R10.mat runs; echo ALL DONE; } 2>&1 | tee ~/sciml-rs/logs/cp1-1-lbfgs.log"'
+  ```
+  Returns: the log and `runs/burgers_petscml_l-bfgs_seed42_*/`; then the worktree is
+  removed.
 
 ## Open questions
 1. **H6: a start like Fig. 1's.** Our runs start at test metric 1.026 (‖ŷ‖ / ‖y‖ 0.03) and
@@ -121,3 +131,5 @@ plateau. Returns: `~/sciml-rs/logs/cp1-1.log` and the four run directories.
 2. **D3's verdict** for TR-GN and LS-GN (and L-BFGS after its rerun): the best test metric
    met (1.12× and 1.05× theirs), the plateau missed. Proposed: recorded as "accuracy
    reproduced, plateau not reproduced from our initialisation", P1 goes on (CP1.2).
+   **Signed off 2026-12-04 (the author):** "accuracy reproduced; plateau not reproduced
+   from our initialisation".

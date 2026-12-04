@@ -17,7 +17,7 @@ column "from the initial point" adds `train_cfg.json`'s `initial` (test metric 1
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | TR-GN | cap (SNES −5, max its) | 2 (0.4) | 3 | 3.58e-5 | 3.59e-5 | 1.03e-11 | 500 | 500 | 88,636 | 1,411 | 2.82 | 1,299 MiB |
 | LS-GN | cap (SNES −5, max its) | 1 (0.1) | 2 | 5.03e-5 | 5.04e-5 | 1.82e-11 | 500 | 500 | 79,877 | 1,347 | 2.69 | 1,300 MiB |
-| L-BFGS | pending rerun | | | | | | | | | | | |
+| L-BFGS (capped, below) | TAO −5, 4,000 evaluations | 3 (0.2) | 4 | 4.91e-4 | 4.91e-4 | 1.75e-7 | 1,918 | 1,918 | 7,840 | 160 | 0.074 | 1,127 MiB |
 | REF | cap (500 epochs) | 0 | 1 epoch | 8.32e-4 | 8.99e-4 | 2.98e-7 | 500 | 25,000 | 1,500 | 782 | 0.027 | 698 MiB |
 
 Time is training and the per-step evaluation (the monitor's test metric). Seconds per step
@@ -33,9 +33,9 @@ Since 3.22, −1 is `PETSC_DETERMINE`, which restores the type's default, and `b
 4,000 (`blmvm.c` v3.25.6, line 240): the run stopped after 4,002 objective evaluations.
 `pasc.py` sets no `tao_max_funcs`, so the paper's runs had no such limit. The driver now sets
 `PETSC_UNLIMITED` (−3) for L-BFGS, asserted and recorded in `train_cfg.json`; TR-GN and
-LS-GN (SNES) are unaffected. The rerun is pending (worktree at `ef45f08`). Another user's
-job (gemma3-12b) shared both GPUs from about 11:17 on 2026-12-04, during the rerun, so its
-seconds per step may be slower than the other three runs'.
+LS-GN (SNES) are unaffected. **The L-BFGS rerun to 10⁴ steps has not run** (started and
+stopped by the author before its first step, 2026-12-04; the commands are in the plan's
+"Pending runs"). Until it runs, L-BFGS's row is this capped run's.
 
 **D3, signed off 2026-12-04 (the author):** accuracy reproduced; plateau not reproduced from
 our initialisation. A start like Fig. 1's is CP1.3, before CP1.2.
@@ -49,7 +49,7 @@ TR-GN 3.2e-5; loss REF 7.2e-7, L-BFGS 1.2e-10, LS-GN 1.9e-11, TR-GN 3.0e-11.
 | --- | --- | --- | --- | --- | --- |
 | TR-GN | 3.58e-5 / 3.2e-5 = 1.12 | yes | 1.0e-11 / 3.0e-11 | **no** | best metric met; plateau missed |
 | LS-GN | 5.03e-5 / 4.8e-5 = 1.05 | yes | 1.8e-11 / 1.9e-11 | **no** | best metric met; plateau missed |
-| L-BFGS | pending | | | | |
+| L-BFGS (capped at 1,918 of 10⁴) | 4.91e-4 / 9.0e-5 = 5.5 | not yet (capped) | 1.7e-7 / 1.2e-10 | **no** | open until the rerun; plateau missed |
 | REF | 8.32e-4 / 1.4e-3 = 0.59 | yes | 3.0e-7 / 7.2e-7 | (none expected) | met |
 
 The final accuracy is reproduced: TR-GN and LS-GN reach their legend values to 12 % and 5 %,
@@ -157,6 +157,8 @@ the PR asks the author how to test it.
 cargo run --release --example replication_plots -- target/cp1-1.md \
   TR-GN=runs/vm-cp1-1/burgers_petscml_tr-gn_seed42_1796378185 \
   LS-GN=runs/vm-cp1-1/burgers_petscml_ls-gn_seed42_1796379624 \
+  L-BFGS-capped=runs/vm-cp1-1/burgers_petscml_l-bfgs_seed42_1796380993 \
   REF=runs/vm-cp1-1/burgers_petscml_ref_seed42_1796381174
 ```
-(the main checkout's `runs/`; add the L-BFGS rerun's directory when it is back).
+(the main checkout's `runs/`; the L-BFGS rerun's directory replaces the capped one when it
+has run).
