@@ -198,7 +198,7 @@ impl IncrementalModes {
 
     /// [`IncrementalModes::update`] with layer 0's weight on the host: the corners' real
     /// parts, then their imaginary ones, each `[in, out, stored..]` (as
-    /// [`Operator::layer_spectral_weights`](crate::neural_operators::models::operator::Operator::layer_spectral_weights)
+    /// [`Operator::layer_spectral_weights`]
     /// gives them). The loss gap ignores `parts`.
     ///
     /// # Panics
