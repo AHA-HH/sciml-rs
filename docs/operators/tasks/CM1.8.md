@@ -338,6 +338,14 @@ left it. Log and the four runs: `~/Code/sciml-rs/runs/vm-cm1-8b/` on the Mac.
 CM1.8b: step 1 (setup and smoke) done 2026-12-03; step 3, the queue, on the author's go of
 2026-12-04, started by the orchestrator at 09:31 (VM time; crate arm A seed 42, epochs 2–5:
 5.94, 5.93, 6.01, 6.06 s); step 4 (scoring) waits for its own go.
+From about 11:17 (VM time) another user's job shares both GPUs (11.9 GB and 34 % load on
+GPU 1 at 11:46, beside crate arm A seed 44; its epoch time unchanged at 6.05 s). `dmon -i 1`
+reports the whole GPU, so for the runs from then on: memory from a process-level figure
+(2.0.0: `torch.cuda.max_memory_allocated` in `costs.json`; the crate has none in its run
+directory, so per-process `nvidia-smi --query-compute-apps` samples if the author allows
+them, else its dmon peak minus the other job's level, marked), dmon only for runs with GPU 1
+to themselves; the report flags every overlapping run, beside its s/epoch too (the dmon
+log's memory jump and the queue's `nvidia-smi` snapshots decide which).
 VM worktree `~/sciml-rs-wt/cm1-8b`, tmux sessions `cm1-8b` (the queue) and `cm1-8b-dmon`,
 logs `~/sciml-rs/logs/cm1-8b{,-dmon,-score}.log`, table `~/sciml-rs/logs/cm1-8b-table.md`.
 They decide the parity verdict per arm (decision 2).
