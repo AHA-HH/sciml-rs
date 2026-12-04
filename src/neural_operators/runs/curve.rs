@@ -173,7 +173,8 @@ impl RunDir {
     /// has `steps.csv`, else from our files (the layouts in [`RunCurve`]'s docs).
     ///
     /// # Errors
-    /// A missing or malformed file; an empty required field or an epoch that is not a
+    /// A missing or malformed file (`initial.json` and, for the shared layout,
+    /// `train_cfg.json` only if present); an empty required field or an epoch that is not a
     /// whole number; a shared run whose `steps.csv` and `metrics.csv` epochs differ; an
     /// L-BFGS run; one of our
     /// runs with Adam epochs but no `optimisation_steps` in `costs.json`, or an epoch
@@ -207,13 +208,6 @@ impl RunDir {
         } else {
             Ok(None)
         }
-    }
-
-    #[cfg(test)]
-    fn initial(&self) -> Result<Option<CurvePoint>, Box<dyn Error>> {
-        Ok(self
-            .optional_config::<InitialPoint>(INITIAL_JSON)?
-            .map(Into::into))
     }
 
     fn shared_curve(&self) -> Result<RunCurve, Box<dyn Error>> {
@@ -440,9 +434,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let run = RunDir::open(&dir).unwrap();
         run.save_initial(&InitialPoint::new(0.75)).unwrap();
-        let read = run.initial();
+        let read = InitialPoint::load(dir.join(INITIAL_JSON));
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(read.unwrap(), Some(initial(None, 0.75)));
+        assert_eq!(CurvePoint::from(read.unwrap()), initial(None, 0.75));
     }
 
     // epoch 0: B/N = 1/2, (11 − 1 adjoint) + 7 backward → 2 · 17 / 2 = 17; epoch 1: 2 · 5

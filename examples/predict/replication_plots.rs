@@ -6,7 +6,7 @@
 //! cargo run --release --example replication_plots -- <out.md> [<label>=]runs/<run_dir> ...
 //!
 //! Writes to `<out.md>` a Markdown table, one row per run: the plateau (D5: steps and
-//! seconds from the first epoch whose test metric is at most 1.1, the zero predictor's
+//! seconds from the first point whose test metric is at most 1.1, the zero predictor's
 //! level, to the first below 0.5), best and final test metric, epochs, steps, oracle calls
 //! (PETScML's rule), passes, training time and peak memory. Draws two figures beside it
 //! with gnuplot (skipped with a warning if it is missing), four panels each (log y, linear
