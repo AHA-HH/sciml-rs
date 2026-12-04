@@ -1203,3 +1203,30 @@ template:
 - FNO: `fno_bit_identity`'s four dumps unchanged, before and after the review's refactor.
 - Matrix: `IncrementalFNOTrainer` have; `IncrementalDataProcessor` partial (no normalisers).
 - Follow-ups: none.
+
+## 2026-12-04: CM2.4c Tidy `losses/differentiation.rs`
+- Done: `losses/differentiation.rs` split by type into `losses/differentiation/{mod,finite,fourier,matrix}.rs`
+  (`mod.rs`: `GridDiff` and the re-exports, so every public path is unchanged); one 1D
+  spectral kernel, `spectral_1d` (rfft along one axis, the 1D filter, the odd-order Nyquist
+  rule, (i k)ᵖ, irfft; one forward transform for several orders), behind
+  `GridDiff::partial` without options (CM1.6c's inline code) and the 1D path of
+  `FourierDiff::derivatives` (CM2.4b's `derivatives_1d`, retired). The author's go on
+  replacing CM1.6c's path given 2026-12-04.
+- Tests: `tests/fourier_diff_bit_identity.rs`, written and run on `main`'s code first: 16
+  dumps of `FourierDiff`'s outputs (`partial` without options in 1D–3D, every axis, orders
+  1–4, even and odd n; `derivatives`, `derivative`, `partial` in 1D and 2D plain, filtered,
+  Legendre, Gram with the filter) `cmp` equal to `main`'s, here and in the plan review's own
+  `main` worktree. The 19 unit tests moved unchanged; `tests/parity_losses*` unedited.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, datagen `--all-targets`),
+  `cargo test`, `cargo doc`; `--features datagen` the `losses::` tests and `parity_losses`;
+  `--features metal` the differentiation tests, `parity_losses` and the dump test; passed.
+  `cargo test --features datagen` over the whole crate not run (no datagen code touched; CI
+  runs it).
+- Decisions: none.
+- Review: plan review PASS (advisories: the dumps land in the checkout's `target/`, as
+  `fno_bit_identity`'s). Code quality APPROVE with findings: F1 (the 1D filter's bin count
+  computed by caller and kernel) fixed, the kernel taking the ratio; F2 (`partial` wraps one
+  order) and F3 (the dump test runs in every `cargo test`) left as they are, by the review's advice.
+- FNO: not touched.
+- Matrix: no rows (no feature change).
+- Follow-ups: none.
