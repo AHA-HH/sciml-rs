@@ -13,8 +13,10 @@ statistic; G0 seed 42 stalls 3 steps at the zero level, A1 none). CP0.1 done 202
 (`tools/petscml/`: PETScML `a253a8bf`, PETSc 3.25.6, JAX 0.12.1, PyTorch 2.14.1, locked;
 smoke passed on the VM's GPU in f64, no fallback). CP0.2 done 2026-12-03 (`burgers_fno.py`,
 D9; the VM probe: 10 steps each, 0.029–0.73 s a step, at most 1.3 GB; no plateau in 10
-steps, R4). Next: CP1.1 (runnable once CP0.2 is merged), CP0.4 (the initial point in the
-reader, proposed), then P0's gate.
+steps, R4). CP0.4 signed off 2026-12-04 and split; CP0.4a done 2026-12-04 (the initial
+point in `RunCurve` and `replication_plots`: CP0.2's runs now plateau from step 0). Next:
+CP0.4b (the trainer writes `initial.json`, once operators CM1.7c's #217 has merged),
+CP1.1, then P0's gate.
 
 ## How to read this file
 
@@ -132,7 +134,7 @@ example reads both code bases.
   byte comparison of a short run). RunCurve reads train_cfg.json's 'initial' for the shared
   layout and our new file for our runs; replication_plots' plateau and plots use it." Split
   2026-12-04 by the author's sequencing (`training/` is CM1.7c's until #217 merges):
-  - [ ] **CP0.4a The reader.** `runs/` and `replication_plots`: the initial point from
+  - [x] **CP0.4a The reader.** Done 2026-12-04: plan `docs/replication/tasks/CP0.4.md`. `runs/` and `replication_plots`: the initial point from
     `train_cfg.json`'s `initial` (shared layout) and from `initial.json` (ours, new,
     optional; `RunDir::save_initial` writes it). *Done when:* the reader's fixture test with
     and without an initial point; the plateau statistic's test for a run that starts at or

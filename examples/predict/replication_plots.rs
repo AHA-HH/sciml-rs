@@ -151,7 +151,9 @@ fn figure(
                 .filter_map(|(p, v)| v.map(|v| (x(p), v)))
                 .unzip();
             if !xs.is_empty() {
-                axes.lines(&xs, &ys, &[Caption(label), LineWidth(1.5)]);
+                // gnuplot's enhanced text reads `_` as a subscript
+                let caption = label.replace('_', r"\_");
+                axes.lines(&xs, &ys, &[Caption(&caption), LineWidth(1.5)]);
             }
         }
     }
