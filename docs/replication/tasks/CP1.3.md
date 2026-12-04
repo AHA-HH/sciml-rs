@@ -63,7 +63,10 @@ In `test_burgers_fno.py` (run in the throwaway environment below):
   flax==0.12.12 --with dm-haiku==0.0.17 --with optax==0.2.9 --with numpy==2.5.5 --with
   scipy==1.17.1 --with pytest python -m pytest tools/petscml/test_burgers_fno.py`, and the
   survey (`init_survey.py`'s docstring).
-- `ruff check`, `ruff format --check` on `tools/petscml/`; `bash -n` on the script. No
+- `ruff check`, `ruff format --check` on `tools/petscml/`; `bash -n` on the script. With
+  ruff 0.17.6 (`uvx ruff@latest`), `ruff check .` reports 18 findings, all in lines this task
+  does not touch and the same at `1fced52` (`smoke.py` 14, `burgers_fno.py` 3,
+  `test_burgers_fno.py` 1); `init_survey.py` and the changed lines are clean. No
   Rust, so `/verify` has nothing beyond that (CI's `changes` filter skips the Rust jobs).
 
 ## VM runs
