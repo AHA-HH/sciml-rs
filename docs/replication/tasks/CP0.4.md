@@ -55,6 +55,13 @@ replication_plots' plateau and plots use it." Sequencing: CP0.4a now; CP0.4b's c
   `metrics.csv` loss is the MSE, not eq. 6, and eq. 6 on the train split would need the
   training loader. `training_loop` is unchanged (its callers get no file). (First written
   as a sink in `run_loop_with`'s `StepSinks`; moved here by the code review, finding F2.)
+- Timing (signed off 2026-12-04, the author: "costs.json's training_time_s must keep its
+  meaning, so time the pre-training evaluation outside it (record its own duration
+  separately if useful, e.g. in initial.json)"): `initial.json` holds the evaluation's
+  seconds (`InitialPoint::eval_time_s`, `None` in the shared layout); the examples'
+  `run_costs` subtracts them from `training_time_s` on a fresh run (a resumed session
+  evaluates nothing, and its checkpoint's time is the loop's); the trainer's printed total
+  starts after the evaluation.
 - Additive: one new file per run, no existing file's content changed.
 
 ## Tests that prove it
@@ -70,7 +77,7 @@ replication_plots' plateau and plots use it." Sequencing: CP0.4a now; CP0.4b's c
   `docs/replication/results/CP0.3.md` (byte for byte).
 - CP0.4b (trainer tests): a `train_components` run on the tiny fixtures writes
   `initial.json` equal to `evaluate` on the initial model (at f32 precision: serde_json
-  may read the f64 back an ulp off), and its metrics, returned and in `metrics.csv`, and
+  may read the f64 back an ulp off) with its `eval_time_s`, and its metrics, returned and in `metrics.csv`, and
   weights equal a `training_loop` run's from the same model (wall times aside); a resumed
   run writes no second point.
 - CP0.4b, constraint 1: `fno_bit_identity` dumps on this branch and on `main` `cmp`-equal;

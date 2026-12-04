@@ -145,6 +145,9 @@ example reads both code bases.
     `metrics.csv` unchanged; constraint 1 shown by the `fno_bit_identity` dumps against
     `main` and a short `train_burgers` run's `metrics.csv` against `main`'s (wall times
     aside). *Needs:* CP0.4a, operators CM1.7c (#217) merged. *Machines:* the Mac.
+    Signed off 2026-12-04 (the author): "costs.json's training_time_s must keep its
+    meaning, so time the pre-training evaluation outside it (record its own duration
+    separately if useful, e.g. in initial.json)." Done: `initial.json`'s `eval_time_s`.
 
 ## P1: Burgers in their code
 
