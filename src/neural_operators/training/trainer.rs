@@ -383,7 +383,6 @@ fn run_loop<const R: usize, const RM1: usize, M: GridOperator<R>>(
     let sinks = StepSinks {
         gn: on_gn_step,
         lbfgs: &mut |_| {},
-        initial: None,
     };
     run_loop_with(
         components,
@@ -397,20 +396,15 @@ fn run_loop<const R: usize, const RM1: usize, M: GridOperator<R>>(
 }
 
 /// Where a run's per-step rows go: Gauss–Newton's (`gn_steps.csv`) and L-BFGS's
-/// (`lbfgs_steps.csv`, optimisers CO2.1); and, if asked for, the initial model's test
-/// metric (replication CP0.4b).
+/// (`lbfgs_steps.csv`, optimisers CO2.1).
 struct StepSinks<'a> {
     gn: &'a mut dyn FnMut(&GnStepRecord),
     lbfgs: &'a mut dyn FnMut(&LbfgsStepRecord),
-    initial: Option<&'a mut dyn FnMut(f32)>,
 }
 
 /// [`run_loop`] with both step sinks: with `components.lbfgs` each epoch is
 /// [`train_epoch_lbfgs`] (one device, no hybrid), its checkpoints carrying the L-BFGS
-/// record, which `resume` must then hold. With `sinks.initial`, a fresh run (not a resume)
-/// first evaluates the initial model on the test loader and hands it the value; the
-/// training loader is not touched (each `iter()` draws an epoch's shuffle), and the time
-/// is outside epoch 0's and the budget's.
+/// record, which `resume` must then hold.
 fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
     mut components: TrainingComponents<R, RM1, M>,
     train_cfg: &TrainingConfig,
@@ -423,7 +417,6 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
     let StepSinks {
         gn: on_gn_step,
         lbfgs: on_lbfgs_step,
-        initial: on_initial,
     } = sinks;
     assert!(
         components.gn.is_none() || components.replicas.is_empty(),
@@ -470,15 +463,6 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
             }
         }
         state = ck.state;
-    }
-    if let Some(on_initial) = on_initial
-        && state.next_epoch == 0
-    {
-        on_initial(evaluate(
-            &model.valid(),
-            &components.test_loader,
-            eval_decoder.as_ref(),
-        ));
     }
     let mut peers = (!components.replicas.is_empty())
         .then(|| Peers::new(&model, &components.optim, decoder, &components.replicas));
@@ -645,8 +629,9 @@ pub fn train<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>
 /// (see [`training_loop`]). The caller truncates `metrics.csv` to the checkpoint first
 /// ([`RunDir::truncate_metrics`], and [`RunDir::truncate_gn_steps`] for Gauss–Newton).
 /// A fresh run (no `resume`) first writes `initial.json` ([`RunDir::save_initial`]): the
-/// initial model's test metric, before the first step (replication CP0.4b); a failed write
-/// warns. A Gauss–Newton run appends each step's row to `gn_steps.csv`
+/// initial model's test metric, before the first step (replication CP0.4b), from the test
+/// loader only (each `iter()` of the training loader draws an epoch's shuffle); a failed
+/// write warns. A Gauss–Newton run appends each step's row to `gn_steps.csv`
 /// ([`RunDir::append_gn_step`]); a failed append warns, as for `metrics.csv`. `also`, if
 /// given, is called after each epoch's line
 /// and row (live MLflow logging in `train_poisson`, Phase 8 T1). Returns the metrics of
@@ -697,16 +682,21 @@ pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
             );
         }
     };
-    let mut on_initial = |test_metric: f32| {
+    let decoder = y_norm.map(|y| FlatDecoder::new(y, device));
+    if resume.is_none() {
+        let eval_decoder = decoder.as_ref().map(FlatDecoder::inner);
+        let test_metric = evaluate(
+            &components.model.valid(),
+            &components.test_loader,
+            eval_decoder.as_ref(),
+        );
         if let Err(e) = run.save_initial(&InitialPoint::new(f64::from(test_metric))) {
             eprintln!("warning: could not write initial.json ({e})");
         }
-    };
-    let decoder = y_norm.map(|y| FlatDecoder::new(y, device));
+    }
     let sinks = StepSinks {
         gn: &mut on_gn_step,
         lbfgs: &mut on_lbfgs_step,
-        initial: Some(&mut on_initial),
     };
     let trained = run_loop_with(
         components,

@@ -733,7 +733,6 @@ fn lbfgs_smoke_run_resumes_exactly() {
             StepSinks {
                 gn: &mut |_| panic!("no Gauss-Newton step in an L-BFGS run"),
                 lbfgs: &mut |r| run.append_lbfgs_step(r).unwrap(),
-                initial: None,
             },
             Some((&run, 1)),
             None,
@@ -1564,8 +1563,8 @@ fn default_observer_prints_the_metrics() {
 // --- replication CP0.4b: the initial point ---
 
 /// `train_components` writes `initial.json`: the test metric of the initial model, as
-/// `evaluate` gives it, before the first step. Its metrics and weights equal a run
-/// without the point (`training_loop`) bit for bit: the evaluation touches neither the
+/// `evaluate` gives it, before the first step. Its metrics (returned and in `metrics.csv`)
+/// and weights equal a run without the point (`training_loop`) bit for bit: the evaluation touches neither the
 /// training loader's shuffle nor any state.
 #[test]
 fn initial_point_is_written_and_changes_nothing_else() {
@@ -1598,8 +1597,11 @@ fn initial_point_is_written_and_changes_nothing_else() {
         training_loop(without, &train_cfg, None, &mut |_, _| {}, None, None);
 
     let initial = run.initial().unwrap().expect("initial.json written");
+    let written = run.metrics().unwrap();
     let _ = fs::remove_dir_all(&root);
-    assert_eq!(initial.test_metric, f64::from(expected));
+    // f32 precision: serde_json (no `float_roundtrip`) may read the f64 back an ulp off
+    assert_eq!(initial.test_metric as f32, expected);
+    assert_same_metrics(&written, &without_metrics);
     assert_eq!(initial.train_loss, None);
     assert_same_metrics(&with_metrics, &without_metrics);
     assert_same_weights(&with_model, &without_model);
