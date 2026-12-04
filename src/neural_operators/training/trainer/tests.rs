@@ -733,6 +733,7 @@ fn lbfgs_smoke_run_resumes_exactly() {
             StepSinks {
                 gn: &mut |_| panic!("no Gauss-Newton step in an L-BFGS run"),
                 lbfgs: &mut |r| run.append_lbfgs_step(r).unwrap(),
+                initial: None,
             },
             Some((&run, 1)),
             None,
@@ -1061,6 +1062,9 @@ fn resumed_run_matches_uninterrupted_run() {
     let (resumed, uninterrupted) = (run.metrics().unwrap(), straight.metrics().unwrap());
     let epochs = |m: &[EpochMetrics]| m.iter().map(|m| m.epoch).collect::<Vec<_>>();
     assert_eq!(epochs(&resumed), [0, 1, 2, 3, 4, 5]);
+    // replication CP0.4b: the point is the fresh run's; a resume writes none
+    assert!(straight.initial().unwrap().is_some());
+    assert!(run.initial().unwrap().is_none());
     assert_same_metrics(&resumed, &uninterrupted);
     assert_same_weights(&resumed_model, &straight_model);
     let last = run.checkpoint_of::<FNO<3>>(&device).unwrap().unwrap();
@@ -1555,4 +1559,48 @@ fn default_observer_prints_the_metrics() {
         "EpochMetrics { epoch: 4, train_mse: 0.5, train_l2: 0.25, test_l2: 0.125, \
          current_lr: 0.001, epoch_time_s: Some(1.234567) }"
     );
+}
+
+// --- replication CP0.4b: the initial point ---
+
+/// `train_components` writes `initial.json`: the test metric of the initial model, as
+/// `evaluate` gives it, before the first step. Its metrics and weights equal a run
+/// without the point (`training_loop`) bit for bit: the evaluation touches neither the
+/// training loader's shuffle nor any state.
+#[test]
+fn initial_point_is_written_and_changes_nothing_else() {
+    let root = std::env::temp_dir().join(format!("sciml_rs_initial_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let train_cfg = TrainingConfig::new()
+        .with_epochs(2)
+        .with_batch_size(2)
+        .with_test_batch_size(2)
+        .with_seed(3);
+    let device = Device::default().autodiff();
+    let build = || {
+        build_components::<FNO<3>, 3, 2, _>(
+            &tiny_model_cfg(),
+            &train_cfg,
+            tiny_dataset(5),
+            tiny_dataset(3),
+            &device,
+        )
+    };
+    let with = build();
+    let mut without = build();
+    without.model = with.model.clone();
+    let expected = evaluate(&with.model.valid(), &with.test_loader, None);
+
+    let run = RunDir::create(&root, "initial").unwrap();
+    let (with_model, with_metrics) =
+        train_components(with, None, &train_cfg, &device, &run, None, None, None);
+    let (without_model, without_metrics) =
+        training_loop(without, &train_cfg, None, &mut |_, _| {}, None, None);
+
+    let initial = run.initial().unwrap().expect("initial.json written");
+    let _ = fs::remove_dir_all(&root);
+    assert_eq!(initial.test_metric, f64::from(expected));
+    assert_eq!(initial.train_loss, None);
+    assert_same_metrics(&with_metrics, &without_metrics);
+    assert_same_weights(&with_model, &without_model);
 }
