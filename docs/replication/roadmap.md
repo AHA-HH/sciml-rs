@@ -16,7 +16,11 @@ D9; the VM probe: 10 steps each, 0.029–0.73 s a step, at most 1.3 GB; no plate
 steps, R4). CP0.4 signed off 2026-12-04 and split; CP0.4a done 2026-12-04 (the initial
 point in `RunCurve` and `replication_plots`: CP0.2's runs now plateau from step 0). CP0.4b done
 2026-12-04 (`train_components` writes `initial.json` on a fresh run; constraint 1 shown by
-the dumps and a short run). Next: CP1.1, then P0's gate.
+the dumps and a short run). CP1.1 done 2026-12-04 (REF, TR-GN, LS-GN at D5's caps: best
+test metric within a factor 2 of Fig. 1's legend, no plateau from our initialisation; an
+epoch of a full-batch solver is one iteration, so not H4; H6 the lead; L-BFGS capped at
+1,918 steps by PETSc 3.25.6's evaluation default, its rerun a follow-up). Next: P0's gate;
+CP1.3 and CP1.4 (both need only CP1.1), the L-BFGS rerun when GPU 0 is free.
 
 ## How to read this file
 
@@ -154,7 +158,7 @@ example reads both code bases.
 **Gate:** D3's verdict for REF, TR-GN, LS-GN and L-BFGS on Burgers, and LS-H's (CP1.4, D3 as amended 2026-12-04); the plateau seen or
 not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every solver.
 
-- [ ] **CP1.1 The four solvers at the published setting.** Each solver once, from one
+- [x] **CP1.1 The four solvers at the published setting.** Each solver once, from one
   shared initialisation (D4), f64, full batch, to the end of its curve in Fig. 1 (REF about
   500 epochs, TR-GN and LS-GN about 500, L-BFGS about 10⁴) or 24 h (D5). *Done when:*
   `docs/replication/results/CP1.1.md`: best and final test metric against proposal §2.2
@@ -163,7 +167,10 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   reported. *Needs:* CP0.2, CP0.3, D3, D4, D5. *Machines:* the VM. *Sign-off:* D3's verdict
   where a solver misses. D3's verdict signed off 2026-12-04: accuracy reproduced; plateau not
   reproduced from our initialisation (REF, TR-GN and LS-GN; L-BFGS open until its rerun
-  without the 4,000-evaluation cap).
+  without the 4,000-evaluation cap). Done 2026-12-04: `docs/replication/results/CP1.1.md`,
+  ticked with L-BFGS capped at 1,918 of 10⁴ steps (the author, 2026-12-04: #220 merges
+  now). Follow-up, a small PR of its own: the L-BFGS rerun to 10⁴ steps on GPU 0 (the
+  plan's "Pending runs"), which decides L-BFGS's D3 verdict.
 - [ ] **CP1.3 A start like Fig. 1's (H6; added on CP1.1's PR, the author, 2026-12-04; runs
   before CP1.2 and before P2).** CP1.1 starts at the zero predictor's level (test metric 1.026, ‖ŷ‖ / ‖y‖
   0.03) and shows no plateau; Fig. 1 starts at about 2.5, a large output. On the Mac, a

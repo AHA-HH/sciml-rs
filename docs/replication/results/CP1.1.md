@@ -36,10 +36,11 @@ In 3.25.6 (the change came after 3.21; the release is not checked here), −1 is
 `PETSC_UNLIMITED` (−3) for L-BFGS, asserted and recorded in `train_cfg.json`; TR-GN and
 LS-GN (SNES) are unaffected. **The L-BFGS rerun to 10⁴ steps has not run** (started and
 stopped by the author before its first step, 2026-12-04; the commands are in the plan's
-"Pending runs"). Until it runs, L-BFGS's row is this capped run's.
+"Pending runs"). CP1.1 is closed with this capped row (the author, 2026-12-04); the rerun
+is a follow-up PR, and L-BFGS's D3 verdict is pending it.
 
 **D3, signed off 2026-12-04 (the author):** accuracy reproduced; plateau not reproduced from
-our initialisation, for REF, TR-GN and LS-GN; L-BFGS is open until its rerun. A start like Fig. 1's is CP1.3, before CP1.2.
+our initialisation, for REF, TR-GN and LS-GN; L-BFGS's verdict is pending the uncapped rerun (a follow-up PR). A start like Fig. 1's is CP1.3, before CP1.2.
 
 ## D3's verdicts
 
@@ -50,7 +51,7 @@ TR-GN 3.2e-5; loss REF 7.2e-7, L-BFGS 1.2e-10, LS-GN 1.9e-11, TR-GN 3.0e-11.
 | --- | --- | --- | --- | --- | --- |
 | TR-GN | 3.58e-5 / 3.2e-5 = 1.12 | yes | 1.0e-11 / 3.0e-11 | **no** | best metric met; plateau missed |
 | LS-GN | 5.03e-5 / 4.8e-5 = 1.05 | yes | 1.8e-11 / 1.9e-11 | **no** | best metric met; plateau missed |
-| L-BFGS (capped at 1,918 of 10⁴) | 4.91e-4 / 9.0e-5 = 5.5 | not yet (capped) | 1.7e-7 / 1.2e-10 | **no** | open until the rerun; plateau missed |
+| L-BFGS (capped at 1,918 of 10⁴) | 4.91e-4 / 9.0e-5 = 5.5 | not yet (capped) | 1.7e-7 / 1.2e-10 | **no** | pending the uncapped rerun (follow-up); plateau missed |
 | REF | 8.32e-4 / 1.4e-3 = 0.59 | yes | 3.0e-7 / 7.2e-7 | (none expected) | met |
 
 The final accuracy is reproduced: TR-GN and LS-GN reach their legend values to 12 % and 5 %,

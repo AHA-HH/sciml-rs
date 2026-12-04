@@ -111,7 +111,9 @@ plateau. Returns: `~/sciml-rs/logs/cp1-1.log` and the four run directories.
   min, log `~/sciml-rs/logs/cp1-1-lbfgs.log`, tmux `cp1-1`) is **not run**: started
   2026-12-04 and stopped by the author before its first step (GPU 0 not to be used then;
   nothing produced). It runs later at the author's go, with the commands below; until then
-  the results show L-BFGS capped at 1,918 steps. It decides L-BFGS's D3 verdict.
+  the results show L-BFGS capped at 1,918 steps. It decides L-BFGS's D3 verdict, which is
+  pending it. **The author, 2026-12-04:** CP1.1 merges (#220) with L-BFGS capped; this rerun
+  is a small follow-up PR when GPU 0 is free.
 
   ```sh
   cd ~/sciml-rs && git fetch origin
