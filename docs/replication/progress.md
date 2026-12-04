@@ -111,8 +111,8 @@ template:
   it: the shared layout's `train_cfg.json` `initial`, our new optional `initial.json`
   (`InitialPoint`, `RunDir::save_initial`, the writer CP0.4b calls). `CurvePoint::epoch`
   became `epochs` (completed, 0 at the initial point). `replication_plots`: the plateau,
-  best and plots count the point, the table's epochs do not; x axes linear (y log) so step
-  0 is drawn (question 1); legends keep their underscores. Plan `docs/replication/tasks/CP0.4.md`.
+  the table's best count the point, the table's epochs do not, the plots (log–log, as
+  CP0.3) leave it out; legends keep their underscores. Plan `docs/replication/tasks/CP0.4.md`.
   CP0.2's VM runs now plateau from step 0 (initial test metric 1.026): TR-GN 3 steps,
   LS-GN 2, L-BFGS 4, REF 50 (one epoch).
 - Tests: the reader on the fixtures with (`shared_initial`, `ours_gn_initial`) and without
@@ -126,11 +126,17 @@ template:
   `training::lbfgs::tests::strong_wolfe_converges_on_a_small_problem` (untouched here); it
   passed alone three times and in the rerun.
 - Decisions: CP0.4 signed off 2026-12-04 (the author; roadmap); split into CP0.4a and
-  CP0.4b by the author's sequencing. Question 1 (linear or log x) in the PR.
+  CP0.4b by the author's sequencing. Signed off 2026-12-04 on the PR (the author): "keep log-log x
+  axes (as Fig. 1) …; the initial point goes into the plateau statistic and the table
+  only, not as a forced linear axis" (a first version had linear x; reverted).
 - Review: plan review PASS (advisories: docs wording, the new error path documented, the
   test-only method removed; all fixed); code quality APPROVE with findings (`epochs`
   completed instead of an `Option`, `optional_config` beside `load_config`, stale docs,
-  test helper; all fixed; linear x is question 1).
+  test helper; all fixed; its point on linear x settled by the sign-off).
 - Existing outputs: not touched (no writer changed; `artifacts()` unchanged; runs without
-  the file read as before; the plots, git-ignored, change shape with question 1).
-- Follow-ups: CP0.4b (its roadmap line); the flaky L-BFGS test under load, in the PR.
+  the file read as before; the plots as CP0.3's but for the legends' underscores).
+- Follow-ups: CP0.4b (its roadmap line). A flaky test outside this objective:
+  `training::lbfgs::tests::strong_wolfe_converges_on_a_small_problem` (optimisers CO2.1)
+  failed once in `cargo test` while a release build ran in parallel; it passed alone three
+  times and in the full rerun. For the optimisers objective to look at (the cause is not
+  checked).

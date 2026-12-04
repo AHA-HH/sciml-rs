@@ -40,10 +40,8 @@ replication_plots' plateau and plots use it." Sequencing: CP0.4a now; CP0.4b's c
   CP0.4b calls) and the module docs' file list. `artifacts()` unchanged (the MLflow export
   of every run stays as is).
 - `replication_plots`: the table's `epochs` counts the epochs only (so the table of runs
-  without the point is unchanged); the epochs axis is epochs completed, 0 for the initial
-  point. **The x axes become linear (y stays log)**: a log axis cannot draw x = 0. That
-  is question 1 of the PR (the alternative: log x, and the initial point only in the
-  table's plateau).
+  without the point is unchanged). The plots stay log–log and leave the initial point
+  out (signed off 2026-12-04, "Open questions" below).
 - Fixtures: `tests/fixtures/replication/shared_initial/` (the `shared` fixture with
   `train_cfg.json` holding `initial`), `ours_gn_initial/` (`ours_gn` with
   `initial.json`).
@@ -100,3 +98,9 @@ None.
 
 ## Open questions
 1. Linear x axes in `replication_plots` (to draw step 0), or log x without the point drawn.
+   Signed off 2026-12-04 (the author): "keep log-log x axes (as Fig. 1), with the existing
+   step+1 offset so step 0 can show at x = 1 on the step/epoch axes; the initial point goes
+   into the plateau statistic and the table only, not as a forced linear axis." Done: the
+   axes are CP0.3's (epochs completed, steps, oracle calls, time, log–log); the plots start
+   at the first epoch (epochs completed 1), and the initial point is in the plateau and the
+   table only.
