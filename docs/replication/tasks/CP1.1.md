@@ -51,7 +51,9 @@ plateau in 10 steps; initial test metric 1.026 against Fig. 1's about 2.5) means
   L-BFGS's first step).
 
 ## Changes
-- No code. `tools/petscml/vm_burgers_probe.sh` already takes `SOLVERS`, `STEPS`, `EPOCHS`
+- `tools/petscml/burgers_fno.py`: after the first runs, L-BFGS without `blmvm`'s
+  4,000-evaluation cap (`d9219e9`, `e798b6d`; "Pending runs"). Otherwise no code:
+  `tools/petscml/vm_burgers_probe.sh` already takes `SOLVERS`, `STEPS`, `EPOCHS`
   and `SEED`: CP1.1 runs it three times with the caps of D5. Its header comment and the
   README gain one line each naming this use.
 - `docs/replication/results/CP1.1.md`: the table (D3's verdict, plateau, best and final,
@@ -71,7 +73,7 @@ first 1,000 / last 100, the grid channel, no normalisation, as Li's `fourier_1d.
 `pasc.py` and §2.1).
 
 ## Checks
-- `bash -n tools/petscml/vm_burgers_probe.sh`; ruff unchanged files; no Rust changed, so
+- `bash -n tools/petscml/vm_burgers_probe.sh`; `ruff check` and `ruff format --check` on `tools/petscml/`; no Rust changed, so
   `/verify` has nothing to run beyond the docs (CI's `changes` filter skips the Rust jobs).
 - `cargo run --release --example replication_plots -- docs/replication/results/CP1.1-table.md
   <the four run directories>` on the Mac.
@@ -94,7 +96,7 @@ plateau. Returns: `~/sciml-rs/logs/cp1-1.log` and the four run directories.
   scale CP2.3's, so an initialisation that reproduces Fig. 1's start is a question for the
   author here, not a run.
 - Their Fig. 1 was made with PETSc 3.21; ours is 3.25.6 (CP0.1). SNES `newtontr` changed
-  between them (3.22), so a TR-GN iteration's contents may differ; the iteration count is
+  between them (not checked against their sources), so a TR-GN iteration's contents may differ; the iteration count is
   still their epoch.
 
 ## Pending runs
@@ -104,7 +106,7 @@ plateau. Returns: `~/sciml-rs/logs/cp1-1.log` and the four run directories.
   `docs/replication/results/CP1.1.md`.
 - **L-BFGS stopped at step 1,918 of 10⁴** (TAO −5, `TAO_DIVERGED_MAXFCN`). Cause: PETScML
   calls `setMaximumFunctionEvaluations(-1)`, unlimited in PETSc 3.21 and `PETSC_DETERMINE`
-  (blmvm's default 4,000) since 3.22. Fixed in the driver (`d9219e9`: `PETSC_UNLIMITED`,
+  (blmvm's default 4,000) in 3.25.6. Fixed in the driver (`d9219e9`: `PETSC_UNLIMITED`,
   asserted, recorded). **The L-BFGS-only rerun** (`SOLVERS=l-bfgs STEPS=10000`, about 13
   min, log `~/sciml-rs/logs/cp1-1-lbfgs.log`, tmux `cp1-1`) is **not run**: started
   2026-12-04 and stopped by the author before its first step (GPU 0 not to be used then;

@@ -29,7 +29,8 @@ oracle calls a step).
 4.91e-4, 160 s, 7,840 oracle calls). PETScML's `TAOSolver` calls
 `setMaximumFunctionEvaluations(-1)`, which in PETSc 3.21 (their version) meant no limit
 (`taosolver.c` v3.21.6: a negative count is stored as −1 and checked as `max_funcs >= 0`).
-Since 3.22, −1 is `PETSC_DETERMINE`, which restores the type's default, and `blmvm`'s is
+In 3.25.6 (the change came after 3.21; the release is not checked here), −1 is
+`PETSC_DETERMINE`, which restores the type's default, and `blmvm`'s is
 4,000 (`blmvm.c` v3.25.6, line 240): the run stopped after 4,002 objective evaluations.
 `pasc.py` sets no `tao_max_funcs`, so the paper's runs had no such limit. The driver now sets
 `PETSC_UNLIMITED` (−3) for L-BFGS, asserted and recorded in `train_cfg.json`; TR-GN and
@@ -38,7 +39,7 @@ stopped by the author before its first step, 2026-12-04; the commands are in the
 "Pending runs"). Until it runs, L-BFGS's row is this capped run's.
 
 **D3, signed off 2026-12-04 (the author):** accuracy reproduced; plateau not reproduced from
-our initialisation. A start like Fig. 1's is CP1.3, before CP1.2.
+our initialisation, for REF, TR-GN and LS-GN; L-BFGS is open until its rerun. A start like Fig. 1's is CP1.3, before CP1.2.
 
 ## D3's verdicts
 
@@ -63,13 +64,13 @@ below; REF's is 50 steps):
 
 | Epoch | 0 (initial) | 1 | 2 | 3 | 4 | 5 | 10 | 20 | 50 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TR-GN | 1.026 | 0.922 | 0.527 | 0.442 | 0.194 | 0.167 | 0.015 | 3.3e-3 | 5.2e-4 |
+| TR-GN | 1.026 | 0.922 | 0.527 | 0.442 | 0.194 | 0.167 | 0.015 | 3.3e-3 | 5.4e-4 |
 | LS-GN | 1.026 | 0.654 | 0.479 | 0.419 | 0.241 | 0.129 | 0.039 | 0.010 | 1.0e-3 |
 | L-BFGS (first run) | 1.026 | 0.771 | 0.653 | 0.588 | 0.471 | 0.356 | 0.211 | 0.103 | 0.037 |
 | REF | 1.026 | 0.060 | 0.030 | 0.024 | 0.019 | 0.016 | 0.013 | 8.7e-3 | 5.2e-3 |
 
 ‖ŷ‖ / ‖y‖ on the test set after steps 1–5: TR-GN 0.11, 0.64, 0.92, 0.91, 0.88; LS-GN 0.56,
-1.07, 0.92, 0.95, 1.00; L-BFGS 0.47, 1.43, 0.49, 0.65, 0.91. Every solver leaves the zero
+1.06, 0.92, 0.95, 1.00; L-BFGS 0.47, 1.43, 0.49, 0.65, 0.91. Every solver leaves the zero
 output within two or three steps. TR-GN's first steps sit on the trust region's boundary
 (‖s‖ = 0.2, 0.4, 0.11, 0.8, 1.6 over the first five steps: δ doubling from δ₀ = 0.2,
 H1's ramp, with one interior step), but
@@ -112,7 +113,7 @@ CO1.3 runs is CP2.4's.
 
 Two caveats. Their code does not settle whether Fig. 1 draws the initial row at epoch 1
 (row i at x = i + 1) or drops it (row i at x = i on a log axis). And their PETSc 3.21's SNES
-`newtontr` was rewritten in 3.22, so a TR-GN iteration of theirs may hold different work
+`newtontr` may have changed by 3.25.6 (not checked against their sources), so a TR-GN iteration of theirs may hold different work
 (for example rejected steps counted as iterations); the plateau in their figure is 5–20
 epochs, far more than either reading or version could add here.
 
@@ -133,23 +134,25 @@ Data, model and settings were checked first, as D3's miss asks:
 What differs is the start. Ours is at the zero predictor's level (test metric 1.026, ‖ŷ‖ /
 ‖y‖ 0.03): Haiku's `TruncatedNormal(1/√fan_in)` dense layers and Li's U[0, 1/(c_in c_out))
 spectral weights give a small output. Fig. 1 starts at about **2.5**, which needs ‖ŷ‖ / ‖y‖
-of at least 1.5 (the relative error of ŷ is at least ‖ŷ‖ / ‖y‖ − 1), so their initial output
+of at least 1.5 on average (per sample, ‖ŷ − y‖ / ‖y‖ ≤ ‖ŷ‖ / ‖y‖ + 1, and both the metric
+and our ratio are per-sample means), so their initial output
 is large, and their second-order solvers first shrink it to about the zero level (1.0) and
 then stall there. Our runs start at that level and do not stall. Two consequences:
 1. **H6 (initialisation) is the lead** for the missing plateau: a solver starting from a
    large output reaches the zero level by a different path (the projection shrunk, or the
    inner layers saturated), and that path may be what stalls. It is untested until a run
    starts where Fig. 1 does.
-2. **H7 in its strong form is weakened**: "every solver that first drives the output to zero
-   stalls" assumed the zero level is a saddle for any parameters that reach it; ours sit at
-   it at step 0 and leave it in two or three steps. What H7 can still mean is a zero output
+2. **H7 in its strong form is weakened**: "near ŷ ≈ 0 (small projection weights) … every
+   solver that first drives the output to zero stalls"; ours sit at ŷ ≈ 0 at step 0 and
+   leave it in two or three steps (the projection layer's weight norm at initialisation is
+   not logged here; CP2.1 adds it). What H7 can still mean is a zero output
    reached by shrinking a large one (small projection weights against large hidden
    features), which only a run from a large start can test.
 
 Their initialisation is unpublished (R2; the D6 email asks). Which draw gives a start near
 2.5 is unknown: for example the spectral weights without Li's 1/(c_in c_out) scale, or a
-Haiku `VarianceScaling` default on a layer we draw from `TruncatedNormal`. **Question 1** in
-the PR asks the author how to test it.
+Haiku `VarianceScaling` default on a layer we draw from `TruncatedNormal`. Testing it is CP1.3
+(signed off 2026-12-04: the survey, then the three second-order solvers from the draw chosen).
 
 ## Reproduce
 

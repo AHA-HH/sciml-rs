@@ -145,9 +145,10 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   the four-axis plots; on a miss, data, model and settings checked first and the gap
   reported. *Needs:* CP0.2, CP0.3, D3, D4, D5. *Machines:* the VM. *Sign-off:* D3's verdict
   where a solver misses. D3's verdict signed off 2026-12-04: accuracy reproduced; plateau not
-  reproduced from our initialisation.
+  reproduced from our initialisation (REF, TR-GN and LS-GN; L-BFGS open until its rerun
+  without the 4,000-evaluation cap).
 - [ ] **CP1.3 A start like Fig. 1's (H6; added on CP1.1's PR, the author, 2026-12-04; runs
-  before CP1.2).** CP1.1 starts at the zero predictor's level (test metric 1.026, ‖ŷ‖ / ‖y‖
+  before CP1.2 and before P2).** CP1.1 starts at the zero predictor's level (test metric 1.026, ‖ŷ‖ / ‖y‖
   0.03) and shows no plateau; Fig. 1 starts at about 2.5, a large output. On the Mac, a
   forward-pass survey (no PETSc) of candidate initialisations (for example the spectral
   weights without Li's 1/(c_in c_out) scale, Haiku `VarianceScaling` variants), the one
@@ -174,7 +175,7 @@ only P3 can answer, listed (or none, and P3 closes empty).
   L-BFGS at seeds 42–44 (D4), with the output norm ratio and the projection layer's weight
   norm per step. *Done when:* the plateau's spread across seeds (H6's initialisation part)
   and whether every plateau sits at ‖ŷ‖ / ‖y‖ near 0 (H7's evidence), in
-  `docs/replication/results/CP2.1.md`. *Needs:* CP1.1. *Machines:* the VM.
+  `docs/replication/results/CP2.1.md`. *Needs:* CP1.1, CP1.3. *Machines:* the VM.
 - [ ] **CP2.2 The globalisation ablations (H1–H3).** One factor at a time from the
   published setting, at CP1.1's seed: TR-GN with δ₀ ∈ {0.2, 2, 10} and the radius cap 10
   against 10³; LS-GN with ν₀ ∈ {0.9, 0.1, 0.01}; L-BFGS with history 30 against 5 and the
@@ -184,7 +185,7 @@ only P3 can answer, listed (or none, and P3 closes empty).
   in `steps.csv`'s `delta` (CP0.2 leaves it empty: petsc4py 3.25.6 has no getter for SNES
   `newtontr`'s radius; CG's stop at the radius and ‖s‖ show boundary steps meanwhile), and
   CG's per-step values made reliable on a TR step taken at the Cauchy point (KSP not
-  solved). *Needs:* CP1.1. *Machines:* the VM.
+  solved). *Needs:* CP1.1, CP1.3. *Machines:* the VM.
 - [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
   scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
   at a few steps, by Lanczos on PETScML's operator); TR-GN in f32. *Done when:* the
@@ -200,7 +201,7 @@ only P3 can answer, listed (or none, and P3 closes empty).
   PR: our oracle calls counted by PETScML's rule, objective evaluations included, folded
   into CP2.4), with the fixture test updated. An L-BFGS run of ours, if one is
   set beside theirs, needs its oracle count defined in `RunDir::curve` first (CP0.3 refuses
-  them). *Needs:* CP0.3, CP1.1.
+  them). *Needs:* CP0.3, CP1.1, CP1.3.
   *Machines:* the VM.
 
 ## P3: Their solvers in Rust (conditional)
