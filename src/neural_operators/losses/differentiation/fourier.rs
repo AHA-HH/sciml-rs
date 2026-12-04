@@ -88,8 +88,8 @@ impl<const D: usize> FourierDiff<D> {
         let n = spatial.map(|dim| u.dims()[dim]);
         let out = match D {
             1 => {
-                let cutoff = self.cutoff(n[0] / 2 + 1);
-                spectral_1d(u, R - 1, l[0], cutoff, orders.iter().map(|o| o[0]))
+                let filter = self.low_pass_filter_ratio;
+                spectral_1d(u, R - 1, l[0], filter, orders.iter().map(|o| o[0]))
             }
             _ => self.derivatives_nd(u, &spatial, n, l, orders),
         };
@@ -159,13 +159,18 @@ impl<const D: usize> FourierDiff<D> {
     /// The first index the low-pass filter zeroes on an axis whose cutoff 2.0.0 takes from
     /// `len` points: ⌊len · r⌋, or none (`usize::MAX`) without the filter.
     fn cutoff(&self, len: usize) -> usize {
-        self.low_pass_filter_ratio
-            .map_or(usize::MAX, |r| (len as f64 * r) as usize)
+        low_pass_cutoff(self.low_pass_filter_ratio, len)
     }
 }
 
+/// ⌊len · r⌋ for a filter ratio r, or `usize::MAX` (nothing zeroed) without one.
+fn low_pass_cutoff(ratio: Option<f64>, len: usize) -> usize {
+    ratio.map_or(usize::MAX, |r| (len as f64 * r) as usize)
+}
+
 /// The derivatives of `u` along tensor axis `dim` (n points on a domain of length `l`) of
-/// each order in `orders`, from one `rfft`: the bins from `cutoff` zeroed, and for an odd
+/// each order in `orders`, from one `rfft`: with a low-pass `filter` r the bins from
+/// ⌊bins · r⌋ zeroed (2.0.0's 1D filter), and for an odd
 /// order an even n's Nyquist bin (`irfft` drops its imaginary part, the only one an odd
 /// order leaves), the rest times (i k)ᵖ, then `irfft`. The 1D kernel of
 /// [`GridDiff::partial`] without options (CM1.6c) and of 2.0.0's 1D path (CM2.4b).
@@ -173,11 +178,12 @@ fn spectral_1d<const R: usize>(
     u: Tensor<R>,
     dim: usize,
     l: f64,
-    cutoff: usize,
+    filter: Option<f64>,
     orders: impl Iterator<Item = usize>,
 ) -> Vec<Tensor<R>> {
     let n = u.dims()[dim];
     let bins = n / 2 + 1;
+    let cutoff = low_pass_cutoff(filter, bins);
     let device = u.device();
     let (re, im) = signal::rfft(u, dim, None);
     orders
@@ -224,7 +230,7 @@ impl<const D: usize> GridDiff<D> for FourierDiff<D> {
             return self.derivative(u, orders);
         }
         let dim = R - D + axis;
-        let mut out = spectral_1d(u, dim, self.l[axis], usize::MAX, [order].into_iter());
+        let mut out = spectral_1d(u, dim, self.l[axis], None, [order].into_iter());
         out.pop().expect("one derivative")
     }
 }
