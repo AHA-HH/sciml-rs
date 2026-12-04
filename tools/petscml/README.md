@@ -115,3 +115,4 @@ pins, not PETSc: `python -m pytest tools/petscml/test_burgers_fno.py` (one test 
 | Date | Machine | Mode | Result |
 | --- | --- | --- | --- |
 | 2026-12-03 | VM (aarch64), A100 80GB PCIe, driver 610.57.04 | GPU (`cuda:0`), f64 | passed: `bntr` 6 iterations, \|θ − θ*\|∞ 4.7e-14; `bnls` 5, 8.0e-15; `lmvm` 12, 1.4e-11; PyTorch `lmvm` 2, 0; all TAO reason 3 (gradient tolerance), vectors `seqcuda`, Gauss–Newton products 10 each for `bntr` and `bnls`. No fallback. |
+| 2026-12-03 | VM, A100 80GB PCIe | `vm_burgers_probe.sh` (CP0.2), seed 42, f64 | EXIT 0: TR-GN 10 steps 0.73 s/step, 494 oracle calls, 1,299 MiB; LS-GN 0.56, 368, 1,295 MiB; L-BFGS 0.051, 46, 1,122 MiB; REF 2 epochs 0.029 s/step, 6.06, 698 MiB (JAX's peak). Test metric after: 1.45e-2, 3.93e-2, 2.11e-1, 2.99e-2. |

@@ -167,16 +167,47 @@ Returns: the log and the four run directories.
   so the driver lists unused options (`-options_left`) in the log.
 
 ## Pending runs
-- The acceptance run on the VM (at the author's go): `vm_burgers_probe.sh`, the four solvers,
-  10 steps each (REF 2 epochs), seed 42, GPU 0, in `~/sciml-rs-wt/cp0-2`; tmux session
-  `cp0-2`, log `~/sciml-rs/logs/cp0-2.log`. Decides the acceptance, seconds per step and
-  peak memory per solver (R3), and confirms on the VM: δ_max = 10 read back (`pasc.py`'s
-  deprecated `-snes_tr_deltaM`), the KSP norm type, no unused options (`-options_left`).
+- The acceptance run, done 2026-12-03 on the VM (`47c10d7`, `vm_burgers_probe.sh`, seed 42,
+  GPU 0, A100 80GB PCIe; run by the orchestrator at the author's go, with `env -i`, an
+  explicit `PATH` and `bash -c` as CP0.1): **EXIT 0**, four complete run directories, now in
+  the main checkout's `runs/vm-cp0-2/` with `cp0-2.log`. Every solver stopped at its cap
+  (SNES reason −5, TAO −2); PETSc reported no unused options.
+
+  | Solver | Steps | s / step (first, with JIT) | Oracle calls | Peak memory (JAX) | Test metric after the run |
+  | --- | --- | --- | --- | --- | --- |
+  | TR-GN | 10 | 0.73 (1.80) | 494 | 1,299 MiB | 1.45e-2 |
+  | LS-GN | 10 | 0.56 (1.90) | 368 | 1,295 MiB | 3.93e-2 |
+  | L-BFGS | 10 | 0.051 (0.96) | 46 | 1,122 MiB | 2.11e-1 |
+  | REF | 100 (2 epochs) | 0.029 (0.41) | 6.06 | 698 MiB | 2.99e-2 |
+
+  All four start from the same initialisation (test metric 1.026, ‖ŷ‖ / ‖y‖ 0.030, in each
+  `train_cfg.json`'s `initial`).
+- Checked from the run: δ_max = 10 is honoured (`-snes_tr_deltaM`, deprecated since PETSc
+  3.22, still maps to `-snes_tr_deltamax` in 3.25.6: `tr_tolerances` read back δ₀ 0.2,
+  δ_max 10, δ_min 1e-12; η 0.001 / 0.25 / 0.75, factors 0.25 and 2); the KSP norm is
+  preconditioned (`ksp_norm_type` 1), so `cg_rel_residual` is in the LMVM-preconditioned
+  norm; TR-GN's ν is pasc.py's fixed rtol 0.01, LS-GN's Eisenstat–Walker ν 0.9 → 0.45 →
+  0.225; TR-GN's first step took no CG iterations (`cg_stop` ITERATING): the Cauchy-point
+  case the code flags.
+- REF's oracle calls: PETScML's rule on their log. Each minibatch step books one objective
+  and one gradient at B / N = 20 / 1,000, so (1 + 2) × 0.02 = 0.06 a step, 3 an epoch: 6.00
+  for 100 steps and 0.06 for the evaluation at the initial parameters.
+- **No plateau in 10 steps** (R4): the test metric falls below 0.5 at TR-GN's and LS-GN's
+  second step and L-BFGS's fourth, against Fig. 1's plateaus of about 10 (TR-GN), 5 (LS-GN)
+  and 20 (L-BFGS) epochs. Our initialisation starts at the zero predictor's level (1.026),
+  theirs at about 2.5 after the first epoch. CP1.1's first finding to explain (R4: settings,
+  then H6, initialisation).
+- R3: at these rates CP1.1's run lengths fit D5's 24 h cap easily (TR-GN 500 steps ≈ 6 min;
+  L-BFGS 10⁴ ≈ 9 min; REF 500 epochs ≈ 12 min), compilation aside.
 
 ## Open questions
-1. The spectral weights' initialisation (finding 2): Li's U[0, 1/(c_in c_out)) per part,
-   as Haiku's `RandomUniform`. Alternative: Haiku's `TruncatedNormal(1/sqrt(fan_in))` as for
-   the other layers (no default exists in Haiku for a raw parameter).
-2. GELU's form: JAX's default (`jax.nn.gelu`, the tanh approximation), as a JAX model of
-   theirs most likely used. Alternative: the exact (erf) form of Li et al.'s PyTorch code and
-   of our Rust FNO (`approximate=False`).
+1. The spectral weights' initialisation: **signed off 2026-12-03 (the author):** Li's
+   U[0, 1/(c_in c_out)) per part (matches our crate, CONVENTIONS).
+2. GELU's form: **signed off 2026-12-03 (the author):** JAX's default (tanh approximation),
+   recorded as an assumption about their code, to be asked in the D6 email to the authors.
+3. The initial (pre-step) point for the plateau statistic: every run writes it
+   (`train_cfg.json`'s `initial`), but `RunCurve` has no point before the first step, so
+   `replication_plots` starts the plateau one step late for a run that starts at or below
+   1.1. A layout written from Python alone cannot carry it (every `metrics.csv` epoch needs
+   steps, and the plots draw epoch + 1). Proposed: CP0.4 (roadmap), a small change of the
+   reader, not of this PR.
