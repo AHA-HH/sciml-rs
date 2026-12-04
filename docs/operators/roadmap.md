@@ -48,8 +48,10 @@ unchanged bit for bit). CM1.8a's questions answered 2026-12-03: the batch-sum lo
 off; arm B's initialisation by option (B), CM1.8c added before CM1.8b. CM1.7d done
 2026-12-03 (multigrid patching, bit for bit as 2.0.0; new code only). CM1.8c done
 2026-12-03 (2.0.0's spectral initialisation, set by the neuralop preset; the only parameter
-whose initial distribution differed; FNO outputs unchanged bit for bit). Next CM1.7c, then
-CM1.8b's VM runs on the author's go.
+whose initial distribution differed; FNO outputs unchanged bit for bit). CM1.7c split
+2026-12-03 (CM1.7f the trainer wiring) and done 2026-12-03 (2.0.0's incremental mode and
+resolution schedules; FNO outputs unchanged bit for bit). Next CM1.8b's VM runs on the
+author's go; CM1.7f.
 
 ## How to read this file
 
@@ -370,11 +372,19 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     2.0.0's order, (lr · √c₂) / c₁ (the author, 2026-12-03; was lr · (√c₂ / c₁), an f64
     rounding apart on ~6 % of steps): CM1.7a's f64 bits can change by an ulp, its f32
     probe bytes did not; no stored run or dump used it.
-  - [ ] **CM1.7c Incremental modes and resolution.** `IncrementalFNOTrainer` (modes grown
+  - [x] **CM1.7c Incremental modes and resolution.** `IncrementalFNOTrainer` (modes grown
     by the gradient criterion or the loss gap) and `IncrementalDataProcessor` (resolution
     schedule), on `SpectralConv::with_modes`. *Done when:* the mode and resolution
     schedules match 2.0.0's on a fixed sequence of losses and gradients; default training
-    unchanged bit for bit. *Needs:* CM0.3, CM1.2.
+    unchanged bit for bit. *Needs:* CM0.3, CM1.2. Split 2026-12-03 (plan
+    `docs/operators/tasks/CM1.7c.md`): this task the two schedules and
+    `FNO::with_layer_modes`, the trainer wiring CM1.7f. Done 2026-12-03:
+    `training::incremental` (`IncrementalModes`, `IncrementalResolution`); parity
+    `tests/parity_incremental.rs` against fixture `incremental_f32`
+    (`tools/parity/generate_incremental.py`): modes and resolutions exact, subsampled
+    tensors bit for bit, ratios ≤ 1.1e-6. 2.0.0's quirks kept (layer 0 only, the weight
+    not its gradient, the 1D halving): question 1 of its PR asks whether CM1.7f offers the
+    paper's form.
   - [x] **CM1.7d Multigrid patching.** `MultigridPatching2D` (`make_patches`, stitching,
     levels, padding fraction) and `MGPatchingDataProcessor`. *Done when:* patching and
     stitching match 2.0.0 fixtures within D3. *Needs:* CM0.5. Done 2026-12-03: plan
@@ -383,6 +393,15 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     processor has no normalisers (question 1 of its PR) and is not wired into the trainer:
     wiring it, with 2.0.0's `patching_transforms.py`, waits for a task that may change
     `training/`.
+  - [ ] **CM1.7f Incremental training.** CM1.7c's schedules in `training_loop`: a
+    `TrainingConfig` option (`None` today's training), the mode schedule after each epoch
+    on an FNO, the resolution schedule on each training batch, both schedules' state in
+    checkpoints and `--resume`, and the option in the training examples. *Done when:* an
+    incremental run trains, its modes and resolutions per epoch those of CM1.7c's schedules
+    on the run's losses and weights, a resumed run continues them; default training
+    unchanged bit for bit. *Needs:* CM1.7c. 2.0.0's schedules only (the author,
+    2026-12-03, CM1.7c question 1): the iFNO paper's form (every layer, the gradient) is not
+    offered, having no 2.0.0 fixture to test against; a later task if ever needed.
   - [ ] **CM1.7e Mixed precision.** `Trainer(mixed_precision=True)` and
     `fno_block_precision` (`half`, `mixed`). First a spike on Burn's f16/bf16 on Flex,
     metal and cuda. *Done when:* the spike's report, and if half precision works, the
