@@ -205,3 +205,25 @@ template:
 - Existing outputs: not touched (no Rust).
 - Follow-ups: the L-BFGS rerun (CP1.1's roadmap line, the plan's "Pending runs"); CP1.3;
   CP1.4.
+
+## 2026-12-07: P0 gate
+- Done: gate report `docs/replication/gates/P0.md`: the gate met (PETScML on the VM's GPU in
+  f64, no fallback; 549,569 parameters asserted; the shared layout for all four solvers;
+  seconds per step TR-GN 0.73, LS-GN 0.56, L-BFGS 0.051, REF 0.029; `replication_plots`
+  over both code bases rechecked on `main` `44f8bb5`, CO1.3's rows equal CP0.3's table).
+  Closed 2026-12-07 on the author's sign-off (D10). The proposal at draft 0.2 (C3) with the
+  risks' status after P0 (C1); CP4.1's probe records CG iterations (C2); CP1.5 added (Q4,
+  Q5).
+- Tests: none (no code).
+- Checks: `replication_plots` (release) over CP0.2's probe runs and CO1.3's A1 and G0;
+  `main`'s CI for each P0 PR (green; the failures after #211, an apt timeout, and after
+  #220, operators CM1.7f's flaky test, outside the code P0 changed).
+- Decisions: D10 signed off 2026-12-07 (C1–C3, Q1–Q5, all as recommended). D6: the email
+  not sent yet; it will also report PETScML's packaging bug.
+- Review: thermo-nuclear review of the milestone BLOCKED on B1 (three CSV-by-column readers
+  in `runs/`), taken into CP1.5 with findings 1, 2 (minimum) and 5 and the Metal check of
+  CP0.4b; findings 3 and 4 and the `runs/mod.rs` split as notes. Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-07-replication-P0-gate.md` (git-ignored).
+- Existing outputs: not touched (docs only).
+- Follow-ups: CP1.5; the D6 email (the author); the L-BFGS rerun (CP1.1's); two flaky
+  tests passed to their lanes (optimisers' and operators' progress logs, 2026-12-07).

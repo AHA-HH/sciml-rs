@@ -1230,3 +1230,11 @@ template:
 - FNO: not touched.
 - Matrix: no rows (no feature change).
 - Follow-ups: none.
+
+## 2026-12-07: Follow-up from replication's P0 gate (flaky test)
+- `training::incremental::tests::step_changes_layer_0_only` (CM1.7f) failed `main`'s CI
+  `run-tests` on `076ab07` (run 47378672713, after replication CP1.1's #220, which changed
+  no Rust; `src/neural_operators/training/incremental/tests.rs:59`); the next push
+  (`1fced52`) passed. Cause not checked. Passed to this objective by the author's sign-off
+  of replication's P0 gate (D10, Q3, 2026-12-07), for the next task that touches
+  `training/incremental`.
