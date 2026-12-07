@@ -6,9 +6,19 @@
 #     bash ~/sciml-rs-wt/cm1-7e/spikes/half/vm.sh 2>&1 | tee ~/sciml-rs/logs/cm1-7e.log
 set -euo pipefail
 cd ~/sciml-rs-wt/cm1-7e            # cubek.toml (TF32 off) is found from here
+# .cargo/config.toml links with -fuse-ld=lld on aarch64 Linux: env -i's PATH has no ld.lld,
+# so take the login shell's PATH (as CM1.8b's runs had), then LLVM's own directories.
+PATH="$PATH:$(bash -lc 'printf %s "$PATH"' 2>/dev/null || true)"
+if ! command -v ld.lld >/dev/null; then
+  for d in /usr/lib/llvm-*/bin /usr/local/opt/llvm/bin; do
+    if [ -x "$d/ld.lld" ]; then PATH="$PATH:$d"; break; fi
+  done
+fi
 set +u; source ~/sciml-gpu.sh; set -u
 export PATH=~/.cargo/bin:~/.local/bin:$PATH   # cargo (rustup), uv: env -i leaves only the system PATH
 export CARGO_TARGET_DIR=~/sciml-rs-target/cm1-7e
+command -v ld.lld >/dev/null || { echo "vm.sh: no ld.lld on PATH or in /usr/lib/llvm-*/bin; stop and ask" >&2; exit 1; }
+echo "== ld.lld: $(command -v ld.lld)"
 echo "== $(git rev-parse --short HEAD), CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-unset}"
 nvidia-smi --query-gpu=index,name --format=csv,noheader
 echo "== Rust spike, cuda"

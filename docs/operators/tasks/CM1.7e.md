@@ -114,7 +114,12 @@ with `--no-default-features --features cuda`, then `tools/parity/probe_precision
 (2.0.0's own `half`, `mixed` and autocast against its f32, which torch runs only on cuda).
 It decides the report's cuda column (expected: Burn's cuda FFTs in half panic as Metal's,
 the same cubecl kernel) and 2.0.0's own half error, the yardstick of the tolerance below.
-No run directories; the worktree is removed afterwards (`git -C ~/sciml-rs worktree remove
+First attempt 2026-12-07 failed at the build: `.cargo/config.toml` links with
+`-fuse-ld=lld` on aarch64 Linux and `env -i`'s PATH has no `ld.lld`. `vm.sh` now appends
+the login shell's PATH, then `/usr/lib/llvm-*/bin`, and stops with a message if `ld.lld`
+is still missing. To rerun in the existing worktree: `git -C ~/sciml-rs-wt/cm1-7e fetch
+origin && git -C ~/sciml-rs-wt/cm1-7e checkout --detach origin/operators/cm1-7e`, then the
+`tmux` line above. No run directories; the worktree is removed afterwards (`git -C ~/sciml-rs worktree remove
 ~/sciml-rs-wt/cm1-7e`). The log's two tables go into `spikes/half/REPORT.md`'s cuda
 section.
 
