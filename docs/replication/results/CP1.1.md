@@ -45,8 +45,8 @@ first run's to three digits through epoch 100 and then drifts slightly (1.15e-3 
 run (not checked).
 
 **D3, signed off 2026-12-04 (the author):** accuracy reproduced; plateau not reproduced from
-our initialisation, for REF, TR-GN and LS-GN. L-BFGS after its rerun, proposed for
-sign-off: the same, accuracy reproduced (7.11e-5 against 9.0e-5), plateau not reproduced. A start like Fig. 1's is CP1.3, before CP1.2.
+our initialisation, for REF, TR-GN and LS-GN. L-BFGS after its rerun, signed off
+2026-12-07 (the author): the same, accuracy reproduced (7.11e-5 against 9.0e-5), plateau not reproduced. A start like Fig. 1's is CP1.3, before CP1.2.
 
 ## D3's verdicts
 
@@ -57,7 +57,7 @@ TR-GN 3.2e-5; loss REF 7.2e-7, L-BFGS 1.2e-10, LS-GN 1.9e-11, TR-GN 3.0e-11.
 | --- | --- | --- | --- | --- | --- |
 | TR-GN | 3.58e-5 / 3.2e-5 = 1.12 | yes | 1.0e-11 / 3.0e-11 | **no** | best metric met; plateau missed |
 | LS-GN | 5.03e-5 / 4.8e-5 = 1.05 | yes | 1.8e-11 / 1.9e-11 | **no** | best metric met; plateau missed |
-| L-BFGS (rerun) | 7.11e-5 / 9.0e-5 = 0.79 | yes | 1.1e-10 / 1.2e-10 | **no** | best metric met; plateau missed (proposed) |
+| L-BFGS (rerun) | 7.11e-5 / 9.0e-5 = 0.79 | yes | 1.1e-10 / 1.2e-10 | **no** | best metric met; plateau missed |
 | REF | 8.32e-4 / 1.4e-3 = 0.59 | yes | 3.0e-7 / 7.2e-7 | (none expected) | met |
 
 The final accuracy is reproduced: TR-GN and LS-GN reach their legend values to 12 % and 5 %,
