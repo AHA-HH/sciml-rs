@@ -132,7 +132,7 @@ from 1.0e-2 to 1.1e-3 of f32's; bf16 needs no scale (none ≥ 50 % wrong, 4.6e-3
 autocast (bf16) 7.6e-3 / 9.8e-3, the crate's whole-model bf16 2.1e-2 / 2.6e-2.
 
 ## After the spike: the plan of the blocks and the trainer option
-Proposed split (question 2): this task closes with the spike and its cuda column; two new
+Split (question 2, signed off 2026-12-07): this task closes with the spike and its cuda column; two new
 tasks follow it.
 
 **CM1.7g `fno_block_precision` (`half`, `mixed`).** *Done when:* the FNO's `half` and
@@ -177,23 +177,34 @@ CM1.7g. *Machines:* the VM (cuda timing).
   trains, losses within the tolerance of f32's; the panics. The `Operator` hook, if one is
   needed, `None` by default as CM1.7f's.
 
-## Open questions
+## Open questions (all signed off 2026-12-07)
 1. **Tolerance.** The blocks against 2.0.0's fixtures within D3's metric ≤ 2e-3 in f16
    for the layer alone; for the whole FNO ≤ 2e-3 too, or tighter (≤ 2e-4) since 2.0.0's
    `mixed` FNO is only 2–3e-5 from its f32 (MPS; the cuda run will say); D3's 1e-5
    unchanged for everything in f32 (`spikes/half/REPORT.md`, "Tolerance"). Sign off, or
    another value?
+   *Signed off 2026-12-07 (the author, via the orchestrator): ≤ 2e-3 for the layer and
+   ≤ 2e-3 for the whole FNO (f16 against 2.0.0, D3's metric), tightened later if the VM
+   fixtures show it can be.*
 2. **Split.** CM1.7e closes with the spike (and its cuda column); CM1.7g (the blocks,
    with a VM step for the fixtures) and CM1.7h (the trainer option, with a VM timing)
    follow, as above. Approve?
+   *Signed off 2026-12-07: split approved: CM1.7e the spike only; CM1.7g
+   `fno_block_precision` (VM fixtures); CM1.7h `Trainer(mixed_precision)` (VM timing);
+   both added to the roadmap.*
 3. **Loss scaling in CM1.7h.** 2.0.0 has none. In the spike's f16 autocast 11 of 30
    parameters' gradients are at least 50 % wrong without one (spectral weights 100 %);
    with a static 2^10 none are (worst 2.2e-2), and one SGD step's update goes from 1.0e-2
    to 1.1e-3 of f32's (bf16: none wrong, 4.6e-3, no scale needed). Recommended: an
    option, `None` (2.0.0's) by default. Or none at all, or a dynamic scaler as torch's
    `GradScaler`?
+   *Signed off 2026-12-07: an optional static loss scale, `None` by default; a dynamic
+   scaler later if needed.*
 4. **bf16.** 2.0.0's blocks are fp16 only (its CPU autocast is bf16). Recommended: f16
    only now; bf16 a later option if a run needs it.
+   *Signed off 2026-12-07: f16 now, bf16 later.*
 5. **2.0.0's `half` on GPUs.** Burn's GPU FFTs cannot take half, so the crate's `half`
    matches 2.0.0's arithmetic (input and spectrum rounded to f16 around an f32 FFT), not
    cuFFT's half kernel; the fixture tolerance absorbs the difference. Accept?
+   *Signed off 2026-12-07: accepted; our `half` is f16 rounding around an f32 FFT, the
+   gap to cuFFT's half covered by question 1's tolerance.*

@@ -1257,8 +1257,10 @@ template:
   passed, 26 ignored), `cargo doc`; the spike's clippy (flex and `--features metal`) and its
   runs on Flex and Metal. Pending: the cuda run (`vm.sh`). datagen and metal crate tests
   not run (no crate code touched).
-- Decisions: questions for sign-off in the PR: the tolerance (1), the split into CM1.7e,
-  CM1.7g, CM1.7h (2), loss scaling (3), bf16 (4), 2.0.0's `half` on GPUs (5).
+- Decisions: signed off 2026-12-07 (the author, via the orchestrator), all as recommended:
+  D3 ≤ 2e-3 in f16 for the layer and the whole FNO (1); the split into CM1.7e, CM1.7g,
+  CM1.7h (2); an optional static loss scale, `None` by default (3); f16 now, bf16 later
+  (4); the crate's `half` as f16 rounding around an f32 FFT (5).
 - Review: plan review FAIL on the autocast arms' master weights (created in the child's
   half default dtype) and on `vm.sh`'s PATH without `cargo`; both fixed, advisories taken.
   Code quality round 1 BLOCKED on the same master-weight bug (B1): fixed and guarded, the
@@ -1266,4 +1268,4 @@ template:
   all-half step from its own θ₀), N2 (per-parameter gradient evidence) and the nits fixed.
 - FNO: not touched.
 - Matrix: the mixed-precision row notes the spike (still missing).
-- Follow-ups: the roadmap's proposed CM1.7g and CM1.7h (question 2).
+- Follow-ups: the roadmap's CM1.7g and CM1.7h (question 2).
