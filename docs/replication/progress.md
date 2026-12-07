@@ -271,6 +271,77 @@ template:
 - Existing outputs: not touched.
 - Follow-ups: none.
 
+## 2026-12-07: CP1.3 A start like Fig. 1's (H6)
+- Done: `tools/petscml/init_survey.py`, the forward-pass survey (no PETSc) of 11 candidate
+  initialisations at seeds 42–51, in a throwaway CPU environment with the lock's versions
+  (`uv run --no-project`, Python 3.12, jax/jaxlib 0.12.1, flax 0.12.12, numpy 2.5.5, scipy
+  1.17.1); `burgers_fno.py --init he` (dense kernels from Haiku's `VarianceScaling(2.0)`,
+  spectral weights unchanged): test metric 2.973, ‖ŷ‖ / ‖y‖ 2.51 at seed 42, nearest Fig. 1's
+  2.5 (1.35–4.48 over the ten seeds); `INIT` in `vm_burgers_probe.sh`. Results
+  `docs/replication/results/CP1.3.md`, plan `docs/replication/tasks/CP1.3.md`. The model
+  already imported without PETSc; nothing factored out. Mac part 2026-12-04; the VM runs
+  2026-12-07 (GPU 1, at the author's go): from 2.973, TR-GN-he best 9.84e-5 (SNES 3 at step
+  498, the relative gradient stop, looser from the larger first gradient), LS-GN-he 1.82e-4
+  (SNES 3 at step 349), L-BFGS-he 2.47e-4 (cap, still falling); plateau 1, 1, 3 steps. H6
+  not supported by this draw; H7 not tested (smallest ‖ŷ‖ / ‖y‖ along the runs 0.87–0.92).
+- Tests: `test_the_default_initialisation_is_unchanged` (the default's seed-42 hash per JAX
+  backend, the description literal, the flag's default), `test_he_is_haikus_variance_scaling_bit_for_bit`,
+  `test_he_changes_only_the_dense_kernels`.
+- Checks: ran pytest (18 passed, lock's versions, CPU), the survey (reproduced by both
+  reviewers), `ruff format --check` (clean), `ruff check` (18 findings, all pre-existing and
+  the same at `1fced52`; new code clean), `bash -n`. No Rust. `replication_plots`
+  (release) over the three runs and CP1.1's.
+- Decisions: the author, 2026-12-07: `--init he` signed off as CP1.3's start.
+- Review: plan review PASS (advisories: the ruff wording, fixed; the rest noted); code
+  quality APPROVE with findings: F1 the field `init` shadowed `nn.Module.init` → renamed
+  `weight_init`; F4, F5, F7, F8 fixed; F2, F3 (one record per option), F6 (a shared test
+  helper) left, noted in the PR.
+- Existing outputs: unchanged bit for bit: `main`'s module and the branch's give equal
+  hashes at seeds 0, 42, 43 on the Mac; the default's description, run name and command
+  line unchanged. Found: the same seed draws differently on the VM's GPU and the Mac's CPU
+  in the last bits (`init_sha256` `ee364c50…` against `582cad03…`).
+- Follow-ups: none new; CP1.2 and CP2.1 as planned (another kind of large start, or
+  PETScML's own draw after the D6 email, would be a new task for the author to add).
+
+## 2026-12-07: CP1.5 Tidy `runs/` and the shared layout
+- Done: P0 gate's B1: one CSV-by-column reader, `runs/csv.rs::read_columns<T>`, under
+  `curve.rs` (a wrapper adding the file's path) and `gn_steps::sum_passes`; `costs()` and
+  `normalizers()` on `optional_config`. Finding 5: a shared-layout run stopped mid-epoch
+  reads to its last complete epoch (the epoch after the last `metrics.csv` row dropped;
+  other gaps still errors). Finding 2: `run_costs` warns on an unreadable `initial.json`.
+  `initial.json` in `artifacts()`. Finding 1: `tests/fixtures/replication/writer/`, made by
+  `burgers_fno.py`'s `RunWriter` and `Monitor` (`initial`, a stopped REF-like run), checked
+  byte for byte by pytest and read by `cargo test`. The roadmap's layout paragraph
+  corrected (our runs write no `steps.csv`; stopped runs; the fixture). Plan
+  `docs/replication/tasks/CP1.5.md`.
+- Tests: new `read_columns_by_name_with_empty_and_missing_fields_none`,
+  `artifacts_include_initial_json`, `a_trailing_incomplete_epoch_is_dropped`,
+  `reads_the_writers_fixture`, pytest `test_writer_fixture_is_current`. Existing `runs/`
+  tests unedited but one input: `epochs_must_match_between_metrics_and_steps`'s "extra"
+  case gains a row `3,1` (finding 5 makes the old input valid), its assertion unchanged
+  (agreed with the orchestrator).
+- Checks: ran fmt, the four clippy runs (with datagen), `cargo doc`, `cargo test` (566 +
+  integration), `cargo test --features datagen` (670 + integration), pytest (16 passed; a
+  uv environment with the docstring's pins; ruff format clean, ruff check's 18 findings the
+  same on `main` with ruff 0.17.6). Metal (Q5): `cargo test --features metal --test
+  gpu_parity` 9 of 9; a 2-epoch `train_burgers --features metal` on this branch and on
+  `fe90a72` (each with its own target directory): `metrics.csv` equal without
+  `epoch_time_s`, `model_cfg.json` and `data_cfg.json` identical, `train_cfg.json` differing
+  only by `"incremental": null` (operators CM1.7f, #223, after `fe90a72`), `costs.json`
+  equal but for commit and times. CP0.4b's pre-training evaluation changes nothing on Metal.
+- Decisions: none.
+- Review: plan review PASS (advisories: the wrapper now prefixes the path on every I/O
+  error, `normalizers()` reads y before x; the flaky L-BFGS test seen again, already with
+  the optimisers lane). Code quality APPROVE (nits fixed: the gap test's helper, doc
+  wrapping).
+- Existing outputs: unchanged: `fno_bit_identity` dumps `cmp`-equal to `main`'s (4 of 4,
+  separate target directories); CP0.3's table regenerated line for line; CP0.2's probe runs
+  read as in the gate report.
+- Follow-ups: notes for the next task that touches `runs/` (the code-quality review's F1–F3:
+  rows as `[Option<T>; N]`, one line-numbered error helper, one `InvalidData` helper;
+  `runs/mod.rs` at 937 lines), with the P0 review's findings 3 and 4 already in CP1.5's
+  roadmap line.
+
 ## 2026-12-07: CP1.4 LS-H on the VM, results
 - Done: the smoke (5 steps, EXIT 0, 2,178 MiB) and the 650-step seed-42 run from CP1.1's
   initialisation, at the author's go (the orchestrator, GPU 0, `f55f134`): SNES −5 (the
@@ -284,8 +355,8 @@ template:
 - Tests: none new (no code since the Mac part); the evidence is the run directories.
 - Checks: `replication_plots` (release) over the five runs; the numbers in the results
   file recomputed from `steps.csv` and `metrics.csv`.
-- Decisions: D3's verdict for LS-H proposed ("accuracy reproduced; plateau not reproduced
-  from our initialisation"), for the author's sign-off on the PR.
+- Decisions: D3's verdict for LS-H signed off 2026-12-07 (the author): "accuracy
+  reproduced; plateau not reproduced from our initialisation", as CP1.1's four.
 - Review: docs-only update to the task's PR.
 - Existing outputs: not touched.
 - Follow-ups: why the one-iteration CG direction does not descend (the LMVM preconditioner

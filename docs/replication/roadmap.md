@@ -22,10 +22,15 @@ epoch of a full-batch solver is one iteration, so not H4; H6 the lead; L-BFGS ca
 1,918 steps by PETSc 3.25.6's evaluation default). **P0 closed
 2026-12-07** (`gates/P0.md`; D10; the proposal at draft 0.2). The L-BFGS rerun 2026-12-07:
 10⁴ steps, best 7.11e-5 against the legend's 9.0e-5, no plateau; D3's verdict signed off
-2026-12-07 as the other three's. CP1.4 done 2026-12-07 (`burgers_fno.py --solver ls-h`, PETScML's exact-Hessian line
-search; 650 steps from CP1.1's initialisation: best 1.32e-4 against the legend's 1.2e-4, no
-plateau, a 4-epoch line-search stall; D3's verdict for sign-off). Next: CP1.3 and CP1.5
-(P0's tidy-up, the Mac).
+2026-12-07 as the other three's. CP1.3 done 2026-12-07
+(`--init he`, a start at 2.97 like Fig. 1's: no plateau for TR-GN, LS-GN or L-BFGS, so H6
+not supported by this draw; the outputs never near zero, so H7 not tested). CP1.5 done
+2026-12-07 (one CSV-by-column reader in `runs/`, a run stopped mid-epoch reads, the layout
+checked across languages by a writer-made fixture; no output change; the Metal check of
+CP0.4b equal). CP1.4 done 2026-12-07 (`burgers_fno.py --solver ls-h`,
+PETScML's exact-Hessian line search; 650 steps from CP1.1's initialisation: best 1.32e-4
+against the legend's 1.2e-4, no plateau, a 4-epoch line-search stall; D3's verdict signed off
+2026-12-07 as the other four's). Next: CP1.2.
 
 ## How to read this file
 
@@ -48,7 +53,7 @@ plateau, a 4-epoch line-search stall; D3's verdict for sign-off). Next: CP1.3 an
 - **Constraint 1** applies to every task: every existing output stays bit for bit
   identical (proposal §1.5). Python lives in `tools/petscml/`, outside the crate and CI,
   with its own GPL-3.0 licence file; the crate imports nothing from it.
-- **The shared run layout** (proposal §4, §8): every run, from either code base, is a run
+- **The shared run layout** (proposal §4, §8): every run of `tools/petscml/` is a run
   directory with `train_cfg.json` (solver and settings), `metrics.csv` (one row per epoch:
   epoch, train loss, test metric, time), `steps.csv` (one row per optimiser step, the
   columns of `gn_steps.csv` where they exist, plus `delta`, `nu`, `alpha`, `backtracks`,
@@ -61,8 +66,11 @@ plateau, a 4-epoch line-search stall; D3's verdict for sign-off). Next: CP1.3 an
   needs `epoch` and `oracle_calls` (that step's), the other columns as listed above, empty
   where none; `costs.json` has `training_time_s`, `peak_gpu_memory` (`"<n> MiB"`),
   `oracle_calls`, `forward_passes`, `backward_passes`, `optimisation_steps`. A run with
-  `steps.csv` is read as this layout. Our runs' oracle calls follow CO1.3's rule (objective
-  evaluations not counted) until CP2.4 adds them (the author, 2026-12-03).
+  `steps.csv` is read as this layout; our runs write no `steps.csv` and are read from their
+  own files (`metrics.csv`, `gn_steps.csv`, `costs.json`, `initial.json`; `RunCurve`'s
+  docs), into the same four axes (corrected in CP1.5). Our runs' oracle calls follow
+  CO1.3's rule (objective evaluations not counted) until CP2.4 adds them (the author,
+  2026-12-03).
   **Additions (CP0.2, 2026-12-03; the reader ignores them):** `steps.csv` also has
   `objective_evals`, `gradient_evals` and `gn_products` (the step's raw counts in PETScML's
   log, before the weights and the batch fraction); `phi_before`, `phi_after` are their
@@ -72,6 +80,15 @@ plateau, a 4-epoch line-search stall; D3's verdict for sign-off). Next: CP1.3 an
   the first step); `costs.json` has `seconds_per_step` (mean after the first step) and
   `first_step_s` (with JIT compilation). A row's oracle calls are those booked since the
   previous row, so the first includes the initial evaluation.
+  **Stopped runs (CP1.5, 2026-12-07):** the writer flushes a `steps.csv` row per step and a
+  `metrics.csv` row per epoch, so a run killed mid-epoch has steps for the epoch after its
+  last `metrics.csv` row; the reader drops that epoch's steps, and any other epoch missing
+  from either file is still an error. **Checked across languages (CP1.5):**
+  `tests/fixtures/replication/writer/` is made by the writer (`RunWriter`, `Monitor`;
+  `initial`, a stopped REF-like run); pytest regenerates it and compares it byte for byte
+  (`test_writer_fixture_is_current`), and `cargo test` reads it
+  (`reads_the_writers_fixture`). A change to the layout regenerates it
+  (`regenerate_writer_fixture()`).
 
 ## Decisions
 
@@ -83,7 +100,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D0 | This proposal as the plan of record | draft 0.1 | – | every task | signed off 2026-12-03: as recommended |
 | D1 | Objective name and IDs | "replication", P0–P4, `CP<m>.<n>`, `docs/replication/` | – | every task | signed off 2026-12-03: as recommended |
 | D2 | Their environment | their latest commit; newest JAX and PETSc that install on the VM's aarch64 with CUDA, locked; CPU for Burgers if the GPU stack fails | – | CP0.1 | signed off 2026-12-03: as recommended |
-| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP1.4, CP4.2 | signed off 2026-12-03: as recommended. Amended 2026-12-04 (the author): D3's acceptance also covers LS with the exact Hessian (LS-H, Fig. 1's cyan curve; CP1.4); TR with the exact Hessian is not added |
+| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP1.4, CP4.2 | signed off 2026-12-03: as recommended. Amended 2026-12-04 (the author): D3's acceptance also covers LS with the exact Hessian (LS-H, Fig. 1's cyan curve; CP1.4); TR with the exact Hessian is not added. Verdicts (the author): REF, TR-GN, LS-GN 2026-12-04, L-BFGS (rerun) and LS-H 2026-12-07, each "accuracy reproduced; plateau not reproduced from our initialisation" (REF: met) |
 | D4 | Seeds | P1 one shared initialisation; P2's ablations at that seed; the published setting at seeds 42–44 | – | CP1.1, CP2.1 | signed off 2026-12-03: as recommended |
 | D5 | Plateau thresholds and run caps | from the first step with test metric ≤ 1.1 to the first below 0.5; each run capped where its curve ends in their figure, or 24 h | – | CP0.3, CP1.1 | signed off 2026-12-03: as recommended |
 | D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended. P0's gate, 2026-12-07 (the author): the email not sent yet, no reply; it also reports PETScML's packaging bug (CP0.1's subpackages without `__init__.py`), from the author's account |
@@ -180,7 +197,7 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   metric 7.11e-5 (legend 9.0e-5, within a factor 2), no plateau; D3's verdict signed off
   2026-12-07 (the author): "accuracy reproduced; plateau not reproduced from our
   initialisation", as the other three.
-- [ ] **CP1.3 A start like Fig. 1's (H6; added on CP1.1's PR, the author, 2026-12-04; runs
+- [x] **CP1.3 A start like Fig. 1's (H6; added on CP1.1's PR, the author, 2026-12-04; runs
   before CP1.2 and before P2).** CP1.1 starts at the zero predictor's level (test metric 1.026, ‖ŷ‖ / ‖y‖
   0.03) and shows no plateau; Fig. 1 starts at about 2.5, a large output. On the Mac, a
   forward-pass survey (no PETSc) of candidate initialisations (for example the spectral
@@ -190,7 +207,13 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   CP1.1's caps. *Done when:* `docs/replication/results/CP1.3.md`: the survey table, the
   chosen draw, and per solver the plateau statistic, best and final test metric and the
   four axes beside CP1.1's; whether the plateau appears (H6) and at which ‖ŷ‖ / ‖y‖ (H7).
-  *Needs:* CP1.1. *Machines:* the Mac, then the VM.
+  *Needs:* CP1.1. *Machines:* the Mac, then the VM. Mac part done 2026-12-04 (plan
+  `docs/replication/tasks/CP1.3.md`, results `docs/replication/results/CP1.3.md`):
+  `--init he` (Haiku `VarianceScaling(2.0)` on the dense kernels), test metric 2.973 at seed
+  42. Signed off 2026-12-07 (the author): `--init he` as CP1.3's start. Done 2026-12-07
+  (the VM runs, GPU 1): no plateau from `he` for TR-GN, LS-GN or L-BFGS (D5: 1, 1, 3 steps);
+  H6 not supported by this draw; H7 not tested (the outputs shrink to the target's scale,
+  never near zero).
 - [ ] **CP1.2 The hybrid.** REF for k epochs, then TR-GN, LS-GN and L-BFGS from REF's
   weights, at the k values of Fig. 2 (read from the figure in the task's plan). Also the
   first test of H7: a plateau that disappears after a few REF epochs points to the
@@ -207,13 +230,13 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   (the `ls-h` option) done 2026-12-04, the VM smoke and the 650-step run 2026-12-07
   (Fig. 1's LS legend: test 1.2e-4, loss 2.8e-10; the curve ends at about 600–630 epochs).
   Done 2026-12-07: `docs/replication/results/CP1.4.md`, best 1.32e-4 (×1.10), no plateau
-  (a 4-epoch line-search stall at 0.82, D5's statistic 6 steps); D3's verdict proposed
-  as CP1.1's, for the author's sign-off on the PR. *Done when:* `docs/replication/results/CP1.4.md`: D3's
+  (a 4-epoch line-search stall at 0.82, D5's statistic 6 steps); D3's verdict signed off
+  2026-12-07 (the author), as CP1.1's: accuracy reproduced, plateau not reproduced. *Done when:* `docs/replication/results/CP1.4.md`: D3's
   verdict (best test metric within a factor 2 of the legend; the plateau statistic) beside
   CP1.1's four solvers. *Needs:* CP1.1. *Machines:* the Mac, then the VM.
 
-- [ ] **CP1.5 Tidy `runs/` and the shared layout (P0's gate, D10, Q4–Q5; the author,
-  2026-12-07).** No output changes. In `runs/`: one CSV-by-column reader in `runs/csv.rs`
+- [x] **CP1.5 Tidy `runs/` and the shared layout (P0's gate, D10, Q4–Q5; the author,
+  2026-12-07).** Done 2026-12-07: `docs/replication/tasks/CP1.5.md`. No output changes. In `runs/`: one CSV-by-column reader in `runs/csv.rs`
   (CP0.3's `read_columns` in `curve.rs` and `gn_steps::sum_passes` on it; the review's
   blocker B1), and `optional_config` used by `costs()` and `normalizers()`; `initial.json`
   in `artifacts()`; a trailing incomplete epoch of a shared-layout run (a `steps.csv` epoch

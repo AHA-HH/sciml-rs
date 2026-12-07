@@ -28,7 +28,7 @@ point as step 0, the first step's JIT compilation included.
 | L-BFGS | 4 | 1.3 | 7.109e-5 | 7.123e-5 | 10000 | 10000 | 40394 | 30393 / 10001 | 623.4 | 1127 MiB |
 | LS-H | 6 | 4.3 | 1.319e-4 | 1.322e-4 | 650 | 650 | 166171 | 84016 / 82155 | 1812.1 | 2183 MiB |
 
-## D3's verdict (proposed, for the author's sign-off)
+## D3's verdict
 
 Theirs (Fig. 1's legend, the plan): LS test metric 1.2e-4, loss 2.8e-10; the curve flat at
 about 1.0 from epoch ~3 to ~40–50.
@@ -37,8 +37,9 @@ about 1.0 from epoch ~3 to ~40–50.
 | --- | --- | --- | --- | --- | --- |
 | LS-H | 1.319e-4 / 1.2e-4 = 1.10 | yes (≤ 2.4e-4 from epoch 295) | 4.1e-11 / 2.8e-10 | **no** (a 4-epoch stall at 0.82, below) | best metric met; plateau missed |
 
-Proposed wording, as CP1.1's four: **accuracy reproduced; plateau not reproduced from our
-initialisation.** The best test metric is at step 620 (of 650), the final 1.322e-4; the
+**D3, signed off 2026-12-07 (the author):** accuracy reproduced; plateau not reproduced
+from our initialisation (best 1.32e-4 against 1.2e-4; plateau 6 steps against ~40–50), as
+CP1.1's four. The best test metric is at step 620 (of 650), the final 1.322e-4; the
 train loss ends 7× below theirs.
 
 ## The curve

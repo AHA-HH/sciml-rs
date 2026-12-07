@@ -140,7 +140,7 @@ remove` refuses until it is moved). On the Mac:
 1. D3's verdict for LS-H (`results/CP1.4.md`), proposed as CP1.1's: "accuracy reproduced;
    plateau not reproduced from our initialisation" (best 1.32e-4 against 1.2e-4; a 4-epoch
    stall at 0.82 from the line search, D5's statistic 6 steps against Fig. 1's ~40–50).
-   For the author's sign-off.
+   Signed off 2026-12-07 (the author), as proposed.
 
 Earlier, none blocking. Recorded choices: the CLI value `ls-h` (PETScML's demos call it `ls`; the
 roadmap's name avoids a clash with `ls-gn` in prose); the cap 650 steps (the curve ends

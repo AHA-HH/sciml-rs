@@ -101,6 +101,13 @@ CP1.1's full runs at the published setting are the same script with D5's caps
 (`SOLVERS="tr-gn ls-gn" STEPS=500`, `SOLVERS=l-bfgs STEPS=10000`, `SOLVERS=ref EPOCHS=500`;
 the exact commands in `docs/replication/tasks/CP1.1.md`).
 
+`--init` picks the initialisation (`INIT` in the script): `haiku`, the default (D9), or `he`
+(CP1.3: the dense layers' kernels from Haiku's `VarianceScaling(2.0)`, the spectral weights
+as `haiku`), which starts near Fig. 1's initial test metric of about 2.5; a non-default
+initialisation is named in the run directory (`burgers_petscml_<solver>_he_seed<seed>_…`).
+`init_survey.py` is CP1.3's forward-pass survey of the candidates (no PETSc; its docstring
+gives the `uv run` command, results in `docs/replication/results/CP1.3.md`).
+
 Seconds per step are `costs.json`'s `seconds_per_step` (the mean over steps after the first,
 which includes JIT compilation). For `tr-gn`, `ls-gn` and `ls-h` a step's time also
 includes one full-batch objective evaluation that PETScML's SNES monitor wrapper makes for
