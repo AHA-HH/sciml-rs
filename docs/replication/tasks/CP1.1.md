@@ -107,13 +107,16 @@ plateau. Returns: `~/sciml-rs/logs/cp1-1.log` and the four run directories.
 - **L-BFGS stopped at step 1,918 of 10⁴** (TAO −5, `TAO_DIVERGED_MAXFCN`). Cause: PETScML
   calls `setMaximumFunctionEvaluations(-1)`, unlimited in PETSc 3.21 and `PETSC_DETERMINE`
   (blmvm's default 4,000) in 3.25.6. Fixed in the driver (`d9219e9`: `PETSC_UNLIMITED`,
-  asserted, recorded). **The L-BFGS-only rerun** (`SOLVERS=l-bfgs STEPS=10000`, about 13
-  min, log `~/sciml-rs/logs/cp1-1-lbfgs.log`, tmux `cp1-1`) is **not run**: started
-  2026-12-04 and stopped by the author before its first step (GPU 0 not to be used then;
-  nothing produced). It runs later at the author's go, with the commands below; until then
-  the results show L-BFGS capped at 1,918 steps. It decides L-BFGS's D3 verdict, which is
-  pending it. **The author, 2026-12-04:** CP1.1 merges (#220) with L-BFGS capped; this rerun
-  is a small follow-up PR when GPU 0 is free.
+  asserted, recorded). **The L-BFGS-only rerun** (`SOLVERS=l-bfgs STEPS=10000`, log
+  `~/sciml-rs/logs/cp1-1-lbfgs.log`, tmux `cp1-1`): started 2026-12-04 and stopped by the
+  author before its first step (GPU 0 not to be used then). **The author, 2026-12-04:**
+  CP1.1 merges (#220) with L-BFGS capped; this rerun is a small follow-up PR. **Done
+  2026-12-07** (run by the orchestrator at the author's go, from `main` `44f8bb5`, the
+  worktree on `origin/main` rather than this branch, which had merged): 10⁴ steps, TAO −2
+  (the cap), EXIT 0, no unused options, 623 s; best test metric 7.11e-5. Log and run
+  directory in the main checkout's `runs/vm-cp1-1/`; results in
+  `docs/replication/results/CP1.1.md`; follow-up branch `replication/cp1-1-lbfgs`. The
+  commands as planned:
 
   ```sh
   cd ~/sciml-rs && git fetch origin
