@@ -100,6 +100,13 @@ CP1.1's full runs at the published setting are the same script with D5's caps
 (`SOLVERS="tr-gn ls-gn" STEPS=500`, `SOLVERS=l-bfgs STEPS=10000`, `SOLVERS=ref EPOCHS=500`;
 the exact commands in `docs/replication/tasks/CP1.1.md`).
 
+`--init` picks the initialisation (`INIT` in the script): `haiku`, the default (D9), or `he`
+(CP1.3: the dense layers' kernels from Haiku's `VarianceScaling(2.0)`, the spectral weights
+as `haiku`), which starts near Fig. 1's initial test metric of about 2.5; a non-default
+initialisation is named in the run directory (`burgers_petscml_<solver>_he_seed<seed>_…`).
+`init_survey.py` is CP1.3's forward-pass survey of the candidates (no PETSc; its docstring
+gives the `uv run` command, results in `docs/replication/results/CP1.3.md`).
+
 Seconds per step are `costs.json`'s `seconds_per_step` (the mean over steps after the first,
 which includes JIT compilation). For `tr-gn` and `ls-gn` a step's time also includes one
 full-batch objective evaluation that PETScML's SNES monitor wrapper makes for the monitor
@@ -121,3 +128,4 @@ pins, not PETSc: `python -m pytest tools/petscml/test_burgers_fno.py` (one test 
 | 2026-12-03 | VM (aarch64), A100 80GB PCIe, driver 610.57.04 | GPU (`cuda:0`), f64 | passed: `bntr` 6 iterations, \|θ − θ*\|∞ 4.7e-14; `bnls` 5, 8.0e-15; `lmvm` 12, 1.4e-11; PyTorch `lmvm` 2, 0; all TAO reason 3 (gradient tolerance), vectors `seqcuda`, Gauss–Newton products 10 each for `bntr` and `bnls`. No fallback. |
 | 2026-12-03 | VM, A100 80GB PCIe | `vm_burgers_probe.sh` (CP0.2), seed 42, f64 | EXIT 0: TR-GN 10 steps 0.73 s/step, 494 oracle calls, 1,299 MiB; LS-GN 0.56, 368, 1,295 MiB; L-BFGS 0.051, 46, 1,122 MiB; REF 2 epochs 0.029 s/step, 6.06, 698 MiB (JAX's peak). Test metric after: 1.45e-2, 3.93e-2, 2.11e-1, 2.99e-2. |
 | 2026-12-04 | VM, A100 80GB PCIe, GPU 0 | CP1.1, D5's caps, seed 42, f64 (`17ca9ba`) | TR-GN 500 steps, best test 3.58e-5, 2.82 s/step, 1,299 MiB; LS-GN 500, 5.03e-5, 2.69 s/step; REF 500 epochs, 8.32e-4, 0.027 s/step, 698 MiB; L-BFGS stopped at 1,918 of 10⁴ by `blmvm`'s 4,000-evaluation default (fixed after, rerun pending), 4.91e-4. No plateau (`docs/replication/results/CP1.1.md`). |
+| 2026-12-07 | VM, A100 80GB PCIe, GPU 0 | CP1.1's L-BFGS rerun, 10⁴ steps, seed 42, f64 (`44f8bb5`, `PETSC_UNLIMITED`) | TAO −2 (the cap), best test 7.11e-5 at step 9,585, 0.054 s/step, 40,394 oracle calls, 1,127 MiB. No plateau. |

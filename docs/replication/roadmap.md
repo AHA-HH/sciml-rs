@@ -19,11 +19,15 @@ point in `RunCurve` and `replication_plots`: CP0.2's runs now plateau from step 
 the dumps and a short run). CP1.1 done 2026-12-04 (REF, TR-GN, LS-GN at D5's caps: best
 test metric within a factor 2 of Fig. 1's legend, no plateau from our initialisation; an
 epoch of a full-batch solver is one iteration, so not H4; H6 the lead; L-BFGS capped at
-1,918 steps by PETSc 3.25.6's evaluation default, its rerun a follow-up). **P0 closed
-2026-12-07** (`gates/P0.md`; D10; the proposal at draft 0.2). CP1.5 done 2026-12-07 (one
-CSV-by-column reader in `runs/`, a run stopped mid-epoch reads, the layout checked across
-languages by a writer-made fixture; no output change; the Metal check of CP0.4b equal).
-Next: CP1.3 and CP1.4 (both need only CP1.1), and the L-BFGS rerun when GPU 0 is free.
+1,918 steps by PETSc 3.25.6's evaluation default). **P0 closed
+2026-12-07** (`gates/P0.md`; D10; the proposal at draft 0.2). The L-BFGS rerun 2026-12-07:
+10⁴ steps, best 7.11e-5 against the legend's 9.0e-5, no plateau; D3's verdict signed off
+2026-12-07 as the other three's. CP1.3 done 2026-12-07
+(`--init he`, a start at 2.97 like Fig. 1's: no plateau for TR-GN, LS-GN or L-BFGS, so H6
+not supported by this draw; the outputs never near zero, so H7 not tested). CP1.5 done
+2026-12-07 (one CSV-by-column reader in `runs/`, a run stopped mid-epoch reads, the layout
+checked across languages by a writer-made fixture; no output change; the Metal check of
+CP0.4b equal). Next: CP1.4, then CP1.2.
 
 ## How to read this file
 
@@ -186,8 +190,11 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   without the 4,000-evaluation cap). Done 2026-12-04: `docs/replication/results/CP1.1.md`,
   ticked with L-BFGS capped at 1,918 of 10⁴ steps (the author, 2026-12-04: #220 merges
   now). Follow-up, a small PR of its own: the L-BFGS rerun to 10⁴ steps on GPU 0 (the
-  plan's "Pending runs"), which decides L-BFGS's D3 verdict.
-- [ ] **CP1.3 A start like Fig. 1's (H6; added on CP1.1's PR, the author, 2026-12-04; runs
+  plan's "Pending runs"), which decides L-BFGS's D3 verdict. Rerun 2026-12-07: best test
+  metric 7.11e-5 (legend 9.0e-5, within a factor 2), no plateau; D3's verdict signed off
+  2026-12-07 (the author): "accuracy reproduced; plateau not reproduced from our
+  initialisation", as the other three.
+- [x] **CP1.3 A start like Fig. 1's (H6; added on CP1.1's PR, the author, 2026-12-04; runs
   before CP1.2 and before P2).** CP1.1 starts at the zero predictor's level (test metric 1.026, ‖ŷ‖ / ‖y‖
   0.03) and shows no plateau; Fig. 1 starts at about 2.5, a large output. On the Mac, a
   forward-pass survey (no PETSc) of candidate initialisations (for example the spectral
@@ -197,7 +204,13 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   CP1.1's caps. *Done when:* `docs/replication/results/CP1.3.md`: the survey table, the
   chosen draw, and per solver the plateau statistic, best and final test metric and the
   four axes beside CP1.1's; whether the plateau appears (H6) and at which ‖ŷ‖ / ‖y‖ (H7).
-  *Needs:* CP1.1. *Machines:* the Mac, then the VM.
+  *Needs:* CP1.1. *Machines:* the Mac, then the VM. Mac part done 2026-12-04 (plan
+  `docs/replication/tasks/CP1.3.md`, results `docs/replication/results/CP1.3.md`):
+  `--init he` (Haiku `VarianceScaling(2.0)` on the dense kernels), test metric 2.973 at seed
+  42. Signed off 2026-12-07 (the author): `--init he` as CP1.3's start. Done 2026-12-07
+  (the VM runs, GPU 1): no plateau from `he` for TR-GN, LS-GN or L-BFGS (D5: 1, 1, 3 steps);
+  H6 not supported by this draw; H7 not tested (the outputs shrink to the target's scale,
+  never near zero).
 - [ ] **CP1.2 The hybrid.** REF for k epochs, then TR-GN, LS-GN and L-BFGS from REF's
   weights, at the k values of Fig. 2 (read from the figure in the task's plan). Also the
   first test of H7: a plateau that disappears after a few REF epochs points to the
