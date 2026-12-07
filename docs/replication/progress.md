@@ -222,7 +222,7 @@ template:
   reviewers), `ruff format --check` (clean), `ruff check` (18 findings, all pre-existing and
   the same at `1fced52`; new code clean), `bash -n`. No Rust. Pending: the VM runs (plan's
   "Pending runs", about 1 h at the author's go).
-- Decisions: question for sign-off: the choice `he` (alternatives in the plan).
+- Decisions: the author, 2026-12-07: `--init he` signed off as CP1.3's start.
 - Review: plan review PASS (advisories: the ruff wording, fixed; the rest noted); code
   quality APPROVE with findings: F1 the field `init` shadowed `nn.Module.init` → renamed
   `weight_init`; F4, F5, F7, F8 fixed; F2, F3 (one record per option), F6 (a shared test

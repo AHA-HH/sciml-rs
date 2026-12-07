@@ -117,3 +117,4 @@ TR-GN-he=… LS-GN-he=… L-BFGS-he=… TR-GN=runs/vm-cp1-1/… LS-GN=runs/vm-cp
    candidates; a single standard scheme. Alternatives: a dense gain tuned to hit 2.5 at seed
    42 exactly (ad hoc, about 1.55 × Haiku's σ); or He with neuraloperator's spectral `auto`
    (6.79, further off). Recommended: `he`.
+   **Signed off 2026-12-07 (the author):** `--init he` as CP1.3's start.

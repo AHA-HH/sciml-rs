@@ -186,7 +186,7 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   *Needs:* CP1.1. *Machines:* the Mac, then the VM. Mac part done 2026-12-04 (plan
   `docs/replication/tasks/CP1.3.md`, results `docs/replication/results/CP1.3.md`):
   `--init he` (Haiku `VarianceScaling(2.0)` on the dense kernels), test metric 2.973 at seed
-  42; the VM runs pending.
+  42; the VM runs pending. Signed off 2026-12-07 (the author): `--init he` as CP1.3's start.
 - [ ] **CP1.2 The hybrid.** REF for k epochs, then TR-GN, LS-GN and L-BFGS from REF's
   weights, at the k values of Fig. 2 (read from the figure in the task's plan). Also the
   first test of H7: a plateau that disappears after a few REF epochs points to the
