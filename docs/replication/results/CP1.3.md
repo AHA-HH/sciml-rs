@@ -78,8 +78,8 @@ L-BFGS's rerun to 10⁴ steps); the plateau (D5) is counted from the initial poi
 
 | Run | Stop | Plateau (D5), steps (s) | Best test | Final test | Steps | Oracle calls | Time (s) | Peak memory |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TR-GN-he | SNES 3, ‖F‖ rtol (step 498) | 1 (0.5) | 9.84e-5 (step 443) | 9.94e-5 | 498 | 86,859 | 1,303 | 1,304 MiB |
-| LS-GN-he | SNES 3, ‖F‖ rtol (step 349) | 1 (0.2) | 1.82e-4 (step 339) | 1.82e-4 | 349 | 56,645 | 953 | 1,299 MiB |
+| TR-GN-he | SNES 3, ‖F‖ rtol (step 498) | 1 (0.5) | 9.84e-5 (step 444) | 9.94e-5 | 498 | 86,859 | 1,303 | 1,304 MiB |
+| LS-GN-he | SNES 3, ‖F‖ rtol (step 349) | 1 (0.2) | 1.82e-4 (step 340) | 1.82e-4 | 349 | 56,645 | 953 | 1,299 MiB |
 | L-BFGS-he | cap (TAO −2) | 3 (0.2) | 2.47e-4 (step 10,000, still falling) | 2.47e-4 | 10,000 | 40,395 | 874 | 1,126 MiB |
 | TR-GN (CP1.1) | cap (SNES −5) | 3 (2.4) | 3.58e-5 | 3.59e-5 | 500 | 88,636 | 1,411 | 1,299 MiB |
 | LS-GN (CP1.1) | cap (SNES −5) | 2 (2.3) | 5.03e-5 | 5.04e-5 | 500 | 79,877 | 1,347 | 1,300 MiB |
@@ -92,7 +92,7 @@ Minimum training loss: TR-GN-he 1.89e-11, LS-GN-he 3.95e-11, L-BFGS-he 1.88e-10 
 `snes_rtol` · ‖F₀‖ with `snes_rtol` 1e-10 (`pasc.py`'s), F the gradient. From `he` the first
 gradient norm is 169, against 1.22 from Haiku's start, so the relative stop is about 140
 times looser in absolute terms and both runs reach it before the cap. Their best test
-metrics are 2.7 and 3.6 times CP1.1's; how much of that is the earlier stop and how much the
+metrics are 2.8 and 3.6 times CP1.1's; how much of that is the earlier stop and how much the
 start is not separated here (the last logged gradient norm, before the last step, is about
 7e-8: the stop then needed 1.7e-8, where CP1.1's start would need 1.2e-10).
 
@@ -113,16 +113,16 @@ Steps, oracle calls and seconds (the sum of the steps' `wall_time_s`) to each le
 
 | Run | < 1e-2 | < 1e-3 | < 1e-4 |
 | --- | --- | --- | --- |
-| TR-GN-he | 15, 1,063, 16 s | 52, 5,239, 70 s | 378, 63,509, 903 s |
+| TR-GN-he | 15, 1,063, 15 s | 52, 5,239, 70 s | 378, 63,509, 903 s |
 | LS-GN-he | 14, 1,015, 19 s | 50, 4,595, 79 s | – |
 | L-BFGS-he | 283, 1,151, 21 s | 1,740, 7,115, 131 s | – |
 | TR-GN (CP1.1) | 13, 553, 9 s | 37, 2,942, 40 s | 137, 18,912, 251 s |
-| LS-GN (CP1.1) | 21, 734, 14 s | 51, 2,923, 51 s | 142, 15,967, 275 s |
+| LS-GN (CP1.1) | 21, 734, 14 s | 51, 2,923, 51 s | 142, 15,967, 274 s |
 | L-BFGS (CP1.1 rerun) | 145, 589, 8 s | 1,129, 4,594, 61 s | 5,756, 23,373, 309 s |
 
 On all four axes (`replication_plots`' `_test.png`) the `he` curves fall from the first step
-with no flat stretch, like CP1.1's; to 1e-3 they take about as many steps (GN) or 1.5 times as
-many (L-BFGS) as from Haiku's start, and then flatten earlier.
+with no flat stretch, like CP1.1's; to 1e-3 they take about as many steps (LS-GN, 50 against 51)
+or about 1.4 and 1.5 times as many (TR-GN, L-BFGS) as from Haiku's start, and then flatten earlier.
 
 ## H6 and H7
 
