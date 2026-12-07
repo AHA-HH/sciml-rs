@@ -54,7 +54,9 @@ resolution schedules; FNO outputs unchanged bit for bit). CM1.7f done 2026-12-04
 schedules in `training_loop`, checkpointed and resumed; FNO outputs unchanged bit for bit).
 CM2.4c done 2026-12-04 (`losses/differentiation` split by type, one 1D spectral
 kernel; `FourierDiff` outputs unchanged bit for bit). Next CM1.8b's VM runs on the author's
-go; optimisers CO1.6 may take `training/`.
+go; optimisers CO1.6 may take `training/`. CM1.7e started 2026-12-07: the half-precision
+spike's Mac part is in (draft PR; its cuda run on the author's go), with a proposed split
+into CM1.7e, CM1.7g and CM1.7h for sign-off.
 
 ## How to read this file
 
@@ -413,7 +415,24 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     `fno_block_precision` (`half`, `mixed`). First a spike on Burn's f16/bf16 on Flex,
     metal and cuda. *Done when:* the spike's report, and if half precision works, the
     FNO's `half` and `mixed` blocks against 2.0.0 within a tolerance the spike sets.
-    *Needs:* CM1.5. *Machines:* the VM (cuda).
+    *Needs:* CM1.5. *Machines:* the VM (cuda). Plan `docs/operators/tasks/CM1.7e.md` (2026-12-07). The spike
+    (`spikes/half/REPORT.md`) is in for Flex and Metal: half precision works with the FFTs
+    in f32 (Burn's GPU FFT kernels take f32 and f64 only); its cuda column waits for
+    `spikes/half/vm.sh` on the VM. Proposed split (the PR's question 2, not yet signed off):
+    this task closes with the spike and its cuda column, then
+  - [ ] **CM1.7g `fno_block_precision` (`half`, `mixed`)** (proposed). `FNOConfig`'s option
+    passed to each `SpectralConv`: the FFTs in f32 with the input and spectrum rounded to
+    f16 as 2.0.0's `half` or `mixed`, the contraction in f16, f32 master weights, the output
+    spectrum created in its dtype. *Done when:* the blocks match 2.0.0 fixtures (1D layer,
+    2D FNO, generated on cuda) within the tolerance the spike proposes (the PR's question
+    1), and `fno_bit_identity`'s dumps equal `main`'s. *Needs:* CM1.7e. *Machines:* the VM
+    (fixtures).
+  - [ ] **CM1.7h `Trainer(mixed_precision=True)`** (proposed). `TrainingConfig`'s option:
+    the forward in f16 on f32 master weights (Burn has no autocast), loss and optimiser in
+    f32, an optional loss scale (the PR's question 3). *Done when:* a run trains, its
+    per-epoch losses within a measured tolerance of f32's, the default unchanged bit for
+    bit; one Poisson epoch timed on cuda, f32 against mixed. *Needs:* CM1.7g. *Machines:*
+    the VM.
 - [ ] **CM1.8 Training parity on the 2D Poisson baseline.** The protocol of proposal §5,
   2.0.0 configured to this crate's FNO and at its own defaults. *Needs:* CM1.5, D7.
   2.0.0's AdamW here keeps a complex weight's second moment per part (CM1.7a, signed off
