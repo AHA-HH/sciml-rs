@@ -166,7 +166,7 @@ mlflow = ["dep:ureq", "dep:serde_json"]
 # share this lock, target directory and Burn pin; the other spikes are standalone (their own
 # `[workspace]`).
 [workspace]
-members = [".", "spikes/fno3d_cost", "spikes/metal_diag", "spikes/transfer_floor", "spikes/linalg"]
+members = [".", "spikes/fno3d_cost", "spikes/metal_diag", "spikes/transfer_floor", "spikes/linalg", "spikes/half"]
 default-members = ["."]
 
 [workspace.dependencies]

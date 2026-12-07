@@ -59,6 +59,9 @@ Flex and Metal (cuda scripted), and how far they are from f32, so that the `half
 ## Changes
 - `spikes/half/` (`Cargo.toml`, `src/main.rs`, `REPORT.md`, `vm.sh`); root `Cargo.toml`'s
   workspace `members` gains `spikes/half`; `Cargo.lock` gains its package entry.
+- `tools/parity/probe_precision.py`: 2.0.0's own `half`, `mixed` and autocast against its
+  f32 on cuda (torch runs them nowhere else), run by `vm.sh` with `tools/parity/train`'s
+  environment; no fixture, no dependency change.
 - `CLAUDE.md` "Layout" (`spikes/`) names it.
 - No change in `src/`, `tests/`, `examples/`, conventions, dependencies or the Burn pin.
 
@@ -90,10 +93,94 @@ of the report and whether the cuda half path is usable for CM1.8-style training.
   device to half.
 
 ## Pending runs
-(filled in step 6)
+One run on the VM, at the author's go (the orchestrator runs it; no session here ssh-es):
 
-## After the spike
-(filled when the report is in)
+```sh
+cd ~/sciml-rs && git fetch origin
+git worktree add --detach ~/sciml-rs-wt/cm1-7e origin/operators/cm1-7e
+tmux new -d -s cm1-7e "env -i HOME=$HOME USER=$USER PATH=/usr/local/bin:/usr/bin:/bin \
+  CUDA_VISIBLE_DEVICES=N bash ~/sciml-rs-wt/cm1-7e/spikes/half/vm.sh 2>&1 \
+  | tee ~/sciml-rs/logs/cm1-7e.log"
+```
+
+`N` the free GPU. About 5 minutes (the build first; the probes take seconds; `uv sync
+--locked` of `tools/parity/train` if its environment is not there yet). `vm.sh` sources
+`~/sciml-gpu.sh`, sets `CARGO_TARGET_DIR=~/sciml-rs-target/cm1-7e`, runs the Rust spike
+with `--no-default-features --features cuda`, then `tools/parity/probe_precision.py`
+(2.0.0's own `half`, `mixed` and autocast against its f32, which torch runs only on cuda).
+It decides the report's cuda column (expected: Burn's cuda FFTs in half panic as Metal's,
+the same cubecl kernel) and 2.0.0's own half error, the yardstick of the tolerance below.
+No run directories; the worktree is removed afterwards (`git -C ~/sciml-rs worktree remove
+~/sciml-rs-wt/cm1-7e`). The log's two tables go into `spikes/half/REPORT.md`'s cuda
+section.
+
+## Result of the spike (Mac, 2026-12-07)
+`spikes/half/REPORT.md`. Half precision works on Flex and Metal for what 2.0.0's two block
+modes need, with the FFTs in f32: Burn's GPU FFT kernels take f32 and f64 only (half
+panics on Metal; cuda shares the kernel), Flex takes half but computes in f32; matmul,
+elementwise ops and autodiff through `cast` work in f16 and bf16 on both. The crate's FNO
+cannot run in half today: `SpectralConv::forward_to`'s output spectrum is created in the
+device's default dtype. f16 gradients of the spectral weights underflow (one autocast step
+2–4 % off, 0.1 % with a static loss scale 2^10); pure-f16 weights diverge.
+
+## After the spike: the plan of the blocks and the trainer option
+Proposed split (question 2): this task closes with the spike and its cuda column; two new
+tasks follow it.
+
+**CM1.7g `fno_block_precision` (`half`, `mixed`).** *Done when:* the FNO's `half` and
+`mixed` blocks match 2.0.0 fixtures (1D layer, 2D FNO; generated on cuda) within D3's
+metric ≤ 2e-3 in f16 on Flex (and metal where it runs), and `fno_bit_identity`'s dumps
+equal `main`'s. *Needs:* CM1.7e. *Machines:* the VM (the fixtures: torch runs neither
+mode on the CPU).
+- `FNOConfig::fno_block_precision: Option<BlockPrecision>` (`Half`, `Mixed`; `None` today's
+  full precision, as 2.0.0's `"full"`), passed to each layer's `SpectralConv`
+  (`with_precision`, a constant field like `separable`). f16 only, as 2.0.0 (question 4).
+- `SpectralConv::forward_to`, when set: `Half`: the input rounded to f16, the transform in
+  f32 (`fft_ctensor`), the spectrum rounded to f16; `Mixed`: the transform in f32, the
+  spectrum rounded to f16. Then the weights cast to f16 and the contraction in f16; the
+  output spectrum created in the spectrum's dtype (`Tensor::zeros(shape, (&device,
+  dtype))`: the same zeros in f32); the inverse in f32 on the f16 spectrum, its output
+  rounded to f16 (2.0.0's half irfft), then cast to f32 where the bias (`conv_bias`) and
+  the skip join (2.0.0's promotion). The weights stay f32 (master); autodiff reaches them
+  through the casts (the spike's 1D gradients, Flex and Metal).
+- Fixtures: `tools/parity/generate_precision.py` (2.0.0 `SpectralConv` 1D and `FNO` 2D,
+  `half` and `mixed`, f32 weights), run on the VM; `.npz` under `tests/fixtures/parity/`
+  (D8 sizes); `tests/parity_precision.rs` through the existing harness (`load_into`).
+- Tests: parity within 2e-3 (f16); `None` bit for bit as today (the dumps); the spectrum's
+  zeros in f32 bit for bit (the dumps cover it); a backward through a `half` block gives
+  f32 gradients for every weight; metal where the f32 FFTs run (the spike's evidence).
+- Constraint 1: the only change on today's path is the zeros' creation options, same
+  values in f32.
+
+**CM1.7h `Trainer(mixed_precision=True)`.** *Done when:* a training run with
+`TrainingConfig::mixed_precision` trains (tiny 2D dataset), its per-epoch losses within a
+tolerance of the same run in f32 set from a measured spread, the default unchanged bit for
+bit; and the cuda timing of one Poisson epoch, f32 against mixed, recorded. *Needs:*
+CM1.7g. *Machines:* the VM (cuda timing).
+- Burn has no autocast. Per step: the parameters cast to f16 (tracked: gradients reach
+  the f32 master weights through `cast`), the input cast to f16, the forward in f16, the
+  output cast to f32 for the loss, the backward and the optimiser in f32. Needs every
+  tensor the forward creates to follow the input's dtype (CM1.7g's zeros; `resample`'s
+  zeros; the grid already does) and the spectral layer's FFTs in f32 around f16 whenever
+  its input is f16 (the GPU kernels).
+- `loss_scale: Option<f64>` (question 3): `None` 2.0.0's (no `GradScaler`), a static scale
+  if set.
+- Tests: the default path bit for bit (the trainer tests unedited, the dumps); a run
+  trains, losses within the tolerance of f32's; the panics. The `Operator` hook, if one is
+  needed, `None` by default as CM1.7f's.
 
 ## Open questions
-(none yet)
+1. **Tolerance.** The blocks against 2.0.0's fixtures within D3's metric ≤ 2e-3 in f16
+   (the layer alone and the FNO), D3's 1e-5 unchanged for everything in f32
+   (`spikes/half/REPORT.md`, "Tolerance"). Sign off, or another value?
+2. **Split.** CM1.7e closes with the spike (and its cuda column); CM1.7g (the blocks,
+   with a VM step for the fixtures) and CM1.7h (the trainer option, with a VM timing)
+   follow, as above. Approve?
+3. **Loss scaling in CM1.7h.** 2.0.0 has none; the spike's f16 autocast step is 2–4 % off
+   f32 without one and 0.1 % with 2^10. Recommended: an option, `None` (2.0.0's) by
+   default. Or none at all, or a dynamic scaler as torch's `GradScaler`?
+4. **bf16.** 2.0.0's blocks are fp16 only (its CPU autocast is bf16). Recommended: f16
+   only now; bf16 a later option if a run needs it.
+5. **2.0.0's `half` on GPUs.** Burn's GPU FFTs cannot take half, so the crate's `half`
+   matches 2.0.0's arithmetic (input and spectrum rounded to f16 around an f32 FFT), not
+   cuFFT's half kernel; the fixture tolerance absorbs the difference. Accept?
