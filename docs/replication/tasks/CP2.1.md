@@ -39,7 +39,8 @@ results file) waits for the author's go ("Pending runs"); the PR stays a draft u
   projection norms, and the rerun shows whether the VM's runs repeat (reported, not
   asserted: GPU reductions need not be deterministic).
 
-LS-H (CP1.4) does not join: CP1.4's run showed no plateau (6 steps against Fig. 1's 40–50).
+LS-H (CP1.4) does not join: CP1.4's run showed no plateau (6 steps against Fig. 1's 40–50;
+`docs/replication/results/CP1.4.md` on `replication/cp1-4`, PR #225, not yet on `main`).
 
 ## Changes
 - `tools/petscml/burgers_fno.py`: `evaluate` adds `fc1_weight_norm` and `fc2_weight_norm`
@@ -105,6 +106,12 @@ checkout's `runs/vm-cp2-1/`); then the worktree is removed. Check first: every l
 2.9735 (`he`). Then on the Mac, `replication_plots` over the 18 runs (plateau per run, D5),
 and the per-step `output_norm_ratio`, `fc1_weight_norm`, `fc2_weight_norm` through each
 plateau from `steps.csv`.
+
+## Review notes
+- The results must confirm that `train_cfg.json`'s `initial` carries `fc1_weight_norm` and
+  `fc2_weight_norm` (right by reading `main()`; no Mac test, it needs PETSc).
+- Three seeds per start: a "no plateau" across them is weak evidence against H6 and H7;
+  say so in the results.
 
 ## Open questions
 None for the plan.
