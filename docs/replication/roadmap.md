@@ -19,8 +19,9 @@ point in `RunCurve` and `replication_plots`: CP0.2's runs now plateau from step 
 the dumps and a short run). CP1.1 done 2026-12-04 (REF, TR-GN, LS-GN at D5's caps: best
 test metric within a factor 2 of Fig. 1's legend, no plateau from our initialisation; an
 epoch of a full-batch solver is one iteration, so not H4; H6 the lead; L-BFGS capped at
-1,918 steps by PETSc 3.25.6's evaluation default, its rerun a follow-up). Next: P0's gate;
-CP1.3 and CP1.4 (both need only CP1.1), the L-BFGS rerun when GPU 0 is free.
+1,918 steps by PETSc 3.25.6's evaluation default). The L-BFGS rerun 2026-12-07: 10⁴ steps,
+best 7.11e-5 against the legend's 9.0e-5, no plateau (its D3 verdict proposed for sign-off on
+the follow-up PR). Next: P0's gate; CP1.3 and CP1.4 (both need only CP1.1).
 
 ## How to read this file
 
@@ -170,7 +171,9 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   without the 4,000-evaluation cap). Done 2026-12-04: `docs/replication/results/CP1.1.md`,
   ticked with L-BFGS capped at 1,918 of 10⁴ steps (the author, 2026-12-04: #220 merges
   now). Follow-up, a small PR of its own: the L-BFGS rerun to 10⁴ steps on GPU 0 (the
-  plan's "Pending runs"), which decides L-BFGS's D3 verdict.
+  plan's "Pending runs"), which decides L-BFGS's D3 verdict. Rerun 2026-12-07: best test
+  metric 7.11e-5 (legend 9.0e-5, within a factor 2), no plateau; proposed: "accuracy
+  reproduced; plateau not reproduced from our initialisation", as the other three.
 - [ ] **CP1.3 A start like Fig. 1's (H6; added on CP1.1's PR, the author, 2026-12-04; runs
   before CP1.2 and before P2).** CP1.1 starts at the zero predictor's level (test metric 1.026, ‖ŷ‖ / ‖y‖
   0.03) and shows no plateau; Fig. 1 starts at about 2.5, a large output. On the Mac, a

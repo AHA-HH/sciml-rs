@@ -2,23 +2,25 @@
 
 Runs of 2026-12-04 on the VM (A100 80GB PCIe, GPU 0, f64), `tools/petscml/burgers_fno.py`
 through PETScML `a253a8bf` and PETSc 3.25.6 (CP0.1), seed 42, one shared initialisation
-(SHA-256 `ee364c50…`), commit `17ca9ba` (L-BFGS: see below). Run directories and logs in the
+(SHA-256 `ee364c50…`), commit `17ca9ba`; the L-BFGS rerun 2026-12-07 from `main` `44f8bb5`
+(the evaluation cap removed, below). Run directories and logs in the
 main checkout's `runs/vm-cp1-1/`. Plan: `docs/replication/tasks/CP1.1.md`.
 
 ## The table
 
 Made by `cargo run --release --example replication_plots -- <table.md> TR-GN=<dir> …`
-(CP0.3; plots `<stem>_test.png`, `<stem>_loss.png` beside the table, not committed). The
-plateau column is the reader's, which starts at the first step (CP0.4 is not merged); the
-column "from the initial point" adds `train_cfg.json`'s `initial` (test metric 1.026, ‖ŷ‖ /
-‖y‖ 0.030 for every run) as step 0.
+(CP0.3; plots `<stem>_test.png`, `<stem>_loss.png` beside the table, not committed). Since
+CP0.4a the reader starts the plateau at the initial point, `train_cfg.json`'s `initial`
+(test metric 1.026, ‖ŷ‖ / ‖y‖ 0.030 for every run), as step 0; its seconds include the first
+step's JIT compilation.
 
-| Solver | Stop | Plateau (D5), steps (s) | From the initial point | Best test | Final test | Min train loss | Epochs | Steps | Oracle calls | Time (s) | s / step | Peak memory |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TR-GN | cap (SNES −5, max its) | 2 (0.4) | 3 | 3.58e-5 | 3.59e-5 | 1.03e-11 | 500 | 500 | 88,636 | 1,411 | 2.82 | 1,299 MiB |
-| LS-GN | cap (SNES −5, max its) | 1 (0.1) | 2 | 5.03e-5 | 5.04e-5 | 1.82e-11 | 500 | 500 | 79,877 | 1,347 | 2.69 | 1,300 MiB |
-| L-BFGS (capped, below) | TAO −5, 4,000 evaluations | 3 (0.2) | 4 | 4.91e-4 | 4.91e-4 | 1.75e-7 | 1,918 | 1,918 | 7,840 | 160 | 0.074 | 1,127 MiB |
-| REF | cap (500 epochs) | 0 | 1 epoch | 8.32e-4 | 8.99e-4 | 2.98e-7 | 500 | 25,000 | 1,500 | 782 | 0.027 | 698 MiB |
+| Solver | Stop | Plateau (D5), steps (s) | Best test | Final test | Min train loss | Epochs | Steps | Oracle calls | Time (s) | s / step | Peak memory |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| TR-GN | cap (SNES −5, max its) | 3 (2.4) | 3.58e-5 | 3.59e-5 | 1.03e-11 | 500 | 500 | 88,636 | 1,411 | 2.82 | 1,299 MiB |
+| LS-GN | cap (SNES −5, max its) | 2 (2.3) | 5.03e-5 | 5.04e-5 | 1.82e-11 | 500 | 500 | 79,877 | 1,347 | 2.69 | 1,300 MiB |
+| L-BFGS (rerun, 2026-12-07) | cap (TAO −2, max its) | 4 (1.3) | 7.11e-5 | 7.12e-5 | 1.14e-10 | 10,000 | 10,000 | 40,394 | 623 | 0.054 | 1,127 MiB |
+| L-BFGS, first run (capped, below) | TAO −5, 4,000 evaluations | 4 (1.3) | 4.91e-4 | 4.91e-4 | 1.75e-7 | 1,918 | 1,918 | 7,840 | 160 | 0.074 | 1,127 MiB |
+| REF | cap (500 epochs) | 50 = 1 epoch (2.4) | 8.32e-4 | 8.99e-4 | 2.98e-7 | 500 | 25,000 | 1,500 | 782 | 0.027 | 698 MiB |
 
 Time is training and the per-step evaluation (the monitor's test metric). Seconds per step
 grow from CP0.2's probe (0.73 and 0.56 s over the first 10 steps) because CG runs to its cap
@@ -34,13 +36,17 @@ In 3.25.6 (the change came after 3.21; the release is not checked here), −1 is
 4,000 (`blmvm.c` v3.25.6, line 240): the run stopped after 4,002 objective evaluations.
 `pasc.py` sets no `tao_max_funcs`, so the paper's runs had no such limit. The driver now sets
 `PETSC_UNLIMITED` (−3) for L-BFGS, asserted and recorded in `train_cfg.json`; TR-GN and
-LS-GN (SNES) are unaffected. **The L-BFGS rerun to 10⁴ steps has not run** (started and
-stopped by the author before its first step, 2026-12-04; the commands are in the plan's
-"Pending runs"). CP1.1 is closed with this capped row (the author, 2026-12-04); the rerun
-is a follow-up PR, and L-BFGS's D3 verdict is pending it.
+LS-GN (SNES) are unaffected. **The L-BFGS rerun** (2026-12-07, at the author's go, from
+`main` `44f8bb5`; `train_cfg.json`'s `tao_max_funcs` −3) ran its 10⁴ steps to the cap (TAO
+−2), EXIT 0, no unused options: best 7.11e-5 at step 9,585, 623 s. GPU 1 ran other jobs on
+the same host meanwhile, so its seconds may be slightly perturbed. Its curve matches the
+first run's to three digits through epoch 100 and then drifts slightly (1.15e-3 against
+1.17e-3 at epoch 1,000), presumably because the GPU's reductions are not reproducible run to
+run (not checked).
 
 **D3, signed off 2026-12-04 (the author):** accuracy reproduced; plateau not reproduced from
-our initialisation, for REF, TR-GN and LS-GN; L-BFGS's verdict is pending the uncapped rerun (a follow-up PR). A start like Fig. 1's is CP1.3, before CP1.2.
+our initialisation, for REF, TR-GN and LS-GN. L-BFGS after its rerun, proposed for
+sign-off: the same, accuracy reproduced (7.11e-5 against 9.0e-5), plateau not reproduced. A start like Fig. 1's is CP1.3, before CP1.2.
 
 ## D3's verdicts
 
@@ -51,11 +57,12 @@ TR-GN 3.2e-5; loss REF 7.2e-7, L-BFGS 1.2e-10, LS-GN 1.9e-11, TR-GN 3.0e-11.
 | --- | --- | --- | --- | --- | --- |
 | TR-GN | 3.58e-5 / 3.2e-5 = 1.12 | yes | 1.0e-11 / 3.0e-11 | **no** | best metric met; plateau missed |
 | LS-GN | 5.03e-5 / 4.8e-5 = 1.05 | yes | 1.8e-11 / 1.9e-11 | **no** | best metric met; plateau missed |
-| L-BFGS (capped at 1,918 of 10⁴) | 4.91e-4 / 9.0e-5 = 5.5 | not yet (capped) | 1.7e-7 / 1.2e-10 | **no** | pending the uncapped rerun (follow-up); plateau missed |
+| L-BFGS (rerun) | 7.11e-5 / 9.0e-5 = 0.79 | yes | 1.1e-10 / 1.2e-10 | **no** | best metric met; plateau missed (proposed) |
 | REF | 8.32e-4 / 1.4e-3 = 0.59 | yes | 3.0e-7 / 7.2e-7 | (none expected) | met |
 
 The final accuracy is reproduced: TR-GN and LS-GN reach their legend values to 12 % and 5 %,
-with their train loss floors (1e-11), and REF is 1.7× better than theirs (CO1.3's Rust A1
+with their train loss floors (1e-11), L-BFGS is 21 % below its legend value with its loss
+(1.1e-10 against 1.2e-10), and REF is 1.7× better than theirs (CO1.3's Rust A1
 was 1.05e-3). The plateau is not.
 
 ## The curves
@@ -67,7 +74,7 @@ below; REF's is 50 steps):
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | TR-GN | 1.026 | 0.922 | 0.527 | 0.442 | 0.194 | 0.167 | 0.015 | 3.3e-3 | 5.4e-4 |
 | LS-GN | 1.026 | 0.654 | 0.479 | 0.419 | 0.241 | 0.129 | 0.039 | 0.010 | 1.0e-3 |
-| L-BFGS (first run) | 1.026 | 0.771 | 0.653 | 0.588 | 0.471 | 0.356 | 0.211 | 0.103 | 0.037 |
+| L-BFGS | 1.026 | 0.771 | 0.653 | 0.588 | 0.471 | 0.356 | 0.211 | 0.103 | 0.037 |
 | REF | 1.026 | 0.060 | 0.030 | 0.024 | 0.019 | 0.016 | 0.013 | 8.7e-3 | 5.2e-3 |
 
 ‖ŷ‖ / ‖y‖ on the test set after steps 1–5: TR-GN 0.11, 0.64, 0.92, 0.91, 0.88; LS-GN 0.56,
@@ -87,7 +94,7 @@ second-order solvers read as against epochs, and REF's steps are 50 × its epoch
 | --- | --- | --- | --- |
 | TR-GN | 13, 553, 9.5 s | 37, 2,942, 41 s | 137, 18,912, 252 s |
 | LS-GN | 21, 734, 14 s | 51, 2,923, 52 s | 142, 15,967, 276 s |
-| L-BFGS (first run) | 145, 589, 13 s | 1,150, 4,708, 96 s | – |
+| L-BFGS | 145, 589, 9.8 s | 1,129, 4,594, 71 s | 5,756, 23,373, 357 s |
 | REF | 14, 42, 23 s | 314, 942, 489 s | – |
 
 REF is ahead in oracle calls (13× to 1e-2, 3× to 1e-3) and behind in wall clock from 1e-2
@@ -161,8 +168,8 @@ Haiku `VarianceScaling` default on a layer we draw from `TruncatedNormal`. Testi
 cargo run --release --example replication_plots -- target/cp1-1.md \
   TR-GN=runs/vm-cp1-1/burgers_petscml_tr-gn_seed42_1796378185 \
   LS-GN=runs/vm-cp1-1/burgers_petscml_ls-gn_seed42_1796379624 \
+  L-BFGS=runs/vm-cp1-1/burgers_petscml_l-bfgs_seed42_1796638685 \
   L-BFGS-capped=runs/vm-cp1-1/burgers_petscml_l-bfgs_seed42_1796380993 \
   REF=runs/vm-cp1-1/burgers_petscml_ref_seed42_1796381174
 ```
-(the main checkout's `runs/`; the L-BFGS rerun's directory replaces the capped one when it
-has run).
+(the main checkout's `runs/`; the logs `cp1-1.log` and `cp1-1-lbfgs.log` beside them).
