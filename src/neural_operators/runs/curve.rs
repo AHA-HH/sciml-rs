@@ -486,6 +486,29 @@ mod tests {
         read_shared_with_steps(tag, steps).unwrap_err()
     }
 
+    // replication CP1.5 (P0 gate, finding 1): the layout as `burgers_fno.py`'s writer makes
+    // it (regenerated and compared byte for byte by `test_writer_fixture_is_current`): the
+    // initial point, epochs 0 and 1 of 3 steps at 0.28 oracle calls each, and epoch 2's one
+    // step, written before its metrics.csv row, dropped
+    #[test]
+    fn reads_the_writers_fixture() {
+        let c = fixture("writer");
+        let expected = [
+            initial(Some(1.5), 1.75),
+            point(0, 3, 0.84, 6.0, Some(1.0), 1.2),
+            point(1, 6, 1.68, 13.0, Some(0.5), 0.6),
+        ];
+        assert_eq!(c.points.len(), expected.len());
+        for (p, e) in c.points.iter().zip(&expected) {
+            assert_eq!((p.epochs, p.steps, p.loss), (e.epochs, e.steps, e.loss));
+            assert!((p.oracle_calls - e.oracle_calls).abs() < 1e-12, "{p:?}");
+            assert_eq!((p.time_s, p.test_metric), (e.time_s, e.test_metric));
+        }
+        assert_eq!(c.training_time_s, Some(13.0));
+        assert_eq!(c.peak_gpu_memory, None);
+        assert_eq!(c.passes, Some((78, 36)));
+    }
+
     // replication CP1.5 (P0 gate, finding 5): a run stopped mid-epoch reads to its last
     // complete epoch
     #[test]
