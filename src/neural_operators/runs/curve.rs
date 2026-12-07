@@ -149,11 +149,9 @@ impl RunDir {
     /// # Errors
     /// A missing or malformed file (`initial.json` and, for the shared layout,
     /// `train_cfg.json` only if present); an empty required field or an epoch that is not a
-    /// whole number; a shared run whose `steps.csv` and `metrics.csv` epochs differ, other than
-    /// by a trailing incomplete epoch; an
-    /// L-BFGS run; one of our
-    /// runs with Adam epochs but no `optimisation_steps` in `costs.json`, or an epoch
-    /// without `epoch_time_s`.
+    /// whole number; a shared run whose `steps.csv` and `metrics.csv` epochs differ, other
+    /// than by a trailing incomplete epoch; an L-BFGS run; one of our runs with Adam epochs
+    /// but no `optimisation_steps` in `costs.json`, or an epoch without `epoch_time_s`.
     pub fn curve(&self) -> Result<RunCurve, Box<dyn Error>> {
         let (mut curve, initial) = if self.path.join(STEPS_CSV).exists() {
             let cfg: Option<SharedTrainConfig> = self.optional_config(TRAIN_CFG)?;
@@ -518,16 +516,19 @@ mod tests {
                 .join("tests/fixtures/replication/shared/steps.csv"),
         )
         .unwrap();
-        let header = steps.lines().next().unwrap();
-        let row = header
-            .split(',')
-            .map(|c| if c == "epoch" { "2" } else { "1" })
-            .collect::<Vec<_>>()
-            .join(",");
-        let c = read_shared_with_steps("trailing", &format!("{steps}{row}\n")).unwrap();
+        // a step of `epoch`, every other field 1
+        let row = |epoch: &str| {
+            let header = steps.lines().next().unwrap();
+            let fields: Vec<&str> = header
+                .split(',')
+                .map(|c| if c == "epoch" { epoch } else { "1" })
+                .collect();
+            format!("{steps}{}\n", fields.join(","))
+        };
+        let c = read_shared_with_steps("trailing", &row("2")).unwrap();
         assert_eq!(c, fixture("shared"));
         // only the epoch right after the last row: a later one is still an error
-        let gap = shared_with_steps("gap", &format!("{steps}{}\n", row.replacen('2', "3", 1)));
+        let gap = shared_with_steps("gap", &row("3"));
         assert!(gap.ends_with("epoch 3 is not in metrics.csv"), "{gap}");
     }
 

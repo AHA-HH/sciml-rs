@@ -59,8 +59,9 @@ need only CP1.1), the L-BFGS rerun when GPU 0 is free, and CP1.5 (P0's tidy-up, 
   `oracle_calls`, `forward_passes`, `backward_passes`, `optimisation_steps`. A run with
   `steps.csv` is read as this layout; our runs write no `steps.csv` and are read from their
   own files (`metrics.csv`, `gn_steps.csv`, `costs.json`, `initial.json`; `RunCurve`'s
-  docs), into the same four axes (corrected in CP1.5). Our runs' oracle calls follow CO1.3's rule (objective
-  evaluations not counted) until CP2.4 adds them (the author, 2026-12-03).
+  docs), into the same four axes (corrected in CP1.5). Our runs' oracle calls follow
+  CO1.3's rule (objective evaluations not counted) until CP2.4 adds them (the author,
+  2026-12-03).
   **Additions (CP0.2, 2026-12-03; the reader ignores them):** `steps.csv` also has
   `objective_evals`, `gradient_evals` and `gn_products` (the step's raw counts in PETScML's
   log, before the weights and the batch fraction); `phi_before`, `phi_after` are their
