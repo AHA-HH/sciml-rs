@@ -28,13 +28,15 @@ path or fusion between the two calls); and the SGD rows' 1.9e-6 (Flex) and 7.5e-
 3. **The whole FNO in half**, in a child process whose device's default float dtype is
    configured to the half one (`Device::configure`, once per process), so the tensors the
    crate creates are in it too: `FNO<4>` (16 channels, 4 layers, 8 × 8 modes) forward at
-   32² and 64², every gradient of the MSE loss (and the worst parameter's), and one plain
+   32² and 64², every gradient of the MSE loss (and per parameter: how many are at least
+   50 % wrong, and the worst), and one plain
    SGD step (lr 0.1) in three arms: all half (the weights in half), autocast (half forward
    and backward, the gradients applied in f32 to f32 master weights, as 2.0.0's
    `Trainer(mixed_precision=True)`, which has no `GradScaler`), and autocast with a static
    loss scale 2^10. SGD because its step is linear in the gradient (Adam's first step is
    close to lr·sign(g) and hides the gradient's error). Each step is scored twice: its
-   θ₁ − θ₀ against f32's −lr·g, and its loss decrease, both losses evaluated in f32 by the
+   θ₁ − θ₀ (from the arm's own θ₀) against f32's −lr·g, with the per-parameter count of its
+   gradients, and its loss decrease, both losses evaluated in f32 by the
    parent, against f32's own step: |Δ − Δ_f32| / |Δ_f32|. The child asserts that the
    autocast arms' master weights equal f32's.
 
@@ -55,10 +57,11 @@ statistics (another draw moved the same rows by up to 2×).
 | 1D layer, FFTs f32 + contraction half, bf16 | 3.4e-3 fwd, 5.0e-3 grads | 3.4e-3 fwd, 4.5e-3 grads | pending |
 | whole FNO in f16: forward 32² / 64² | 4.3e-3 / 4.7e-3 | panic (FFTs in half) | pending |
 | whole FNO in bf16: forward 32² / 64² | 2.1e-2 / 2.6e-2 | panic | pending |
-| whole FNO f16: every gradient / worst parameter | 1.0e-2 / 1.0 (a spectral weight) | panic | pending |
-| whole FNO bf16: every gradient / worst parameter | 4.6e-3 / 8.5e-2 | panic | pending |
-| one SGD step f16, θ₁ − θ₀: all half / autocast / autocast + 2^10 | 1.8e-2 / 1.0e-2 / 1.1e-3 | panic | pending |
-| one SGD step bf16, θ₁ − θ₀: all half / autocast / autocast + 2^10 | 1.4e-1 / 4.6e-3 / 4.6e-3 | panic | pending |
+| whole FNO f16: every gradient / worst parameter / parameters ≥ 50 % wrong | 1.0e-2 / 1.0 (a spectral weight) / 11 of 30 | panic | pending |
+| whole FNO bf16: every gradient / worst parameter / parameters ≥ 50 % wrong | 4.6e-3 / 8.5e-2 / 0 | panic | pending |
+| f16 autocast + 2^10: worst parameter / parameters ≥ 50 % wrong | 2.2e-2 / 0 | panic | pending |
+| one SGD step f16, θ₁ − θ₀: all half / autocast / autocast + 2^10 | 1.0e-2 / 1.0e-2 / 1.1e-3 | panic | pending |
+| one SGD step bf16, θ₁ − θ₀: all half / autocast / autocast + 2^10 | 3.6e-2 / 4.6e-3 / 4.6e-3 | panic | pending |
 | one SGD step, loss decrease, f16: same arms | 1.4e-4 / 5.5e-4 / 3.4e-4 | panic | pending |
 | one SGD step, loss decrease, bf16: same arms | 1.4e-2 / 8.1e-4 / 8.1e-4 | panic | pending |
 
@@ -91,15 +94,18 @@ statistics (another draw moved the same rows by up to 2×).
    caught this spike's first version: `Tensor::from_data(data, &device)` takes the
    device's default dtype too, which rounded its "f32" master weights to half in the
    child; both reviews found it.)
-4. **f16 loses whole gradients.** With the whole FNO in f16 the worst parameter's gradient
-   is wrong by 100 %, a 16 × 16 × 8 × 8 spectral weight each time. In this draw its f32
-   gradients are all below f16's smallest normal (max 3.4e-5 < 6.1e-5); in the code
-   review's draw another spectral weight's f16 gradient was identically zero although its
-   f32 max (9.2e-4) is a normal f16 number, so the precision is lost upstream, in the
-   cotangents flowing into the layer, not only in the gradient itself. A static loss scale
-   2^10 recovers it: one autocast step's update is 1.0e-2 from f32's without the scale
-   (the size of the gradient error) and 1.1e-3 with it. bf16 (f32's exponent) needs no
-   scale: 4.6e-3 either way, from its 8 bits.
+4. **f16 loses whole gradients.** With the whole FNO in f16, 11 of its 30 parameters'
+   gradients are at least 50 % wrong (the code review, per parameter on the same draw: 7
+   of the 8 spectral weights 100 % wrong), the worst a 16 × 16 × 8 × 8 spectral weight. In
+   this draw its f32 gradients are all below f16's smallest normal (max 3.4e-5 < 6.1e-5);
+   in the review's earlier draw another spectral weight's f16 gradient was identically zero
+   although its f32 max (9.2e-4) is a normal f16 number, so the precision is lost upstream,
+   in the cotangents flowing into the layer, not only in the gradient itself. A static loss
+   scale 2^10 recovers every parameter (none ≥ 50 % wrong, the worst 2.2e-2), and one
+   autocast step's update goes from 1.0e-2 to 1.1e-3 of f32's (that row is scaled by the
+   largest gradient, 1.3e-1, so it shows the small weights' loss only through the
+   per-parameter count). bf16 (f32's exponent) needs no scale: no parameter ≥ 50 % wrong,
+   the update 4.6e-3 either way, from its 8 bits.
 5. **The loss decrease of one step barely tells the arms apart** (≤ 1.4e-2 everywhere,
    ≤ 8e-4 for autocast): it is dominated by the large gradients, which half keeps; the
    update and gradient rows are the discriminating ones.
@@ -202,31 +208,28 @@ The whole FNO on a device whose default float dtype is the half one
 |---|---|---|---|
 | FNO 2D forward, 32² | F32 | 0.00e0 | F32 |
 | FNO 2D forward, 64² | F32 | 0.00e0 | F32 |
-| FNO backward: every gradient | F32 | 0.00e0 | F32 |
-| worst: parameter 29 of 30 (1 values; max abs gradient f32 1.3e-1, half 1.3e-1) | F32 | 0.00e0 | F32 |
-| one SGD step, all half (weights half): θ₁ − θ₀ vs f32's | F32 | 1.91e-6 | F32 |
-| one SGD step, autocast (half fwd/bwd, f32 master): θ₁ − θ₀ vs f32's | F32 | 1.91e-6 | F32 |
-| one SGD step, autocast, loss scale 2^10: θ₁ − θ₀ vs f32's | F32 | 1.91e-6 | F32 |
+| FNO backward: every gradient; 0 of 30 parameters ≥ 50 % wrong; worst 29 (1 values, max abs gradient f32 1.3e-1, half 1.3e-1): 0.00e0 | F32 | 0.00e0 | F32 |
+| one SGD step, all half (weights half): θ₁ − θ₀ vs f32's; 0 of 30 parameters ≥ 50 % wrong; worst 29 (1 values, max abs gradient f32 1.3e-1, half 1.3e-1): 0.00e0 | F32 | 1.91e-6 | F32 |
+| one SGD step, autocast (half fwd/bwd, f32 master): θ₁ − θ₀ vs f32's; 0 of 30 parameters ≥ 50 % wrong; worst 29 (1 values, max abs gradient f32 1.3e-1, half 1.3e-1): 0.00e0 | F32 | 1.91e-6 | F32 |
+| one SGD step, autocast, loss scale 2^10: θ₁ − θ₀ vs f32's; 0 of 30 parameters ≥ 50 % wrong; worst 29 (1 values, max abs gradient f32 1.3e-1, half 1.3e-1): 0.00e0 | F32 | 1.91e-6 | F32 |
 | one SGD step, all half (weights half): loss decrease (f32 eval) | f32 | 0.00e0 | – |
 | one SGD step, autocast (half fwd/bwd, f32 master): loss decrease (f32 eval) | f32 | 0.00e0 | – |
 | one SGD step, autocast, loss scale 2^10: loss decrease (f32 eval) | f32 | 0.00e0 | – |
 | FNO 2D forward, 32² | F16 | 4.28e-3 | F16 |
 | FNO 2D forward, 64² | F16 | 4.74e-3 | F16 |
-| FNO backward: every gradient | F16 | 1.03e-2 | F16 |
-| worst: parameter 9 of 30 (16384 values; max abs gradient f32 3.4e-5, half 4.4e-5) | F16 | 1.00e0 | F16 |
-| one SGD step, all half (weights half): θ₁ − θ₀ vs f32's | F16 | 1.82e-2 | F16 |
-| one SGD step, autocast (half fwd/bwd, f32 master): θ₁ − θ₀ vs f32's | F16 | 1.03e-2 | F32 |
-| one SGD step, autocast, loss scale 2^10: θ₁ − θ₀ vs f32's | F16 | 1.09e-3 | F32 |
+| FNO backward: every gradient; 11 of 30 parameters ≥ 50 % wrong; worst 9 (16384 values, max abs gradient f32 3.4e-5, half 4.4e-5): 1.00e0 | F16 | 1.03e-2 | F16 |
+| one SGD step, all half (weights half): θ₁ − θ₀ vs f32's; 11 of 30 parameters ≥ 50 % wrong; worst 9 (16384 values, max abs gradient f32 3.4e-5, half 4.4e-5): 1.00e0 | F16 | 1.03e-2 | F16 |
+| one SGD step, autocast (half fwd/bwd, f32 master): θ₁ − θ₀ vs f32's; 11 of 30 parameters ≥ 50 % wrong; worst 9 (16384 values, max abs gradient f32 3.4e-5, half 4.4e-5): 1.00e0 | F16 | 1.03e-2 | F32 |
+| one SGD step, autocast, loss scale 2^10: θ₁ − θ₀ vs f32's; 0 of 30 parameters ≥ 50 % wrong; worst 7 (16384 values, max abs gradient f32 2.7e-5, half 2.7e-5): 2.19e-2 | F16 | 1.09e-3 | F32 |
 | one SGD step, all half (weights half): loss decrease (f32 eval) | f16 | 1.38e-4 | – |
 | one SGD step, autocast (half fwd/bwd, f32 master): loss decrease (f32 eval) | f16 | 5.51e-4 | – |
 | one SGD step, autocast, loss scale 2^10: loss decrease (f32 eval) | f16 | 3.37e-4 | – |
 | FNO 2D forward, 32² | BF16 | 2.13e-2 | BF16 |
 | FNO 2D forward, 64² | BF16 | 2.60e-2 | BF16 |
-| FNO backward: every gradient | BF16 | 4.62e-3 | BF16 |
-| worst: parameter 7 of 30 (16384 values; max abs gradient f32 2.7e-5, half 2.7e-5) | BF16 | 8.47e-2 | BF16 |
-| one SGD step, all half (weights half): θ₁ − θ₀ vs f32's | BF16 | 1.43e-1 | BF16 |
-| one SGD step, autocast (half fwd/bwd, f32 master): θ₁ − θ₀ vs f32's | BF16 | 4.62e-3 | F32 |
-| one SGD step, autocast, loss scale 2^10: θ₁ − θ₀ vs f32's | BF16 | 4.62e-3 | F32 |
+| FNO backward: every gradient; 0 of 30 parameters ≥ 50 % wrong; worst 7 (16384 values, max abs gradient f32 2.7e-5, half 2.7e-5): 8.47e-2 | BF16 | 4.62e-3 | BF16 |
+| one SGD step, all half (weights half): θ₁ − θ₀ vs f32's; 0 of 30 parameters ≥ 50 % wrong; worst 7 (16384 values, max abs gradient f32 2.7e-5, half 2.7e-5): 8.47e-2 | BF16 | 3.59e-2 | BF16 |
+| one SGD step, autocast (half fwd/bwd, f32 master): θ₁ − θ₀ vs f32's; 0 of 30 parameters ≥ 50 % wrong; worst 7 (16384 values, max abs gradient f32 2.7e-5, half 2.7e-5): 8.47e-2 | BF16 | 4.62e-3 | F32 |
+| one SGD step, autocast, loss scale 2^10: θ₁ − θ₀ vs f32's; 0 of 30 parameters ≥ 50 % wrong; worst 7 (16384 values, max abs gradient f32 2.7e-5, half 2.7e-5): 8.47e-2 | BF16 | 4.62e-3 | F32 |
 | one SGD step, all half (weights half): loss decrease (f32 eval) | bf16 | 1.39e-2 | – |
 | one SGD step, autocast (half fwd/bwd, f32 master): loss decrease (f32 eval) | bf16 | 8.12e-4 | – |
 | one SGD step, autocast, loss scale 2^10: loss decrease (f32 eval) | bf16 | 8.12e-4 | – |
@@ -268,7 +271,7 @@ Operations, inputs and parameters cast on an f32 device:
 | FNO 2D forward (16 ch, 4 layers, 8×8 modes), 32² | F16 | panic: called `Result::unwrap()` on an `Err` value: DTypeMismatch | – |
 | FNO 2D forward (16 ch, 4 layers, 8×8 modes), 64² | F16 | panic: called `Result::unwrap()` on an `Err` value: DTypeMismatch | – |
 
-thread 'DSU-64-0' (82573925) panicked at /Users/aneeshussain/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-cubecl-0.23.0-pre.2/src/kernel/fft/base.rs:42:14:
+thread 'DSU-64-0' (82587452) panicked at /Users/aneeshussain/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-cubecl-0.23.0-pre.2/src/kernel/fft/base.rs:42:14:
 Unsupported type F16
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 | 2.0.0 `half` (all half): SpectralConv 1D forward | F16 | panic: Error while reading data: An error happened during execution | – |
@@ -288,7 +291,7 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 | FNO 2D forward (16 ch, 4 layers, 8×8 modes), 32² | BF16 | panic: called `Result::unwrap()` on an `Err` value: DTypeMismatch | – |
 | FNO 2D forward (16 ch, 4 layers, 8×8 modes), 64² | BF16 | panic: called `Result::unwrap()` on an `Err` value: DTypeMismatch | – |
 
-thread 'DSU-64-0' (82573925) panicked at /Users/aneeshussain/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-cubecl-0.23.0-pre.2/src/kernel/fft/base.rs:42:14:
+thread 'DSU-64-0' (82587452) panicked at /Users/aneeshussain/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-cubecl-0.23.0-pre.2/src/kernel/fft/base.rs:42:14:
 Unsupported type BF16
 | 2.0.0 `half` (all half): SpectralConv 1D forward | BF16 | panic: Error while reading data: An error happened during execution | – |
 | 2.0.0 `half` (all half): SpectralConv 1D weight gradients | BF16 | panic: Error while reading data: An error happened during execution | – |
@@ -304,11 +307,10 @@ The whole FNO on a device whose default float dtype is the half one
 |---|---|---|---|
 | FNO 2D forward, 32² | F32 | 0.00e0 | F32 |
 | FNO 2D forward, 64² | F32 | 0.00e0 | F32 |
-| FNO backward: every gradient | F32 | 0.00e0 | F32 |
-| worst: parameter 29 of 30 (1 values; max abs gradient f32 3.4e-2, half 3.4e-2) | F32 | 0.00e0 | F32 |
-| one SGD step, all half (weights half): θ₁ − θ₀ vs f32's | F32 | 7.54e-6 | F32 |
-| one SGD step, autocast (half fwd/bwd, f32 master): θ₁ − θ₀ vs f32's | F32 | 7.54e-6 | F32 |
-| one SGD step, autocast, loss scale 2^10: θ₁ − θ₀ vs f32's | F32 | 7.54e-6 | F32 |
+| FNO backward: every gradient; 0 of 30 parameters ≥ 50 % wrong; worst 29 (1 values, max abs gradient f32 3.4e-2, half 3.4e-2): 0.00e0 | F32 | 0.00e0 | F32 |
+| one SGD step, all half (weights half): θ₁ − θ₀ vs f32's; 0 of 30 parameters ≥ 50 % wrong; worst 29 (1 values, max abs gradient f32 3.4e-2, half 3.4e-2): 0.00e0 | F32 | 7.54e-6 | F32 |
+| one SGD step, autocast (half fwd/bwd, f32 master): θ₁ − θ₀ vs f32's; 0 of 30 parameters ≥ 50 % wrong; worst 29 (1 values, max abs gradient f32 3.4e-2, half 3.4e-2): 0.00e0 | F32 | 7.54e-6 | F32 |
+| one SGD step, autocast, loss scale 2^10: θ₁ − θ₀ vs f32's; 0 of 30 parameters ≥ 50 % wrong; worst 29 (1 values, max abs gradient f32 3.4e-2, half 3.4e-2): 0.00e0 | F32 | 7.54e-6 | F32 |
 | one SGD step, all half (weights half): loss decrease (f32 eval) | f32 | 0.00e0 | – |
 | one SGD step, autocast (half fwd/bwd, f32 master): loss decrease (f32 eval) | f32 | 0.00e0 | – |
 | one SGD step, autocast, loss scale 2^10: loss decrease (f32 eval) | f32 | 0.00e0 | – |
@@ -326,9 +328,11 @@ The whole FNO on a device whose default float dtype is the half one
 | one SGD step, autocast, loss scale 2^10: θ₁ − θ₀ vs f32's | BF16 | panic: Error while reading data: An error happened during execution | – |
 ```
 
-### 2.0.0, CPU (`DEVICE=cpu uv run --project tools/parity/train python tools/parity/probe_precision.py`)
+### 2.0.0, CPU (`DEVICE=cpu uv run --project tools/parity/train python -W ignore tools/parity/probe_precision.py`)
 
+```
 torch 2.9.0, cpu
+
 | probe | D3 error vs f32 |
 |---|---|
 | FNO 2D forward `half`, 32^2 | error: Unsupported dtype Half |
@@ -339,12 +343,17 @@ torch 2.9.0, cpu
 | FNO 2D forward under autocast (bf16), 64^2 | 9.82e-03 |
 | SpectralConv 1D `half` | error: Unsupported dtype Half |
 | SpectralConv 1D `mixed` | error: expected scalar type ComplexDouble but found ComplexHalf |
+
 f32's one-step loss decrease: 3.416e-03
+
 | one SGD step under autocast (bf16): loss decrease | 1.54e-03 |
+```
 
 ### 2.0.0, MPS (`DEVICE=mps …`)
 
+```
 torch 2.9.0, mps
+
 | probe | D3 error vs f32 |
 |---|---|
 | FNO 2D forward `half`, 32^2 | error: Unsupported dtype Half |
@@ -355,8 +364,11 @@ torch 2.9.0, mps
 | FNO 2D forward under autocast (fp16), 64^2 | error: Unsupported dtype Half |
 | SpectralConv 1D `half` | error: Unsupported dtype Half |
 | SpectralConv 1D `mixed` | 4.84e-04 |
+
 f32's one-step loss decrease: 2.826e-03
+
 | one SGD step under autocast (fp16): loss decrease | error: Unsupported dtype Half |
+```
 
 ### cuda (`vm.sh`)
 

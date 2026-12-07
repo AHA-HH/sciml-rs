@@ -31,7 +31,8 @@ impl ModuleMapper for Cast {
     }
 }
 
-/// Every float parameter's values, in visiting order, and the dtype of the last one.
+/// Every float parameter's values, in visiting order, and their dtype (the last one's; one
+/// dtype for every parameter here).
 struct Values(Vec<Vec<f64>>, Option<DType>);
 impl ModuleVisitor for Values {
     fn visit_float<const D: usize>(&mut self, p: &Param<Tensor<D>>) {
@@ -105,6 +106,26 @@ fn max_abs(v: &[f64]) -> f64 {
     v.iter().fold(0.0, |m, x| m.max(x.abs()))
 }
 
+/// Per parameter, the half gradients `g` against f32's `e`: how many are at least 50 %
+/// wrong, and the worst (a NaN error counted worst), with its size and its largest values.
+fn per_parameter(g: &[Vec<f64>], e: &[Vec<f64>]) -> String {
+    let errs: Vec<f64> = g.iter().zip(e).map(|(a, e)| d3(a, e)).collect();
+    let rank = |e: f64| if e.is_nan() { f64::INFINITY } else { e };
+    let wrong = errs.iter().filter(|&&x| rank(x) >= 0.5).count();
+    let (i, err) = errs
+        .iter()
+        .enumerate()
+        .max_by(|a, b| rank(*a.1).total_cmp(&rank(*b.1)))
+        .unwrap();
+    format!(
+        "; {wrong} of {} parameters ≥ 50 % wrong; worst {i} ({} values, max abs gradient f32 {:.1e}, half {:.1e}): {err:.2e}",
+        e.len(),
+        e[i].len(),
+        max_abs(&e[i]),
+        max_abs(&g[i]),
+    )
+}
+
 /// A probe's result: the half tensor `h` against the f32 one `e`, and `h`'s dtype.
 fn score<const D: usize>(h: Tensor<D>, e: Tensor<D>) -> (f64, DType) {
     let out = h.dtype();
@@ -124,12 +145,20 @@ fn score_pair<const D: usize>(
 /// Runs one probe and prints its row: the error and the result's dtype, or the panic (the
 /// panic hook silenced for the probe only, so the harness's own panics still print).
 fn probe(name: &str, dt: FloatDType, f: impl FnOnce() -> (f64, DType)) {
+    probe_noted(name, dt, || {
+        let (e, out) = f();
+        (e, out, String::new())
+    });
+}
+
+/// [`probe`] whose closure also returns a note, appended to the row's name.
+fn probe_noted(name: &str, dt: FloatDType, f: impl FnOnce() -> (f64, DType, String)) {
     let hook = panic::take_hook();
     panic::set_hook(Box::new(|_| {}));
     let result = panic::catch_unwind(AssertUnwindSafe(f));
     panic::set_hook(hook);
-    let cell = match result {
-        Ok((e, out)) => format!("{e:.2e} | {out:?}"),
+    let (cell, note) = match result {
+        Ok((e, out, note)) => (format!("{e:.2e} | {out:?}"), note),
         Err(p) => {
             let msg = p
                 .downcast_ref::<String>()
@@ -137,10 +166,13 @@ fn probe(name: &str, dt: FloatDType, f: impl FnOnce() -> (f64, DType)) {
                 .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
                 .unwrap_or_default();
             let msg: String = msg.lines().next().unwrap_or("").chars().take(200).collect();
-            format!("panic: {} | –", msg.replace('|', "/"))
+            (
+                format!("panic: {} | –", msg.replace('|', "/")),
+                String::new(),
+            )
         }
     };
-    println!("| {name} | {dt:?} | {cell} |");
+    println!("| {name}{note} | {dt:?} | {cell} |");
 }
 
 fn normal<const D: usize>(shape: [usize; D], dev: &Device) -> Tensor<D> {
@@ -203,7 +235,7 @@ const BLOCKS: [(&str, bool, bool); 3] = [
     ("2.0.0 `mixed` (rfft f32, rest half)", false, true),
     ("FFTs f32, contraction half", false, false),
 ];
-const B1: [usize; 3] = [4, 8, 64];
+const SHAPE_1D: [usize; 3] = [4, 8, 64];
 const K1: usize = 16;
 
 /// 2.0.0's `SpectralConv.forward` in 1D, written out, on `x` `[b, c, n]` with the weights
@@ -249,7 +281,7 @@ fn block_1d(
 /// [`BLOCKS`]: the forward against the crate's f32 `SpectralConv` with the same weights,
 /// and the weights' gradients of Σ out² against [`block_1d`]'s in f32.
 fn blocks_1d(dt: FloatDType, dev: &Device) {
-    let [b, c, n] = B1;
+    let [b, c, n] = SHAPE_1D;
     let sc = SpectralConv::<3>::new(dev, c, c, &[K1]);
     let mut w = Values(Vec::new(), None);
     sc.visit(&mut w); // weights_re[0], weights_im[0]: [in, out, k]
@@ -260,7 +292,7 @@ fn blocks_1d(dt: FloatDType, dev: &Device) {
     let grads = |dt, rh, ih| {
         let leaf = |v: &Vec<f64>| upload(v.clone(), [c, c, K1], &ad).require_grad();
         let (wr, wi) = (leaf(w_re), leaf(w_im));
-        let x = upload(host(x.clone()), B1, &ad);
+        let x = upload(host(x.clone()), SHAPE_1D, &ad);
         let g = block_1d(x, wr.clone(), wi.clone(), dt, rh, ih)
             .square()
             .sum()
@@ -422,44 +454,34 @@ fn whole_model(dt: FloatDType, path: &Path, dev: &Device) {
         });
     }
     let (x, y) = (input(x, S), input(y, S));
-    let mut worst = None;
-    probe("FNO backward: every gradient", dt, || {
+    probe_noted("FNO backward: every gradient", dt, || {
         let (g, _) = gradients(&load(dt, &r.weights, &ad), x.clone(), y.clone(), 1.0);
         let missing = g.iter().filter(|g| g.is_empty()).count();
         assert!(missing == 0, "{missing} parameters without a gradient");
-        // The worst parameter, a NaN error counted worst.
-        let errs = g.iter().zip(&r.grads).map(|(a, e)| d3(a, e));
-        let rank = |e: f64| if e.is_nan() { f64::INFINITY } else { e };
-        let (i, e) = errs
-            .enumerate()
-            .max_by(|a, b| rank(a.1).total_cmp(&rank(b.1)))
-            .unwrap();
-        worst = Some((i, e, max_abs(&g[i])));
-        (d3(&g.concat(), &r.grads.concat()), dt.into())
+        let note = per_parameter(&g, &r.grads);
+        (d3(&g.concat(), &r.grads.concat()), dt.into(), note)
     });
-    if let Some((i, e, half_max)) = worst {
-        let g = &r.grads[i];
-        println!(
-            "| worst: parameter {i} of {} ({} values; max abs gradient f32 {:.1e}, half {half_max:.1e}) | {dt:?} | {e:.2e} | {dt:?} |",
-            r.grads.len(),
-            g.len(),
-            max_abs(g),
-        );
-    }
     for (k, (name, scale)) in ARMS.into_iter().enumerate() {
-        probe(
+        probe_noted(
             &format!("one SGD step, {name}: θ₁ − θ₀ vs f32's"),
             dt,
             || {
                 let h = load(dt, &r.weights, &ad);
-                let (theta1, out) = match scale {
+                let scale_ = scale.unwrap_or(1.0);
+                let (g, gp) = gradients(&h, x.clone(), y.clone(), scale_);
+                let unscaled: Vec<Vec<f64>> = g
+                    .iter()
+                    .map(|g| g.iter().map(|v| v / scale_).collect())
+                    .collect();
+                let note = per_parameter(&unscaled, &r.grads);
+                // θ₀: the arm's own (half weights, or the f32 master).
+                let (theta0, theta1, out) = match scale {
                     None => {
-                        let (_, gp) = gradients(&h, x.clone(), y.clone(), 1.0);
+                        let h0 = values(&h).0;
                         let v = values(&SgdConfig::new().init().step(LR, h, gp));
-                        (v.0, v.1.unwrap())
+                        (h0, v.0, v.1.unwrap())
                     }
                     Some(scale) => {
-                        let (g, _) = gradients(&h, x.clone(), y.clone(), scale);
                         let master = load(FloatDType::F32, &r.weights, &ad);
                         let m0 = values(&master);
                         assert!(
@@ -470,14 +492,14 @@ fn whole_model(dt: FloatDType, path: &Path, dev: &Device) {
                         let reg = &mut Register(&mut gp, g.into_iter(), dev.clone(), scale);
                         master.visit(reg);
                         let v = values(&SgdConfig::new().init().step(LR, master, gp));
-                        (v.0, v.1.unwrap())
+                        (r.weights.clone(), v.0, v.1.unwrap())
                     }
                 };
                 let bad = theta1.iter().flatten().filter(|v| !v.is_finite()).count();
                 assert!(bad == 0, "{bad} non-finite parameters after the step");
                 save(&path.with_extension(k.to_string()), &theta1);
                 let e: Vec<f64> = r.grads.concat().iter().map(|g| -LR * g).collect();
-                (d3(&update(&r.weights, &theta1), &e), out)
+                (d3(&update(&theta0, &theta1), &e), out, note)
             },
         );
     }

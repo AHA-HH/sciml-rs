@@ -124,9 +124,10 @@ modes need, with the FFTs in f32: Burn's GPU FFT kernels take f32 and f64 only (
 panics on Metal; cuda shares the kernel), Flex takes half but computes in f32; matmul,
 elementwise ops and autodiff through `cast` work in f16 and bf16 on both. The crate's FNO
 cannot run in half today: `SpectralConv::forward_to`'s output spectrum is created in the
-device's default dtype. In f16 a whole spectral weight's gradient is lost (wrong by 100 %;
-the cotangents into the layer underflow): one autocast SGD step's update is 1.0e-2 from
-f32's, 1.1e-3 with a static loss scale 2^10; bf16 needs no scale (4.6e-3 either way).
+device's default dtype. In f16, 11 of the FNO's 30 parameters' gradients are at least
+50 % wrong (spectral weights 100 %: the cotangents into the layers underflow); a static
+loss scale 2^10 recovers every one (worst 2.2e-2) and one autocast SGD step's update goes
+from 1.0e-2 to 1.1e-3 of f32's; bf16 needs no scale (none ≥ 50 % wrong, 4.6e-3).
 2.0.0's `mixed` FNO is 2–3e-5 from its f32 on MPS (only the spectral path half); its CPU
 autocast (bf16) 7.6e-3 / 9.8e-3, the crate's whole-model bf16 2.1e-2 / 2.6e-2.
 
@@ -185,9 +186,10 @@ CM1.7g. *Machines:* the VM (cuda timing).
 2. **Split.** CM1.7e closes with the spike (and its cuda column); CM1.7g (the blocks,
    with a VM step for the fixtures) and CM1.7h (the trainer option, with a VM timing)
    follow, as above. Approve?
-3. **Loss scaling in CM1.7h.** 2.0.0 has none. In the spike's f16 autocast a spectral
-   weight's gradient is lost without one, and one SGD step's update is 1.0e-2 from f32's;
-   with a static 2^10 it is 1.1e-3 (bf16: 4.6e-3, no scale needed). Recommended: an
+3. **Loss scaling in CM1.7h.** 2.0.0 has none. In the spike's f16 autocast 11 of 30
+   parameters' gradients are at least 50 % wrong without one (spectral weights 100 %);
+   with a static 2^10 none are (worst 2.2e-2), and one SGD step's update goes from 1.0e-2
+   to 1.1e-3 of f32's (bf16: none wrong, 4.6e-3, no scale needed). Recommended: an
    option, `None` (2.0.0's) by default. Or none at all, or a dynamic scaler as torch's
    `GradScaler`?
 4. **bf16.** 2.0.0's blocks are fp16 only (its CPU autocast is bf16). Recommended: f16
