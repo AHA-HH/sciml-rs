@@ -243,3 +243,35 @@ template:
 - Review: docs-only follow-up; numbers recomputed from the run files.
 - Existing outputs: not touched.
 - Follow-ups: none.
+
+## 2026-12-07: CP1.3 A start like Fig. 1's (H6)
+- Done: `tools/petscml/init_survey.py`, the forward-pass survey (no PETSc) of 11 candidate
+  initialisations at seeds 42–51, in a throwaway CPU environment with the lock's versions
+  (`uv run --no-project`, Python 3.12, jax/jaxlib 0.12.1, flax 0.12.12, numpy 2.5.5, scipy
+  1.17.1); `burgers_fno.py --init he` (dense kernels from Haiku's `VarianceScaling(2.0)`,
+  spectral weights unchanged): test metric 2.973, ‖ŷ‖ / ‖y‖ 2.51 at seed 42, nearest Fig. 1's
+  2.5 (1.35–4.48 over the ten seeds); `INIT` in `vm_burgers_probe.sh`. Results
+  `docs/replication/results/CP1.3.md`, plan `docs/replication/tasks/CP1.3.md`. The model
+  already imported without PETSc; nothing factored out. Mac part 2026-12-04; the VM runs
+  2026-12-07 (GPU 1, at the author's go): from 2.973, TR-GN-he best 9.84e-5 (SNES 3 at step
+  498, the relative gradient stop, looser from the larger first gradient), LS-GN-he 1.82e-4
+  (SNES 3 at step 349), L-BFGS-he 2.47e-4 (cap, still falling); plateau 1, 1, 3 steps. H6
+  not supported by this draw; H7 not tested (smallest ‖ŷ‖ / ‖y‖ along the runs 0.87–0.92).
+- Tests: `test_the_default_initialisation_is_unchanged` (the default's seed-42 hash per JAX
+  backend, the description literal, the flag's default), `test_he_is_haikus_variance_scaling_bit_for_bit`,
+  `test_he_changes_only_the_dense_kernels`.
+- Checks: ran pytest (18 passed, lock's versions, CPU), the survey (reproduced by both
+  reviewers), `ruff format --check` (clean), `ruff check` (18 findings, all pre-existing and
+  the same at `1fced52`; new code clean), `bash -n`. No Rust. `replication_plots`
+  (release) over the three runs and CP1.1's.
+- Decisions: the author, 2026-12-07: `--init he` signed off as CP1.3's start.
+- Review: plan review PASS (advisories: the ruff wording, fixed; the rest noted); code
+  quality APPROVE with findings: F1 the field `init` shadowed `nn.Module.init` → renamed
+  `weight_init`; F4, F5, F7, F8 fixed; F2, F3 (one record per option), F6 (a shared test
+  helper) left, noted in the PR.
+- Existing outputs: unchanged bit for bit: `main`'s module and the branch's give equal
+  hashes at seeds 0, 42, 43 on the Mac; the default's description, run name and command
+  line unchanged. Found: the same seed draws differently on the VM's GPU and the Mac's CPU
+  in the last bits (`init_sha256` `ee364c50…` against `582cad03…`).
+- Follow-ups: none new; CP1.2 and CP2.1 as planned (another kind of large start, or
+  PETScML's own draw after the D6 email, would be a new task for the author to add).
