@@ -198,9 +198,7 @@ def _read_csv(path):
         return list(csv.DictReader(f))
 
 
-def _fake_run(
-    root, fraction, steps_per_epoch, n_steps, config=None, name='fake', stopped=False
-):
+def _fake_run(root, fraction, steps_per_epoch, n_steps, config=None, name='fake', stopped=False):
     """A run through `Monitor` with made-up solver values: what the PETSc monitor feeds it;
     `stopped`, killed after its last step (no `finish`)."""
     writer = bf.RunWriter(root / name, config or {'solver': 'fake'})
