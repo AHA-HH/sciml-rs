@@ -86,6 +86,9 @@ CP0.4b equal). Next: CP1.4, then CP1.2.
   (`test_writer_fixture_is_current`), and `cargo test` reads it
   (`reads_the_writers_fixture`). A change to the layout regenerates it
   (`regenerate_writer_fixture()`).
+  **Addition (CP2.1, 2026-12-07; the reader ignores it):** `steps.csv` ends with
+  `fc1_weight_norm` and `fc2_weight_norm`, the Frobenius norms of the projection's kernels,
+  written with `test_metric` at each epoch's end; `train_cfg.json`'s `initial` has them too.
 
 ## Decisions
 
