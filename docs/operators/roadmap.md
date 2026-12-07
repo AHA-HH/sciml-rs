@@ -52,7 +52,9 @@ whose initial distribution differed; FNO outputs unchanged bit for bit). CM1.7c 
 2026-12-03 (CM1.7f the trainer wiring) and done 2026-12-03 (2.0.0's incremental mode and
 resolution schedules; FNO outputs unchanged bit for bit). CM1.7f done 2026-12-04 (the
 schedules in `training_loop`, checkpointed and resumed; FNO outputs unchanged bit for bit).
-Next CM1.8b's VM runs on the author's go; optimisers CO1.6 may take `training/`.
+CM2.4c done 2026-12-04 (`losses/differentiation` split by type, one 1D spectral
+kernel; `FourierDiff` outputs unchanged bit for bit). Next CM1.8b's VM runs on the author's
+go; optimisers CO1.6 may take `training/`.
 
 ## How to read this file
 
@@ -489,13 +491,16 @@ The order of M2 and M3 is set at the M1 gate (D6).
     showing a one-point domain-scaling error fails it; every configuration without
     continuation stays at D3; the f64 test `#[ignore]`d as in CM1.6c with its error
     recorded (1.5e-7)).
-- [ ] **CM2.4c (optional) Tidy `losses/differentiation.rs`.** CM2.4b's code-quality
+- [x] **CM2.4c (optional) Tidy `losses/differentiation.rs`.** CM2.4b's code-quality
   findings 1 and 6: one 1D spectral kernel for CM1.6c's `FourierDiff::partial` and
   CM2.4b's `derivatives_1d` (two copies of rfft, kᵖ, the Nyquist rule, iᵖ, irfft), and the
   file (925 lines, four types) split into `losses/differentiation/{mod,finite,fourier,matrix}.rs`.
   *Done when:* the existing `FourierDiff` outputs bit for bit unchanged (a bit-equality test
   written first) and the parity tests unedited. *Needs:* CM2.4b, and the author's go on
   replacing CM1.6c's code path (CM2.4b kept it verbatim).
+  The author's go given 2026-12-04. Done 2026-12-04: plan `docs/operators/tasks/CM2.4c.md`;
+  `losses/differentiation/{mod,finite,fourier,matrix}.rs` (`spectral_1d`, the one 1D kernel);
+  bit identity `tests/fourier_diff_bit_identity.rs` (16 dumps `cmp` equal to `main`'s).
 - [x] **CM2.5 Equation losses (PINO).** `equation_losses` on CM1.6's derivatives; the
   crate's Chebyshev differentiation as a second path. *Needs:* CM1.6a (2.0.0's
   `equation_losses` imports only `FiniteDiff`). Done 2026-11-26: plan
