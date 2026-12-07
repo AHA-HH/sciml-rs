@@ -53,6 +53,7 @@ PARAM_COUNT = 549_569
 GELU_APPROXIMATE = True
 REF_BATCH, REF_LR, REF_WEIGHT_DECAY, REF_HALVING_EPOCHS = 20, 1e-3, 1e-4, 100
 
+PROJECTION_NORM_COLUMNS = ['fc1_weight_norm', 'fc2_weight_norm']
 # The shared layout's exact columns (docs/replication/roadmap.md; RunCurve's docs).
 METRICS_COLUMNS = ['epoch', 'train_loss', 'train_metric', 'test_metric', 'epoch_time_s']
 GN_STEPS_COLUMNS = (
@@ -73,6 +74,8 @@ STEPS_COLUMNS = GN_STEPS_COLUMNS + [
     'objective_evals',
     'gradient_evals',
     'gn_products',
+    # the projection's kernels' Frobenius norms (CP2.1, H7), with test_metric
+    *PROJECTION_NORM_COLUMNS,
 ]
 # PETScML's rule (§4): objective 1, gradient 2, Gauss-Newton product 2.
 ORACLE_WEIGHTS = {'o': 1, 'g': 2, 'h': 2}
@@ -235,6 +238,14 @@ def output_norm_ratio(pred, y):
     return jnp.mean(jnp.linalg.norm(pred, axis=-1) / jnp.linalg.norm(y, axis=-1))
 
 
+def projection_norms(params):
+    """The Frobenius norms of the projection's kernels, fc1 and fc2 (small near the
+    zero-output saddle, H7)."""
+    return {
+        f'{name}_weight_norm': jnp.linalg.norm(params[name]['kernel']) for name in ('fc1', 'fc2')
+    }
+
+
 def with_grid(a):
     """(n, s) -> (n, s, 2): a(x) and x = linspace(0, 1, s), as Li's `fourier_1d.py`."""
     grid = np.broadcast_to(np.linspace(0, 1, a.shape[1]), a.shape)
@@ -336,7 +347,7 @@ class Monitor:
     The call at iteration m ≥ 1 closes step m − 1; `epoch` is the step's epoch
     (`steps_per_epoch` 1 for full batch, 50 for REF), whose last step also writes the epoch's
     `metrics.csv` row with `evaluate(params)` (train loss and metric, test metric, output norm
-    ratio). `loss` and `grad_norm` are the solver's own values at the call's parameters
+    ratio, projection norms; the last three also go in the step row). `loss` and `grad_norm` are the solver's own values at the call's parameters
     (`phi_after`; the next row's `phi_before` and `grad_norm`, at the step's incoming
     parameters, as `gn_steps.csv`). `info` carries the solver's quantities for the step
     (layout columns, and `direction_norm`, the search direction's norm, which makes `alpha`
@@ -396,6 +407,8 @@ class Monitor:
             ev = self.evaluate(params)
             row['test_metric'] = ev['test_metric']
             row['output_norm_ratio'] = ev['output_norm_ratio']
+            for k in PROJECTION_NORM_COLUMNS:
+                row[k] = ev[k]
             t_out = self.clock()
             self.epoch_times.append(t_out - self._t_epoch)
             self._t_epoch = t_out
@@ -636,6 +649,7 @@ def main(argv=None):
             'train_metric': metric_eq7(ptr, dev['ytr']),
             'test_metric': metric_eq7(pte, dev['yte']),
             'output_norm_ratio': output_norm_ratio(pte, dev['yte']),
+            **projection_norms(p),
         }
 
     def evaluate(p):

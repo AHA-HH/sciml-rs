@@ -107,6 +107,11 @@ initialisation is named in the run directory (`burgers_petscml_<solver>_he_seed<
 `init_survey.py` is CP1.3's forward-pass survey of the candidates (no PETSc; its docstring
 gives the `uv run` command, results in `docs/replication/results/CP1.3.md`).
 
+`SEEDS="42 43 44"` runs every solver at each seed in turn (CP2.1; unset, the one `SEED`).
+Each epoch's end (every step for the full-batch solvers) logs, beside `test_metric` and
+`output_norm_ratio`, the projection's kernel norms `fc1_weight_norm` and `fc2_weight_norm`
+(Frobenius; H7's evidence), also in `train_cfg.json`'s `initial`.
+
 Seconds per step are `costs.json`'s `seconds_per_step` (the mean over steps after the first,
 which includes JIT compilation). For `tr-gn` and `ls-gn` a step's time also includes one
 full-batch objective evaluation that PETScML's SNES monitor wrapper makes for the monitor
