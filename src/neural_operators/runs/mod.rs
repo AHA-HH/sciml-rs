@@ -407,18 +407,13 @@ impl RunDir {
     /// # Errors
     /// If `y_normalizer.json` exists but either normalizer file can't be read or parsed.
     pub fn normalizers(&self) -> Result<Option<Normalizers>, Box<dyn Error>> {
-        if !self.path.join(Y_NORMALIZER).exists() {
+        let Some(y) = self.optional_config::<NormalizerRecord>(Y_NORMALIZER)? else {
             return Ok(None);
-        }
-        let load = |name: &str| -> Result<UnitGaussianNormalizer, Box<dyn Error>> {
-            let path = self.path.join(name);
-            let record =
-                NormalizerRecord::load(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            Ok(UnitGaussianNormalizer::from_record(&record))
         };
+        let x: NormalizerRecord = self.load_config(X_NORMALIZER)?;
         Ok(Some(Normalizers {
-            x: load(X_NORMALIZER)?,
-            y: load(Y_NORMALIZER)?,
+            x: UnitGaussianNormalizer::from_record(&x),
+            y: UnitGaussianNormalizer::from_record(&y),
         }))
     }
 
@@ -436,10 +431,7 @@ impl RunDir {
     /// # Errors
     /// If `costs.json` exists but can't be read or parsed.
     pub fn costs(&self) -> Result<Option<RunCosts>, Box<dyn Error>> {
-        if !self.path.join(COSTS).exists() {
-            return Ok(None);
-        }
-        self.load_config(COSTS).map(Some)
+        self.optional_config(COSTS)
     }
 
     /// Reads `metrics.csv`, one [`EpochMetrics`] per row.
@@ -452,7 +444,8 @@ impl RunDir {
     }
 
     /// The run's files worth viewing beside its metrics, those present, sorted by name:
-    /// the three configs, `costs.json`, `errors.json` ([`ERRORS_JSON`]), `gn_steps.csv`
+    /// the three configs, `costs.json`, `errors.json` ([`ERRORS_JSON`]), `initial.json`
+    /// (replication CP1.5), `gn_steps.csv`
     /// (Gauss–Newton runs), `lbfgs_steps.csv` (L-BFGS runs) and every `.png`
     /// (`plots.png`, `prediction_<k>.png`). Not the weights, checkpoint, normalizers or
     /// `metrics.csv`, and no symbolic link, so nothing outside the directory is picked up.
@@ -467,6 +460,7 @@ impl RunDir {
             DATA_CFG,
             COSTS,
             ERRORS_JSON,
+            INITIAL_JSON,
             GN_STEPS_CSV,
             LBFGS_STEPS_CSV,
         ];
@@ -842,6 +836,19 @@ mod tests {
         std::os::unix::fs::symlink(root.join("outside.png"), run.path().join("linked.png"))
             .unwrap();
         assert_eq!(run.artifacts().unwrap(), vec![run.path().join("plots.png")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    // replication CP1.5: the MLflow export uploads the initial point too
+    #[test]
+    fn artifacts_include_initial_json() {
+        let root = fresh_root("artifacts_initial");
+        let run = RunDir::create(&root, "test_fno").unwrap();
+        run.save_initial(&InitialPoint::new(0.75)).unwrap();
+        assert_eq!(
+            run.artifacts().unwrap(),
+            vec![run.path().join(INITIAL_JSON)]
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 
