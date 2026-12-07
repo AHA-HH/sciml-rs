@@ -20,8 +20,10 @@ the dumps and a short run). CP1.1 done 2026-12-04 (REF, TR-GN, LS-GN at D5's cap
 test metric within a factor 2 of Fig. 1's legend, no plateau from our initialisation; an
 epoch of a full-batch solver is one iteration, so not H4; H6 the lead; L-BFGS capped at
 1,918 steps by PETSc 3.25.6's evaluation default, its rerun a follow-up). **P0 closed
-2026-12-07** (`gates/P0.md`; D10; the proposal at draft 0.2). Next: CP1.3 and CP1.4 (both
-need only CP1.1), the L-BFGS rerun when GPU 0 is free, and CP1.5 (P0's tidy-up, the Mac).
+2026-12-07** (`gates/P0.md`; D10; the proposal at draft 0.2). CP1.5 done 2026-12-07 (one
+CSV-by-column reader in `runs/`, a run stopped mid-epoch reads, the layout checked across
+languages by a writer-made fixture; no output change; the Metal check of CP0.4b equal).
+Next: CP1.3 and CP1.4 (both need only CP1.1), and the L-BFGS rerun when GPU 0 is free.
 
 ## How to read this file
 
@@ -212,8 +214,8 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   verdict (best test metric within a factor 2 of the legend; the plateau statistic) beside
   CP1.1's four solvers. *Needs:* CP1.1. *Machines:* the Mac, then the VM.
 
-- [ ] **CP1.5 Tidy `runs/` and the shared layout (P0's gate, D10, Q4–Q5; the author,
-  2026-12-07).** No output changes. In `runs/`: one CSV-by-column reader in `runs/csv.rs`
+- [x] **CP1.5 Tidy `runs/` and the shared layout (P0's gate, D10, Q4–Q5; the author,
+  2026-12-07).** Done 2026-12-07: `docs/replication/tasks/CP1.5.md`. No output changes. In `runs/`: one CSV-by-column reader in `runs/csv.rs`
   (CP0.3's `read_columns` in `curve.rs` and `gn_steps::sum_passes` on it; the review's
   blocker B1), and `optional_config` used by `costs()` and `normalizers()`; `initial.json`
   in `artifacts()`; a trailing incomplete epoch of a shared-layout run (a `steps.csv` epoch

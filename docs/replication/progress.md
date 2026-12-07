@@ -227,3 +227,42 @@ template:
 - Existing outputs: not touched (docs only).
 - Follow-ups: CP1.5; the D6 email (the author); the L-BFGS rerun (CP1.1's); two flaky
   tests passed to their lanes (optimisers' and operators' progress logs, 2026-12-07).
+
+## 2026-12-07: CP1.5 Tidy `runs/` and the shared layout
+- Done: P0 gate's B1: one CSV-by-column reader, `runs/csv.rs::read_columns<T>`, under
+  `curve.rs` (a wrapper adding the file's path) and `gn_steps::sum_passes`; `costs()` and
+  `normalizers()` on `optional_config`. Finding 5: a shared-layout run stopped mid-epoch
+  reads to its last complete epoch (the epoch after the last `metrics.csv` row dropped;
+  other gaps still errors). Finding 2: `run_costs` warns on an unreadable `initial.json`.
+  `initial.json` in `artifacts()`. Finding 1: `tests/fixtures/replication/writer/`, made by
+  `burgers_fno.py`'s `RunWriter` and `Monitor` (`initial`, a stopped REF-like run), checked
+  byte for byte by pytest and read by `cargo test`. The roadmap's layout paragraph
+  corrected (our runs write no `steps.csv`; stopped runs; the fixture). Plan
+  `docs/replication/tasks/CP1.5.md`.
+- Tests: new `read_columns_by_name_with_empty_and_missing_fields_none`,
+  `artifacts_include_initial_json`, `a_trailing_incomplete_epoch_is_dropped`,
+  `reads_the_writers_fixture`, pytest `test_writer_fixture_is_current`. Existing `runs/`
+  tests unedited but one input: `epochs_must_match_between_metrics_and_steps`'s "extra"
+  case gains a row `3,1` (finding 5 makes the old input valid), its assertion unchanged
+  (agreed with the orchestrator).
+- Checks: ran fmt, the four clippy runs (with datagen), `cargo doc`, `cargo test` (566 +
+  integration), `cargo test --features datagen` (670 + integration), pytest (16 passed; a
+  uv environment with the docstring's pins; ruff format clean, ruff check's 18 findings the
+  same on `main` with ruff 0.17.6). Metal (Q5): `cargo test --features metal --test
+  gpu_parity` 9 of 9; a 2-epoch `train_burgers --features metal` on this branch and on
+  `fe90a72` (each with its own target directory): `metrics.csv` equal without
+  `epoch_time_s`, `model_cfg.json` and `data_cfg.json` identical, `train_cfg.json` differing
+  only by `"incremental": null` (operators CM1.7f, #223, after `fe90a72`), `costs.json`
+  equal but for commit and times. CP0.4b's pre-training evaluation changes nothing on Metal.
+- Decisions: none.
+- Review: plan review PASS (advisories: the wrapper now prefixes the path on every I/O
+  error, `normalizers()` reads y before x; the flaky L-BFGS test seen again, already with
+  the optimisers lane). Code quality APPROVE (nits fixed: the gap test's helper, doc
+  wrapping).
+- Existing outputs: unchanged: `fno_bit_identity` dumps `cmp`-equal to `main`'s (4 of 4,
+  separate target directories); CP0.3's table regenerated line for line; CP0.2's probe runs
+  read as in the gate report.
+- Follow-ups: notes for the next task that touches `runs/` (the code-quality review's F1–F3:
+  rows as `[Option<T>; N]`, one line-numbered error helper, one `InvalidData` helper;
+  `runs/mod.rs` at 937 lines), with the P0 review's findings 3 and 4 already in CP1.5's
+  roadmap line.
