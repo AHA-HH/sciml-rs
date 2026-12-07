@@ -485,10 +485,11 @@ pub struct Measured {
 /// SOAP: every step of the epochs `metrics.csv` holds (a budget may stop it), one forward
 /// and one backward each (D7). `training_time_s` leaves out a fresh run's pre-training
 /// evaluation, the `eval_time_s` of `initial.json` (replication CP0.4b; the author,
-/// 2026-12-04).
+/// 2026-12-04); if that file cannot be read, a warning, and the evaluation stays in
+/// (replication CP1.5).
 ///
 /// # Panics
-/// If `initial.json` cannot be read; if a Gauss–Newton run's `metrics.csv` or `gn_steps.csv` cannot be read, or it has no
+/// If a Gauss–Newton run's `metrics.csv` or `gn_steps.csv` cannot be read, or it has no
 /// `gn_steps.csv` and no Adam epochs; if a SOAP run's `metrics.csv` cannot be read; if an
 /// L-BFGS run's `lbfgs_steps.csv` is missing or cannot be read.
 pub fn run_costs(
@@ -535,7 +536,13 @@ pub fn run_costs(
     };
     // a resumed session evaluates nothing before training, and its checkpoint's time is the loop's
     let eval_time_s = match m.resumes {
-        0 => run.initial().expect("could not read initial.json"),
+        // its write only warns, so its read does too: costs.json is still written
+        0 => run.initial().unwrap_or_else(|e| {
+            eprintln!(
+                "warning: could not read initial.json ({e}); training_time_s includes the initial evaluation"
+            );
+            None
+        }),
         _ => None,
     }
     .and_then(|p| p.eval_time_s)
