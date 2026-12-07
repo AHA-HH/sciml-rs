@@ -243,9 +243,10 @@ def _read_csv(path):
         return list(csv.DictReader(f))
 
 
-def _fake_run(root, fraction, steps_per_epoch, n_steps):
-    """A run through `Monitor` with made-up solver values: what the PETSc monitor feeds it."""
-    writer = bf.RunWriter(root / 'fake', {'solver': 'fake'})
+def _fake_run(root, fraction, steps_per_epoch, n_steps, config=None, name='fake', stopped=False):
+    """A run through `Monitor` with made-up solver values: what the PETSc monitor feeds it;
+    `stopped`, killed after its last step (no `finish`)."""
+    writer = bf.RunWriter(root / name, config or {'solver': 'fake'})
     t = iter(float(k) for k in range(1000))
     evals = iter(
         {
@@ -278,8 +279,45 @@ def _fake_run(root, fraction, steps_per_epoch, n_steps):
             info={'nu': 0.9},
             log=log,
         )
-    monitor.finish(peak_bytes=3 * 2**20)
+    if stopped:
+        writer.close()
+    else:
+        monitor.finish(peak_bytes=3 * 2**20)
     return writer.path
+
+
+# Replication CP1.5 (P0 gate, finding 1): the layout across languages. A fixture this writer
+# makes, committed; `runs/curve.rs`'s `reads_the_writers_fixture` reads it in `cargo test`.
+WRITER_FIXTURE = REPO / 'tests' / 'fixtures' / 'replication' / 'writer'
+
+
+def _writer_fixture(root):
+    """REF-like (B/N 20/1000, 3 steps an epoch), `train_cfg.json` with `initial`, stopped
+    after 7 steps: epochs 0 and 1 complete, epoch 2 one step without its `metrics.csv` row
+    (a run killed mid-epoch, finding 5)."""
+    initial = {
+        'train_loss': 1.5,
+        'train_metric': 1.25,
+        'test_metric': 1.75,
+        'output_norm_ratio': 0.0,
+    }
+    config = {'solver': 'ref', 'seed': 42, 'initial': initial}
+    return _fake_run(root, 20 / 1000, 3, 7, config=config, name='writer', stopped=True)
+
+
+def regenerate_writer_fixture():
+    """Rewrites the committed fixture, after a change to the writer: from `tools/petscml/`,
+    `python -c 'import test_burgers_fno as t; t.regenerate_writer_fixture()'`."""
+    shutil.rmtree(WRITER_FIXTURE, ignore_errors=True)
+    _writer_fixture(WRITER_FIXTURE.parent)
+
+
+def test_writer_fixture_is_current(tmp_path):
+    made = _writer_fixture(tmp_path)
+    names = sorted(p.name for p in made.iterdir())
+    assert names == sorted(p.name for p in WRITER_FIXTURE.iterdir())
+    for name in names:
+        assert (made / name).read_bytes() == (WRITER_FIXTURE / name).read_bytes(), name
 
 
 def test_run_writer_columns_and_rows(tmp_path):

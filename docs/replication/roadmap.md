@@ -24,8 +24,10 @@ epoch of a full-batch solver is one iteration, so not H4; H6 the lead; L-BFGS ca
 10⁴ steps, best 7.11e-5 against the legend's 9.0e-5, no plateau; D3's verdict signed off
 2026-12-07 as the other three's. CP1.3 done 2026-12-07
 (`--init he`, a start at 2.97 like Fig. 1's: no plateau for TR-GN, LS-GN or L-BFGS, so H6
-not supported by this draw; the outputs never near zero, so H7 not tested). Next: CP1.4,
-CP1.5 (P0's tidy-up, the Mac), then CP1.2.
+not supported by this draw; the outputs never near zero, so H7 not tested). CP1.5 done
+2026-12-07 (one CSV-by-column reader in `runs/`, a run stopped mid-epoch reads, the layout
+checked across languages by a writer-made fixture; no output change; the Metal check of
+CP0.4b equal). Next: CP1.4, then CP1.2.
 
 ## How to read this file
 
@@ -48,7 +50,7 @@ CP1.5 (P0's tidy-up, the Mac), then CP1.2.
 - **Constraint 1** applies to every task: every existing output stays bit for bit
   identical (proposal §1.5). Python lives in `tools/petscml/`, outside the crate and CI,
   with its own GPL-3.0 licence file; the crate imports nothing from it.
-- **The shared run layout** (proposal §4, §8): every run, from either code base, is a run
+- **The shared run layout** (proposal §4, §8): every run of `tools/petscml/` is a run
   directory with `train_cfg.json` (solver and settings), `metrics.csv` (one row per epoch:
   epoch, train loss, test metric, time), `steps.csv` (one row per optimiser step, the
   columns of `gn_steps.csv` where they exist, plus `delta`, `nu`, `alpha`, `backtracks`,
@@ -61,8 +63,11 @@ CP1.5 (P0's tidy-up, the Mac), then CP1.2.
   needs `epoch` and `oracle_calls` (that step's), the other columns as listed above, empty
   where none; `costs.json` has `training_time_s`, `peak_gpu_memory` (`"<n> MiB"`),
   `oracle_calls`, `forward_passes`, `backward_passes`, `optimisation_steps`. A run with
-  `steps.csv` is read as this layout. Our runs' oracle calls follow CO1.3's rule (objective
-  evaluations not counted) until CP2.4 adds them (the author, 2026-12-03).
+  `steps.csv` is read as this layout; our runs write no `steps.csv` and are read from their
+  own files (`metrics.csv`, `gn_steps.csv`, `costs.json`, `initial.json`; `RunCurve`'s
+  docs), into the same four axes (corrected in CP1.5). Our runs' oracle calls follow
+  CO1.3's rule (objective evaluations not counted) until CP2.4 adds them (the author,
+  2026-12-03).
   **Additions (CP0.2, 2026-12-03; the reader ignores them):** `steps.csv` also has
   `objective_evals`, `gradient_evals` and `gn_products` (the step's raw counts in PETScML's
   log, before the weights and the batch fraction); `phi_before`, `phi_after` are their
@@ -72,6 +77,15 @@ CP1.5 (P0's tidy-up, the Mac), then CP1.2.
   the first step); `costs.json` has `seconds_per_step` (mean after the first step) and
   `first_step_s` (with JIT compilation). A row's oracle calls are those booked since the
   previous row, so the first includes the initial evaluation.
+  **Stopped runs (CP1.5, 2026-12-07):** the writer flushes a `steps.csv` row per step and a
+  `metrics.csv` row per epoch, so a run killed mid-epoch has steps for the epoch after its
+  last `metrics.csv` row; the reader drops that epoch's steps, and any other epoch missing
+  from either file is still an error. **Checked across languages (CP1.5):**
+  `tests/fixtures/replication/writer/` is made by the writer (`RunWriter`, `Monitor`;
+  `initial`, a stopped REF-like run); pytest regenerates it and compares it byte for byte
+  (`test_writer_fixture_is_current`), and `cargo test` reads it
+  (`reads_the_writers_fixture`). A change to the layout regenerates it
+  (`regenerate_writer_fixture()`).
 
 ## Decisions
 
@@ -213,8 +227,8 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   verdict (best test metric within a factor 2 of the legend; the plateau statistic) beside
   CP1.1's four solvers. *Needs:* CP1.1. *Machines:* the Mac, then the VM.
 
-- [ ] **CP1.5 Tidy `runs/` and the shared layout (P0's gate, D10, Q4–Q5; the author,
-  2026-12-07).** No output changes. In `runs/`: one CSV-by-column reader in `runs/csv.rs`
+- [x] **CP1.5 Tidy `runs/` and the shared layout (P0's gate, D10, Q4–Q5; the author,
+  2026-12-07).** Done 2026-12-07: `docs/replication/tasks/CP1.5.md`. No output changes. In `runs/`: one CSV-by-column reader in `runs/csv.rs`
   (CP0.3's `read_columns` in `curve.rs` and `gn_steps::sum_passes` on it; the review's
   blocker B1), and `optional_config` used by `costs()` and `normalizers()`; `initial.json`
   in `artifacts()`; a trailing incomplete epoch of a shared-layout run (a `steps.csv` epoch

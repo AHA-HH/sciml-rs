@@ -7,8 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::error::Error;
-use std::fs::File;
-use std::io::{self, BufRead, BufReader};
+use std::io;
 use std::path::Path;
 
 use burn::config::Config;
@@ -82,6 +81,8 @@ struct SharedTrainConfig {
 ///   not recorded), the metrics eq. 7;
 /// - `steps.csv`: one row per optimiser step, read by column name: `epoch` and
 ///   `oracle_calls` (the step's, by PETScML's rule) are needed, any other column is ignored;
+///   the steps of the epoch after the last `metrics.csv` row (a run stopped mid-epoch) are
+///   dropped;
 /// - `costs.json`: `training_time_s`, `peak_gpu_memory` (`"<n> MiB"`), `forward_passes`,
 ///   `backward_passes` (each optional), other keys ignored.
 ///
@@ -118,41 +119,10 @@ fn invalid(what: String) -> Box<dyn Error> {
     io::Error::new(io::ErrorKind::InvalidData, what).into()
 }
 
-/// Reads the columns `names` of a CSV with a header row, one `Vec` per row in `names`'
-/// order; an empty field is `None`.
+/// [`csv::read_columns`](super::csv::read_columns) as `f64`, its errors naming the file.
 fn read_columns(path: &Path, names: &[&str]) -> Result<Vec<Vec<Option<f64>>>, Box<dyn Error>> {
-    let mut lines = BufReader::new(File::open(path)?).lines();
-    let header = lines.next().transpose()?.unwrap_or_default();
-    let at = names
-        .iter()
-        .map(|n| {
-            header
-                .split(',')
-                .position(|c| c == *n)
-                .ok_or_else(|| invalid(format!("{}: line 1: no {n} column", path.display())))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut rows = Vec::new();
-    for (i, line) in lines.enumerate() {
-        let line = line?;
-        let fields: Vec<&str> = line.split(',').collect();
-        let row = at
-            .iter()
-            .zip(names)
-            .map(|(&k, n)| match fields.get(k).copied().unwrap_or("") {
-                "" => Ok(None),
-                x => x.parse().map(Some).map_err(|_| {
-                    invalid(format!(
-                        "{}: line {}: could not parse {n}",
-                        path.display(),
-                        i + 2
-                    ))
-                }),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        rows.push(row);
-    }
-    Ok(rows)
+    super::csv::read_columns(path, names)
+        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())).into())
 }
 
 /// `value` or an error naming the column and file.
@@ -179,10 +149,9 @@ impl RunDir {
     /// # Errors
     /// A missing or malformed file (`initial.json` and, for the shared layout,
     /// `train_cfg.json` only if present); an empty required field or an epoch that is not a
-    /// whole number; a shared run whose `steps.csv` and `metrics.csv` epochs differ; an
-    /// L-BFGS run; one of our
-    /// runs with Adam epochs but no `optimisation_steps` in `costs.json`, or an epoch
-    /// without `epoch_time_s`.
+    /// whole number; a shared run whose `steps.csv` and `metrics.csv` epochs differ, other
+    /// than by a trailing incomplete epoch; an L-BFGS run; one of our runs with Adam epochs
+    /// but no `optimisation_steps` in `costs.json`, or an epoch without `epoch_time_s`.
     pub fn curve(&self) -> Result<RunCurve, Box<dyn Error>> {
         let (mut curve, initial) = if self.path.join(STEPS_CSV).exists() {
             let cfg: Option<SharedTrainConfig> = self.optional_config(TRAIN_CFG)?;
@@ -246,6 +215,11 @@ impl RunDir {
                 loss: row[1],
                 test_metric: required(row[2], "test_metric", &path)?,
             });
+        }
+        // a run stopped mid-epoch: the epoch after the last row has steps but no row yet
+        let next = points.last().map_or(0, |p| p.epochs);
+        if per_epoch.last_key_value().is_some_and(|(&e, _)| e == next) {
+            per_epoch.pop_last();
         }
         if let Some(epoch) = per_epoch.keys().next() {
             return Err(invalid(format!(
@@ -490,9 +464,8 @@ mod tests {
         );
     }
 
-    /// The error of the shared fixture with `steps.csv` replaced, read in a scratch
-    /// directory.
-    fn shared_with_steps(tag: &str, steps: &str) -> String {
+    /// The shared fixture with `steps.csv` replaced, read in a scratch directory.
+    fn read_shared_with_steps(tag: &str, steps: &str) -> Result<RunCurve, String> {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/replication/shared");
         let dir = std::env::temp_dir().join(format!("sciml_rs_curve_{tag}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -501,9 +474,62 @@ mod tests {
             std::fs::copy(src.join(f), dir.join(f)).unwrap();
         }
         std::fs::write(dir.join(STEPS_CSV), steps).unwrap();
-        let err = RunDir::open(&dir).unwrap().curve().unwrap_err();
+        let curve = RunDir::open(&dir).unwrap().curve();
         let _ = std::fs::remove_dir_all(&dir);
-        err.to_string()
+        curve.map_err(|e| e.to_string())
+    }
+
+    /// The error of [`read_shared_with_steps`].
+    fn shared_with_steps(tag: &str, steps: &str) -> String {
+        read_shared_with_steps(tag, steps).unwrap_err()
+    }
+
+    // replication CP1.5 (P0 gate, finding 1): the layout as `burgers_fno.py`'s writer makes
+    // it (regenerated and compared byte for byte by `test_writer_fixture_is_current`): the
+    // initial point, epochs 0 and 1 of 3 steps at 0.28 oracle calls each, and epoch 2's one
+    // step, written before its metrics.csv row, dropped
+    #[test]
+    fn reads_the_writers_fixture() {
+        let c = fixture("writer");
+        let expected = [
+            initial(Some(1.5), 1.75),
+            point(0, 3, 0.84, 6.0, Some(1.0), 1.2),
+            point(1, 6, 1.68, 13.0, Some(0.5), 0.6),
+        ];
+        assert_eq!(c.points.len(), expected.len());
+        for (p, e) in c.points.iter().zip(&expected) {
+            assert_eq!((p.epochs, p.steps, p.loss), (e.epochs, e.steps, e.loss));
+            assert!((p.oracle_calls - e.oracle_calls).abs() < 1e-12, "{p:?}");
+            assert_eq!((p.time_s, p.test_metric), (e.time_s, e.test_metric));
+        }
+        assert_eq!(c.training_time_s, Some(13.0));
+        assert_eq!(c.peak_gpu_memory, None);
+        assert_eq!(c.passes, Some((78, 36)));
+    }
+
+    // replication CP1.5 (P0 gate, finding 5): a run stopped mid-epoch reads to its last
+    // complete epoch
+    #[test]
+    fn a_trailing_incomplete_epoch_is_dropped() {
+        let steps = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/replication/shared/steps.csv"),
+        )
+        .unwrap();
+        // a step of `epoch`, every other field 1
+        let row = |epoch: &str| {
+            let header = steps.lines().next().unwrap();
+            let fields: Vec<&str> = header
+                .split(',')
+                .map(|c| if c == "epoch" { epoch } else { "1" })
+                .collect();
+            format!("{steps}{}\n", fields.join(","))
+        };
+        let c = read_shared_with_steps("trailing", &row("2")).unwrap();
+        assert_eq!(c, fixture("shared"));
+        // only the epoch right after the last row: a later one is still an error
+        let gap = shared_with_steps("gap", &row("3"));
+        assert!(gap.ends_with("epoch 3 is not in metrics.csv"), "{gap}");
     }
 
     // a CP0.2 writer bug must not pass silently
@@ -511,7 +537,7 @@ mod tests {
     fn epochs_must_match_between_metrics_and_steps() {
         let missing = shared_with_steps("missing", "epoch,oracle_calls\n0,1\n");
         assert!(missing.ends_with("epoch 1 has no steps"), "{missing}");
-        let extra = shared_with_steps("extra", "epoch,oracle_calls\n0,1\n1,1\n2,1\n");
+        let extra = shared_with_steps("extra", "epoch,oracle_calls\n0,1\n1,1\n2,1\n3,1\n");
         assert!(extra.ends_with("epoch 2 is not in metrics.csv"), "{extra}");
         let frac = shared_with_steps("frac", "epoch,oracle_calls\n0.5,1\n");
         assert!(frac.ends_with("epoch 0.5 is not a whole number"), "{frac}");

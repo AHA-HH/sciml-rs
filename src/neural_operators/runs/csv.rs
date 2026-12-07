@@ -1,4 +1,5 @@
-//! `metrics.csv`: per-epoch training metrics, one row per epoch with a header row. Since
+//! `metrics.csv`: per-epoch training metrics, one row per epoch with a header row, and
+//! [`read_columns`], the reader by column name of every other CSV in `runs/`. Since
 //! Phase 5 T4 a sixth column, `epoch_time_s`, follows the original five; files written
 //! before it have five columns and still read, with `epoch_time_s` = `None`. In a
 //! Gauss–Newton run (Phase 10 T3) `current_lr` holds the damping λ, since Gauss–Newton
@@ -8,6 +9,7 @@ use super::EpochMetrics;
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
+use std::str::FromStr;
 
 /// Reads a metrics CSV written by [`append_metrics_row`] back into
 /// `EpochMetrics`: rows of five fields (before Phase 5 T4) or six; a missing or empty sixth
@@ -70,6 +72,49 @@ pub(super) fn append_metrics_row(path: impl AsRef<Path>, m: &EpochMetrics) -> io
         "{},{},{},{},{},{epoch_time}",
         m.epoch, m.train_mse, m.train_l2, m.test_l2, m.current_lr
     )
+}
+
+/// Reads the columns `names` of a CSV with a header row (`steps.csv`, `gn_steps.csv`,
+/// `lbfgs_steps.csv`, the shared layout's `metrics.csv`), one `Vec` per row in `names`'
+/// order; an empty or missing field is `None` (replication CP1.5: the one reader by column).
+///
+/// # Errors
+/// I/O errors, and [`io::ErrorKind::InvalidData`] naming the line for a header without one
+/// of `names` or a field that does not parse as `T`.
+pub(super) fn read_columns<T: FromStr>(
+    path: impl AsRef<Path>,
+    names: &[&str],
+) -> io::Result<Vec<Vec<Option<T>>>> {
+    let invalid = |what: String| io::Error::new(io::ErrorKind::InvalidData, what);
+    let mut lines = BufReader::new(File::open(path)?).lines();
+    let header = lines.next().transpose()?.unwrap_or_default();
+    let at = names
+        .iter()
+        .map(|n| {
+            header
+                .split(',')
+                .position(|c| c == *n)
+                .ok_or_else(|| invalid(format!("line 1: no {n} column")))
+        })
+        .collect::<io::Result<Vec<_>>>()?;
+    let mut rows = Vec::new();
+    for (i, line) in lines.enumerate() {
+        let line = line?;
+        let fields: Vec<&str> = line.split(',').collect();
+        let row = at
+            .iter()
+            .zip(names)
+            .map(|(&k, n)| match fields.get(k).copied().unwrap_or("") {
+                "" => Ok(None),
+                x => x
+                    .parse()
+                    .map(Some)
+                    .map_err(|_| invalid(format!("line {}: could not parse {n}", i + 2))),
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        rows.push(row);
+    }
+    Ok(rows)
 }
 
 /// Rewrites a CSV whose first column is the epoch (`metrics.csv`, `gn_steps.csv`),
@@ -201,6 +246,23 @@ mod tests {
         let err = truncate_metrics_csv(&path, 2).unwrap_err();
         std::fs::remove_file(&path).ok();
         assert_eq!(err.to_string(), "line 4: could not parse epoch");
+    }
+
+    // replication CP1.5: the one CSV-by-column reader
+    #[test]
+    fn read_columns_by_name_with_empty_and_missing_fields_none() {
+        let path =
+            std::env::temp_dir().join(format!("sciml_rs_read_columns_{}.csv", std::process::id()));
+        std::fs::write(&path, "a,b,c\n1,,3\n4,5\n6,x,7\n").unwrap();
+        let err = read_columns::<usize>(&path, &["c", "b"]).unwrap_err();
+        assert_eq!(err.to_string(), "line 4: could not parse b");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        std::fs::write(&path, "a,b,c\n1,,3\n4,5\n").unwrap();
+        let rows = read_columns::<f64>(&path, &["c", "b"]).unwrap();
+        let none = read_columns::<f64>(&path, &["d"]).unwrap_err();
+        std::fs::remove_file(&path).ok();
+        assert_eq!(rows, vec![vec![Some(3.0), None], vec![None, Some(5.0)]]);
+        assert_eq!(none.to_string(), "line 1: no d column");
     }
 
     #[test]
