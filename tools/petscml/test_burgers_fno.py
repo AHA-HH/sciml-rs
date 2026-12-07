@@ -362,6 +362,7 @@ def test_projection_norms():
     # CP2.1 (H7): the Frobenius norms of the projection's kernels, fc1 and fc2
     params = bf.init_params(42)
     norms = bf.projection_norms(params)
+    assert list(norms) == bf.PROJECTION_NORM_COLUMNS
     for name in ('fc1', 'fc2'):
         expected = np.linalg.norm(np.asarray(params[name]['kernel']))
         assert float(norms[f'{name}_weight_norm']) == pytest.approx(expected, rel=1e-12)
