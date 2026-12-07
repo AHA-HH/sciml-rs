@@ -1,6 +1,6 @@
 # PETScML replication roadmap
 
-The tasks of `docs/design/petscml-replication.md` (draft 0.1), Section 10, in the order they
+The tasks of `docs/design/petscml-replication.md` (draft 0.2), Section 10, in the order they
 are taken. The proposal is the full record: where a task's *Done when* and the proposal
 differ, the proposal wins. Progress is logged in `docs/replication/progress.md`; each task's
 plan is `docs/replication/tasks/<ID>.md`, written when it starts; each milestone's gate
@@ -19,10 +19,13 @@ point in `RunCurve` and `replication_plots`: CP0.2's runs now plateau from step 
 the dumps and a short run). CP1.1 done 2026-12-04 (REF, TR-GN, LS-GN at D5's caps: best
 test metric within a factor 2 of Fig. 1's legend, no plateau from our initialisation; an
 epoch of a full-batch solver is one iteration, so not H4; H6 the lead; L-BFGS capped at
-1,918 steps by PETSc 3.25.6's evaluation default, its rerun a follow-up). Next: P0's gate;
-CP1.3 and CP1.4 (both need only CP1.1), the L-BFGS rerun when GPU 0 is free. CP1.3's Mac
-part done 2026-12-04 (the survey; `--init he` starts at 2.973 at seed 42); its VM runs wait
-for the author's go.
+1,918 steps by PETSc 3.25.6's evaluation default). **P0 closed
+2026-12-07** (`gates/P0.md`; D10; the proposal at draft 0.2). The L-BFGS rerun 2026-12-07:
+10⁴ steps, best 7.11e-5 against the legend's 9.0e-5, no plateau; D3's verdict signed off
+2026-12-07 as the other three's. CP1.3 done 2026-12-07
+(`--init he`, a start at 2.97 like Fig. 1's: no plateau for TR-GN, LS-GN or L-BFGS, so H6
+not supported by this draw; the outputs never near zero, so H7 not tested). Next: CP1.4,
+CP1.5 (P0's tidy-up, the Mac), then CP1.2.
 
 ## How to read this file
 
@@ -83,14 +86,15 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP1.4, CP4.2 | signed off 2026-12-03: as recommended. Amended 2026-12-04 (the author): D3's acceptance also covers LS with the exact Hessian (LS-H, Fig. 1's cyan curve; CP1.4); TR with the exact Hessian is not added |
 | D4 | Seeds | P1 one shared initialisation; P2's ablations at that seed; the published setting at seeds 42–44 | – | CP1.1, CP2.1 | signed off 2026-12-03: as recommended |
 | D5 | Plateau thresholds and run caps | from the first step with test metric ≤ 1.1 to the first below 0.5; each run capped where its curve ends in their figure, or 24 h | – | CP0.3, CP1.1 | signed off 2026-12-03: as recommended |
-| D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended |
+| D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended. P0's gate, 2026-12-07 (the author): the email not sent yet, no reply; it also reports PETScML's packaging bug (CP0.1's subpackages without `__init__.py`), from the author's account |
 | D7 | Our Navier–Stokes Gauss–Newton batch | from a memory probe; full batch if it fits | CP4.4 | CP4.4 | signed off 2026-12-03: as recommended (the batch itself is CP4.4's to propose) |
 | D8 | VM priority | P1–P2 before optimisers CO1.4 | – | – | signed off 2026-12-03: as recommended |
 | D9 | CP0.2's model library | (design §13's drafting call: DM-Haiku) | CP0.1 | CP0.2 | signed off 2026-12-03: the FNO is a Flax (`flax.linen`) model, run through PETScML's `FlaxModel`, with DM-Haiku's default initialisation reproduced per layer; the parameter count stays asserted at 549,569 (reverses design §13's drafting call). On CP0.2's PR, signed off 2026-12-03: the spectral weights Li's U[0, 1/(c_in c_out)) per part (matches our crate, CONVENTIONS); GELU JAX's default (tanh approximation), recorded as an assumption about their code, to be asked in the D6 email to the authors |
+| D10 | P0's gate: corrections and questions (`gates/P0.md` §7) | C1–C3, Q1–Q5 as the report recommends | P0's gate | P0's close | signed off 2026-12-07 (the author), all as recommended: "C1 accept (Appendix A line, no new draft for R5's move to CP4.1). C2 accept (CP4.1's probe records CG iterations per step and projects the full-run cost). C3 accept: proposal draft 0.2 (D3's amendment in §6 and §12, CP1.3 and CP1.4 in §6, an Appendix A line; milestones unchanged). Q1: the D6 email has NOT been sent yet, no reply; record that. Q2: yes, the packaging bug goes to the authors with the D6 email (the author's account). Q3: pass each flaky test to its lane as a follow-up in that objective's progress log. Q4: add CP1.5 in full as you proposed. Q5: yes, inside CP1.5." |
 
 ## P0: Setup
 
-**Gate:** PETScML's library runs on the VM in f64 (GPU, or CPU recorded as the fallback);
+**Gate (closed 2026-12-07):** PETScML's library runs on the VM in f64 (GPU, or CPU recorded as the fallback);
 the Burgers driver reproduces §4.1.1's model (549,569 parameters) and writes the shared run
 layout for all four solvers; seconds per step measured for each; the plot and plateau
 example reads both code bases.
@@ -172,8 +176,11 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   without the 4,000-evaluation cap). Done 2026-12-04: `docs/replication/results/CP1.1.md`,
   ticked with L-BFGS capped at 1,918 of 10⁴ steps (the author, 2026-12-04: #220 merges
   now). Follow-up, a small PR of its own: the L-BFGS rerun to 10⁴ steps on GPU 0 (the
-  plan's "Pending runs"), which decides L-BFGS's D3 verdict.
-- [ ] **CP1.3 A start like Fig. 1's (H6; added on CP1.1's PR, the author, 2026-12-04; runs
+  plan's "Pending runs"), which decides L-BFGS's D3 verdict. Rerun 2026-12-07: best test
+  metric 7.11e-5 (legend 9.0e-5, within a factor 2), no plateau; D3's verdict signed off
+  2026-12-07 (the author): "accuracy reproduced; plateau not reproduced from our
+  initialisation", as the other three.
+- [x] **CP1.3 A start like Fig. 1's (H6; added on CP1.1's PR, the author, 2026-12-04; runs
   before CP1.2 and before P2).** CP1.1 starts at the zero predictor's level (test metric 1.026, ‖ŷ‖ / ‖y‖
   0.03) and shows no plateau; Fig. 1 starts at about 2.5, a large output. On the Mac, a
   forward-pass survey (no PETSc) of candidate initialisations (for example the spectral
@@ -186,7 +193,10 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   *Needs:* CP1.1. *Machines:* the Mac, then the VM. Mac part done 2026-12-04 (plan
   `docs/replication/tasks/CP1.3.md`, results `docs/replication/results/CP1.3.md`):
   `--init he` (Haiku `VarianceScaling(2.0)` on the dense kernels), test metric 2.973 at seed
-  42; the VM runs pending. Signed off 2026-12-07 (the author): `--init he` as CP1.3's start.
+  42. Signed off 2026-12-07 (the author): `--init he` as CP1.3's start. Done 2026-12-07
+  (the VM runs, GPU 1): no plateau from `he` for TR-GN, LS-GN or L-BFGS (D5: 1, 1, 3 steps);
+  H6 not supported by this draw; H7 not tested (the outputs shrink to the target's scale,
+  never near zero).
 - [ ] **CP1.2 The hybrid.** REF for k epochs, then TR-GN, LS-GN and L-BFGS from REF's
   weights, at the k values of Fig. 2 (read from the figure in the task's plan). Also the
   first test of H7: a plateau that disappears after a few REF epochs points to the
@@ -202,6 +212,27 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   CP1.2 and P2 do not wait for it. *Done when:* `docs/replication/results/CP1.4.md`: D3's
   verdict (best test metric within a factor 2 of the legend; the plateau statistic) beside
   CP1.1's four solvers. *Needs:* CP1.1. *Machines:* the Mac, then the VM.
+
+- [ ] **CP1.5 Tidy `runs/` and the shared layout (P0's gate, D10, Q4–Q5; the author,
+  2026-12-07).** No output changes. In `runs/`: one CSV-by-column reader in `runs/csv.rs`
+  (CP0.3's `read_columns` in `curve.rs` and `gn_steps::sum_passes` on it; the review's
+  blocker B1), and `optional_config` used by `costs()` and `normalizers()`; `initial.json`
+  in `artifacts()`; a trailing incomplete epoch of a shared-layout run (a `steps.csv` epoch
+  with no `metrics.csv` row) dropped rather than refused, gaps in the middle still an
+  error. In `examples/train/common.rs`: an unreadable `initial.json` warns in `run_costs`
+  instead of panicking before `costs.json` is written. The layout checked across languages:
+  a fixture written by `burgers_fno.py`'s writer (with `initial`), committed under
+  `tests/fixtures/replication/`, checked byte for byte by pytest and read by a Rust test in
+  CI. This file's layout paragraph corrected (our runs write no `steps.csv`). A Metal check
+  of CP0.4b: a 2-epoch `train_burgers --features metal` run against `fe90a72`'s, and
+  `cargo test --features metal --test gpu_parity`. Notes, not work: the layout told apart
+  only by `steps.csv` (a `RunDir::layout()` or a `"layout"` key), our steps per epoch
+  derived twice (`common.rs`, `curve.rs`), `runs/mod.rs` near 1,000 lines; for the next
+  task that touches them (the review,
+  `docs/code-quality/thermo-nuclear-review-2026-12-07-replication-P0-gate.md`, git-ignored).
+  *Done when:* the tests above, the existing `runs/` tests unchanged and passing;
+  constraint 1 by the `fno_bit_identity` dumps and CP0.3's table regenerated byte for
+  byte; the Metal check reported. *Needs:* P0's gate. *Machines:* the Mac.
 
 ## P2: The plateau
 
@@ -264,7 +295,9 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   navier_stokes_fno.py`: 1,000 train and 200 test pairs, 64 × 64, 10 steps in and 40 out,
   Li et al.'s `fourier_3d.py` model through PETScML's PyTorch backend, parameter count
   asserted at 6,558,537, REF at batch 10, the shared run layout. *Done when:* 5 steps of
-  each solver on the VM; seconds per step and memory recorded. *Needs:* CP0.2, P2's gate.
+  each solver on the VM; seconds per step and memory recorded, with CG iterations per step
+  for TR-GN and LS-GN and their full-run cost projected from CG's growth (a 10-step probe
+  understated a Burgers Gauss–Newton step 4–5×; P0's gate, C2, the author, 2026-12-07). *Needs:* CP0.2, P2's gate.
   *Machines:* the VM.
 - [ ] **CP4.2 Navier–Stokes in their code.** The four solvers at the published setting, to
   the end of their curves in Fig. 3 (REF about 500 epochs, TR-GN about 150, LS-GN about 200,
