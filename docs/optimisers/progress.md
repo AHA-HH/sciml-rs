@@ -559,3 +559,10 @@ template:
 - Adam, Gauss–Newton, L-BFGS: unchanged bit for bit: `tests/fno_bit_identity.rs`'s four
   release dumps equal on `3485606` (main) and the branch.
 - Follow-ups: none.
+
+## 2026-12-07: Follow-up from replication's P0 gate (flaky test)
+- `training::lbfgs::tests::strong_wolfe_converges_on_a_small_problem` (CO2.1) failed once
+  in `cargo test` while a release build ran in parallel (replication CP0.4a, 2026-12-04);
+  it passed alone three times and in the rerun. Cause not checked. Passed to this objective
+  by the author's sign-off of replication's P0 gate (D10, Q3, 2026-12-07), for the next
+  task that touches `training/lbfgs`.
