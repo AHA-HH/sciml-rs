@@ -1,18 +1,19 @@
 //! Library CM1.7e: Burn 0.23.0-pre.2's f16 and bf16 on the FNO's operations, each against
 //! the same operation in f32 on the same inputs, on whichever device the features select
-//! (`Device::default()`: cuda > metal > flex). The "half" side casts the f32 inputs and
-//! parameters (`Tensor::cast`) on an f32 device, as a precision option of the FNO's blocks
-//! would. Prints a Markdown table; the error is D3's max |a − e| / max |e| over the tensor.
-//! F32 as the "half" dtype is the harness's control (every error 0). See `../REPORT.md`.
+//! (`Device::default()`: cuda > metal > flex). Prints Markdown tables; the error is D3's
+//! max |a − e| / max |e| over the tensor. F32 as the "half" dtype is the harness's control.
+//! Three parts (see `../REPORT.md`): operations cast on an f32 device; 2.0.0's spectral
+//! layer in 1D written out; the whole FNO in a child process whose device's default float
+//! dtype is the half one (`Device::configure` works once per process).
 
 use std::{
-    panic::{AssertUnwindSafe, catch_unwind},
+    panic::{self, AssertUnwindSafe},
     path::Path,
 };
 
 use burn::{
-    module::{ModuleMapper, ModuleVisitor, Param, ParamId},
-    optim::{AdamConfig, GradientsParams},
+    module::{ModuleMapper, ModuleVisitor, Param},
+    optim::{GradientsParams, SgdConfig},
     prelude::*,
     tensor::{DType, Distribution, FloatDType, signal},
 };
@@ -30,11 +31,12 @@ impl ModuleMapper for Cast {
     }
 }
 
-/// Every float parameter's values, in visiting order, and its id.
-struct Values(Vec<(ParamId, Vec<f64>)>);
+/// Every float parameter's values, in visiting order, and the dtype of the last one.
+struct Values(Vec<Vec<f64>>, Option<DType>);
 impl ModuleVisitor for Values {
     fn visit_float<const D: usize>(&mut self, p: &Param<Tensor<D>>) {
-        self.0.push((p.id, host(p.val())));
+        self.1 = Some(p.val().dtype());
+        self.0.push(host(p.val()));
     }
 }
 
@@ -47,8 +49,40 @@ impl ModuleVisitor for Grads<'_> {
     }
 }
 
+/// Registers the next stored gradient, uploaded in f32 and divided by `scale`, under each
+/// visited parameter's id.
+struct Register<'a>(
+    &'a mut GradientsParams,
+    std::vec::IntoIter<Vec<f64>>,
+    Device,
+    f64,
+);
+impl ModuleVisitor for Register<'_> {
+    fn visit_float<const D: usize>(&mut self, p: &Param<Tensor<D>>) {
+        let g = self.1.next().expect("a gradient");
+        let t = upload(g, p.val().dims(), &self.2);
+        self.0.register(p.id, t.div_scalar(self.3));
+    }
+}
+
+/// Replaces every float parameter, in visiting order, by the next stored vector in `dt`, as
+/// a fresh leaf (tracked on an autodiff device).
+struct Load<'a>(std::slice::Iter<'a, Vec<f64>>, FloatDType, Device);
+impl ModuleMapper for Load<'_> {
+    fn map_float<const D: usize>(&mut self, p: Param<Tensor<D>>) -> Param<Tensor<D>> {
+        let (v, dt) = (self.0.next().expect("a stored parameter").clone(), self.1);
+        p.map(|t| upload(v, t.dims(), &self.2).cast(dt).require_grad())
+    }
+}
+
 fn host<const D: usize>(t: Tensor<D>) -> Vec<f64> {
     t.cast(FloatDType::F32).into_data().iter::<f64>().collect()
+}
+
+/// `v` as an f32 tensor, whatever the device's default float dtype.
+fn upload<const D: usize>(v: Vec<f64>, shape: [usize; D], dev: &Device) -> Tensor<D> {
+    let v: Vec<f32> = v.into_iter().map(|x| x as f32).collect();
+    Tensor::from_data(TensorData::new(v, shape), (dev, DType::F32))
 }
 
 /// D3's error: max |a − e| / max |e|; NaN if a holds a NaN, inf if the lengths differ.
@@ -56,24 +90,45 @@ fn d3(a: &[f64], e: &[f64]) -> f64 {
     if a.len() != e.len() {
         return f64::INFINITY;
     }
+    if a.iter().any(|x| x.is_nan()) {
+        return f64::NAN;
+    }
     let num = a
         .iter()
         .zip(e)
         .map(|(x, y)| (x - y).abs())
         .fold(0.0, f64::max);
-    if a.iter().any(|x| x.is_nan()) {
-        return f64::NAN;
-    }
     num / e.iter().map(|y| y.abs()).fold(0.0, f64::max)
 }
 
-fn cat(a: Vec<f64>, b: Vec<f64>) -> Vec<f64> {
-    [a, b].concat()
+fn max_abs(v: &[f64]) -> f64 {
+    v.iter().fold(0.0, |m, x| m.max(x.abs()))
 }
 
-/// Runs one probe and prints its row: the error and the result's dtype, or the panic.
+/// A probe's result: the half tensor `h` against the f32 one `e`, and `h`'s dtype.
+fn score<const D: usize>(h: Tensor<D>, e: Tensor<D>) -> (f64, DType) {
+    let out = h.dtype();
+    (d3(&host(h), &host(e)), out)
+}
+
+/// [`score`] of a complex pair `(re, im)`.
+fn score_pair<const D: usize>(
+    h: (Tensor<D>, Tensor<D>),
+    e: (Tensor<D>, Tensor<D>),
+) -> (f64, DType) {
+    let out = h.0.dtype();
+    let flat = |(re, im): (Tensor<D>, Tensor<D>)| [host(re), host(im)].concat();
+    (d3(&flat(h), &flat(e)), out)
+}
+
+/// Runs one probe and prints its row: the error and the result's dtype, or the panic (the
+/// panic hook silenced for the probe only, so the harness's own panics still print).
 fn probe(name: &str, dt: FloatDType, f: impl FnOnce() -> (f64, DType)) {
-    let cell = match catch_unwind(AssertUnwindSafe(f)) {
+    let hook = panic::take_hook();
+    panic::set_hook(Box::new(|_| {}));
+    let result = panic::catch_unwind(AssertUnwindSafe(f));
+    panic::set_hook(hook);
+    let cell = match result {
         Ok((e, out)) => format!("{e:.2e} | {out:?}"),
         Err(p) => {
             let msg = p
@@ -101,72 +156,43 @@ fn fno_config() -> FNOConfig {
 fn ops(dt: FloatDType, dev: &Device) {
     probe("matmul 64×96·96×48", dt, || {
         let (a, b) = (normal([64, 96], dev), normal([96, 48], dev));
-        let e = a.clone().matmul(b.clone());
-        let h = a.cast(dt).matmul(b.cast(dt));
-        {
-            let out = h.dtype();
-            (d3(&host(h), &host(e)), out)
-        }
+        score(a.clone().cast(dt).matmul(b.clone().cast(dt)), a.matmul(b))
     });
     for n in [64, 65] {
         probe(&format!("rfft n={n}"), dt, || {
             let x = normal([4, 8, n], dev);
-            let (er, ei) = signal::rfft(x.clone(), 2, Some(n));
-            let (hr, hi) = signal::rfft(x.cast(dt), 2, Some(n));
-            let out = hr.dtype();
-            (d3(&cat(host(hr), host(hi)), &cat(host(er), host(ei))), out)
+            let h = signal::rfft(x.clone().cast(dt), 2, Some(n));
+            score_pair(h, signal::rfft(x, 2, Some(n)))
         });
         probe(&format!("irfft n={n}"), dt, || {
             let (re, im) = signal::rfft(normal([4, 8, n], dev), 2, Some(n));
-            let e = signal::irfft(re.clone(), im.clone(), 2, Some(n));
-            let h = signal::irfft(re.cast(dt), im.cast(dt), 2, Some(n));
-            {
-                let out = h.dtype();
-                (d3(&host(h), &host(e)), out)
-            }
+            let h = signal::irfft(re.clone().cast(dt), im.clone().cast(dt), 2, Some(n));
+            score(h, signal::irfft(re, im, 2, Some(n)))
         });
         probe(&format!("cfft n={n}"), dt, || {
             let (re, im) = (normal([4, 8, n], dev), normal([4, 8, n], dev));
-            let (er, ei) = signal::cfft(re.clone(), im.clone(), 2, Some(n));
-            let (hr, hi) = signal::cfft(re.cast(dt), im.cast(dt), 2, Some(n));
-            let out = hr.dtype();
-            (d3(&cat(host(hr), host(hi)), &cat(host(er), host(ei))), out)
+            let h = signal::cfft(re.clone().cast(dt), im.clone().cast(dt), 2, Some(n));
+            score_pair(h, signal::cfft(re, im, 2, Some(n)))
         });
     }
     probe("SpectralConv 2D 8→8, modes 6×6, 32²", dt, || {
         let sc = SpectralConv::<4>::new(dev, 8, 8, &[6, 6]);
         let x = normal([2, 8, 32, 32], dev);
         let e = sc.forward(x.clone());
-        let h = sc.map(&mut Cast(dt)).forward(x.cast(dt));
-        {
-            let out = h.dtype();
-            (d3(&host(h), &host(e)), out)
-        }
+        score(sc.map(&mut Cast(dt)).forward(x.cast(dt)), e)
     });
-    probe(
-        "FNO 2D forward (16 ch, 4 layers, 8×8 modes, 32²)",
-        dt,
-        || {
-            let m: FNO<4> = fno_config().init(dev);
-            let x = normal([4, 32, 32, 1], dev);
-            let e = m.forward(x.clone());
-            let h = m.map(&mut Cast(dt)).forward(x.cast(dt));
-            {
-                let out = h.dtype();
-                (d3(&host(h), &host(e)), out)
-            }
-        },
-    );
-    probe("FNO 2D forward at 64² (n=65: s=64)", dt, || {
-        let m: FNO<4> = fno_config().init(dev);
-        let x = normal([4, 64, 64, 1], dev);
-        let e = m.forward(x.clone());
-        let h = m.map(&mut Cast(dt)).forward(x.cast(dt));
-        {
-            let out = h.dtype();
-            (d3(&host(h), &host(e)), out)
-        }
-    });
+    for s in [32, 64] {
+        probe(
+            &format!("FNO 2D forward (16 ch, 4 layers, 8×8 modes), {s}²"),
+            dt,
+            || {
+                let m: FNO<4> = fno_config().init(dev);
+                let x = normal([4, s, s, 1], dev);
+                let e = m.forward(x.clone());
+                score(m.map(&mut Cast(dt)).forward(x.cast(dt)), e)
+            },
+        );
+    }
 }
 
 /// Where a 1D spectral layer runs in `dt`: 2.0.0's `half` (everything), its `mixed` (all
@@ -215,12 +241,8 @@ fn block_1d(
     if irfft_half {
         signal::irfft(or, oi, 2, Some(n)).cast(FloatDType::F32)
     } else {
-        signal::irfft(
-            or.cast(FloatDType::F32),
-            oi.cast(FloatDType::F32),
-            2,
-            Some(n),
-        )
+        let f32 = FloatDType::F32;
+        signal::irfft(or.cast(f32), oi.cast(f32), 2, Some(n))
     }
 }
 
@@ -229,30 +251,26 @@ fn block_1d(
 fn blocks_1d(dt: FloatDType, dev: &Device) {
     let [b, c, n] = B1;
     let sc = SpectralConv::<3>::new(dev, c, c, &[K1]);
-    let mut w = Values(Vec::new());
+    let mut w = Values(Vec::new(), None);
     sc.visit(&mut w); // weights_re[0], weights_im[0]: [in, out, k]
+    let (w_re, w_im) = (&w.0[0], &w.0[1]);
     let x = normal([b, c, n], dev);
-    let e = host(sc.forward(x.clone()));
+    let e = sc.forward(x.clone());
     let ad = dev.clone().autodiff();
-    let leaf = |v: &Vec<f64>| upload(v.clone(), [c, c, K1], &ad).require_grad();
     let grads = |dt, rh, ih| {
-        let (wr, wi) = (leaf(&w.0[0].1), leaf(&w.0[1].1));
+        let leaf = |v: &Vec<f64>| upload(v.clone(), [c, c, K1], &ad).require_grad();
+        let (wr, wi) = (leaf(w_re), leaf(w_im));
         let x = upload(host(x.clone()), B1, &ad);
         let g = block_1d(x, wr.clone(), wi.clone(), dt, rh, ih)
             .square()
             .sum()
             .backward();
-        cat(host(wr.grad(&g).unwrap()), host(wi.grad(&g).unwrap()))
+        [host(wr.grad(&g).unwrap()), host(wi.grad(&g).unwrap())].concat()
     };
     for (name, rh, ih) in BLOCKS {
         probe(&format!("{name}: SpectralConv 1D forward"), dt, || {
-            let (wr, wi) = (
-                upload(w.0[0].1.clone(), [c, c, K1], dev),
-                upload(w.0[1].1.clone(), [c, c, K1], dev),
-            );
-            let h = block_1d(x.clone(), wr, wi, dt, rh, ih);
-            let out = h.dtype();
-            (d3(&host(h), &e), out)
+            let w = |v: &Vec<f64>| upload(v.clone(), [c, c, K1], dev);
+            score(block_1d(x.clone(), w(w_re), w(w_im), dt, rh, ih), e.clone())
         });
         probe(
             &format!("{name}: SpectralConv 1D weight gradients"),
@@ -280,26 +298,15 @@ fn gradients(
     (g.1, gp)
 }
 
-fn values(m: &FNO<4>) -> Vec<Vec<f64>> {
-    let mut v = Values(Vec::new());
+fn values(m: &FNO<4>) -> Values {
+    let mut v = Values(Vec::new(), None);
     m.visit(&mut v);
-    v.0.into_iter().map(|(_, v)| v).collect()
+    v
 }
 
 /// The training loss of `m` on `(x, y)`.
 fn loss(m: &FNO<4>, x: Tensor<4>, y: Tensor<4>) -> f64 {
     host((m.forward(x) - y).square().mean())[0]
-}
-
-/// Replaces every float parameter, in visiting order, by the next stored vector in `dt`, on
-/// the (autodiff) device.
-struct Load<'a>(std::slice::Iter<'a, Vec<f64>>, FloatDType, Device);
-impl ModuleMapper for Load<'_> {
-    fn map_float<const D: usize>(&mut self, p: Param<Tensor<D>>) -> Param<Tensor<D>> {
-        let (v, dt) = (self.0.next().expect("a stored parameter").clone(), self.1);
-        // A fresh leaf: tracked by autodiff on an autodiff device.
-        p.map(|t| upload(v, t.dims(), &self.2).cast(dt).require_grad())
-    }
 }
 
 /// The FNO with the weights `w` in `dt` on the autodiff device `ad`.
@@ -308,9 +315,10 @@ fn load(dt: FloatDType, w: &[Vec<f64>], ad: &Device) -> FNO<4> {
     m.map(&mut Load(w.iter(), dt, ad.clone()))
 }
 
-fn upload<const D: usize>(v: Vec<f64>, shape: [usize; D], dev: &Device) -> Tensor<D> {
-    let v: Vec<f32> = v.into_iter().map(|x| x as f32).collect();
-    Tensor::from_data(TensorData::new(v, shape), dev)
+/// θ₁ − θ₀ over every parameter, concatenated.
+fn update(before: &[Vec<f64>], after: &[Vec<f64>]) -> Vec<f64> {
+    let (b, a) = (before.concat(), after.concat());
+    b.iter().zip(&a).map(|(b, a)| a - b).collect()
 }
 
 /// Little-endian: the vector count, then each vector's length and values.
@@ -336,16 +344,23 @@ fn read(path: &Path) -> Vec<Vec<f64>> {
         .collect()
 }
 
-const LR: f64 = 1e-3;
+/// Plain SGD (θ − lr·g, linear in the gradient, so its step shows the gradient's error;
+/// Adam's first step is close to lr·sign(g) and would hide it).
+const LR: f64 = 0.1;
 const S: [usize; 4] = [4, 32, 32, 1];
 const S64: [usize; 4] = [4, 64, 64, 1];
-/// The training-step arms: name, and the loss scale of the autocast arms (`None`: weights
-/// and Adam's moments in half). 2.0.0's `Trainer(mixed_precision=True)` is autocast without
-/// a scale; 2^10 is a static scale in the manner of torch's `GradScaler`.
+/// The training-step arms: name, and the loss scale of the autocast arms (`None`: the
+/// weights in half). 2.0.0's `Trainer(mixed_precision=True)` is autocast without a scale;
+/// 2^10 is a static scale in the manner of torch's `GradScaler`.
 const ARMS: [(&str, Option<f64>); 3] = [
-    ("all half (weights and moments half)", None),
+    ("all half (weights half)", None),
     ("autocast (half fwd/bwd, f32 master)", Some(1.0)),
     ("autocast, loss scale 2^10", Some(1024.0)),
+];
+const DTYPES: [(&str, FloatDType); 3] = [
+    ("f32", FloatDType::F32),
+    ("f16", FloatDType::F16),
+    ("bf16", FloatDType::BF16),
 ];
 
 /// What the f32 parent computes and its half children compare against.
@@ -365,7 +380,7 @@ impl Reference {
         let (grads, _) = gradients(&m, x.clone(), y.clone(), 1.0);
         let data = [host(x), host(y), out, host(x64), out64];
         Self {
-            weights: values(&m),
+            weights: values(&m).0,
             grads,
             data,
         }
@@ -407,83 +422,72 @@ fn whole_model(dt: FloatDType, path: &Path, dev: &Device) {
         });
     }
     let (x, y) = (input(x, S), input(y, S));
+    let mut worst = None;
     probe("FNO backward: every gradient", dt, || {
         let (g, _) = gradients(&load(dt, &r.weights, &ad), x.clone(), y.clone(), 1.0);
         let missing = g.iter().filter(|g| g.is_empty()).count();
         assert!(missing == 0, "{missing} parameters without a gradient");
+        // The worst parameter, a NaN error counted worst.
+        let errs = g.iter().zip(&r.grads).map(|(a, e)| d3(a, e));
+        let rank = |e: f64| if e.is_nan() { f64::INFINITY } else { e };
+        let (i, e) = errs
+            .enumerate()
+            .max_by(|a, b| rank(a.1).total_cmp(&rank(b.1)))
+            .unwrap();
+        worst = Some((i, e, max_abs(&g[i])));
         (d3(&g.concat(), &r.grads.concat()), dt.into())
     });
-    let worst = std::cell::Cell::new(None);
-    probe("FNO backward: worst parameter", dt, || {
-        let (g, _) = gradients(&load(dt, &r.weights, &ad), x.clone(), y.clone(), 1.0);
-        let (i, e) = g
-            .iter()
-            .zip(&r.grads)
-            .map(|(a, e)| d3(a, e))
-            .enumerate()
-            .fold((0, 0.0), |m, (i, e)| if e > m.1 { (i, e) } else { m });
-        worst.set(Some(i));
-        (e, dt.into())
-    });
-    if let Some(i) = worst.get() {
+    if let Some((i, e, half_max)) = worst {
         let g = &r.grads[i];
-        let max = g.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
         println!(
-            "| (its index {i} of {}, {} values, f32 max abs gradient {max:.1e}) | {dt:?} | – | – |",
+            "| worst: parameter {i} of {} ({} values; max abs gradient f32 {:.1e}, half {half_max:.1e}) | {dt:?} | {e:.2e} | {dt:?} |",
             r.grads.len(),
-            g.len()
+            g.len(),
+            max_abs(g),
         );
     }
     for (k, (name, scale)) in ARMS.into_iter().enumerate() {
-        probe(&format!("one Adam step, {name}: runs"), dt, || {
-            let h = load(dt, &r.weights, &ad);
-            let theta1 = match scale {
-                None => {
-                    let (_, gp) = gradients(&h, x.clone(), y.clone(), 1.0);
-                    values(&AdamConfig::new().init().step(LR, h, gp))
-                }
-                Some(scale) => {
-                    let (g, _) = gradients(&h, x.clone(), y.clone(), scale);
-                    let master = load(FloatDType::F32, &r.weights, &ad);
-                    // The half gradients, unscaled in f32, on the master's parameter ids.
-                    struct Reg<'a>(
-                        &'a mut GradientsParams,
-                        std::vec::IntoIter<Vec<f64>>,
-                        Device,
-                        f64,
-                    );
-                    impl ModuleVisitor for Reg<'_> {
-                        fn visit_float<const D: usize>(&mut self, p: &Param<Tensor<D>>) {
-                            let g = self.1.next().expect("a gradient");
-                            let t = upload(g, p.val().dims(), &self.2).cast(FloatDType::F32);
-                            self.0.register(p.id, t.div_scalar(self.3));
-                        }
+        probe(
+            &format!("one SGD step, {name}: θ₁ − θ₀ vs f32's"),
+            dt,
+            || {
+                let h = load(dt, &r.weights, &ad);
+                let (theta1, out) = match scale {
+                    None => {
+                        let (_, gp) = gradients(&h, x.clone(), y.clone(), 1.0);
+                        let v = values(&SgdConfig::new().init().step(LR, h, gp));
+                        (v.0, v.1.unwrap())
                     }
-                    let mut gp = GradientsParams::new();
-                    master.visit(&mut Reg(&mut gp, g.into_iter(), dev.clone(), scale));
-                    values(&AdamConfig::new().init().step(LR, master, gp))
-                }
-            };
-            let nan = theta1.iter().flatten().filter(|v| !v.is_finite()).count();
-            save(&path.with_extension(k.to_string()), &theta1);
-            (
-                nan as f64,
-                if scale.is_some() {
-                    DType::F32
-                } else {
-                    dt.into()
-                },
-            )
-        });
+                    Some(scale) => {
+                        let (g, _) = gradients(&h, x.clone(), y.clone(), scale);
+                        let master = load(FloatDType::F32, &r.weights, &ad);
+                        let m0 = values(&master);
+                        assert!(
+                            d3(&m0.0.concat(), &r.weights.concat()) == 0.0,
+                            "the master weights are not f32's"
+                        );
+                        let mut gp = GradientsParams::new();
+                        let reg = &mut Register(&mut gp, g.into_iter(), dev.clone(), scale);
+                        master.visit(reg);
+                        let v = values(&SgdConfig::new().init().step(LR, master, gp));
+                        (v.0, v.1.unwrap())
+                    }
+                };
+                let bad = theta1.iter().flatten().filter(|v| !v.is_finite()).count();
+                assert!(bad == 0, "{bad} non-finite parameters after the step");
+                save(&path.with_extension(k.to_string()), &theta1);
+                let e: Vec<f64> = r.grads.concat().iter().map(|g| -LR * g).collect();
+                (d3(&update(&r.weights, &theta1), &e), out)
+            },
+        );
     }
 }
 
 /// The parent's rows for one child: each arm's one-step loss decrease, evaluated in f32,
-/// against f32's own step.
-fn steps(dt: &str, path: &Path, r: &Reference, ad: &Device, f32_decrease: f64) {
+/// against f32's own step from the loss `l0`.
+fn steps(dt: &str, path: &Path, r: &Reference, ad: &Device, l0: f64, f32_decrease: f64) {
     let [x, y, ..] = &r.data;
     let (x, y) = (upload(x.clone(), S, ad), upload(y.clone(), S, ad));
-    let l0 = loss(&load(FloatDType::F32, &r.weights, ad), x.clone(), y.clone());
     for (k, (name, _)) in ARMS.into_iter().enumerate() {
         let file = path.with_extension(k.to_string());
         if let Ok(true) = file.try_exists() {
@@ -493,23 +497,21 @@ fn steps(dt: &str, path: &Path, r: &Reference, ad: &Device, f32_decrease: f64) {
                 y.clone(),
             );
             let err = ((l0 - l1 - f32_decrease) / f32_decrease).abs();
-            println!("| one Adam step, {name}: loss decrease (f32 eval) | {dt} | {err:.2e} | – |");
+            println!("| one SGD step, {name}: loss decrease (f32 eval) | {dt} | {err:.2e} | – |");
             let _ = std::fs::remove_file(file);
         }
     }
 }
 
 fn main() {
-    std::panic::set_hook(Box::new(|_| {}));
     let args: Vec<String> = std::env::args().collect();
     let mut dev = Device::default();
     if let [_, flag, dt, path] = &args[..] {
         assert_eq!(flag, "--child");
-        let dt = match dt.as_str() {
-            "f16" => FloatDType::F16,
-            "bf16" => FloatDType::BF16,
-            _ => FloatDType::F32,
-        };
+        let (_, dt) = DTYPES
+            .into_iter()
+            .find(|(name, _)| name == dt)
+            .unwrap_or_else(|| panic!("unknown dtype {dt}"));
         dev.configure(dt).expect("a half default float dtype");
         whole_model(dt, path.as_ref(), &dev);
         return;
@@ -519,7 +521,7 @@ fn main() {
     println!("Operations, inputs and parameters cast on an f32 device:\n");
     println!("| probe | dtype | D3 error vs f32 | result dtype |");
     println!("|---|---|---|---|");
-    for dt in [FloatDType::F32, FloatDType::F16, FloatDType::BF16] {
+    for (_, dt) in DTYPES {
         ops(dt, &dev);
         blocks_1d(dt, &dev);
     }
@@ -533,13 +535,12 @@ fn main() {
     let m = load(FloatDType::F32, &r.weights, &ad);
     let (_, gp) = gradients(&m, x.clone(), y.clone(), 1.0);
     let l0 = loss(&m, x.clone(), y.clone());
-    let f32_decrease = l0 - loss(&AdamConfig::new().init().step(LR, m, gp), x, y);
+    let f32_decrease = l0 - loss(&SgdConfig::new().init().step(LR, m, gp), x, y);
     println!("\nThe whole FNO on a device whose default float dtype is the half one");
-    println!("(f32's one-step loss decrease: {f32_decrease:.3e} from {l0:.4}; a \"runs\" row's");
-    println!("value is the count of non-finite parameters after the step):\n");
+    println!("(f32's one-step loss decrease: {f32_decrease:.3e} from {l0:.4}, SGD lr {LR}):\n");
     println!("| probe | dtype | D3 error vs f32 | result dtype |");
     println!("|---|---|---|---|");
-    for dt in ["f32", "f16", "bf16"] {
+    for (dt, _) in DTYPES {
         let exe = std::env::current_exe().expect("this binary");
         let status = std::process::Command::new(exe)
             .args(["--child", dt, path.to_str().unwrap()])
@@ -548,7 +549,7 @@ fn main() {
         if !status.success() {
             println!("| child {dt} | – | exited {status} | – |");
         }
-        steps(dt, &path, &r, &ad, f32_decrease);
+        steps(dt, &path, &r, &ad, l0, f32_decrease);
     }
     let _ = std::fs::remove_file(&path);
 }

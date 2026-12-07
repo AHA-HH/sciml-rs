@@ -14,6 +14,9 @@ import torch
 from neuralop.models import FNO
 from neuralop.layers.spectral_convolution import SpectralConv
 
+# torch.autocast's default dtype per device type.
+AUTOCAST = {"cuda": "fp16", "cpu": "bf16", "mps": "fp16"}
+
 
 def d3(a, e):
     a, e = a.detach().cpu().double(), e.detach().cpu().double()
@@ -48,7 +51,7 @@ def main():
                 m.load_state_dict(full.state_dict())
                 return d3(m(x).float(), e)
             row(f"FNO 2D forward `{p}`, {s}^2", f)
-        row(f"FNO 2D forward under autocast (fp16), {s}^2",
+        row(f"FNO 2D forward under autocast ({AUTOCAST[dev.type]}), {s}^2",
             lambda x=x, e=e: d3(_autocast(full, x, dev).float(), e))
 
     sc = SpectralConv(8, 8, n_modes=(16,)).to(dev)
@@ -61,13 +64,14 @@ def main():
             return d3(m(x).float(), e)
         row(f"SpectralConv 1D `{p}`", f)
 
-    # One Adam step, as 2.0.0's Trainer(mixed_precision=True): forward and loss under
-    # autocast, no GradScaler; the loss decrease, evaluated in f32, against f32's step.
+    # One SGD step (linear in the gradient; Adam's first step is close to lr * sign(g)),
+    # with 2.0.0's Trainer(mixed_precision=True)'s autocast on the forward and the loss, no
+    # GradScaler: the loss decrease, evaluated in f32, against f32's step.
     x, y = torch.randn(4, 1, 32, 32, device=dev), torch.randn(4, 1, 32, 32, device=dev)
 
     def step(autocast):
         m = copy.deepcopy(full)
-        opt = torch.optim.Adam(m.parameters(), lr=1e-3)
+        opt = torch.optim.SGD(m.parameters(), lr=0.1)
         with torch.autocast(dev.type, enabled=autocast):
             loss = ((m(x) - y) ** 2).mean()
         loss.backward()
@@ -78,7 +82,7 @@ def main():
 
     e = step(False)
     print(f"\nf32's one-step loss decrease: {e:.3e}\n")
-    row("one Adam step under autocast: loss decrease", lambda: abs(step(True) - e) / abs(e))
+    row(f"one SGD step under autocast ({AUTOCAST[dev.type]}): loss decrease", lambda: abs(step(True) - e) / abs(e))
 
 
 def _autocast(m, x, dev):

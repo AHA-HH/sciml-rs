@@ -25,7 +25,8 @@ Flex and Metal (cuda scripted), and how far they are from f32, so that the `half
      the crate's `SpectralConv` forward, and one backward (autodiff) through them;
    - the FNO (`FNO<4>`, 2D, the Poisson shape at a small s) forward with f32's weights cast,
      against f32;
-   - one training step (loss, backward, one Adam step) against f32's;
+   - one training step (loss, backward, one optimiser step: plain SGD, linear in the
+     gradient, after the review: Adam's first step is close to lr·sign(g)) against f32's;
    - 2.0.0's `mixed` in the spectral layer emulated (rfft in f32, the contraction and
      irfft in half) against f32;
    each recorded as works / panics (message) / wrong, with the D3 error
@@ -88,9 +89,12 @@ of the report and whether the cuda half path is usable for CM1.8-style training.
 - Constraint 1: no `src/` change; nothing existing can move.
 - Risk: Burn may reject mixed-dtype operands (a tensor created by `zeros` in f32 meeting an
   f16 one) or panic in an op without an f16 kernel; each is a finding, caught per probe.
-- Risk: `Device::configure` works once per process, so the spike casts tensors and
-  parameters explicitly on an f32 device (as the blocks would) rather than configuring the
-  device to half.
+- Risk: `Device::configure` works once per process. The op probes cast tensors and
+  parameters on an f32 device (as the blocks would); the whole-model probes run in a child
+  process whose device is configured to half (every tensor the crate creates then follows
+  it), against the f32 parent's reference. There every tensor meant to stay f32 must be
+  created with explicit `(&device, DType::F32)` options: `from_data` and `zeros` take the
+  device's default otherwise (the reviews' B1, fixed, guarded by an assert).
 
 ## Pending runs
 One run on the VM, at the author's go (the orchestrator runs it; no session here ssh-es):
@@ -120,8 +124,11 @@ modes need, with the FFTs in f32: Burn's GPU FFT kernels take f32 and f64 only (
 panics on Metal; cuda shares the kernel), Flex takes half but computes in f32; matmul,
 elementwise ops and autodiff through `cast` work in f16 and bf16 on both. The crate's FNO
 cannot run in half today: `SpectralConv::forward_to`'s output spectrum is created in the
-device's default dtype. f16 gradients of the spectral weights underflow (one autocast step
-2–4 % off, 0.1 % with a static loss scale 2^10); pure-f16 weights diverge.
+device's default dtype. In f16 a whole spectral weight's gradient is lost (wrong by 100 %;
+the cotangents into the layer underflow): one autocast SGD step's update is 1.0e-2 from
+f32's, 1.1e-3 with a static loss scale 2^10; bf16 needs no scale (4.6e-3 either way).
+2.0.0's `mixed` FNO is 2–3e-5 from its f32 on MPS (only the spectral path half); its CPU
+autocast (bf16) 7.6e-3 / 9.8e-3, the crate's whole-model bf16 2.1e-2 / 2.6e-2.
 
 ## After the spike: the plan of the blocks and the trainer option
 Proposed split (question 2): this task closes with the spike and its cuda column; two new
@@ -171,14 +178,18 @@ CM1.7g. *Machines:* the VM (cuda timing).
 
 ## Open questions
 1. **Tolerance.** The blocks against 2.0.0's fixtures within D3's metric ≤ 2e-3 in f16
-   (the layer alone and the FNO), D3's 1e-5 unchanged for everything in f32
-   (`spikes/half/REPORT.md`, "Tolerance"). Sign off, or another value?
+   for the layer alone; for the whole FNO ≤ 2e-3 too, or tighter (≤ 2e-4) since 2.0.0's
+   `mixed` FNO is only 2–3e-5 from its f32 (MPS; the cuda run will say); D3's 1e-5
+   unchanged for everything in f32 (`spikes/half/REPORT.md`, "Tolerance"). Sign off, or
+   another value?
 2. **Split.** CM1.7e closes with the spike (and its cuda column); CM1.7g (the blocks,
    with a VM step for the fixtures) and CM1.7h (the trainer option, with a VM timing)
    follow, as above. Approve?
-3. **Loss scaling in CM1.7h.** 2.0.0 has none; the spike's f16 autocast step is 2–4 % off
-   f32 without one and 0.1 % with 2^10. Recommended: an option, `None` (2.0.0's) by
-   default. Or none at all, or a dynamic scaler as torch's `GradScaler`?
+3. **Loss scaling in CM1.7h.** 2.0.0 has none. In the spike's f16 autocast a spectral
+   weight's gradient is lost without one, and one SGD step's update is 1.0e-2 from f32's;
+   with a static 2^10 it is 1.1e-3 (bf16: 4.6e-3, no scale needed). Recommended: an
+   option, `None` (2.0.0's) by default. Or none at all, or a dynamic scaler as torch's
+   `GradScaler`?
 4. **bf16.** 2.0.0's blocks are fp16 only (its CPU autocast is bf16). Recommended: f16
    only now; bf16 a later option if a run needs it.
 5. **2.0.0's `half` on GPUs.** Burn's GPU FFTs cannot take half, so the crate's `half`

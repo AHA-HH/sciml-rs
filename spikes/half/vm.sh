@@ -7,7 +7,7 @@
 set -euo pipefail
 cd ~/sciml-rs-wt/cm1-7e            # cubek.toml (TF32 off) is found from here
 set +u; source ~/sciml-gpu.sh; set -u
-export PATH=~/.local/bin:$PATH     # uv
+export PATH=~/.cargo/bin:~/.local/bin:$PATH   # cargo (rustup), uv: env -i leaves only the system PATH
 export CARGO_TARGET_DIR=~/sciml-rs-target/cm1-7e
 echo "== $(git rev-parse --short HEAD), CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-unset}"
 nvidia-smi --query-gpu=index,name --format=csv,noheader
