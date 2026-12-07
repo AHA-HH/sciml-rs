@@ -1,8 +1,8 @@
 # CP1.3 A start like Fig. 1's (H6): results
 
 Plan: `docs/replication/tasks/CP1.3.md`. Part 1 (the Mac, 2026-12-04): the forward-pass
-survey and the chosen draw. Part 2 (the VM: TR-GN, LS-GN and L-BFGS from it at CP1.1's caps)
-is pending the author's go.
+survey and the chosen draw. Part 2 (the VM, 2026-12-07): TR-GN, LS-GN and L-BFGS from it at
+CP1.1's caps.
 
 ## The survey
 
@@ -63,6 +63,94 @@ seed's, not the scheme's; CP2.1's seeds would see that spread. The default stays
 
 ## The runs from it
 
-Pending (the plan's "Pending runs"): TR-GN and LS-GN 500 steps, L-BFGS 10⁴ steps, `INIT=he`,
-seed 42, GPU 0. Their table, the four axes beside CP1.1's, and the verdicts on H6 (does
-the plateau appear) and H7 (at which ‖ŷ‖ / ‖y‖) go here.
+Runs of 2026-12-07 on the VM (A100 80GB PCIe, f64), at the author's go, by the orchestrator
+from the plan's "Pending runs": a worktree at `ce640c5` (this branch before `c799205`, which
+changed docs only), `INIT=he`, seed 42, TR-GN and LS-GN at 500 steps, L-BFGS at 10⁴, PETSc
+3.25.6 with `tao_max_funcs` unlimited (CP1.1's fix). **On GPU 1, not GPU 0** as the plan
+said: GPU 0 ran CP1.1's L-BFGS rerun and CP1.4 at the same time, on the same host CPU, so
+the seconds here may be perturbed. Every run EXIT 0, PETSc reported no unused options. Every
+`train_cfg.json`'s `initial` is test metric **2.97350**, ‖ŷ‖ / ‖y‖ 2.51008: the survey's
+CPU values (2.973, 2.51) to the digits shown. Run directories and the log `cp1-3.log` in the
+main checkout's `runs/vm-cp1-3/`.
+
+Made by `replication_plots` (Reproduce, below) beside CP1.1's runs (TR-GN, LS-GN, and
+L-BFGS's rerun to 10⁴ steps); the plateau (D5) is counted from the initial point.
+
+| Run | Stop | Plateau (D5), steps (s) | Best test | Final test | Steps | Oracle calls | Time (s) | Peak memory |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| TR-GN-he | SNES 3, ‖F‖ rtol (step 498) | 1 (0.5) | 9.84e-5 (step 443) | 9.94e-5 | 498 | 86,859 | 1,303 | 1,304 MiB |
+| LS-GN-he | SNES 3, ‖F‖ rtol (step 349) | 1 (0.2) | 1.82e-4 (step 339) | 1.82e-4 | 349 | 56,645 | 953 | 1,299 MiB |
+| L-BFGS-he | cap (TAO −2) | 3 (0.2) | 2.47e-4 (step 10,000, still falling) | 2.47e-4 | 10,000 | 40,395 | 874 | 1,126 MiB |
+| TR-GN (CP1.1) | cap (SNES −5) | 3 (2.4) | 3.58e-5 | 3.59e-5 | 500 | 88,636 | 1,411 | 1,299 MiB |
+| LS-GN (CP1.1) | cap (SNES −5) | 2 (2.3) | 5.03e-5 | 5.04e-5 | 500 | 79,877 | 1,347 | 1,300 MiB |
+| L-BFGS (CP1.1 rerun) | cap (TAO −2) | 4 (1.3) | 7.11e-5 | 7.12e-5 | 10,000 | 40,394 | 623 | 1,127 MiB |
+
+Minimum training loss: TR-GN-he 1.89e-11, LS-GN-he 3.95e-11, L-BFGS-he 1.88e-10 (CP1.1:
+1.03e-11, 1.82e-11, 1.14e-10).
+
+**Why the GN runs stopped early.** SNES reason 3 is `SNES_CONVERGED_FNORM_RELATIVE`: ‖F‖ ≤
+`snes_rtol` · ‖F₀‖ with `snes_rtol` 1e-10 (`pasc.py`'s), F the gradient. From `he` the first
+gradient norm is 169, against 1.22 from Haiku's start, so the relative stop is about 140
+times looser in absolute terms and both runs reach it before the cap. Their best test
+metrics are 2.7 and 3.6 times CP1.1's; how much of that is the earlier stop and how much the
+start is not separated here (the last logged gradient norm, before the last step, is about
+7e-8: the stop then needed 1.7e-8, where CP1.1's start would need 1.2e-10).
+
+### The curves
+
+Test metric after each step (step 0 is the initial point), and ‖ŷ‖ / ‖y‖:
+
+| Step | 0 | 1 | 2 | 3 | 4 | 5 | 10 | 20 | 50 | 100 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| TR-GN-he | 2.973 | 0.548 | 0.109 | 0.060 | 0.046 | 0.039 | 0.019 | 5.5e-3 | 1.0e-3 | 3.3e-4 |
+| LS-GN-he | 2.973 | 1.627 | 0.979 | 0.476 | 0.191 | 0.099 | 0.021 | 4.2e-3 | 9.8e-4 | 3.1e-4 |
+| L-BFGS-he | 2.973 | 1.508 | 0.993 | 0.869 | 0.651 | 0.487 | 0.238 | 0.137 | 0.057 | 0.031 |
+| ‖ŷ‖ / ‖y‖, TR-GN-he | 2.51 | 0.889 | 0.998 | 0.983 | 0.996 | 0.995 | 1.00 | 1.00 | 1.00 | 1.00 |
+| ‖ŷ‖ / ‖y‖, LS-GN-he | 2.51 | 1.28 | 1.31 | 0.916 | 1.04 | 0.991 | 0.996 | 0.999 | 1.00 | 1.00 |
+| ‖ŷ‖ / ‖y‖, L-BFGS-he | 2.51 | 1.36 | 1.20 | 1.21 | 1.10 | 0.871 | 0.964 | 0.990 | 0.998 | 0.998 |
+
+Steps, oracle calls and seconds (the sum of the steps' `wall_time_s`) to each level:
+
+| Run | < 1e-2 | < 1e-3 | < 1e-4 |
+| --- | --- | --- | --- |
+| TR-GN-he | 15, 1,063, 16 s | 52, 5,239, 70 s | 378, 63,509, 903 s |
+| LS-GN-he | 14, 1,015, 19 s | 50, 4,595, 79 s | – |
+| L-BFGS-he | 283, 1,151, 21 s | 1,740, 7,115, 131 s | – |
+| TR-GN (CP1.1) | 13, 553, 9 s | 37, 2,942, 40 s | 137, 18,912, 251 s |
+| LS-GN (CP1.1) | 21, 734, 14 s | 51, 2,923, 51 s | 142, 15,967, 275 s |
+| L-BFGS (CP1.1 rerun) | 145, 589, 8 s | 1,129, 4,594, 61 s | 5,756, 23,373, 309 s |
+
+On all four axes (`replication_plots`' `_test.png`) the `he` curves fall from the first step
+with no flat stretch, like CP1.1's; to 1e-3 they take about as many steps (GN) or 1.5 times as
+many (L-BFGS) as from Haiku's start, and then flatten earlier.
+
+## H6 and H7
+
+**H6 (the initialisation causes the plateau): not supported by this draw.** From a start
+like Fig. 1's (2.97 against about 2.5), no solver plateaus: D5's statistic is 1, 1 and 3
+steps (0.2–0.5 s), at or below CP1.1's. A large initial test metric is not enough to give
+Fig. 1's plateau. What this does not rule out is a large start of another kind (another
+layer large, say the spectral weights, which the survey shows can also start large) or
+PETScML's own initialisation (unpublished, R2; the D6 email asks); one seed of one scheme.
+
+**H7 (the plateau sits at the zero-output saddle): not reached, so not tested.** From
+‖ŷ‖ / ‖y‖ 2.51 every solver brings the output to the target's scale directly: the smallest
+ratio along each run is 0.889 (TR-GN-he, step 1), 0.916 (LS-GN-he, step 3) and 0.871
+(L-BFGS-he, step 5), and the test metric passes the zero predictor's level (1.0) on the way
+down without stopping there. None comes near ŷ ≈ 0 (CP1.1's runs, by contrast, start at
+0.03), so the path "shrink a large output to zero, then stall" that CP1.1's H6 section
+anticipated does not occur from this start, and H7 is neither confirmed nor refuted.
+
+## Reproduce
+
+```sh
+cargo run --release --example replication_plots -- target/cp1-3.md \
+  TR-GN-he=runs/vm-cp1-3/runs/burgers_petscml_tr-gn_he_seed42_1796638741 \
+  LS-GN-he=runs/vm-cp1-3/runs/burgers_petscml_ls-gn_he_seed42_1796640067 \
+  L-BFGS-he=runs/vm-cp1-3/runs/burgers_petscml_l-bfgs_he_seed42_1796641041 \
+  TR-GN=runs/vm-cp1-1/burgers_petscml_tr-gn_seed42_1796378185 \
+  LS-GN=runs/vm-cp1-1/burgers_petscml_ls-gn_seed42_1796379624 \
+  L-BFGS=runs/vm-cp1-1/burgers_petscml_l-bfgs_seed42_1796638685
+```
+(the main checkout's `runs/`). The curves' tables are from the runs' `steps.csv`
+(`test_metric`, `output_norm_ratio`, `oracle_calls`, `wall_time_s`).

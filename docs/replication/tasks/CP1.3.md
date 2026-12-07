@@ -103,6 +103,11 @@ git worktree add --detach ~/sciml-rs-wt/cp1-3 origin/replication/cp1-3
 tmux new -d -s cp1-3 'env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin CUDA_VISIBLE_DEVICES=0 bash -c "cd ~/sciml-rs-wt/cp1-3 && { INIT=he SOLVERS=\"tr-gn ls-gn\" STEPS=500 bash tools/petscml/vm_burgers_probe.sh ~/sciml-rs/datasets/burgers_data_R10.mat runs; INIT=he SOLVERS=l-bfgs STEPS=10000 bash tools/petscml/vm_burgers_probe.sh ~/sciml-rs/datasets/burgers_data_R10.mat runs; echo ALL DONE; } 2>&1 | tee ~/sciml-rs/logs/cp1-3.log"'
 ```
 
+**Ran 2026-12-07** at the author's go, by the orchestrator, on **GPU 1**
+(`CUDA_VISIBLE_DEVICES=1`; GPU 0 was running CP1.1's L-BFGS rerun and CP1.4), from `ce640c5`;
+all EXIT 0, no unused options; initial test metric 2.97350 in every run. Results in
+`docs/replication/results/CP1.3.md`. As planned:
+
 About 1 h. Returns: `~/sciml-rs/logs/cp1-3.log` and
 `runs/burgers_petscml_{tr-gn,ls-gn,l-bfgs}_he_seed42_*/` (copied to the main checkout's
 `runs/vm-cp1-3/`); then the worktree is removed. Check first that each `train_cfg.json`'s
