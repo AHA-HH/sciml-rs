@@ -270,3 +270,24 @@ template:
 - Review: docs-only follow-up; numbers recomputed from the run files.
 - Existing outputs: not touched.
 - Follow-ups: none.
+
+## 2026-12-07: CP1.4 LS-H on the VM, results
+- Done: the smoke (5 steps, EXIT 0, 2,178 MiB) and the 650-step seed-42 run from CP1.1's
+  initialisation, at the author's go (the orchestrator, GPU 0, `f55f134`): SNES −5 (the
+  cap), 1,812 s, 2.78 s a step, 166,171 oracle calls, 2,183 MiB. Best test 1.319e-4 at
+  step 620 (legend 1.2e-4: ×1.10), train loss 4.1e-11 (theirs 2.8e-10). Epochs 1–4 stall
+  at 0.819: CG stops after one iteration under Eisenstat–Walker's loose ν and the
+  backtracking line search shrinks the step to α ≈ 9e-13 three times; below 0.5 at epoch 6
+  (D5: 6 steps, LS-GN's 2, Fig. 1's ~40–50). `docs/replication/results/CP1.4.md` with
+  `replication_plots`' table beside CP1.1's four (L-BFGS: the rerun). `origin/main`
+  (`50c0ee0`) merged in (roadmap and progress conflicts, both sides kept).
+- Tests: none new (no code since the Mac part); the evidence is the run directories.
+- Checks: `replication_plots` (release) over the five runs; the numbers in the results
+  file recomputed from `steps.csv` and `metrics.csv`.
+- Decisions: D3's verdict for LS-H proposed ("accuracy reproduced; plateau not reproduced
+  from our initialisation"), for the author's sign-off on the PR.
+- Review: docs-only update to the task's PR.
+- Existing outputs: not touched.
+- Follow-ups: why the one-iteration CG direction does not descend (the LMVM preconditioner
+  after an indefinite first step a candidate): CP2.2's line (H2); our
+  oracle calls per epoch about 2× Fig. 1's (LS-H and LS-GN), recorded in the results.

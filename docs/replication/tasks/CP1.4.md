@@ -115,7 +115,10 @@ about 30–60 min. Decides D3's verdict for LS-H. Commands in "Pending runs".
   and the line search takes the direction so far).
 
 ## Pending runs
-At the author's go (orchestrator; never from this task's session). GPU 0 only.
+None. Both ran 2026-12-07 at the author's go (the orchestrator), from `f55f134`: the smoke
+EXIT 0 (0.28 s a step, 2,178 MiB); the run 650 steps to the cap (SNES −5), EXIT 0, 1,812 s,
+2,183 MiB. Results `docs/replication/results/CP1.4.md`; files in the main checkout's
+`runs/vm-cp1-4/`; the VM worktree removed. The commands as run:
 
 ```sh
 cd ~/sciml-rs && git fetch origin
@@ -134,6 +137,11 @@ remove` refuses until it is moved). On the Mac:
 `docs/replication/results/CP1.4.md` with D3's verdict.
 
 ## Open questions
-None blocking. Recorded choices: the CLI value `ls-h` (PETScML's demos call it `ls`; the
+1. D3's verdict for LS-H (`results/CP1.4.md`), proposed as CP1.1's: "accuracy reproduced;
+   plateau not reproduced from our initialisation" (best 1.32e-4 against 1.2e-4; a 4-epoch
+   stall at 0.82 from the line search, D5's statistic 6 steps against Fig. 1's ~40–50).
+   For the author's sign-off.
+
+Earlier, none blocking. Recorded choices: the CLI value `ls-h` (PETScML's demos call it `ls`; the
 roadmap's name avoids a clash with `ls-gn` in prose); the cap 650 steps (the curve ends
 at about 600–630 epochs on the rendered figure; proposal §2.2 recorded about 600).
