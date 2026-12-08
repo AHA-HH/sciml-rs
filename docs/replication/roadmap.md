@@ -31,7 +31,10 @@ CP0.4b equal). CP1.4 done 2026-12-07 (`burgers_fno.py --solver ls-h`,
 PETScML's exact-Hessian line search; 650 steps from CP1.1's initialisation: best 1.32e-4
 against the legend's 1.2e-4, no plateau, a 4-epoch line-search stall; D3's verdict signed off
 2026-12-07 as the other four's). CP2.1's VM runs started 2026-12-08; CP2.5 (the
-zero-output start, D11) added 2026-12-08. Next: CP2.5's Mac part, then CP1.2.
+zero-output start, D11) added 2026-12-08. CP2.4a done 2026-12-08 (our oracle calls by
+PETScML's whole rule, objective evaluations recovered from `gn_steps.csv`'s passes; CP2.4
+split, CP2.4b from CO1.3's existing runs, the author). Next: CP2.5's Mac part, then CP1.2;
+CP2.4b.
 
 ## How to read this file
 
@@ -69,9 +72,10 @@ zero-output start, D11) added 2026-12-08. Next: CP2.5's Mac part, then CP1.2.
   `oracle_calls`, `forward_passes`, `backward_passes`, `optimisation_steps`. A run with
   `steps.csv` is read as this layout; our runs write no `steps.csv` and are read from their
   own files (`metrics.csv`, `gn_steps.csv`, `costs.json`, `initial.json`; `RunCurve`'s
-  docs), into the same four axes (corrected in CP1.5). Our runs' oracle calls follow
-  CO1.3's rule (objective evaluations not counted) until CP2.4 adds them (the author,
-  2026-12-03).
+  docs), into the same four axes (corrected in CP1.5). Our runs' oracle calls followed
+  CO1.3's rule (objective evaluations not counted) until CP2.4a added them (the author,
+  2026-12-03): each Gauss–Newton step's objective evaluations are recovered from
+  `gn_steps.csv`'s pass counts (`RunCurve`'s docs).
   **Additions (CP0.2, 2026-12-03; the reader ignores them):** `steps.csv` also has
   `objective_evals`, `gradient_evals` and `gn_products` (the step's raw counts in PETScML's
   log, before the weights and the batch fraction); `phi_before`, `phi_after` are their
@@ -288,18 +292,31 @@ only P3 can answer, listed (or none, and P3 closes empty).
   at a few steps, by Lanczos on PETScML's operator); TR-GN in f32. *Done when:* the
   verdicts H5–H7 with CP1.2's, CP2.1's and CP2.5's evidence, in
   `docs/replication/results/CP2.3.md`. *Needs:* CP1.2, CP2.1, CP2.5. *Machines:* the VM.
-- [ ] **CP2.4 Ours beside theirs (H4).** Our G0 (CO1.3) re-plotted with theirs on the four
-  axes, our λ ramp against their radius ramp, and runs of our G0 at seeds 42–44 to TR-GN's
-  step count in Fig. 1 (about 500 steps) where CO1.3's runs stop sooner. *Done when:* the
-  comparison table (plateau, best test metric, steps, time, memory, both code bases) and
-  H4's verdict, in `docs/replication/results/CP2.4.md`. First, our runs' oracle calls in
-  `RunDir::curve` by PETScML's whole rule, objective evaluations included (each ρ check
-  and backtracking trial of a Gauss–Newton step, 1 × B/N; signed off 2026-12-03 on CP0.3's
-  PR: our oracle calls counted by PETScML's rule, objective evaluations included, folded
-  into CP2.4), with the fixture test updated. An L-BFGS run of ours, if one is
-  set beside theirs, needs its oracle count defined in `RunDir::curve` first (CP0.3 refuses
-  them). *Needs:* CP0.3, CP1.1, CP1.3.
-  *Machines:* the VM.
+- **CP2.4 Ours beside theirs (H4).** Split 2026-12-08 (counting first, then the
+  comparison):
+  - [x] **CP2.4a Our oracle calls by PETScML's whole rule.** Done 2026-12-08:
+    `docs/replication/tasks/CP2.4a.md`, the counts in `progress.md`. Follow-ups (code
+    quality review): the pass rule lives in `runs/curve.rs` though `GaussNewton::step`
+    makes it; a pure `objective_evaluations` beside the step, its pass costs named once and
+    tested against counted Φ evaluations, would keep them in step (F1); a typed
+    `gn_steps.csv` row reader in `runs/gn_steps.rs` (F3, with CP1.5's typed-rows note). `RunDir::curve` counts our
+    Gauss–Newton steps' objective evaluations (each ρ check and backtracking trial, 1 × B/N;
+    signed off 2026-12-03 on CP0.3's PR: our oracle calls counted by PETScML's rule,
+    objective evaluations included, folded into CP2.4), recovered from `gn_steps.csv`'s
+    pass counts; the fixture test updated. *Done when:* the fixture tests updated and
+    passing, the derivation checked against CG's iterate selection on every recorded
+    `gn_steps.csv` on the Mac, CO1.3's G0 runs' new oracle counts recorded; no other output
+    changed (`fno_bit_identity`, CP0.3's table other than the oracle column of our Gauss–Newton rows). An L-BFGS run
+    of ours, if one is set beside theirs, needs its oracle count defined in `RunDir::curve`
+    first (CP0.3 refuses them). *Needs:* CP0.3. *Machines:* the Mac.
+  - [ ] **CP2.4b The comparison and H4's verdict.** Our G0 (CO1.3) re-plotted with theirs
+    on the four axes, our λ ramp against their radius ramp, at seeds 42–44 to TR-GN's step
+    count in Fig. 1 (about 500 steps), from CO1.3's existing 6T runs of G0 (939, 967 and 926
+    steps; signed off 2026-12-08: yes, CP2.4b uses CO1.3's existing G0 runs (seeds 42–44,
+    939/967/926 steps, past Fig. 1's ~500); no new VM runs (proposal §5, H4 needs none);
+    the original line's "runs of our G0 … where CO1.3's runs stop sooner" corrected by it). *Done when:* the comparison table (plateau, best test metric, steps, time,
+    memory, both code bases) and H4's verdict, in `docs/replication/results/CP2.4.md`.
+    *Needs:* CP2.4a, CP1.1, CP1.3. *Machines:* the Mac.
 - [ ] **CP2.5 The zero-output start (H7; added 2026-12-08, the author, D11).** H7 made to
   happen on purpose: TR-GN, LS-GN and L-BFGS at the published setting from starts with the
   output near zero, the last dense layer's (`fc2`'s) initial weights and bias scaled by
