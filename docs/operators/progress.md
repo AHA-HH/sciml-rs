@@ -1330,3 +1330,40 @@ template:
   (separate target dirs), after the review's refactor and after the fix.
 - Matrix: `FNO`, `SpectralConv`, `einsum_complexhalf`, `FNOBlocks`, mixed precision.
 - Follow-ups: CM1.7h's sentence (findings 3–4).
+
+## 2026-12-08: CM1.7h `Trainer(mixed_precision=True)` (draft: VM run pending)
+- Done: `TrainingConfig::mixed_precision` (`MixedPrecisionConfig { loss_scale }`, `None`
+  by default): each training batch through `half_forward_model`, a copy of the model whose
+  parameters are cast to f16 inside the autodiff graph (Burn has no autocast), the inputs
+  in f16, the output cast back so the loss is f32 (`forward_loss` casts to the targets'
+  dtype), the optimiser on the f32 master weights; an optional static loss scale
+  (`gradients`, `unscale`); evaluation in f32 as 2.0.0's `eval_one_batch`. The spectral
+  layer runs a half input's FFTs in f32 around the f16 spectrum (÷ N guard). Plain
+  optimiser path, one device; Gauss–Newton, L-BFGS, replicas and batch norm rejected
+  before the first epoch. `MIXED_PRECISION=1`, `LOSS_SCALE` in the four training examples
+  (run name `_mixed`). `generate_precision.py` writes `generate.py`'s sidecar fields and
+  takes `fno2d` from its `CONFIGS`; `tools/parity/vm_cm1_7h.sh`, the VM step.
+- Tests: `trainer/tests/mixed_precision.rs`: per-epoch losses within 6e-3 of f32's
+  (measured 1.4e-3 / 1.9e-3 on Flex, no scale / 2^10), falling, master weights f32; every
+  master weight gets a finite f32 gradient through the f16 copy; `unscale` exact for a
+  power of two; Gauss–Newton and batch norm rejected; the config round trip. Spectral:
+  an f16 input gives f16, finite at 256², within 1e-2 (5.5e-4, 7.3e-4). A Mac Poisson run
+  (Metal, 5 epochs): mixed within 3.6e-3 of f32 per epoch, 2.8e-3 with 2^10; no speed-up
+  on Metal (60.8 against 60.9 s/epoch).
+- Checks: ran fmt, clippy (default, `--examples`, `--all-targets`, datagen
+  `--all-targets`), `cargo test`, `cargo test --features datagen`, `cargo doc`;
+  `--features metal`: the new and spectral unit tests, `parity_precision`, `gpu_parity`;
+  `generate.py --check` (every fixture and sidecar unchanged); all passed. Pending: the VM
+  run (cuda timing, the fixtures' sidecars).
+- Decisions: none new (the option and the `None` scale signed off 2026-12-07).
+- Review: plan review PASS (advisories: the Mac record, the tolerance in the plan,
+  CLAUDE.md's commands, the matrix row `partial` until the timing: all done). Code quality
+  APPROVE with findings: 1 (the f16 batch in `mixed_precision`, `BatchObjective`) and 2
+  (uncastable models rejected up front; FFTs outside the spectral layer documented) fixed;
+  3 (the layer test imports `half_forward_model`), 5 (a task-specific VM script) and 6
+  (the tests' small visitors) left as they are.
+- FNO: unchanged bit for bit: `fno_bit_identity`'s four dumps `cmp` equal to `main`'s
+  (separate target dirs), before and after the review's fixes.
+- Matrix: `Trainer`, mixed precision (`partial` until the cuda timing).
+- Follow-ups: batch norm under mixed precision (its buffers kept in f32 inside an f16
+  forward); a dynamic loss scaler (signed off for later); the VM run.

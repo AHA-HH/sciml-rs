@@ -153,5 +153,24 @@ then `git -C ~/sciml-rs worktree remove --force ~/sciml-rs-wt/cm1-7h`.
 The VM run above (`tools/parity/vm_cm1_7h.sh`, tmux `cm1-7h`, log
 `~/sciml-rs/logs/cm1-7h.log`): the cuda timing and the fixtures' sidecars.
 
+## Results (2026-12-08, M2 Pro)
+**Unit test** (`mixed_losses_track_f32`, Flex, 10 epochs, train L² 0.80 → 0.081): worst
+per-epoch relative gap to f32 in train or test L² 1.4e-3 (no scale), 1.9e-3 (2^10); bound
+6e-3. It passes on Metal too.
+
+**A Poisson run trains** (item 5; `train_poisson` at its defaults, n = 65, s = 64,
+padding 4, seed 42, `EPOCHS=5`, `--features metal`; run directories in this worktree's
+`runs/`, not committed):
+
+| arm | test L² by epoch | worst gap to f32 (train, test L²) | median s/epoch, epochs 2–5 |
+|---|---|---|---|
+| f32 (`poisson_fno_p4_1796754516`) | 0.2797, 0.1730, 0.1176, 0.0966, 0.0918 | – | 60.9 |
+| mixed (`poisson_fno_p4_mixed_1796754859`) | 0.2800, 0.1732, 0.1180, 0.0966, 0.0918 | 3.6e-3 | 60.8 |
+| mixed, 2^10 (`poisson_fno_p4_mixed_1796755226`) | 0.2795, 0.1731, 0.1178, 0.0967, 0.0920 | 2.8e-3 | 60.0 |
+
+Mixed precision tracks f32 on the real problem within the unit test's bound; on Metal it
+buys no time (the step is not arithmetic-bound at this size, Phase 9 T3). The cuda timing
+is the VM run's.
+
 ## Open questions
 None yet.

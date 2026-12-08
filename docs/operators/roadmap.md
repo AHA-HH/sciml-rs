@@ -63,7 +63,9 @@ CM1.8b done 2026-12-08 (the
 CM1.7g done 2026-12-08 (`fno_block_precision`: `BlockPrecision` on the spectral layer,
 2.0.0's cuda `half` and `mixed`, layer ≤ 9.6e-4 within 2e-3, FNO ≤ 5.7e-5 within 2e-4 (tightened
 2026-12-08); FNO outputs
-unchanged bit for bit). Next CM1.7h (`Trainer(mixed_precision=True)`, a VM timing).
+unchanged bit for bit). CM1.7h in a draft PR 2026-12-08 (`TrainingConfig::mixed_precision`;
+Mac done, FNO outputs unchanged bit for bit); its VM run (the cuda timing, the fixtures'
+sidecars) on the author's go, then the tick, CM1.7's and M1's gate (`/milestone-gate M1`).
 
 ## How to read this file
 
