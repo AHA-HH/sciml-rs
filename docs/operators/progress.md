@@ -1306,7 +1306,8 @@ template:
   f32 master weights and output; the output spectrum's zeros in the spectrum's dtype.
   Fixtures `tools/parity/generate_precision.py`, run on the VM (A100, `c571922`, by the
   orchestrator at the author's go).
-- Tests: `tests/parity_precision.rs` against 2.0.0's cuda output, bound 2e-3: layer 9.6e-4 /
+- Tests: `tests/parity_precision.rs` against 2.0.0's cuda output, bounds 2e-3 (layer) and
+  2e-4 (FNO): layer 9.6e-4 /
   7.2e-4, FNO 5.7e-5 / 3.8e-5 (`half` / `mixed`, Flex); Metal 7.2e-4 / 6.6e-4, 5.3e-5 /
   2.9e-5; 2.0.0's own from its f32 8.3e-4 and 4.5–4.8e-5. Unit: each mode within 2e-3 of
   f32 and not equal to it (1D, 2D, separable), finite on a 256² grid, the f16 product
@@ -1316,7 +1317,8 @@ template:
   `--all-targets`), `cargo test` and `cargo test --features datagen` (38 binaries each, all
   ok), `cargo doc`; `--features metal`: `parity_precision`, the spectral and FNO unit tests,
   `gpu_parity`, `parity_spectral_conv`, `parity_fno`; passed.
-- Decisions: none new; question 1 of the PR (tighten the FNO's bound to 2e-4) for sign-off.
+- Decisions: the whole FNO's bound tightened to 2e-4, the layer's kept at 2e-3 (signed off
+  2026-12-08, the author via the orchestrator; the PR's question 1).
 - Review: plan review FAIL on the f16 spectrum overflowing from N = 2^16 (unnormalised,
   CONVENTIONS §4; 2.0.0 rounds after its ÷ N): fixed by the forward norm on the f16 path
   and a 256² test; re-review PASS. Code quality APPROVE with findings: 1 (one spectrum

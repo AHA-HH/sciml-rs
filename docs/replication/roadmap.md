@@ -33,11 +33,14 @@ against the legend's 1.2e-4, no plateau, a 4-epoch line-search stall; D3's verdi
 2026-12-07 as the other four's). CP2.5 (the zero-output start, D11) added 2026-12-08.
 CP2.4a done 2026-12-08 (our oracle calls by PETScML's whole rule, objective evaluations
 recovered from `gn_steps.csv`'s passes; CP2.4 split, CP2.4b from CO1.3's existing runs, the
-author). CP2.1 done 2026-12-08 (seeds 42–44 from `haiku` and `he`, 18 runs: plateau 2–5
-steps from `haiku`, 0–4 from `he`, the same at every seed and shorter than Fig. 1's (from
-`haiku` in its order); the `haiku` start sits at ‖ŷ‖ / ‖y‖ 0.03–0.09 with ‖fc2‖ at its drawn
-size, so H7's small projection never occurs; H6's seed part not supported; GPU reruns not
-bit for bit; D6 deferred). Next: CP2.5's Mac part, then CP1.2; CP2.4b.
+author). CP2.4b done 2026-12-08 (`results/CP2.4.md`: H4 ruled out; our G0 tracks their
+Gauss–Newton solvers step for step to 1e-3, plateaus of 2–6 steps in both code bases, our λ
+ramp and their δ ramp the same mechanism). CP2.1 done 2026-12-08 (seeds 42–44 from `haiku`
+and `he`, 18 runs: plateau 2–5 steps from `haiku`, 0–4 from `he`, the same at every seed and
+shorter than Fig. 1's (from `haiku` in its order); the `haiku` start sits at ‖ŷ‖ / ‖y‖
+0.03–0.09 with ‖fc2‖ at its drawn size, so H7's small projection never occurs; H6's seed
+part not supported; GPU reruns not bit for bit; D6 deferred). Next: CP2.5's Mac part, then
+CP1.2.
 
 ## How to read this file
 
@@ -324,7 +327,10 @@ only P3 can answer, listed (or none, and P3 closes empty).
     changed (`fno_bit_identity`, CP0.3's table other than the oracle column of our Gauss–Newton rows). An L-BFGS run
     of ours, if one is set beside theirs, needs its oracle count defined in `RunDir::curve`
     first (CP0.3 refuses them). *Needs:* CP0.3. *Machines:* the Mac.
-  - [ ] **CP2.4b The comparison and H4's verdict.** Our G0 (CO1.3) re-plotted with theirs
+  - [x] **CP2.4b The comparison and H4's verdict.** Done 2026-12-08:
+    `docs/replication/results/CP2.4.md` (plan `docs/replication/tasks/CP2.4b.md`): H4
+    ruled out as the plateau's cause, with CP2.1's 18 runs (`runs/vm-cp2-1/`, theirs at
+    seeds 42–44) added on the orchestrator's request the same day. Our G0 (CO1.3) re-plotted with theirs
     on the four axes, our λ ramp against their radius ramp, at seeds 42–44 to TR-GN's step
     count in Fig. 1 (about 500 steps), from CO1.3's existing 6T runs of G0 (939, 967 and 926
     steps; signed off 2026-12-08: yes, CP2.4b uses CO1.3's existing G0 runs (seeds 42–44,

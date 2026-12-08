@@ -6,7 +6,7 @@ Started 2026-12-08 on `operators/cm1-7g`. Roadmap: CM1.7g (split from CM1.7e, si
 
 ## Goal
 2.0.0's `fno_block_precision` (`"half"`, `"mixed"`) as `FNOConfig::fno_block_precision`,
-passed to each layer's `SpectralConv`, matching 2.0.0's cuda output within D3's 2e-3 in f16.
+passed to each layer's `SpectralConv`, matching 2.0.0's cuda output within D3's 2e-3 in f16 (the whole FNO 2e-4 since 2026-12-08).
 
 ## Acceptance (roadmap *Done when*, verbatim)
 The blocks match 2.0.0 fixtures (1D layer, 2D FNO, generated on cuda) within D3's ≤ 2e-3
@@ -114,7 +114,8 @@ go; A100 GPU 1, torch 2.9.0+cu128, exit 0; log in the main checkout's
 8.26e-4, mixed 8.33e-4; `fno2d` half 4.46e-5, mixed 4.76e-5. The VM worktree is removed.
 
 ## Results (2026-12-08, M2 Pro)
-`tests/parity_precision.rs`, D3's metric against 2.0.0's cuda output (bound 2e-3):
+`tests/parity_precision.rs`, D3's metric against 2.0.0's cuda output (bounds: layer 2e-3, FNO
+2e-4 since question 1):
 
 | fixture | Flex | Metal | 2.0.0's own from its f32 |
 |---|---|---|---|
@@ -130,3 +131,5 @@ The crate's half blocks are as far from 2.0.0's as 2.0.0's are from its own f32.
    "tightened later if the VM fixtures show it can be". They show 5.7e-5 (Flex) and
    5.3e-5 (Metal). Recommended: 2e-4 for the FNO (3.5× the worst measured), the layer
    kept at 2e-3. Or keep 2e-3.
+   *Signed off 2026-12-08 (the author, via the orchestrator): yes, the whole FNO's bound
+   tightened to 2e-4 (D3, f16, against 2.0.0's cuda fixtures); the layer stays at 2e-3.*
