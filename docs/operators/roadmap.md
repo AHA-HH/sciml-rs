@@ -496,7 +496,9 @@ The order of M2 and M3 is set at the M1 gate (D6).
 - **CM2.1 TFNO.** Tucker, CP and tensor-train factorised spectral weights, factorised
   and reconstructed contractions, with gradient parity. *Needs:* M1, waived by the author
   2026-12-08 (no code dependency on CM1.7h; D6's order of M2 and M3 is otherwise kept for
-  the M1 gate). As the second
+  the M1 gate). One contraction for both of 2.0.0's `implementation`s (reconstruct, then
+  the dense corner contraction; no `implementation` option; a direct factorised contraction
+  only if a benchmark shows it matters): the author's decision of 2026-12-08. As the second
   registered kind: its `ModelConfig` and `Model` variants, the MLflow export's arm
   (`tracking/builder`), and, if a run must load by name, `Model<R>` as a Burn `Module`
   (CM0.4 review F4). Split 2026-12-08 (plan `docs/operators/tasks/CM2.1.md`):
@@ -508,7 +510,9 @@ The order of M2 and M3 is set at the M1 gate (D6).
     the ranks equal tensorly's on a table of shapes; `fno_bit_identity`'s dumps equal
     `main`'s. *Needs:* CM1.2, CM0.5, M1 waived as above.
   - [ ] **CM2.1b TFNO in the FNO.** `FNOConfig::factorization` and `rank` (`None`: today's
-    FNO), 2.0.0's `TFNO` defaults, the registry's part (the plan's question 2). *Done when:*
+    FNO), 2.0.0's `TFNO` defaults as `FNOConfig::with_tfno_defaults` under kind `"fno"`:
+    no second registered kind, the author's decision of 2026-12-08 (the plan's question 2),
+    departing from this line's "second registered kind" above. *Done when:*
     2.0.0's 2D `TFNO` against a fixture, output and gradients, within D3 in f32; FNO outputs
     unchanged bit for bit. *Needs:* CM2.1a.
 - [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1.

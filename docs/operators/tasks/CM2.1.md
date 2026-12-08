@@ -25,7 +25,7 @@ built, run and trained here, matching 2.0.0 in output and gradient.
 - **CM2.1b TFNO in the FNO.** `FNOConfig::factorization` and `rank` (each `None` today's
   dense FNO), `FNOConfig::with_tfno_defaults` (2.0.0's `TFNO`: Tucker, rank 0.1, over the
   neuralop preset); the whole `TFNO` (2D) against 2.0.0, output and gradients, within D3;
-  `train_poisson`'s `FNO_PRESET=tfno`; the registry question below. *Needs:* CM2.1a.
+  `train_poisson`'s `FNO_PRESET=tfno`; no second registry kind (question 2, signed off). *Needs:* CM2.1a.
 
 This PR is CM2.1a; CM2.1b gets its own branch and PR.
 
@@ -130,9 +130,16 @@ None.
    `implementation` option. Alternative: also a direct factorised contraction per
    factorization (about 300 more lines, three einsum paths over complex parts), worth it
    only if reconstruction is shown to cost.
+   **Signed off 2026-12-08 (the author, via the orchestrator):** as recommended: one
+   contraction (reconstruct the dense weight, then the existing corner contraction), no
+   `implementation` option; a direct factorised contraction later only if a benchmark shows
+   it matters.
 2. **TFNO in the registry (CM2.1b).** 2.0.0's `TFNO` is `FNO` with two defaults changed.
    Recommended: no second kind; `FNOConfig::with_tfno_defaults` and the existing `"fno"`
    kind (a TFNO run's `model_cfg.json` records `factorization` and `rank`), so `Model<R>`,
    the MLflow builder and the run directory need nothing. Alternative: the roadmap's second
    registered kind `"tfno"` (a `ModelConfig::Tfno` wrapping `FNOConfig`, its `Model`
    variant, the MLflow arm), which first exercises a second kind, as the roadmap intended.
+   **Signed off 2026-12-08 (the author, via the orchestrator):** no second registry kind;
+   TFNO is `FNOConfig::with_tfno_defaults` under kind `"fno"`, a departure from the
+   roadmap's wording recorded there.
