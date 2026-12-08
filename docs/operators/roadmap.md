@@ -493,11 +493,24 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
 
 The order of M2 and M3 is set at the M1 gate (D6).
 
-- [ ] **CM2.1 TFNO.** Tucker, CP and tensor-train factorised spectral weights, factorised
-  and reconstructed contractions, with gradient parity. *Needs:* M1. As the second
+- **CM2.1 TFNO.** Tucker, CP and tensor-train factorised spectral weights, factorised
+  and reconstructed contractions, with gradient parity. *Needs:* M1, waived by the author
+  2026-12-08 (no code dependency on CM1.7h; D6's order of M2 and M3 is otherwise kept for
+  the M1 gate). As the second
   registered kind: its `ModelConfig` and `Model` variants, the MLflow export's arm
   (`tracking/builder`), and, if a run must load by name, `Model<R>` as a Burn `Module`
-  (CM0.4 review F4).
+  (CM0.4 review F4). Split 2026-12-08 (plan `docs/operators/tasks/CM2.1.md`):
+  - [ ] **CM2.1a The factorised layer.** Tucker, CP and TT weights in `SpectralConv`
+    (`layers/spectral_convolution/factorized.rs`): tensorly's rank rule, tltorch's
+    initialisation, the reconstruction in corner order (D5). *Done when:* the layer against
+    2.0.0 fixtures (2D Tucker, CP, TT; 3D Tucker; `n_modes` below `max_n_modes`), output and
+    the gradient of every factor, within D3 in f32 (f64 `#[ignore]`d, Flex's f32 twiddles);
+    the ranks equal tensorly's on a table of shapes; `fno_bit_identity`'s dumps equal
+    `main`'s. *Needs:* CM1.2, CM0.5, M1 waived as above.
+  - [ ] **CM2.1b TFNO in the FNO.** `FNOConfig::factorization` and `rank` (`None`: today's
+    FNO), 2.0.0's `TFNO` defaults, the registry's part (the plan's question 2). *Done when:*
+    2.0.0's 2D `TFNO` against a fixture, output and gradients, within D3 in f32; FNO outputs
+    unchanged bit for bit. *Needs:* CM2.1a.
 - [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1.
 - [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
 - **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1, waived by the
