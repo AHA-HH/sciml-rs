@@ -321,12 +321,19 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
 - `data/loaders/common` holds the loader tail shared by Darcy and Poisson: `Normalizers { x, y }`
   and `normalize_split_pair` (fit, encode, channel axis, cast; CONVENTIONS §10).
 - `data/catalogue` (ungated, loads nothing) names the dataset files: `BurgersFiles`,
-  `DarcyFiles`, and `PoissonSet { n, k }` for a Poisson dataset's split files
+  `DarcyFiles`, `NavierStokesFiles` (replication CP4.3: the N1200 and N5000 ν = 1e-3
+  files), and `PoissonSet { n, k }` for a Poisson dataset's split files
   (`poisson_n{n}_K{K}_{split}`); `STAGES` / `stage(n)` are the training stages and
   `GENERATED` the sets `generate_poisson` writes; in 3D `Poisson3dSet`, `GENERATED_3D`
   and `set_3d(n)` (3D CL4.2). Since 3D CL3.6a `PoissonSet` and `Poisson3dSet` are aliases
   of one `PoissonDataset<const D: usize>`. The loaders' callers and the generator
   take file names from here, not literals.
+- `data/loaders/navier_stokes` (replication CP4.3): `NavierStokesConfig` (the file's name,
+  `t_in` 10, `t_out` 40) and `load_navier_stokes`, Li et al.'s `fourier_3d.py` split of the
+  field `u` `[N, 64, 64, 50]`: train from the start, test from the end, inputs encoded and
+  repeated to `[n, 64, 64, 40, 10]`, targets physical; driven by
+  `examples/train/navier_stokes.rs` (`train_navier_stokes`, `FNO<5>`, 6,558,377 parameters:
+  `fourier_3d.py`'s 6,558,537 without its four unused batch norms, `tests/navier_stokes_fno.rs`).
 - `data/loaders/poisson/` is ungated: `mod.rs` (`PoissonConfig` with the learning grid `s`,
   unset meaning n − 1, and since Phase 5 T4 K, d and the split files with their sidecar
   commits, and since Phase 7 T1 an optional `subset`; `SidecarRecord`), `subset`
@@ -375,7 +382,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   (optimisers CO1.2) is no example but `mod common;` of `train_burgers`, `train_darcy` and
   `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
   `GN_*` variables over each example's `Literals`), `session` (new run or `--resume`),
-  `run_costs`; every item must be used by all four (no `dead_code` allows).
+  `run_costs`; every item must be used by all five, `train_navier_stokes` (replication
+  CP4.3) included (no `dead_code` allows).
   `examples/predict/poisson_score.rs` (library CM1.8a) is no example either: the scoring tail
   (`poisson_errors`, `evaluate`, `errors.json`) that `predict_poisson` and `poisson_parity`
   include with `#[path]`.
@@ -501,6 +509,9 @@ than trusting prose when checking how an API behaves.
   `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP on Adam's batch and cosine (the
   `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`,
   `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`)
+- Train on Navier–Stokes (replication CP4.3; `fourier_3d.py` at PETScML's reference):
+  `OPTIMIZER=adamw cargo run --release --features metal --example train_navier_stokes`
+  (`NS_FILE`, `N_TRAIN`, `N_TEST`, `EPOCHS`, `SEED`; needs the file in `datasets/`)
 - Training parity with 2.0.0 (library CM1.8): `train_poisson` takes `FNO_PRESET=neuralop`
   (`FNOConfig::with_neuralop_defaults`, run name `_neuralop`) and `OPTIMIZER=neuralop-adamw`
   (`_nadamw`); `cargo run --release --example poisson_parity -- export <out.npz> | predict
