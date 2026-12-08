@@ -61,7 +61,8 @@ CM1.8b done 2026-12-08 (the
 12 runs of 2026-12-04: training parity met on both arms, crate − 2.0.0 error 4 +1.9 % and
 −3.4 %; the crate 7–8× slower per epoch on cuda, Burn 0.23's known cost); with it CM1.8.
 CM1.7g done 2026-12-08 (`fno_block_precision`: `BlockPrecision` on the spectral layer,
-2.0.0's cuda `half` and `mixed` within 2e-3, layer ≤ 9.6e-4, FNO ≤ 5.7e-5; FNO outputs
+2.0.0's cuda `half` and `mixed`, layer ≤ 9.6e-4 within 2e-3, FNO ≤ 5.7e-5 within 2e-4 (tightened
+2026-12-08); FNO outputs
 unchanged bit for bit). Next CM1.7h (`Trainer(mixed_precision=True)`, a VM timing).
 
 ## How to read this file
@@ -437,7 +438,9 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     (`SpectralConv::with_precision`, `FNOConfig::fno_block_precision`), the contraction in
     f16 by 2.0.0's four products; fixtures `tools/parity/generate_precision.py` (A100,
     2026-12-08), `tests/parity_precision.rs`: layer 9.6e-4 / 7.2e-4, FNO 5.7e-5 / 3.8e-5
-    (`half` / `mixed`), 2.0.0's own from its f32 8.3e-4 and 4.5–4.8e-5.
+    (`half` / `mixed`), 2.0.0's own from its f32 8.3e-4 and 4.5–4.8e-5. The whole FNO's
+    bound tightened to 2e-4 on these fixtures, the layer's kept at 2e-3 (signed off
+    2026-12-08, the PR's question 1).
   - [ ] **CM1.7h `Trainer(mixed_precision=True)`**. `TrainingConfig`'s option:
     the forward in f16 on f32 master weights (Burn has no autocast), loss and optimiser in
     f32, an optional static loss scale, `None` by default (signed off 2026-12-07; a dynamic
