@@ -3,6 +3,7 @@
 //! passes (one each per closure evaluation, D7) and its wall time. The pass columns are named
 //! as in `gn_steps.csv`, so one reader sums both.
 
+use super::{GnPasses, LBFGS_STEPS_CSV, RunDir};
 use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::path::Path;
@@ -36,6 +37,35 @@ pub(super) fn append_lbfgs_step_row(path: impl AsRef<Path>, r: &LbfgsStepRecord)
         "{},{},{},{},{},{}",
         r.epoch, r.phi_before, r.phi_after, r.closure_evals, r.closure_evals, r.wall_time_s
     )
+}
+
+impl RunDir {
+    /// Appends one L-BFGS step's row to `lbfgs_steps.csv`, writing the header first if the
+    /// file is new: the file's only writer.
+    ///
+    /// # Errors
+    /// If the file can't be opened or written.
+    pub fn append_lbfgs_step(&self, record: &LbfgsStepRecord) -> io::Result<()> {
+        append_lbfgs_step_row(self.path.join(LBFGS_STEPS_CSV), record)
+    }
+
+    /// Drops the rows of `lbfgs_steps.csv` for epochs `next_epoch` and later, as
+    /// [`truncate_gn_steps`](Self::truncate_gn_steps); nothing to do without the file.
+    ///
+    /// # Errors
+    /// As [`truncate_metrics`](Self::truncate_metrics).
+    pub fn truncate_lbfgs_steps(&self, next_epoch: usize) -> io::Result<()> {
+        self.truncate_steps(LBFGS_STEPS_CSV, next_epoch)
+    }
+
+    /// The forward and backward passes summed over `lbfgs_steps.csv`, and its row count
+    /// (the steps); `None` for a run without the file (not an L-BFGS run).
+    ///
+    /// # Errors
+    /// As [`gn_passes`](Self::gn_passes).
+    pub fn lbfgs_passes(&self) -> io::Result<Option<GnPasses>> {
+        self.step_passes(LBFGS_STEPS_CSV)
+    }
 }
 
 #[cfg(test)]
