@@ -49,7 +49,8 @@ CM1.7 next). Next for O4, CO4.1 once D14 is signed off. CO1.3 done 2026-12-03: A
 band (1.05e-3, ratio 0.75); PETScML's gap A1 → G0 is 4.9× at equal time and 5.0× at 6T,
 none of it the weight decay (A0 equals A1) and all of it the optimiser; G1 and C1 trapped by
 their coupled decay; G0-200 equals G0 at a fifth of the oracle calls. Next in O1 CO1.4 (the
-Darcy 2 × 2, the VM).
+Darcy 2 × 2, the VM). CO1.6 done 2026-12-04: `trainer/tests.rs` split by subject into
+`trainer/tests/`, the same 36 tests; `training/` free again.
 
 ## How to read this file
 
@@ -205,7 +206,7 @@ weight decay accounts for.
   *Needs:* CO1.1; no other `training/` task open beside it (CO1.1's code-quality review,
   F6).
   Done 2026-11-27: `docs/optimisers/tasks/CO1.5.md`.
-- [ ] **CO1.6 Tidy `trainer/tests.rs`.** CO1.5's code-quality review: (F1) its 11 sections,
+- [x] **CO1.6 Tidy `trainer/tests.rs`.** CO1.5's code-quality review: (F1) its 11 sections,
   named by the phase that added them, become submodules named by what they test, with the
   shared helpers in `trainer/tests/mod.rs`; (F2) `train_built` moves from `trainer.rs`
   into the tests (the test-only `use burn::module::Module` moved there in library CM0.6);
@@ -219,6 +220,8 @@ weight decay accounts for.
   *Done when:* the same tests, by name but for their new module path, and count, pass; no
   code outside `#[cfg(test)]` changed. *Needs:* CO1.5; no other `training/` task open
   beside it. Optional: nothing waits for it.
+  Done 2026-12-04: `docs/optimisers/tasks/CO1.6.md`; the tests in `trainer/tests/` (`mod.rs`
+  and nine modules beside `incremental`), the same 36.
 
 ## O2: L-BFGS
 

@@ -48,8 +48,16 @@ unchanged bit for bit). CM1.8a's questions answered 2026-12-03: the batch-sum lo
 off; arm B's initialisation by option (B), CM1.8c added before CM1.8b. CM1.7d done
 2026-12-03 (multigrid patching, bit for bit as 2.0.0; new code only). CM1.8c done
 2026-12-03 (2.0.0's spectral initialisation, set by the neuralop preset; the only parameter
-whose initial distribution differed; FNO outputs unchanged bit for bit). Next CM1.7c, then
-CM1.8b's VM runs on the author's go.
+whose initial distribution differed; FNO outputs unchanged bit for bit). CM1.7c split
+2026-12-03 (CM1.7f the trainer wiring) and done 2026-12-03 (2.0.0's incremental mode and
+resolution schedules; FNO outputs unchanged bit for bit). CM1.7f done 2026-12-04 (the
+schedules in `training_loop`, checkpointed and resumed; FNO outputs unchanged bit for bit).
+CM2.4c done 2026-12-04 (`losses/differentiation` split by type, one 1D spectral
+kernel; `FourierDiff` outputs unchanged bit for bit). Next CM1.8b's VM runs on the author's
+go; optimisers CO1.6 may take `training/`. CM1.7e done 2026-12-08: the half-precision
+spike (PR #232; Flex, Metal and cuda: half works with the FFTs in f32);
+the split into CM1.7e, CM1.7g and CM1.7h and its five questions signed off 2026-12-07.
+Next CM1.7g (`fno_block_precision`, its fixtures on the VM).
 
 ## How to read this file
 
@@ -370,11 +378,19 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     2.0.0's order, (lr · √c₂) / c₁ (the author, 2026-12-03; was lr · (√c₂ / c₁), an f64
     rounding apart on ~6 % of steps): CM1.7a's f64 bits can change by an ulp, its f32
     probe bytes did not; no stored run or dump used it.
-  - [ ] **CM1.7c Incremental modes and resolution.** `IncrementalFNOTrainer` (modes grown
+  - [x] **CM1.7c Incremental modes and resolution.** `IncrementalFNOTrainer` (modes grown
     by the gradient criterion or the loss gap) and `IncrementalDataProcessor` (resolution
     schedule), on `SpectralConv::with_modes`. *Done when:* the mode and resolution
     schedules match 2.0.0's on a fixed sequence of losses and gradients; default training
-    unchanged bit for bit. *Needs:* CM0.3, CM1.2.
+    unchanged bit for bit. *Needs:* CM0.3, CM1.2. Split 2026-12-03 (plan
+    `docs/operators/tasks/CM1.7c.md`): this task the two schedules and
+    `FNO::with_layer_modes`, the trainer wiring CM1.7f. Done 2026-12-03:
+    `training::incremental` (`IncrementalModes`, `IncrementalResolution`); parity
+    `tests/parity_incremental.rs` against fixture `incremental_f32`
+    (`tools/parity/generate_incremental.py`): modes and resolutions exact, subsampled
+    tensors bit for bit, ratios ≤ 1.1e-6. 2.0.0's quirks kept (layer 0 only, the weight
+    not its gradient, the 1D halving): question 1 of its PR asks whether CM1.7f offers the
+    paper's form.
   - [x] **CM1.7d Multigrid patching.** `MultigridPatching2D` (`make_patches`, stitching,
     levels, padding fraction) and `MGPatchingDataProcessor`. *Done when:* patching and
     stitching match 2.0.0 fixtures within D3. *Needs:* CM0.5. Done 2026-12-03: plan
@@ -383,11 +399,43 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     processor has no normalisers (question 1 of its PR) and is not wired into the trainer:
     wiring it, with 2.0.0's `patching_transforms.py`, waits for a task that may change
     `training/`.
-  - [ ] **CM1.7e Mixed precision.** `Trainer(mixed_precision=True)` and
+  - [x] **CM1.7f Incremental training.** CM1.7c's schedules in `training_loop`: a
+    `TrainingConfig` option (`None` today's training), the mode schedule after each epoch
+    on an FNO, the resolution schedule on each training batch, both schedules' state in
+    checkpoints and `--resume`, and the option in the training examples. *Done when:* an
+    incremental run trains, its modes and resolutions per epoch those of CM1.7c's schedules
+    on the run's losses and weights, a resumed run continues them; default training
+    unchanged bit for bit. *Needs:* CM1.7c. 2.0.0's schedules only (the author,
+    2026-12-03, CM1.7c question 1): the iFNO paper's form (every layer, the gradient) is not
+    offered, having no 2.0.0 fixture to test against; a later task if ever needed. Done
+    2026-12-04: plan `docs/operators/tasks/CM1.7f.md`; `TrainingConfig::incremental`, the
+    FNO reached through `Operator`'s provided hooks (`None` by default), the decoder's points
+    subsampled with the batch (`FlatDecoder::select_points`), an optional sixth checkpoint
+    blob; plain optimiser path, one device; `INCREMENTAL*` in the four training examples.
+  - [x] **CM1.7e Mixed precision.** `Trainer(mixed_precision=True)` and
     `fno_block_precision` (`half`, `mixed`). First a spike on Burn's f16/bf16 on Flex,
     metal and cuda. *Done when:* the spike's report, and if half precision works, the
     FNO's `half` and `mixed` blocks against 2.0.0 within a tolerance the spike sets.
-    *Needs:* CM1.5. *Machines:* the VM (cuda).
+    *Needs:* CM1.5. *Machines:* the VM (cuda). Plan `docs/operators/tasks/CM1.7e.md` (2026-12-07). The spike
+    (`spikes/half/REPORT.md`) is in for Flex and Metal: half precision works with the FFTs
+    in f32 (Burn's GPU FFT kernels take f32 and f64 only); its cuda column (2026-12-08,
+    `spikes/half/vm.sh`) shows the same, and 2.0.0's own half 3–5e-5 (FNO) and
+    6–10e-4 (layer) from its f32. Done 2026-12-08 (report `spikes/half/REPORT.md`). Split signed off 2026-12-07 (the PR's question 2):
+    this task closes with the spike and its cuda column, then
+  - [ ] **CM1.7g `fno_block_precision` (`half`, `mixed`)**. `FNOConfig`'s option
+    passed to each `SpectralConv`: the FFTs in f32 with the input and spectrum rounded to
+    f16 as 2.0.0's `half` or `mixed`, the contraction in f16, f32 master weights, the output
+    spectrum created in its dtype. *Done when:* the blocks match 2.0.0 fixtures (1D layer,
+    2D FNO, generated on cuda) within D3's ≤ 2e-3 in f16 for the layer and for the whole FNO
+    (signed off 2026-12-07; f16 only, bf16 later), and `fno_bit_identity`'s dumps equal `main`'s. *Needs:* CM1.7e. *Machines:* the VM
+    (fixtures).
+  - [ ] **CM1.7h `Trainer(mixed_precision=True)`**. `TrainingConfig`'s option:
+    the forward in f16 on f32 master weights (Burn has no autocast), loss and optimiser in
+    f32, an optional static loss scale, `None` by default (signed off 2026-12-07; a dynamic
+    scaler later if needed). *Done when:* a run trains, its
+    per-epoch losses within a measured tolerance of f32's, the default unchanged bit for
+    bit; one Poisson epoch timed on cuda, f32 against mixed. *Needs:* CM1.7g. *Machines:*
+    the VM.
 - [ ] **CM1.8 Training parity on the 2D Poisson baseline.** The protocol of proposal §5,
   2.0.0 configured to this crate's FNO and at its own defaults. *Needs:* CM1.5, D7.
   2.0.0's AdamW here keeps a complex weight's second moment per part (CM1.7a, signed off
@@ -465,13 +513,16 @@ The order of M2 and M3 is set at the M1 gate (D6).
     showing a one-point domain-scaling error fails it; every configuration without
     continuation stays at D3; the f64 test `#[ignore]`d as in CM1.6c with its error
     recorded (1.5e-7)).
-- [ ] **CM2.4c (optional) Tidy `losses/differentiation.rs`.** CM2.4b's code-quality
+- [x] **CM2.4c (optional) Tidy `losses/differentiation.rs`.** CM2.4b's code-quality
   findings 1 and 6: one 1D spectral kernel for CM1.6c's `FourierDiff::partial` and
   CM2.4b's `derivatives_1d` (two copies of rfft, kᵖ, the Nyquist rule, iᵖ, irfft), and the
   file (925 lines, four types) split into `losses/differentiation/{mod,finite,fourier,matrix}.rs`.
   *Done when:* the existing `FourierDiff` outputs bit for bit unchanged (a bit-equality test
   written first) and the parity tests unedited. *Needs:* CM2.4b, and the author's go on
   replacing CM1.6c's code path (CM2.4b kept it verbatim).
+  The author's go given 2026-12-04. Done 2026-12-04: plan `docs/operators/tasks/CM2.4c.md`;
+  `losses/differentiation/{mod,finite,fourier,matrix}.rs` (`spectral_1d`, the one 1D kernel);
+  bit identity `tests/fourier_diff_bit_identity.rs` (16 dumps `cmp` equal to `main`'s).
 - [x] **CM2.5 Equation losses (PINO).** `equation_losses` on CM1.6's derivatives; the
   crate's Chebyshev differentiation as a second path. *Needs:* CM1.6a (2.0.0's
   `equation_losses` imports only `FiniteDiff`). Done 2026-11-26: plan

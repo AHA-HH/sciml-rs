@@ -33,7 +33,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   identical.
 - Objective replication (PETScML's FNO results, Burgers 1D then Navier–Stokes, for REF,
   TR-GN, LS-GN and L-BFGS in their own library, and why their second-order solvers
-  plateau): proposal docs/design/petscml-replication.md (draft 0.1, 2026-12-03; D0–D8
+  plateau): proposal docs/design/petscml-replication.md (draft 0.2, 2026-12-07; P0 closed 2026-12-07; D0–D8
   signed off 2026-12-03); milestones P0–P4, tasks `CP<m>.<n>`, decisions in
   docs/replication/roadmap.md; log docs/replication/progress.md. Python in
   `tools/petscml/` (GPL-3.0, outside the crate and CI). Constraint 1: every existing output
@@ -205,7 +205,16 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `evaluate`: the per-sample mean test loss), `trainer` (components, `train_epoch`,
   `training_loop` with its `EpochObserver<'_, M>`, `train`), `gn` (Phase 10 T3:
   `GridResidual`, any `GridOperator`'s Gauss–Newton residual, and `train_epoch_gn`, the epoch the loop
-  runs when the config asks for Gauss–Newton), `lbfgs` (optimisers CO2.1:
+  runs when the config asks for Gauss–Newton), `incremental` (library CM1.7c: 2.0.0's
+  `IncrementalModes`, the mode schedule of layer 0 applied by `FNO::with_layer_modes`, and
+  `IncrementalResolution`; parity `tests/parity_incremental.rs`; since CM1.7f run by
+  `training_loop` for `TrainingConfig::incremental` (`IncrementalConfig`) through
+  `IncrementalState` (`start`, `resume`, `begin_epoch`, `prepare`, `end_epoch`; tests in
+  `incremental/tests.rs`, the trainer's in `trainer/tests/incremental.rs`), the mode
+  schedule (`IncrementalModes::step`, `step_fno` retired) through `Operator`'s hooks
+  `try_with_layer_modes` and `layer_spectral_weights` (`None` but on the FNO), the
+  resolution on training batches with the decoder's points (`FlatDecoder::select_points`),
+  the state in `checkpoint.bin`; the examples' `INCREMENTAL*` variables), `lbfgs` (optimisers CO2.1:
   `train_epoch_lbfgs`, one Burn `LBFGS::step` per epoch on the full batch, its closure Φ +
   ½μ‖θ‖², for `OptimizerConfig::Lbfgs(LbfgsArm)`), `learner` (Burn `Learner` impls).
 - `optim/gauss_newton/` (Phase 10 T1, generic over any Burn `Module`; imports nothing from
@@ -256,12 +265,13 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   read), `save_plot`, `save_normalizers`, `save_weights`, `save_costs` (`costs.json`,
   Poisson runs since Phase 5 T4, `optimisation_steps` since Phase 7 T1, `resumes` since
   Phase 9 T1; `forward_passes` / `backward_passes` since Phase 10 T3), `save_checkpoint` /
-  `checkpoint_of::<M>(device)` (`checkpoint.bin`, Phase 9 T1; `save_checkpoint_gn` adds the
-  Gauss–Newton state, Phase 10 T3; `save_checkpoint_lbfgs` the L-BFGS record, optimisers
-  CO2.1), `truncate_metrics`, and since Phase 10 T3
+  `checkpoint_of::<M>(device)` (`checkpoint.bin`, Phase 9 T1; `save_checkpoint_with` and
+  its `CheckpointExtras` add the Gauss–Newton state, Phase 10 T3, the L-BFGS record,
+  optimisers CO2.1, and the incremental schedules, library CM1.7f, since CM1.7f in place of
+  `save_checkpoint_gn` and `save_checkpoint_lbfgs`), `truncate_metrics`, and since Phase 10 T3
   `append_gn_step` (`gn_steps.csv`, `GnStepRecord`, the only writer), `truncate_gn_steps`
   and `gn_passes`; since CO2.1 `append_lbfgs_step` (`lbfgs_steps.csv`, `LbfgsStepRecord`),
-  `truncate_lbfgs_steps` and `lbfgs_passes`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`); `open(dir)`, `load_model::<M>`, `model_config`,
+  `truncate_lbfgs_steps` and `lbfgs_passes`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); `open(dir)`, `load_model::<M>`, `model_config`,
   `training_config`, `data_config::<C>`, `normalizers()`, `costs()`, `metrics()`, `artifacts()` (the files the MLflow export uploads). Run-file names appear
   nowhere else; examples pass `CARGO_MANIFEST_DIR/runs` as the root.
 - `tracking/` (behind `mlflow`, Phase 8 T1): `export_requests` (pure: a Poisson
@@ -348,7 +358,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   workspace member sharing the root's lock and Burn pin: `cargo test -p metal-diag-spike`),
   and `linalg` (optimisers CO3.1: Burn's `qr` and `svd` at SOAP's sizes, and the
   constraint 1 fingerprint; a member the same way:
-  `cargo run -p linalg-spike --release --bin linalg_check`).
+  `cargo run -p linalg-spike --release --bin linalg_check`), and `half` (library CM1.7e:
+  Burn's f16 and bf16 on the FNO's operations against f32; a member the same way:
+  `cargo run -p half-spike --release [--features metal]`; its cuda run `spikes/half/vm.sh`).
 - Unit tests sit in `#[cfg(test)] mod tests` in each file. `tests/spectral_init.rs` reseeds
   Flex's process-wide RNG and `tests/run_artifacts_without_gnuplot.rs` clears `PATH`; each
   needs its own test binary, so keep such tests out of `src/`. `tests/gpu_parity.rs` holds

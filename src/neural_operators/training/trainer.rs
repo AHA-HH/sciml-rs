@@ -24,11 +24,13 @@ use crate::neural_operators::{
         host_float::HostFloat,
         transforms::normalizers::{FlatDecoder, UnitGaussianNormalizer},
     },
-    models::{fno::FNO, operator::GridOperator},
+    models::operator::GridOperator,
     optim::gauss_newton::GaussNewton,
     runs::{
-        CheckpointState, EpochMetrics, GnStepRecord, LbfgsStepRecord, OperatorCheckpoint, RunDir,
+        CheckpointExtras, CheckpointState, EpochMetrics, GnStepRecord, InitialPoint,
+        LbfgsStepRecord, OperatorCheckpoint, RunDir,
     },
+    training::incremental::IncrementalState,
     training::{
         config::{LrSchedule, OptimizerConfig, TrainingConfig},
         data_parallel::{Peers, Replica, train_epoch_parallel},
@@ -75,12 +77,13 @@ pub fn train_epoch<const R: usize, const RM1: usize, M: GridOperator<R>>(
     scheduler: &mut ModuleLrScheduler,
     decoder: Option<&FlatDecoder>,
 ) -> (M, EpochMeans) {
-    train_epoch_with_loss(model, loader, optim, scheduler, decoder, false)
+    train_epoch_with_loss(model, loader, optim, scheduler, decoder, false, &|b| b)
 }
 
 /// [`train_epoch`], back-propagating the batch mean of the squared relative L² (PETScML's
 /// eq. 6, optimisers CO1.1) instead of the summed relative L² when `squared_loss`; the
-/// means it reports are the same either way.
+/// means it reports are the same either way. Each batch goes through `prepare` first (an
+/// incremental run's resolution, [`IncrementalState::prepare`], library CM1.7f).
 fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
     mut model: M,
     loader: &Arc<dyn DataLoader<Batch<R, RM1>>>,
@@ -88,6 +91,7 @@ fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
     scheduler: &mut ModuleLrScheduler,
     decoder: Option<&FlatDecoder>,
     squared_loss: bool,
+    prepare: &dyn Fn(Batch<R, RM1>) -> Batch<R, RM1>,
 ) -> (M, EpochMeans) {
     let mut mse_sum_tensor = None;
     let mut l2_sum_tensor = None;
@@ -102,7 +106,7 @@ fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
             break;
         };
 
-        let batch = batch.expect("dataset error during training");
+        let batch = prepare(batch.expect("dataset error during training"));
 
         let StepLoss {
             l2_sum: l2,
@@ -149,9 +153,8 @@ fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
     )
 }
 
-/// Everything [`training_loop`] needs, built by [`build_components`]; `M` is the model,
-/// the FNO by default.
-pub struct TrainingComponents<const R: usize, const RM1: usize, M = FNO<R>> {
+/// Everything [`training_loop`] needs, built by [`build_components`]; `M` is the model.
+pub struct TrainingComponents<const R: usize, const RM1: usize, M> {
     /// The freshly initialised model, on the autodiff device.
     pub model: M,
     /// Adam with coupled weight decay, or AdamW, SOAP or 2.0.0's AdamW when
@@ -175,6 +178,9 @@ pub struct TrainingComponents<const R: usize, const RM1: usize, M = FNO<R>> {
     /// Burn's L-BFGS when `TrainingConfig::optimizer` asks for it (optimisers CO2.1); like
     /// `gn`, it leaves `optim` and `scheduler` unused.
     pub lbfgs: Option<LBFGS>,
+    /// The incremental schedules `TrainingConfig::incremental` asks for, at their start
+    /// (library CM1.7f); empty, the default, for today's training.
+    pub incremental: IncrementalState,
 }
 
 /// Builds the model (`M::init` from `model_cfg`, after seeding `device` with
@@ -186,10 +192,16 @@ pub struct TrainingComponents<const R: usize, const RM1: usize, M = FNO<R>> {
 /// The schedule length comes from the training set's size, and the metric divisors from
 /// the loaders ([`train_epoch`], [`evaluate`]), so both match the data actually trained on.
 ///
+/// With `train_cfg.incremental` (library CM1.7f) it also starts the schedules
+/// ([`IncrementalState::start`]), the model's spectral layer 0 at the starting modes.
+///
 /// # Panics
 ///
 /// If either dataset is empty, as `M::init`, if `train_cfg.adam_epochs` is set without
-/// Gauss–Newton or outside 1..`epochs`, or if a step schedule's `every_epochs` is 0.
+/// Gauss–Newton or outside 1..`epochs`, or if a step schedule's `every_epochs` is 0. For
+/// incremental training: with Gauss–Newton or L-BFGS (2.0.0's schedules run on the plain
+/// optimiser path), a mode schedule on a model without spectral layers (only the FNO has
+/// them), the gradient criterion on a separable layer 0, or as [`IncrementalState::start`].
 pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>(
     model_cfg: &M::Config,
     train_cfg: &TrainingConfig,
@@ -220,7 +232,11 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
     // because model.valid() returns an FNO on Metal rather than Autodiff<Metal>.
     let eval_device = device.clone().inner();
 
-    let model = M::init(model_cfg, device);
+    let (model, incremental) = IncrementalState::start(
+        train_cfg,
+        M::init(model_cfg, device),
+        &train_data.targets().shape()[1..],
+    );
 
     let optim: ModuleOptimizer = match train_cfg.optimizer {
         // ε as Optax's and our Adam's (Burn's default is 1e-5); the decay is lr-scaled
@@ -282,6 +298,7 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
             .gauss_newton()
             .map(|cfg| GaussNewton::new(cfg.clone())),
         lbfgs: train_cfg.lbfgs().map(|arm| arm.lbfgs.init()),
+        incremental,
     }
 }
 
@@ -433,13 +450,17 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
         !train_cfg.squared_loss() || components.replicas.is_empty(),
         "the squared loss trains on one device (optimisers CO1.1)"
     );
+    assert!(
+        components.incremental.is_empty() || components.replicas.is_empty(),
+        "incremental training runs on one device (library CM1.7f)"
+    );
     // evaluation tensors live on the inner device (model.valid())
     let eval_decoder = decoder.map(FlatDecoder::inner);
     let mut model = components.model;
     let mut metrics = Vec::with_capacity(train_cfg.epochs);
     let mut state = CheckpointState::default();
     if let Some(ck) = resume {
-        model = ck.model;
+        model = components.incremental.resume(ck.incremental, ck.model);
         components.optim = components.optim.load_record(ck.optim);
         components.scheduler = components.scheduler.load_record(ck.scheduler);
         components.gn = match (components.gn, ck.gn) {
@@ -505,14 +526,19 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
                     epoch,
                     on_gn_step,
                 ),
-                (None, None) => train_epoch_with_loss(
-                    model,
-                    &components.train_loader,
-                    &mut components.optim,
-                    &mut components.scheduler,
-                    decoder,
-                    train_cfg.squared_loss(),
-                ),
+                (None, None) => {
+                    let decoder = components.incremental.begin_epoch(epoch, decoder);
+                    let incremental = &components.incremental;
+                    train_epoch_with_loss(
+                        model,
+                        &components.train_loader,
+                        &mut components.optim,
+                        &mut components.scheduler,
+                        decoder.as_ref(),
+                        train_cfg.squared_loss(),
+                        &|b| incremental.prepare(b),
+                    )
+                }
                 (Some(_), Some(_)) => unreachable!("Gauss-Newton with replicas is rejected above"),
                 (None, Some(peers)) => train_epoch_parallel(
                     model,
@@ -525,6 +551,10 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
             }
         };
         model = m;
+        // 2.0.0's incremental_update(avg_loss), after the epoch and before its evaluation
+        model = components
+            .incremental
+            .end_epoch(model, f64::from(means.train_l2));
 
         let test_l2 = evaluate(
             &model.valid(),
@@ -555,22 +585,18 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
         {
             state.next_epoch = next_epoch;
             state.training_time_s = trained_s;
-            let saved = match &components.lbfgs {
-                Some(lbfgs) => run.save_checkpoint_lbfgs(
-                    &state,
-                    &model,
-                    &components.optim,
-                    &components.scheduler,
-                    lbfgs,
-                ),
-                None => run.save_checkpoint_gn(
-                    &state,
-                    &model,
-                    &components.optim,
-                    &components.scheduler,
-                    components.gn.as_ref().map(GaussNewton::state),
-                ),
+            let extras = CheckpointExtras {
+                gn: components.gn.as_ref().map(GaussNewton::state),
+                lbfgs: components.lbfgs.as_ref(),
+                incremental: Some(&components.incremental).filter(|i| !i.is_empty()),
             };
+            let saved = run.save_checkpoint_with(
+                &state,
+                &model,
+                &components.optim,
+                &components.scheduler,
+                extras,
+            );
             if let Err(e) = saved {
                 panic!("could not save the checkpoint after epoch {epoch}: {e}");
             }
@@ -627,7 +653,10 @@ pub fn train<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>
 /// after the last; `resume` continues from a checkpoint read with [`RunDir::checkpoint_of`]
 /// (see [`training_loop`]). The caller truncates `metrics.csv` to the checkpoint first
 /// ([`RunDir::truncate_metrics`], and [`RunDir::truncate_gn_steps`] for Gauss–Newton).
-/// A Gauss–Newton run appends each step's row to `gn_steps.csv`
+/// A fresh run (no `resume`) first writes `initial.json` ([`RunDir::save_initial`]): the
+/// initial model's test metric, before the first step (replication CP0.4b), from the test
+/// loader only (each `iter()` of the training loader draws an epoch's shuffle), with
+/// the seconds it took, outside the printed total; a failed write warns. A Gauss–Newton run appends each step's row to `gn_steps.csv`
 /// ([`RunDir::append_gn_step`]); a failed append warns, as for `metrics.csv`. `also`, if
 /// given, is called after each epoch's line
 /// and row (live MLflow logging in `train_poisson`, Phase 8 T1). Returns the metrics of
@@ -649,7 +678,6 @@ pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
     resume: Option<OperatorCheckpoint<M>>,
     mut also: Option<&mut EpochObserver<'_, M>>,
 ) -> (M, Vec<EpochMetrics>) {
-    let start = Instant::now();
     let mut on_epoch = |m: &EpochMetrics, model: &M| {
         print_epoch(m, model);
         if let Err(e) = run.append_metrics(m) {
@@ -679,6 +707,21 @@ pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
         }
     };
     let decoder = y_norm.map(|y| FlatDecoder::new(y, device));
+    if resume.is_none() {
+        let eval_start = Instant::now();
+        let eval_decoder = decoder.as_ref().map(FlatDecoder::inner);
+        let test_metric = evaluate(
+            &components.model.valid(),
+            &components.test_loader,
+            eval_decoder.as_ref(),
+        );
+        let initial = InitialPoint::new(f64::from(test_metric))
+            .with_eval_time_s(Some(eval_start.elapsed().as_secs_f64()));
+        if let Err(e) = run.save_initial(&initial) {
+            eprintln!("warning: could not write initial.json ({e})");
+        }
+    }
+    let start = Instant::now();
     let sinks = StepSinks {
         gn: &mut on_gn_step,
         lbfgs: &mut on_lbfgs_step,
@@ -694,27 +737,6 @@ pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
     );
     println!("total training time: {:.2?}", start.elapsed());
     trained
-}
-
-/// [`train`] after the build, for the FNO: builds the decoder for `y_norm` and runs the loop. Split
-/// out so tests can give two runs the same initial model.
-#[cfg(test)]
-fn train_built<const R: usize, const RM1: usize>(
-    components: TrainingComponents<R, RM1>,
-    y_norm: Option<&UnitGaussianNormalizer>,
-    train_cfg: &TrainingConfig,
-    device: &Device,
-    on_epoch: &mut EpochObserver<'_, FNO<R>>,
-) -> (FNO<R>, Vec<EpochMetrics>) {
-    let decoder = y_norm.map(|y| FlatDecoder::new(y, device));
-    training_loop(
-        components,
-        train_cfg,
-        decoder.as_ref(),
-        on_epoch,
-        None,
-        None,
-    )
 }
 
 #[cfg(test)]

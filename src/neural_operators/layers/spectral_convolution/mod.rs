@@ -530,14 +530,19 @@ impl<const R: usize> SpectralConv<R> {
         ifft_ctensor_to(out_ft_re, out_ft_im, &orig_dims, &out_dims)
     }
 
-    /// `(re, im)` weight values per mode corner, for tests outside this module.
-    #[cfg(test)]
+    /// `(re, im)` weight values per mode corner: for tests outside this module, and for
+    /// the incremental mode schedule (library CM1.7c).
     pub(crate) fn corner_weights(&self) -> Vec<(Tensor<R>, Tensor<R>)> {
         self.weights_re
             .iter()
             .zip(&self.weights_im)
             .map(|(re, im)| (re.val(), im.val()))
             .collect()
+    }
+
+    /// Whether the weights are separable ([`SpectralConv::new_separable`]).
+    pub(crate) fn is_separable(&self) -> bool {
+        self.separable
     }
 }
 

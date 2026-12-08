@@ -1130,3 +1130,145 @@ template:
   arm B used Li's initialisation).
 - Matrix: the `FNO` and `SpectralConv` rows.
 - Follow-ups: CM1.8b (its line).
+
+## 2026-12-03: CM1.7c Incremental modes and resolution
+- Split: the trainer wiring (config option, per-epoch hook, batches, checkpoints) is CM1.7f.
+- Done: `training/incremental.rs`: `IncrementalModes` (2.0.0's `IncrementalFNOTrainer`
+  schedule: `update(loss, weights)`, loss gap and gradient criterion in a private enum,
+  `step_fno` through the new `FNO::with_layer_modes`; 2.0.0's `n_modes` and ours, `k −
+  k/2` on a non-last axis) and `IncrementalResolution` (2.0.0's `IncrementalDataProcessor`
+  schedule, `regularize` by a stepped `select`). Reproduced as 2.0.0: layer 0 only, the
+  weight (not its gradient) accumulated, the 1D halving (16 → 9 → 5 → 3 → 2), Python's
+  negative slice in the explained variance. Departures: a separable layer, `epoch_gap` 0,
+  a halved last axis above the stored count panic; no normalisers. Generator
+  `tools/parity/generate_incremental.py`, fixture `incremental_f32` (287 kB). Scoped
+  exception (agreed with the orchestrator): `SpectralConv::corner_weights` un-gated and
+  `is_separable` added, getters only, in CM1.8c's module.
+- Tests: parity: loss gap 2D and 1D, gradient 2D and 1D (n_modes exact; ratios ≤ 1.1e-6,
+  D3), resolution (rate, resolution exact; tensors bit for bit), a control (ε 0.5 differs).
+  Unit: `with_layer_modes` as building with the modes, layer 0 only, `step_fno` reads layer
+  0's corners, Python's slices, NaN with nothing accumulated, resolution steps, panics.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, datagen `--all-targets`),
+  `cargo test`, `cargo doc`, the generator's `--check`; passed. `cargo test --features
+  datagen` and metal not run (no datagen code; host-side schedules).
+- Decisions: question 1 answered by the author 2026-12-03: CM1.7f wires 2.0.0's schedules
+  only; the iFNO paper's form is not offered (no 2.0.0 fixture), a later task if ever needed.
+- Review: plan review FAIL at 70b5fd9 on a clippy lint and a doc link, both fixed;
+  advisories (D3's ratio measure, the odd-row note, `preprocess`'s panics, y's indices
+  from x) fixed. Code quality round 1 BLOCKED on F1 (weights read by record path), fixed
+  with F2–F9 in 2159cd6; round 2 APPROVE with findings: N1 (`update`'s panics) fixed, N2
+  (`update`'s unused argument per criterion) left for CM1.7f.
+- FNO: `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (69ac489).
+- Matrix: `IncrementalFNOTrainer`, `IncrementalDataProcessor` rows (partial).
+- Follow-ups: CM1.7f (its line).
+
+## 2026-12-04: CM1.7f Incremental training
+- Done: `TrainingConfig::incremental` (`IncrementalConfig`: `IncrementalModesConfig` in
+  2.0.0's terms, `IncrementalResolutionConfig`; `None`, and every saved config, is today's
+  training). `training_loop` steps the resolution schedule per epoch (2.0.0 per batch, once
+  per epoch), subsamples each training batch and the pointwise decoder's points
+  (`FlatDecoder::select_points`, `kept_points`), then after the epoch steps the mode
+  schedule on `train_l2` (2.0.0's `avg_loss`) and layer 0's weight, before the evaluation,
+  as 2.0.0. The FNO is reached through two provided methods on `Operator`
+  (`try_with_layer_modes`, `layer_spectral_weights`; `None` by default, plain data, so
+  `models/` imports nothing from `training/`). `build_components` validates before training
+  (no hook, a separable layer 0 under the gradient criterion, Gauss–Newton or L-BFGS
+  panic); `data_parallel::replicas` refuses replicas. Checkpoints: an optional sixth blob,
+  `IncrementalState` (the gradient criterion's accumulator kept), after empty fourth and
+  fifth; every other run's file unchanged. The four training examples take `INCREMENTAL`,
+  `INCREMENTAL_N_MODES`, `INCREMENTAL_MAX_N_MODES`, `INCREMENTAL_RATES`,
+  `INCREMENTAL_EPOCH_GAP` (run name `_incr`).
+- Tests: the modes after each epoch equal a hand-driven schedule on the run's losses and
+  weights (loss gap, gradient); a constant rate 2 trains bit for bit as the data subsampled
+  by hand with the normaliser's points, and `[2, 1]` switches after epoch 0; a run resumed
+  inside a gradient round and after the rate change equals the uninterrupted one bit for
+  bit; the panics; the hooks' `None` defaults on `Pointwise`; the state's bytes and the
+  checkpoint (alone, after an L-BFGS record); the config round trip. Each of the three
+  behaviour tests fails with its wiring removed.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`), `cargo test`, `cargo doc`;
+  `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (95cb6cb); the new tests with
+  `--features metal` (21 passed; the exact checks flex only, as the existing resume tests).
+  datagen not run (no datagen code touched; CI runs it).
+- Decisions: question 1 (how the loop reaches the FNO) answered by the orchestrator
+  2026-12-04, relayed to the author: `Operator` hooks, not an `Any` downcast. Questions 2–4
+  (the decoder's points, the plain optimiser path on one device, `train_l2`) accepted.
+- Review: plan review PASS (advisories fixed or answered). Code quality round 1 BLOCKED on
+  B1 (`runs/mod.rs` over 1,000 lines) and B2 (incremental logic inlined in the trainer):
+  fixed by the lifecycle on `IncrementalState`, one checkpoint tail rule with
+  `CheckpointExtras` and `RunDir::save_checkpoint_with` (replacing `save_checkpoint_gn` and
+  `save_checkpoint_lbfgs`), `IncrementalModes::step` (replacing `step_fno`), the tests in
+  their own files. Round 2 APPROVE with findings: N1 (tests of `start`'s checks) and N2 (an
+  assert for a state without a grid) fixed; N3 (the tensor `update`'s own host conversion)
+  left as a follow-up line in the PR.
+- FNO: `fno_bit_identity`'s four dumps unchanged, before and after the review's refactor.
+- Matrix: `IncrementalFNOTrainer` have; `IncrementalDataProcessor` partial (no normalisers).
+- Follow-ups: none.
+
+## 2026-12-04: CM2.4c Tidy `losses/differentiation.rs`
+- Done: `losses/differentiation.rs` split by type into `losses/differentiation/{mod,finite,fourier,matrix}.rs`
+  (`mod.rs`: `GridDiff` and the re-exports, so every public path is unchanged); one 1D
+  spectral kernel, `spectral_1d` (rfft along one axis, the 1D filter, the odd-order Nyquist
+  rule, (i k)ᵖ, irfft; one forward transform for several orders), behind
+  `GridDiff::partial` without options (CM1.6c's inline code) and the 1D path of
+  `FourierDiff::derivatives` (CM2.4b's `derivatives_1d`, retired). The author's go on
+  replacing CM1.6c's path given 2026-12-04.
+- Tests: `tests/fourier_diff_bit_identity.rs`, written and run on `main`'s code first: 16
+  dumps of `FourierDiff`'s outputs (`partial` without options in 1D–3D, every axis, orders
+  1–4, even and odd n; `derivatives`, `derivative`, `partial` in 1D and 2D plain, filtered,
+  Legendre, Gram with the filter) `cmp` equal to `main`'s, here and in the plan review's own
+  `main` worktree. The 19 unit tests moved unchanged; `tests/parity_losses*` unedited.
+- Checks: fmt, clippy (default, `--examples`, `--all-targets`, datagen `--all-targets`),
+  `cargo test`, `cargo doc`; `--features datagen` the `losses::` tests and `parity_losses`;
+  `--features metal` the differentiation tests, `parity_losses` and the dump test; passed.
+  `cargo test --features datagen` over the whole crate not run (no datagen code touched; CI
+  runs it).
+- Decisions: none.
+- Review: plan review PASS (advisories: the dumps land in the checkout's `target/`, as
+  `fno_bit_identity`'s). Code quality APPROVE with findings: F1 (the 1D filter's bin count
+  computed by caller and kernel) fixed, the kernel taking the ratio; F2 (`partial` wraps one
+  order) and F3 (the dump test runs in every `cargo test`) left as they are, by the review's advice.
+- FNO: not touched.
+- Matrix: no rows (no feature change).
+- Follow-ups: none.
+
+## 2026-12-07: Follow-up from replication's P0 gate (flaky test)
+- `training::incremental::tests::step_changes_layer_0_only` (CM1.7f) failed `main`'s CI
+  `run-tests` on `076ab07` (run 47378672713, after replication CP1.1's #220, which changed
+  no Rust; `src/neural_operators/training/incremental/tests.rs:59`); the next push
+  (`1fced52`) passed. Cause not checked. Passed to this objective by the author's sign-off
+  of replication's P0 gate (D10, Q3, 2026-12-07), for the next task that touches
+  `training/incremental`.
+
+## 2026-12-07: CM1.7e Mixed precision: the spike (Mac 2026-12-07, cuda 2026-12-08)
+- Done: `spikes/half/` (a non-default workspace member): Burn 0.23.0-pre.2's f16 and bf16
+  against f32 on matmul, `rfft`/`irfft`/`cfft`, the crate's `SpectralConv` and `FNO`, 2.0.0's
+  spectral layer in 1D written out (`half`, `mixed`, FFTs in f32), the whole FNO in a child
+  process configured to half (forward, gradients per parameter, one SGD step in three arms);
+  `tools/parity/probe_precision.py`, 2.0.0's own `half`, `mixed` and autocast against its
+  f32; `spikes/half/vm.sh`, the cuda run of both. Report `spikes/half/REPORT.md`: half works
+  on Flex and Metal with the FFTs in f32 (Burn's GPU FFT kernels take f32/f64 only); the
+  crate's FNO needs its spectrum's zeros in the spectrum's dtype; f16 loses the spectral
+  weights' gradients without a loss scale; torch runs 2.0.0's `half` only on cuda and
+  `mixed` on cuda and MPS. The plan of the blocks and the trainer option is in the task's
+  plan ("After the spike").
+- Tests: none in the crate (a spike); the harness's f32 control rows (0, or explained
+  rounding), and an assert that the autocast arms' master weights equal f32's.
+- Checks: ran fmt, clippy (default, `--examples`, `--all-targets`), `cargo test` (755
+  passed, 26 ignored), `cargo doc`; the spike's clippy (flex and `--features metal`) and its
+  runs on Flex and Metal; the cuda run (`vm.sh` at `23e81f7`, 2026-12-08, by the
+  orchestrator; the first attempt failed to link, `ld.lld` not on `env -i`'s PATH, fixed):
+  cuda as Metal row for row (half FFTs panic, no device poisoning), 2.0.0's own half on
+  cuda 3–5e-5 (FNO) and 6–10e-4 (layer) from its f32. datagen and metal crate tests not
+  run (no crate code touched).
+- Decisions: signed off 2026-12-07 (the author, via the orchestrator), all as recommended:
+  D3 ≤ 2e-3 in f16 for the layer and the whole FNO (1); the split into CM1.7e, CM1.7g,
+  CM1.7h (2); an optional static loss scale, `None` by default (3); f16 now, bf16 later
+  (4); the crate's `half` as f16 rounding around an f32 FFT (5).
+- Review: plan review FAIL on the autocast arms' master weights (created in the child's
+  half default dtype) and on `vm.sh`'s PATH without `cargo`; both fixed, advisories taken.
+  Code quality round 1 BLOCKED on the same master-weight bug (B1): fixed and guarded, the
+  step scored with SGD (F1) and F2–F10 fixed; round 2 APPROVE with findings: N1 (the
+  all-half step from its own θ₀), N2 (per-parameter gradient evidence) and the nits fixed.
+- FNO: not touched.
+- Matrix: the mixed-precision row notes the spike (still missing).
+- Follow-ups: the roadmap's CM1.7g and CM1.7h (question 2).

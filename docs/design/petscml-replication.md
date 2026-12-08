@@ -205,8 +205,14 @@ there (test L² 0.996 at step 0, CO1.3) and stalls for three steps.
   L-BFGS at Section 2.1's settings, f64, full batch, from one shared initialisation; then
   the hybrid of Fig. 2 at the REF epoch counts the figure shows. **Acceptance (D3):** each
   solver's best test metric within a factor 2 of Section 2.2's, and an initial plateau
-  visible for the second-order solvers. A miss is reported, checked against data, model
-  and settings first, and P2 goes on.
+  visible for the second-order solvers; since 2026-12-04 (the author) also for LS with the
+  exact Hessian (LS-H, Fig. 1's cyan curve, CP1.4); TR with the exact Hessian is not
+  added. A miss is reported, checked against data, model and settings first, and P2 goes
+  on. **Added 2026-12-04 (the author, on CP1.1's evidence):** CP1.1 reproduced the
+  accuracy but not the plateau, from a start at the zero predictor's level (test metric
+  1.026) where Fig. 1 starts near 2.5; so CP1.3 first surveys initialisations for a start
+  like Fig. 1's and reruns TR-GN, LS-GN and L-BFGS from it (H6, R4's response), before the
+  hybrid (CP1.2) and P2; CP1.4 runs LS-H, independent of CP1.3.
 - **P2:** Section 5's ablations; seeds (D4); every run on the four axes; our G0 (CO1.3's
   runs, and longer runs of ours if equal-steps comparisons need them) on the same plots.
   The P2 gate writes the verdict per hypothesis and lists what only P3 can answer (for
@@ -248,8 +254,18 @@ there (test L² 0.996 at step 0, CO1.3) and stalls for three steps.
 | R2 | Our drivers differ from their unpublished ones (initialisation, normalisation, data split) | ask the authors (D6); assert the parameter counts; check REF against 1.4e-3 first |
 | R3 | Run length: L-BFGS runs to about 10⁴ epochs (Section 2.2) | measure seconds per step in P0; cap each run (D5) and report where it stopped |
 | R4 | The plateau does not appear in our rerun | that is a finding: report it with the settings, then H6 (initialisation) first |
-| R5 | Navier–Stokes data on a Google Drive link | download in P0; record the file's hash |
+| R5 | Navier–Stokes data on a Google Drive link | download in CP4.1 (P4's first task); record the file's hash |
 | R6 | Memory for our full-batch Gauss–Newton on Navier–Stokes | D7's probe; batch or gradient accumulation |
+
+Status after P0 (gate report `docs/replication/gates/P0.md`, signed off 2026-12-07): R1
+retired (PETSc 3.25.6, JAX 0.12.1, CUDA 12, on the GPU in f64; no CPU fallback). R2 partly
+mitigated (the parameter count asserted; REF within a factor 2 of its legend, CP1.1); the
+initialisation and GELU remain assumptions until D6 is answered (the email not yet sent,
+2026-12-07). R3 measured: a Burgers run takes minutes (TR-GN 500 steps in 1,411 s), so D5's
+24 h cap does not bind on Burgers; a 10-step probe understates a Gauss–Newton step's cost
+4–5× (CG grows per step), so CP4.1's probe records CG iterations per step and projects the
+full-run cost. R4 happened (CP0.2's probe, CP1.1); CP1.3 is its response. R5 moved to
+CP4.1, as the roadmap had it.
 
 ## 10. Phased plan
 
@@ -286,7 +302,7 @@ All signed off by the author 2026-12-03, as recommended.
 | D0 | This proposal as the plan of record | draft 0.1, after the author's review |
 | D1 | Objective name and IDs | objective "replication", milestones P0–P4, tasks `CP<m>.<n>`, docs in `docs/replication/` |
 | D2 | Their environment | their library at its latest commit; the newest JAX and PETSc that install on the VM's aarch64 with CUDA, locked and recorded; CPU for Burgers if the GPU stack fails |
-| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend (Section 2.2), and a visible initial plateau for the second-order solvers |
+| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend (Section 2.2), and a visible initial plateau for the second-order solvers. Amended 2026-12-04 (the author): also LS with the exact Hessian (LS-H, CP1.4); TR with the exact Hessian not added |
 | D4 | Seeds | P1 one shared initialisation (theirs was one run); P2's ablations at that seed; the published setting at seeds 42–44 for the plateau's spread (H6) |
 | D5 | Plateau thresholds and run caps | the plateau runs from the first step with test metric ≤ 1.1 to the first below 0.5 (Section 4); each run capped at the epochs where its curve ends in their figure (Section 2.2) or 24 h, whichever comes first |
 | D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits on it |
@@ -299,8 +315,11 @@ Calls made in drafting (the author may overrule any):
 
 - **Our runs use our own initialisation** at their seeds, as CO1.3; a converter from their
   weights into Burn's layout is not built unless P3 needs a shared starting point.
-- **The Burgers model in DM-Haiku**, as the paper states (their library's JAX backend takes
-  Haiku or Flax), so their initialisation scheme is kept for H6 and H7.
+- ~~**The Burgers model in DM-Haiku**~~, reversed by the author 2026-12-03 (D9, roadmap):
+  the model is Flax (`flax.linen`), run through PETScML's `FlaxModel` (their library's JAX
+  model class; it has no Haiku wrapper), with DM-Haiku's default initialisation reproduced
+  per layer, so their initialisation scheme is still kept for H6 and H7. The parameter
+  count stays asserted at 549,569.
 - **VM work as in the other objectives:** the builder writes run scripts and the run
   matrix; each VM step runs at the author's go (no ssh without it); the Python stack is
   installed in its own environment under the VM's home, never inside the Spack
@@ -322,3 +341,12 @@ grid within Section 5's values; P0's timing probe; the Navier–Stokes loader's 
   plateau's definition, and the drafting calls (Section 13). The author's choices of 2026-12-03: its own
   design document; replicate and explain the plateau; the preconditioned loss parked.
 - **Signed off (2026-12-03).** D0–D8 as recommended, with the drafting calls of Section 13.
+- **Amended (2026-12-03, CP0.2).** Section 13's Haiku call reversed by the author: a Flax
+  model with Haiku's default initialisation per layer (D9 in the roadmap).
+- **Amended (2026-12-07, P0's gate, C1).** Section 9: R5's download moved from P0 to CP4.1
+  (as the roadmap had it), and the risks' status after P0 recorded below the table. Signed
+  off by the author 2026-12-07; no change to the plan.
+- **Draft 0.2 (2026-12-07, P0's gate, C3).** The author's changes of 2026-12-04 on CP1.1's
+  PR brought in from the roadmap: D3 amended to cover LS-H (Sections 6 and 12); CP1.3 (a
+  start like Fig. 1's, H6, before CP1.2 and P2) and CP1.4 (LS-H) named in Section 6. The
+  milestones are unchanged. Signed off by the author 2026-12-07.

@@ -15,7 +15,9 @@
 //! - `lbfgs_steps.csv` ([`LbfgsStepRecord`]): one row per L-BFGS step (epoch), L-BFGS runs
 //!   only (optimisers CO2.1);
 //! - `steps.csv`: one row per optimiser step, in the layout shared with `tools/petscml/`
-//!   (replication CP0.3), which only [`RunDir::curve`] reads.
+//!   (replication CP0.3), which only [`RunDir::curve`] reads;
+//! - `initial.json` ([`InitialPoint`]): the test metric before the first step, runs since
+//!   replication CP0.4 ([`RunDir::save_initial`]), read by [`RunDir::curve`].
 //!
 //! [`RunDir`] writes these and reads them back. File names live only here. Runs written
 //! since Phase 3 open, including Learner runs from before Phase 4s T2, which lack
@@ -35,9 +37,9 @@ mod gn_steps;
 mod lbfgs_steps;
 mod plots;
 
-pub use checkpoint::{CheckpointState, OperatorCheckpoint};
+pub use checkpoint::{CheckpointExtras, CheckpointState, OperatorCheckpoint};
 pub use costs::RunCosts;
-pub use curve::{CurvePoint, RunCurve};
+pub use curve::{CurvePoint, InitialPoint, RunCurve};
 pub use gn_steps::{GnPasses, GnStepRecord};
 pub use lbfgs_steps::LbfgsStepRecord;
 
@@ -49,7 +51,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use burn::{
     config::Config,
     module::Module,
-    optim::{LBFGS, ModuleOptimizer, lr_scheduler::module_lr_scheduler::ModuleLrScheduler},
+    optim::{ModuleOptimizer, lr_scheduler::module_lr_scheduler::ModuleLrScheduler},
     store::{BurnpackStore, ModuleSnapshot},
     tensor::Device,
 };
@@ -65,7 +67,6 @@ use crate::neural_operators::{
         operator::Operator,
         registry::{KindField, ModelConfig, OperatorConfig, Tagged},
     },
-    optim::gauss_newton::GaussNewtonState,
     training::config::TrainingConfig,
 };
 
@@ -76,6 +77,7 @@ const METRICS_CSV: &str = "metrics.csv";
 const GN_STEPS_CSV: &str = "gn_steps.csv";
 const LBFGS_STEPS_CSV: &str = "lbfgs_steps.csv";
 const STEPS_CSV: &str = "steps.csv";
+const INITIAL_JSON: &str = "initial.json";
 const PLOTS_PNG: &str = "plots.png";
 const X_NORMALIZER: &str = "x_normalizer.json";
 const Y_NORMALIZER: &str = "y_normalizer.json";
@@ -391,23 +393,27 @@ impl RunDir {
         C::load(&path).map_err(|e| format!("{}: {e}", path.display()).into())
     }
 
+    /// The config file `name`, or `None` if the run has none.
+    fn optional_config<C: Config>(&self, name: &str) -> Result<Option<C>, Box<dyn Error>> {
+        if self.path.join(name).exists() {
+            self.load_config(name).map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
     /// The run's normalizers, or `None` for a run that has none (Burgers).
     ///
     /// # Errors
     /// If `y_normalizer.json` exists but either normalizer file can't be read or parsed.
     pub fn normalizers(&self) -> Result<Option<Normalizers>, Box<dyn Error>> {
-        if !self.path.join(Y_NORMALIZER).exists() {
+        let Some(y) = self.optional_config::<NormalizerRecord>(Y_NORMALIZER)? else {
             return Ok(None);
-        }
-        let load = |name: &str| -> Result<UnitGaussianNormalizer, Box<dyn Error>> {
-            let path = self.path.join(name);
-            let record =
-                NormalizerRecord::load(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            Ok(UnitGaussianNormalizer::from_record(&record))
         };
+        let x: NormalizerRecord = self.load_config(X_NORMALIZER)?;
         Ok(Some(Normalizers {
-            x: load(X_NORMALIZER)?,
-            y: load(Y_NORMALIZER)?,
+            x: UnitGaussianNormalizer::from_record(&x),
+            y: UnitGaussianNormalizer::from_record(&y),
         }))
     }
 
@@ -425,10 +431,7 @@ impl RunDir {
     /// # Errors
     /// If `costs.json` exists but can't be read or parsed.
     pub fn costs(&self) -> Result<Option<RunCosts>, Box<dyn Error>> {
-        if !self.path.join(COSTS).exists() {
-            return Ok(None);
-        }
-        self.load_config(COSTS).map(Some)
+        self.optional_config(COSTS)
     }
 
     /// Reads `metrics.csv`, one [`EpochMetrics`] per row.
@@ -441,7 +444,8 @@ impl RunDir {
     }
 
     /// The run's files worth viewing beside its metrics, those present, sorted by name:
-    /// the three configs, `costs.json`, `errors.json` ([`ERRORS_JSON`]), `gn_steps.csv`
+    /// the three configs, `costs.json`, `errors.json` ([`ERRORS_JSON`]), `initial.json`
+    /// (replication CP1.5), `gn_steps.csv`
     /// (Gauss–Newton runs), `lbfgs_steps.csv` (L-BFGS runs) and every `.png`
     /// (`plots.png`, `prediction_<k>.png`). Not the weights, checkpoint, normalizers or
     /// `metrics.csv`, and no symbolic link, so nothing outside the directory is picked up.
@@ -456,6 +460,7 @@ impl RunDir {
             DATA_CFG,
             COSTS,
             ERRORS_JSON,
+            INITIAL_JSON,
             GN_STEPS_CSV,
             LBFGS_STEPS_CSV,
         ];
@@ -487,53 +492,29 @@ impl RunDir {
         optim: &ModuleOptimizer,
         scheduler: &ModuleLrScheduler,
     ) -> Result<(), Box<dyn Error>> {
-        self.save_checkpoint_gn(state, model, optim, scheduler, None)
+        self.save_checkpoint_with(state, model, optim, scheduler, CheckpointExtras::default())
     }
 
-    /// [`save_checkpoint`](Self::save_checkpoint) with the Gauss–Newton state of a
-    /// Gauss–Newton run, if `gn` is given, as the checkpoint's optional fourth section.
+    /// [`save_checkpoint`](Self::save_checkpoint) with a run's optional sections: the
+    /// Gauss–Newton state (Phase 10 T3), the L-BFGS record (optimisers CO2.1), the
+    /// incremental schedules (library CM1.7f).
     ///
     /// # Errors
     /// As [`save_checkpoint`](Self::save_checkpoint).
-    pub fn save_checkpoint_gn(
+    pub fn save_checkpoint_with(
         &self,
         state: &CheckpointState,
         model: &impl Module,
         optim: &ModuleOptimizer,
         scheduler: &ModuleLrScheduler,
-        gn: Option<&GaussNewtonState>,
+        extras: CheckpointExtras<'_>,
     ) -> Result<(), Box<dyn Error>> {
         let bytes = checkpoint::encode(
             state,
             model,
             optim.to_record(),
             scheduler.to_record(),
-            gn,
-            None,
-        )?;
-        self.write_checkpoint(&bytes)
-    }
-
-    /// [`save_checkpoint`](Self::save_checkpoint) with the L-BFGS state of an L-BFGS run
-    /// (optimisers CO2.1), the checkpoint's fifth section after an empty fourth.
-    ///
-    /// # Errors
-    /// As [`save_checkpoint`](Self::save_checkpoint).
-    pub fn save_checkpoint_lbfgs(
-        &self,
-        state: &CheckpointState,
-        model: &impl Module,
-        optim: &ModuleOptimizer,
-        scheduler: &ModuleLrScheduler,
-        lbfgs: &LBFGS,
-    ) -> Result<(), Box<dyn Error>> {
-        let bytes = checkpoint::encode(
-            state,
-            model,
-            optim.to_record(),
-            scheduler.to_record(),
-            None,
-            Some(lbfgs),
+            extras,
         )?;
         self.write_checkpoint(&bytes)
     }
@@ -855,6 +836,19 @@ mod tests {
         std::os::unix::fs::symlink(root.join("outside.png"), run.path().join("linked.png"))
             .unwrap();
         assert_eq!(run.artifacts().unwrap(), vec![run.path().join("plots.png")]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    // replication CP1.5: the MLflow export uploads the initial point too
+    #[test]
+    fn artifacts_include_initial_json() {
+        let root = fresh_root("artifacts_initial");
+        let run = RunDir::create(&root, "test_fno").unwrap();
+        run.save_initial(&InitialPoint::new(0.75)).unwrap();
+        assert_eq!(
+            run.artifacts().unwrap(),
+            vec![run.path().join(INITIAL_JSON)]
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 

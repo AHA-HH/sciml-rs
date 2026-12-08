@@ -2,8 +2,8 @@
 //! epoch, every [`GnStep`] field in its declared order (the Ritz pair as two columns,
 //! `ritz_min` and `ritz_max`), then the step's wall time. A `None` is an empty field.
 
-use std::fs::{File, OpenOptions};
-use std::io::{self, BufRead, BufReader, Write};
+use std::fs::OpenOptions;
+use std::io::{self, Write};
 use std::path::Path;
 
 use crate::neural_operators::optim::gauss_newton::GnStep;
@@ -80,32 +80,27 @@ pub(super) fn append_gn_step_row(path: impl AsRef<Path>, r: &GnStepRecord) -> io
 /// I/O errors, and [`io::ErrorKind::InvalidData`] naming the line for a header without
 /// those columns or a field that does not parse.
 pub(super) fn sum_passes(path: impl AsRef<Path>) -> io::Result<GnPasses> {
-    let invalid = |what: String| io::Error::new(io::ErrorKind::InvalidData, what);
-    let mut lines = BufReader::new(File::open(path)?).lines();
-    let header = lines.next().transpose()?.unwrap_or_default();
-    let column = |name: &str| {
-        header
-            .split(',')
-            .position(|c| c == name)
-            .ok_or_else(|| invalid(format!("line 1: no {name} column")))
-    };
-    let (f, b) = (column("forward_passes")?, column("backward_passes")?);
+    let names = ["forward_passes", "backward_passes"];
     let mut sum = GnPasses {
         forward: 0,
         backward: 0,
         steps: 0,
     };
-    for (i, line) in lines.enumerate() {
-        let line = line?;
-        let fields: Vec<&str> = line.split(',').collect();
-        let parse = |k: usize, name: &str| -> io::Result<usize> {
-            fields
-                .get(k)
-                .and_then(|x| x.parse().ok())
-                .ok_or_else(|| invalid(format!("line {}: could not parse {name}", i + 2)))
+    for (i, row) in super::csv::read_columns::<usize>(path, &names)?
+        .into_iter()
+        .enumerate()
+    {
+        // an empty field is no count either
+        let count = |k: usize| {
+            row[k].ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("line {}: could not parse {}", i + 2, names[k]),
+                )
+            })
         };
-        sum.forward += parse(f, "forward_passes")?;
-        sum.backward += parse(b, "backward_passes")?;
+        sum.forward += count(0)?;
+        sum.backward += count(1)?;
         sum.steps += 1;
     }
     Ok(sum)

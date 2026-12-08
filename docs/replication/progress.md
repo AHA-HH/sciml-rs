@@ -69,3 +69,296 @@ template:
   subpackages without `__init__.py`), non-GPU-aware MPICH and the petsc4py 3.26 removals;
   all fixed here, recorded in the plan. Their packaging bug could be reported upstream
   (the author's call).
+
+## 2026-12-03: CP0.2 The Burgers driver
+- Done: `tools/petscml/burgers_fno.py`: PETScML's Burgers case (§4.1.1) through their
+  library: the FNO in Flax with DM-Haiku 0.0.17's default initialisation per layer (D9;
+  549,569 parameters asserted), eq. 6 and 7, REF (OPTAX, AdamW) and TR-GN, LS-GN (SNES
+  `newtontr`, `newtonls`) and L-BFGS (TAO `blmvm`) with the paper's options from the pinned
+  clone's `demo/options/pasc.py`, one initialisation from the seed, a monitor writing the
+  shared layout every step; `vm_burgers_probe.sh` (the timing probe), `test_burgers_fno.py`,
+  `ruff.toml`, README. Plan `docs/replication/tasks/CP0.2.md`. At seed 42 the initial test
+  metric is 1.026 with ‖ŷ‖ / ‖y‖ = 0.03: Haiku's initialisation starts at the zero
+  predictor's level (H7).
+- Tests: on the Mac without PETSc (15, pytest): parameter count; Haiku's `TruncatedNormal`,
+  `Linear` and `RandomUniform` bit for bit; every layer's distribution; the seed; the forward
+  pass against a NumPy FNO1d (1e-12); eq. 6, eq. 7 and the output ratio in closed form; the
+  loader on a synthetic `.mat`; the oracle rule; the layout's columns (the `gn_steps.csv`
+  ones parsed from the Rust source) and rows; `replication_plots` on a directory the monitor
+  wrote.
+- Checks: ran ruff check and format, pytest, `replication_plots`; no Rust changed (the plan
+  review also ran fmt, clippy, doc and `cargo test`: 712 passed). The VM probe (the
+  acceptance, `47c10d7`): EXIT 0, four complete run directories (main checkout
+  `runs/vm-cp0-2/`): TR-GN 0.73 s a step, 494 oracle calls, 1,299 MiB; LS-GN 0.56, 368,
+  1,295 MiB; L-BFGS 0.051, 46, 1,122 MiB; REF 0.029, 6.06 (2 epochs), 698 MiB. δ_max = 10
+  honoured despite pasc.py's deprecated `-snes_tr_deltaM`; no unused options. No plateau
+  in 10 steps (TR-GN, LS-GN below 0.5 at step 2, L-BFGS at step 4; Fig. 1 about 10, 5, 20):
+  R4, CP1.1's first question.
+- Decisions: D9 signed off by the author 2026-12-03 (Flax with Haiku's initialisation; §13
+  amended). Signed off 2026-12-03 on the PR: the spectral weights Li's U[0, 1/(c_in c_out))
+  per part; GELU JAX's tanh default, an assumption about their code for the D6 email.
+  Question: CP0.4, the initial point in the reader (proposed).
+- Review: plan review FAIL → fixed (the layout additions recorded in the roadmap; the plan's
+  σ bound for 128-draw kernels); code quality APPROVE with findings (builders without
+  solver conditionals, a one-norm CG residual, the LS direction before its line search, the
+  header test against the Rust source, versions; the rest in the PR).
+- Existing outputs: not touched (no Rust, no existing file changed outside the docs).
+- Follow-ups: TR-GN's radius δ and CG values on Cauchy-point steps, first in CP2.2's line;
+  CP0.4, the initial point (proposed); the D6 email asks the authors about GELU.
+
+## 2026-12-04: CP0.4a The reader (the initial point)
+- Done: `RunCurve` starts at the run's state before its first step where the run records
+  it: the shared layout's `train_cfg.json` `initial`, our new optional `initial.json`
+  (`InitialPoint`, `RunDir::save_initial`, the writer CP0.4b calls). `CurvePoint::epoch`
+  became `epochs` (completed, 0 at the initial point). `replication_plots`: the plateau,
+  the table's best count the point, the table's epochs do not, the plots (log–log, as
+  CP0.3) leave it out; legends keep their underscores. Plan `docs/replication/tasks/CP0.4.md`.
+  CP0.2's VM runs now plateau from step 0 (initial test metric 1.026): TR-GN 3 steps,
+  LS-GN 2, L-BFGS 4, REF 50 (one epoch).
+- Tests: the reader on the fixtures with (`shared_initial`, `ours_gn_initial`) and without
+  the point, the writer's round trip; the plateau of a run starting at 1.03 (3 steps from
+  step 0); the table row of a run with and without the point.
+- Checks: ran fmt, clippy (lib, examples, all targets), `cargo doc`, `cargo test
+  --no-fail-fast` (718 passed, 0 failed); `fno_bit_identity` (release) dumps `cmp`-equal to
+  `main`'s (4 of 4). CP0.3's table regenerated from CO1.3's four runs: byte for byte
+  `docs/replication/results/CP0.3.md`'s. No datagen, metal or VM check needed (no tensor
+  or gated code). One run of the full suite under a parallel release build failed
+  `training::lbfgs::tests::strong_wolfe_converges_on_a_small_problem` (untouched here); it
+  passed alone three times and in the rerun.
+- Decisions: CP0.4 signed off 2026-12-04 (the author; roadmap); split into CP0.4a and
+  CP0.4b by the author's sequencing. Signed off 2026-12-04 on the PR (the author): "keep log-log x
+  axes (as Fig. 1) …; the initial point goes into the plateau statistic and the table
+  only, not as a forced linear axis" (a first version had linear x; reverted).
+- Review: plan review PASS (advisories: docs wording, the new error path documented, the
+  test-only method removed; all fixed); code quality APPROVE with findings (`epochs`
+  completed instead of an `Option`, `optional_config` beside `load_config`, stale docs,
+  test helper; all fixed; its point on linear x settled by the sign-off).
+- Existing outputs: not touched (no writer changed; `artifacts()` unchanged; runs without
+  the file read as before; the plots as CP0.3's but for the legends' underscores).
+- Follow-ups: CP0.4b (its roadmap line). A flaky test outside this objective:
+  `training::lbfgs::tests::strong_wolfe_converges_on_a_small_problem` (optimisers CO2.1)
+  failed once in `cargo test` while a release build ran in parallel; it passed alone three
+  times and in the full rerun. For the optimisers objective to look at (the cause is not
+  checked).
+
+## 2026-12-04: CP0.4b The trainer (the initial point)
+- Done: `train_components` evaluates the initial model on the test loader before the first
+  step of a fresh run (no `resume`) and writes `initial.json` (`RunDir::save_initial`; a
+  failed write warns); `RunDir::initial()` reads it. The training loader is not touched
+  (each `iter()` draws an epoch's shuffle), and the evaluation runs before the loop's clock
+  (not in epoch 0's `epoch_time_s` or the budget). Plan `docs/replication/tasks/CP0.4.md`.
+  A 2-epoch Burgers run's initial test metric: 1.007 (the zero predictor's level, as
+  PETScML's runs at 1.026).
+- Tests: `initial_point_is_written_and_changes_nothing_else` (the file equals `evaluate` at
+  f32 precision; metrics, returned and in `metrics.csv`, and weights equal a
+  `training_loop` run's bit for bit; `eval_time_s` recorded); `resumed_run_matches_uninterrupted_run` asserts the
+  fresh run has the point and the resume writes none.
+- Checks: ran fmt, clippy (lib, examples, all targets), `cargo doc`, `cargo test
+  --no-fail-fast` (735 passed, 0 failed, 36 binaries), after the timing change and the
+  merge of `origin/main`. Constraint 1 against `main` `fe90a72` (CP0.4a merged), each
+  side with its own `CARGO_TARGET_DIR` (with a shared one `main`'s checkout ran the
+  branch's test binary, whose dumps go to its own `CARGO_MANIFEST_DIR`): `fno_bit_identity`
+  (release) dumps `cmp`-equal (4 of 4); `EPOCHS=2 train_burgers` on both: `metrics.csv`
+  identical without the `epoch_time_s` column (wall time differs between any two runs),
+  the three configs byte-identical, `costs.json` equal but for `git_commit`,
+  `load_time_s`, `training_time_s`; `model_weights.bpk` differs in 176 header bytes, as two
+  runs of `main` do (Burnpack's random parameter ids); `initial.json` only on the branch
+  (test metric 1.007, `eval_time_s` 0.053 s). No datagen or metal run (flex is the proof; a GPU's extra forward pass may
+  change autotune state, which is not reproducible run to run anyway). No VM.
+- Decisions: the author, 2026-12-04: "costs.json's training_time_s must keep its meaning,
+  so time the pre-training evaluation outside it (record its own duration separately if
+  useful, e.g. in initial.json)." Done: `initial.json`'s `eval_time_s`, subtracted by the
+  examples' `run_costs` on a fresh run; the printed total starts after the evaluation.
+- Review: plan review PASS (advisories: the test now also checks the written
+  `metrics.csv`; the plan's "Darcy-sized" corrected; the timing note below). Code quality
+  round 1 BLOCKED: F1 the test compared an f64 read back from JSON exactly (serde_json
+  without `float_roundtrip` can be an ulp off; failed in one full run) → compared at f32;
+  F2 the evaluation as a `StepSinks` sink → moved into `train_components`, `run_loop_with`
+  untouched. Round 2 APPROVE (two nits fixed).
+- Existing outputs: unchanged (above). `training_time_s` and the printed total leave the
+  test pass before training out (the decision above).
+- Follow-ups: none.
+
+## 2026-12-04: CP1.1 The four solvers at the published setting
+- Done: REF (500 epochs), TR-GN and LS-GN (500 steps) at PETScML's Burgers setting through
+  `burgers_fno.py`, seed 42, f64, on the VM's GPU 0; results
+  `docs/replication/results/CP1.1.md`, plan `docs/replication/tasks/CP1.1.md`. Best test
+  metric TR-GN 3.58e-5, LS-GN 5.03e-5, REF 8.32e-4 (Fig. 1's legend 3.2e-5, 4.8e-5,
+  1.4e-3); no plateau (below 0.5 within 1–3 steps of the initial point at 1.026). An epoch of
+  a full-batch solver is one SNES or TAO iteration in PETScML's logs, as in ours, so H4 does
+  not explain the missing plateau; H6 is the lead (Fig. 1's start of about 2.5 needs
+  ‖ŷ‖ / ‖y‖ ≥ 1.5; ours is 0.03). L-BFGS stopped at step 1,918 of 10⁴: PETScML's
+  `setMaximumFunctionEvaluations(-1)` is `PETSC_DETERMINE` in PETSc 3.25.6, `blmvm`'s
+  default 4,000; the driver now sets `PETSC_UNLIMITED` (−3), asserted and recorded.
+- Tests: no new code beyond the cap (asserted in the driver at run time); the evidence is
+  the run directories and `replication_plots`' table.
+- Checks: ran `ruff check`, `ruff format --check`, `bash -n`; the plan review ran fmt,
+  clippy and `cargo test` (712 passed) and regenerated the table, identical. Not run:
+  pytest (no JAX on the Mac; the change needs PETSc). Pending: the L-BFGS rerun to 10⁴.
+- Decisions: the author, 2026-12-04: D3 "accuracy reproduced; plateau not reproduced from
+  our initialisation" (REF, TR-GN, LS-GN); new task CP1.3 (a start like Fig. 1's) before
+  CP1.2 and P2; new task CP1.4 (LS with the exact Hessian), D3 amended to cover it; CP1.1
+  merges with L-BFGS capped, its rerun a follow-up.
+- Review: plan review FAIL → fixed (D3's scope, a table cell, the ratio bound; advisories
+  fixed); code quality APPROVE (record the held cap: fixed; the bare −3 kept with a comment;
+  the duplicated run commands left).
+- Existing outputs: not touched (no Rust).
+- Follow-ups: the L-BFGS rerun (CP1.1's roadmap line, the plan's "Pending runs"); CP1.3;
+  CP1.4.
+
+## 2026-12-04: CP1.4 LS with the exact Hessian (Mac part)
+- Done: `tools/petscml/burgers_fno.py --solver ls-h`: `pasc.py`'s `ls` options (as `ls-gn`)
+  with `FlaxModel.gauss_newton = False`, PETScML's exact Hessian–vector product (`jax.jvp`
+  of `jax.grad`), as their demos run `ls` (read at `a253a8bf`). Oracle calls weight an exact
+  product 4 (the paper's §4; GN 2), passes 2 + 2; one `Product` record and one
+  `SECOND_ORDER` table carry it. Read from Fig. 1 (p. 12): LS's legend test 1.2e-4, loss
+  2.8e-10; plateau at about 1.0 from epoch ~3 to ~40–50; the curve ends at about 600–630
+  epochs, so D5's cap is 650 steps. Plan `docs/replication/tasks/CP1.4.md`.
+- Tests: `test_exact_hessian_products_cost_four_oracle_calls`, `test_oracle_rule_text` (the
+  existing solvers' `train_cfg.json` text pinned), `test_ls_h_is_a_solver`,
+  `test_monitor_books_exact_hessian_products_at_four`; the existing tests unchanged.
+- Checks: ran `ruff check`, `ruff format --check`, `bash -n`, `py_compile`; pytest
+  `test_burgers_fno.py` on the Mac in a throwaway `uv` environment (PyPI JAX, Flax,
+  DM-Haiku, SciPy; not the pixi lock, which is linux-aarch64 + CUDA): 19 passed, the Haiku
+  bit-identity tests included; the default path's `oracle_calls` and `passes` against
+  `main`'s on 20,000 random counts: identical. No Rust changed. Pending: the VM smoke (5
+  steps) and the 650-step seed-42 run (the plan's "Pending runs"), then
+  `docs/replication/results/CP1.4.md` with D3's verdict.
+- Decisions: none.
+- Review: plan review PASS (advisories: the cap 600 → 650, copying the run directories out
+  before the worktree is removed, a README line; all fixed); code quality APPROVE with
+  findings (F1–F6: the `exact_hessian` boolean replaced by the `Product` record, one solver
+  table, `oracle_rule` testable and pinned, the README paragraph; all fixed).
+- Existing outputs: unchanged (the existing solvers' options, `gauss_newton` and
+  `oracle_rule` text the same; the cost arithmetic identical, shown above). No Rust.
+- Follow-ups: CP1.4's run and results (its roadmap line).
+
+## 2026-12-07: P0 gate
+- Done: gate report `docs/replication/gates/P0.md`: the gate met (PETScML on the VM's GPU in
+  f64, no fallback; 549,569 parameters asserted; the shared layout for all four solvers;
+  seconds per step TR-GN 0.73, LS-GN 0.56, L-BFGS 0.051, REF 0.029; `replication_plots`
+  over both code bases rechecked on `main` `44f8bb5`, CO1.3's rows equal CP0.3's table).
+  Closed 2026-12-07 on the author's sign-off (D10). The proposal at draft 0.2 (C3) with the
+  risks' status after P0 (C1); CP4.1's probe records CG iterations (C2); CP1.5 added (Q4,
+  Q5).
+- Tests: none (no code).
+- Checks: `replication_plots` (release) over CP0.2's probe runs and CO1.3's A1 and G0;
+  `main`'s CI for each P0 PR (green; the failures after #211, an apt timeout, and after
+  #220, operators CM1.7f's flaky test, outside the code P0 changed).
+- Decisions: D10 signed off 2026-12-07 (C1–C3, Q1–Q5, all as recommended). D6: the email
+  not sent yet; it will also report PETScML's packaging bug.
+- Review: thermo-nuclear review of the milestone BLOCKED on B1 (three CSV-by-column readers
+  in `runs/`), taken into CP1.5 with findings 1, 2 (minimum) and 5 and the Metal check of
+  CP0.4b; findings 3 and 4 and the `runs/mod.rs` split as notes. Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-07-replication-P0-gate.md` (git-ignored).
+- Existing outputs: not touched (docs only).
+- Follow-ups: CP1.5; the D6 email (the author); the L-BFGS rerun (CP1.1's); two flaky
+  tests passed to their lanes (optimisers' and operators' progress logs, 2026-12-07).
+
+## 2026-12-07: CP1.1 follow-up: the L-BFGS rerun
+- Done: L-BFGS to 10⁴ steps without `blmvm`'s 4,000-evaluation default (`main` `44f8bb5`,
+  `tao_max_funcs` −3), on the VM's GPU 0 at the author's go: TAO −2 (the cap), best test
+  metric 7.11e-5 at step 9,585 (legend 9.0e-5), final 7.12e-5, train loss 1.14e-10 (theirs
+  1.2e-10), 623 s, 40,394 oracle calls, 1,127 MiB; plateau 4 steps from the initial point
+  (below 0.5 at step 4), as the capped run. `docs/replication/results/CP1.1.md` updated
+  (table regenerated by `replication_plots` with all five runs, the reader now from the
+  initial point since CP0.4a; D3, curves, thresholds, reproduce command).
+- Tests: none (no code); the evidence is the run directory and `replication_plots`' table.
+- Checks: ran `replication_plots` on the five runs. No Rust or Python changed.
+- Decisions: L-BFGS's D3 verdict signed off 2026-12-07 (the author): "accuracy reproduced;
+  plateau not reproduced from our initialisation", as REF, TR-GN and LS-GN.
+- Review: docs-only follow-up; numbers recomputed from the run files.
+- Existing outputs: not touched.
+- Follow-ups: none.
+
+## 2026-12-07: CP1.3 A start like Fig. 1's (H6)
+- Done: `tools/petscml/init_survey.py`, the forward-pass survey (no PETSc) of 11 candidate
+  initialisations at seeds 42–51, in a throwaway CPU environment with the lock's versions
+  (`uv run --no-project`, Python 3.12, jax/jaxlib 0.12.1, flax 0.12.12, numpy 2.5.5, scipy
+  1.17.1); `burgers_fno.py --init he` (dense kernels from Haiku's `VarianceScaling(2.0)`,
+  spectral weights unchanged): test metric 2.973, ‖ŷ‖ / ‖y‖ 2.51 at seed 42, nearest Fig. 1's
+  2.5 (1.35–4.48 over the ten seeds); `INIT` in `vm_burgers_probe.sh`. Results
+  `docs/replication/results/CP1.3.md`, plan `docs/replication/tasks/CP1.3.md`. The model
+  already imported without PETSc; nothing factored out. Mac part 2026-12-04; the VM runs
+  2026-12-07 (GPU 1, at the author's go): from 2.973, TR-GN-he best 9.84e-5 (SNES 3 at step
+  498, the relative gradient stop, looser from the larger first gradient), LS-GN-he 1.82e-4
+  (SNES 3 at step 349), L-BFGS-he 2.47e-4 (cap, still falling); plateau 1, 1, 3 steps. H6
+  not supported by this draw; H7 not tested (smallest ‖ŷ‖ / ‖y‖ along the runs 0.87–0.92).
+- Tests: `test_the_default_initialisation_is_unchanged` (the default's seed-42 hash per JAX
+  backend, the description literal, the flag's default), `test_he_is_haikus_variance_scaling_bit_for_bit`,
+  `test_he_changes_only_the_dense_kernels`.
+- Checks: ran pytest (18 passed, lock's versions, CPU), the survey (reproduced by both
+  reviewers), `ruff format --check` (clean), `ruff check` (18 findings, all pre-existing and
+  the same at `1fced52`; new code clean), `bash -n`. No Rust. `replication_plots`
+  (release) over the three runs and CP1.1's.
+- Decisions: the author, 2026-12-07: `--init he` signed off as CP1.3's start.
+- Review: plan review PASS (advisories: the ruff wording, fixed; the rest noted); code
+  quality APPROVE with findings: F1 the field `init` shadowed `nn.Module.init` → renamed
+  `weight_init`; F4, F5, F7, F8 fixed; F2, F3 (one record per option), F6 (a shared test
+  helper) left, noted in the PR.
+- Existing outputs: unchanged bit for bit: `main`'s module and the branch's give equal
+  hashes at seeds 0, 42, 43 on the Mac; the default's description, run name and command
+  line unchanged. Found: the same seed draws differently on the VM's GPU and the Mac's CPU
+  in the last bits (`init_sha256` `ee364c50…` against `582cad03…`).
+- Follow-ups: none new; CP1.2 and CP2.1 as planned (another kind of large start, or
+  PETScML's own draw after the D6 email, would be a new task for the author to add).
+
+## 2026-12-07: CP1.5 Tidy `runs/` and the shared layout
+- Done: P0 gate's B1: one CSV-by-column reader, `runs/csv.rs::read_columns<T>`, under
+  `curve.rs` (a wrapper adding the file's path) and `gn_steps::sum_passes`; `costs()` and
+  `normalizers()` on `optional_config`. Finding 5: a shared-layout run stopped mid-epoch
+  reads to its last complete epoch (the epoch after the last `metrics.csv` row dropped;
+  other gaps still errors). Finding 2: `run_costs` warns on an unreadable `initial.json`.
+  `initial.json` in `artifacts()`. Finding 1: `tests/fixtures/replication/writer/`, made by
+  `burgers_fno.py`'s `RunWriter` and `Monitor` (`initial`, a stopped REF-like run), checked
+  byte for byte by pytest and read by `cargo test`. The roadmap's layout paragraph
+  corrected (our runs write no `steps.csv`; stopped runs; the fixture). Plan
+  `docs/replication/tasks/CP1.5.md`.
+- Tests: new `read_columns_by_name_with_empty_and_missing_fields_none`,
+  `artifacts_include_initial_json`, `a_trailing_incomplete_epoch_is_dropped`,
+  `reads_the_writers_fixture`, pytest `test_writer_fixture_is_current`. Existing `runs/`
+  tests unedited but one input: `epochs_must_match_between_metrics_and_steps`'s "extra"
+  case gains a row `3,1` (finding 5 makes the old input valid), its assertion unchanged
+  (agreed with the orchestrator).
+- Checks: ran fmt, the four clippy runs (with datagen), `cargo doc`, `cargo test` (566 +
+  integration), `cargo test --features datagen` (670 + integration), pytest (16 passed; a
+  uv environment with the docstring's pins; ruff format clean, ruff check's 18 findings the
+  same on `main` with ruff 0.17.6). Metal (Q5): `cargo test --features metal --test
+  gpu_parity` 9 of 9; a 2-epoch `train_burgers --features metal` on this branch and on
+  `fe90a72` (each with its own target directory): `metrics.csv` equal without
+  `epoch_time_s`, `model_cfg.json` and `data_cfg.json` identical, `train_cfg.json` differing
+  only by `"incremental": null` (operators CM1.7f, #223, after `fe90a72`), `costs.json`
+  equal but for commit and times. CP0.4b's pre-training evaluation changes nothing on Metal.
+- Decisions: none.
+- Review: plan review PASS (advisories: the wrapper now prefixes the path on every I/O
+  error, `normalizers()` reads y before x; the flaky L-BFGS test seen again, already with
+  the optimisers lane). Code quality APPROVE (nits fixed: the gap test's helper, doc
+  wrapping).
+- Existing outputs: unchanged: `fno_bit_identity` dumps `cmp`-equal to `main`'s (4 of 4,
+  separate target directories); CP0.3's table regenerated line for line; CP0.2's probe runs
+  read as in the gate report.
+- Follow-ups: notes for the next task that touches `runs/` (the code-quality review's F1–F3:
+  rows as `[Option<T>; N]`, one line-numbered error helper, one `InvalidData` helper;
+  `runs/mod.rs` at 937 lines), with the P0 review's findings 3 and 4 already in CP1.5's
+  roadmap line.
+
+## 2026-12-07: CP1.4 LS-H on the VM, results
+- Done: the smoke (5 steps, EXIT 0, 2,178 MiB) and the 650-step seed-42 run from CP1.1's
+  initialisation, at the author's go (the orchestrator, GPU 0, `f55f134`): SNES −5 (the
+  cap), 1,812 s, 2.78 s a step, 166,171 oracle calls, 2,183 MiB. Best test 1.319e-4 at
+  step 620 (legend 1.2e-4: ×1.10), train loss 4.1e-11 (theirs 2.8e-10). Epochs 1–4 stall
+  at 0.819: CG stops after one iteration under Eisenstat–Walker's loose ν and the
+  backtracking line search shrinks the step to α ≈ 9e-13 three times; below 0.5 at epoch 6
+  (D5: 6 steps, LS-GN's 2, Fig. 1's ~40–50). `docs/replication/results/CP1.4.md` with
+  `replication_plots`' table beside CP1.1's four (L-BFGS: the rerun). `origin/main`
+  (`50c0ee0`) merged in (roadmap and progress conflicts, both sides kept).
+- Tests: none new (no code since the Mac part); the evidence is the run directories.
+- Checks: `replication_plots` (release) over the five runs; the numbers in the results
+  file recomputed from `steps.csv` and `metrics.csv`.
+- Decisions: D3's verdict for LS-H signed off 2026-12-07 (the author): "accuracy
+  reproduced; plateau not reproduced from our initialisation", as CP1.1's four.
+- Review: docs-only update to the task's PR.
+- Existing outputs: not touched.
+- Follow-ups: why the one-iteration CG direction does not descend (the LMVM preconditioner
+  after an indefinite first step a candidate): CP2.2's line (H2); our
+  oracle calls per epoch about 2× Fig. 1's (LS-H and LS-GN), recorded in the results.

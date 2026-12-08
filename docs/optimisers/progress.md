@@ -541,3 +541,28 @@ template:
   question 3, for sign-off with the PR); the whole-device peak-memory sampling most likely
   caught other processes in 16 of the 50 runs, so CO1.4 samples the run's own process
   (the roadmap's CO1.4 line).
+
+## 2026-12-04: CO1.6 Tidy `trainer/tests.rs`; CO1.6 done
+- Done: `training/trainer/tests.rs` (1,613 lines) became `trainer/tests/mod.rs` (helpers,
+  `train_built`, the fixtures `temp_root`, `tiny_components`, `PoissonFixture`,
+  `save_tiny_configs`) and the modules `components`, `train_paths`, `poisson`, `resume`,
+  `replicas`, `gauss_newton`, `lbfgs`, `optimizers`, `schedule_and_loss` beside
+  `incremental`; `save_configs` given a real data config (six sites); the `M = FNO<R>`
+  default dropped from `TrainingComponents`; `train_fno_none_matches_identity_path` named
+  `train_none_matches_identity_path`.
+- Tests: the same 36 by name (but the rename), every assertion line unchanged; all pass.
+- Checks: fmt, clippy (lib, examples, all targets, datagen), `cargo test` (749 passed),
+  `cargo test --features datagen`, `cargo doc`.
+- Review: plan review PASS (two advisories applied); code quality APPROVE with findings, no
+  blockers (F1, F3, F4 applied; F2, two explicit `build_components` calls that reuse
+  `n_test`, left).
+- Adam, Gauss–Newton, L-BFGS: unchanged bit for bit: `tests/fno_bit_identity.rs`'s four
+  release dumps equal on `3485606` (main) and the branch.
+- Follow-ups: none.
+
+## 2026-12-07: Follow-up from replication's P0 gate (flaky test)
+- `training::lbfgs::tests::strong_wolfe_converges_on_a_small_problem` (CO2.1) failed once
+  in `cargo test` while a release build ran in parallel (replication CP0.4a, 2026-12-04);
+  it passed alone three times and in the rerun. Cause not checked. Passed to this objective
+  by the author's sign-off of replication's P0 gate (D10, Q3, 2026-12-07), for the next
+  task that touches `training/lbfgs`.

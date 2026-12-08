@@ -381,6 +381,7 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         "neuralop-adamw",
     ];
     let train_cfg = common::training_config(&allowed, seed, &lit);
+    let (train_cfg, model_cfg) = common::incremental(train_cfg, model_cfg);
     let gn = train_cfg.gauss_newton().is_some();
     // Adam's long budget is more epochs, its cosine schedule spanning them; Gauss-Newton
     // stops by TIME_BUDGET_S, and a hybrid run's Adam half is fixed at HYBRID_ADAM_EPOCHS
@@ -416,7 +417,9 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         (false, None) => "",
     };
     let preset_tag = if neuralop { "_neuralop" } else { "" };
-    let name = format!("poisson_fno{grid}_p{padding}{subset_tag}{seed_tag}{preset_tag}{gn_tag}");
+    let incr_tag = common::incremental_tag(&train_cfg);
+    let name =
+        format!("poisson_fno{grid}_p{padding}{subset_tag}{seed_tag}{preset_tag}{gn_tag}{incr_tag}");
     // Writes configs, metrics, checkpoints, normalizers and weights to
     // runs/<name>_<timestamp>/. Created before training: train_components appends each
     // epoch's row of metrics.csv to it
@@ -436,10 +439,12 @@ fn main() {
         common::session::<4, PoissonConfig>(&device, || new_run(&device));
     let one_device = train_cfg.gauss_newton().is_some()
         || train_cfg.lbfgs().is_some()
-        || train_cfg.soap().is_some();
+        || train_cfg.soap().is_some()
+        || train_cfg.incremental.is_some();
     assert!(
         !one_device || devices.len() == 1,
-        "Gauss-Newton, L-BFGS and SOAP train on one device: unset TRAIN_DEVICES"
+        "Gauss-Newton, L-BFGS, SOAP and incremental training train on one device: unset \
+         TRAIN_DEVICES"
     );
     let set = stage(dataset_cfg.n).unwrap_or_else(|e| panic!("{e}"));
 

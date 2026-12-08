@@ -1,0 +1,9 @@
+{
+  "training_time_s": 13.0,
+  "oracle_calls": 1.6800000000000002,
+  "forward_passes": 78,
+  "backward_passes": 36,
+  "optimisation_steps": 6,
+  "seconds_per_step": 1.0,
+  "first_step_s": 1.0
+}

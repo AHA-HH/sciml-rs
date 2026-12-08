@@ -21,6 +21,12 @@
 //!   line search included) and `LBFGS_WEIGHT_DECAY` (μ): L-BFGS's settings.
 //! - `GN_BATCH_SIZE`, `GN_CG_MAX_ITERS`, `GN_WEIGHT_DECAY` (μ), and `GN_PRECONDITIONER`
 //!   (`none` or `hutchinson`): Gauss–Newton's settings.
+//! - Incremental training (2.0.0's schedules, library CM1.7f; on Adam's path, one device;
+//!   the run name gains `_incr`): `INCREMENTAL` (`loss-gap` or `grad`, at 2.0.0's defaults)
+//!   grows Fourier layer 0's modes from `INCREMENTAL_N_MODES` to `INCREMENTAL_MAX_N_MODES`
+//!   (2.0.0's `n_modes` and `max_n_modes`, the same on every axis; both required), and
+//!   replaces the FNO's modes and `max_modes`; `INCREMENTAL_RATES` (e.g. `4,2,1`)
+//!   subsamples the training batches, stepping every `INCREMENTAL_EPOCH_GAP` epochs (10).
 
 use burn::{config::Config, tensor::Device};
 use sciml_rs::neural_operators::{
@@ -29,8 +35,12 @@ use sciml_rs::neural_operators::{
     optim::{adamw::NeuralopAdamWConfig, soap::SoapConfig},
     runs::{OperatorCheckpoint, RunCosts, RunDir},
     training::{
-        config::{LbfgsArm, LrSchedule, OptimizerConfig, TrainingConfig},
+        config::{
+            IncrementalConfig, IncrementalModesConfig, IncrementalResolutionConfig, LbfgsArm,
+            LrSchedule, OptimizerConfig, TrainingConfig,
+        },
         gn::training_passes,
+        incremental::IncrementalAlgorithm,
     },
     utils::backend::backend_features,
 };
@@ -292,6 +302,71 @@ fn gauss_newton(seed: u64, lit: &GnLiterals) -> GaussNewtonConfig {
         .with_seed(seed)
 }
 
+/// `train_cfg` and `model_cfg` with the incremental training the `INCREMENTAL*` variables
+/// ask for (see the module docs); both unchanged when none is set. A mode schedule sets the
+/// FNO's `modes` and `max_modes` from its start.
+///
+/// # Panics
+/// For an `INCREMENTAL` other than `loss-gap` and `grad`, or without both mode counts; for
+/// mode counts or `INCREMENTAL_RATES` entries that do not parse; as
+/// `IncrementalModes::new`.
+pub fn incremental(train_cfg: TrainingConfig, model_cfg: FNOConfig) -> (TrainingConfig, FNOConfig) {
+    let algorithm = std::env::var("INCREMENTAL").ok().map(|a| match a.as_str() {
+        "loss-gap" => IncrementalAlgorithm::loss_gap(),
+        "grad" => IncrementalAlgorithm::grad(),
+        other => panic!("INCREMENTAL must be loss-gap or grad, got {other:?}"),
+    });
+    let modes = algorithm.map(|algorithm| {
+        let d = model_cfg.modes.len();
+        let count = |name: &str| {
+            vec![env_var::<usize>(name).unwrap_or_else(|| panic!("INCREMENTAL needs {name}")); d]
+        };
+        IncrementalModesConfig::new(
+            algorithm,
+            count("INCREMENTAL_N_MODES"),
+            count("INCREMENTAL_MAX_N_MODES"),
+        )
+    });
+    let resolution = std::env::var("INCREMENTAL_RATES").ok().map(|rates| {
+        let rates = rates
+            .split(',')
+            .map(|r| {
+                r.trim()
+                    .parse()
+                    .unwrap_or_else(|e| panic!("INCREMENTAL_RATES has {r:?}: {e}"))
+            })
+            .collect();
+        let gap = env_var("INCREMENTAL_EPOCH_GAP");
+        let cfg = IncrementalResolutionConfig::new(rates);
+        match gap {
+            Some(gap) => cfg.with_epoch_gap(gap),
+            None => cfg,
+        }
+    });
+    if modes.is_none() && resolution.is_none() {
+        return (train_cfg, model_cfg);
+    }
+    let mut model_cfg = model_cfg;
+    if let Some(m) = &modes {
+        let schedule = m.schedule();
+        model_cfg.modes = schedule.modes();
+        model_cfg.max_modes = Some(schedule.max_modes());
+    }
+    let incremental = IncrementalConfig::new()
+        .with_modes(modes)
+        .with_resolution(resolution);
+    (train_cfg.with_incremental(Some(incremental)), model_cfg)
+}
+
+/// The run-name tag of incremental training: `_incr`, or empty.
+pub fn incremental_tag(train_cfg: &TrainingConfig) -> &'static str {
+    if train_cfg.incremental.is_some() {
+        "_incr"
+    } else {
+        ""
+    }
+}
+
 /// Epochs between checkpoints; the last epoch is always checkpointed (Phase 9 P2).
 pub const CHECKPOINT_EVERY: usize = 25;
 
@@ -408,7 +483,10 @@ pub struct Measured {
 /// epochs `metrics.csv` holds. L-BFGS: one step per epoch, from `lbfgs_steps.csv`, its
 /// closure evaluations as passes (D7) plus one metrics forward per step, as Gauss–Newton's.
 /// SOAP: every step of the epochs `metrics.csv` holds (a budget may stop it), one forward
-/// and one backward each (D7).
+/// and one backward each (D7). `training_time_s` leaves out a fresh run's pre-training
+/// evaluation, the `eval_time_s` of `initial.json` (replication CP0.4b; the author,
+/// 2026-12-04); if that file cannot be read, a warning, and the evaluation stays in
+/// (replication CP1.5).
 ///
 /// # Panics
 /// If a Gauss–Newton run's `metrics.csv` or `gn_steps.csv` cannot be read, or it has no
@@ -456,11 +534,24 @@ pub fn run_costs(
             (gn_steps + adam, forward + adam, backward + adam)
         }
     };
+    // a resumed session evaluates nothing before training, and its checkpoint's time is the loop's
+    let eval_time_s = match m.resumes {
+        // its write only warns, so its read does too: costs.json is still written
+        0 => run.initial().unwrap_or_else(|e| {
+            eprintln!(
+                "warning: could not read initial.json ({e}); training_time_s includes the initial evaluation"
+            );
+            None
+        }),
+        _ => None,
+    }
+    .and_then(|p| p.eval_time_s)
+    .unwrap_or(0.0);
     RunCosts {
         dataset_train_wall_time_s: None,
         dataset_test_wall_time_s: None,
         load_time_s: m.load_time_s,
-        training_time_s: m.training_time_s,
+        training_time_s: m.training_time_s - eval_time_s,
         inference_time_s: None,
         host_to_device_bytes_train: m.host_to_device_bytes_train,
         host_to_device_bytes_test: m.host_to_device_bytes_test,

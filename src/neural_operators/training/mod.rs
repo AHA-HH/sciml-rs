@@ -12,6 +12,8 @@
 //!   asks for Gauss–Newton.
 //! - `lbfgs`: L-BFGS training (optimisers CO2.1), [`lbfgs::train_epoch_lbfgs`], the epoch
 //!   [`trainer::training_loop`] runs when the config asks for L-BFGS.
+//! - `incremental`: 2.0.0's incremental mode and resolution schedules (library CM1.7c),
+//!   [`incremental::IncrementalModes`] and [`incremental::IncrementalResolution`].
 //! - `learner`: the Burn `Learner` step impls.
 //!
 //! The per-epoch metrics type is [`crate::neural_operators::runs::EpochMetrics`].
@@ -21,6 +23,7 @@ pub mod data_parallel;
 #[cfg(test)]
 pub(crate) mod fixtures;
 pub mod gn;
+pub mod incremental;
 pub mod lbfgs;
 pub mod learner;
 pub mod step;
