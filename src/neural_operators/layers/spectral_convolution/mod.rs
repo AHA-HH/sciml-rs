@@ -121,6 +121,23 @@ fn with_bc<T: Clone, const R: usize>(a: T, b: T, rest: &[T]) -> [T; R] {
         .unwrap_or_else(|v: Vec<T>| panic!("with_bc: {} entries for rank {R}", v.len()))
 }
 
+/// A factorised weight's mode extents for `modes` per corner: `2m` on a non-last axis (the
+/// low corner's rows, then the high corner's), `m` on the last (library CM2.1a).
+fn stacked_extents(modes: &[usize]) -> Vec<usize> {
+    let last = modes.len() - 1;
+    (modes.iter().enumerate())
+        .map(|(axis, &m)| if axis == last { m } else { 2 * m })
+        .collect()
+}
+
+/// The inverse of [`stacked_extents`]: one corner's modes.
+fn corner_modes(extents: &[usize]) -> Vec<usize> {
+    let last = extents.len() - 1;
+    (extents.iter().enumerate())
+        .map(|(axis, &n)| if axis == last { n } else { n / 2 })
+        .collect()
+}
+
 /// `x` with `axis` trimmed to its first `len` entries, or zero-padded at its end to `len`:
 /// torch's `n` of a 1D FFT, along one axis.
 fn resize_end<const R: usize>(x: Tensor<R>, axis: usize, len: usize) -> Tensor<R> {
@@ -151,8 +168,8 @@ pub struct SpectralConv<const R: usize> {
     weights_re: Vec<Param<Tensor<R>>>,
     weights_im: Vec<Param<Tensor<R>>>,
     /// The factorised weight ([`SpectralConv::new_factorized`], library CM2.1a), whose
-    /// reconstruction holds every corner; empty for a dense layer.
-    factorized: Vec<FactorizedWeight<R>>,
+    /// reconstruction holds every corner; `None` for a dense layer.
+    factorized: Option<FactorizedWeight<R>>,
     /// Retained frequency count per spatial axis, at most the stored count;
     /// `len() == R - 2`.
     modes: Vec<usize>,
@@ -319,7 +336,7 @@ impl<const R: usize> SpectralConv<R> {
         Self {
             weights_re,
             weights_im,
-            factorized: Vec::new(),
+            factorized: None,
             modes,
             separable,
             precision: None,
@@ -330,8 +347,9 @@ impl<const R: usize> SpectralConv<R> {
     /// dense weight `[in, out, 2·modes[0], .., 2·modes[D-2], modes[D-1]]` in corner order,
     /// held as a [`FactorizedWeight`] of `factorization` with the ranks keeping the
     /// fraction `rank` of its parameters, and drawn as 2.0.0's `init_std="auto"`: the
-    /// reconstructed weight of standard deviation about `√(2 / (in + out))`, as
-    /// [`SpectralInit::NeuralopAuto`]. The forward reconstructs the weight once per call,
+    /// draw of tltorch's `normal_(0, σ)` with `σ = √(2 / (in + out))`, as
+    /// [`SpectralInit::NeuralopAuto`]: the reconstructed weight's standard deviation is `σ`
+    /// for Tucker and CP, `σ / √(Π r_k)` for a tensor train ([`FactorizedWeight::new`]). The forward reconstructs the weight once per call,
     /// then is the dense layer's; the result equals 2.0.0's `implementation="factorized"`
     /// and `"reconstructed"` up to rounding.
     ///
@@ -345,7 +363,8 @@ impl<const R: usize> SpectralConv<R> {
     ///
     /// # Panics
     ///
-    /// If `modes.len() != R - 2`, or `rank` is not positive.
+    /// If `modes.len() != R - 2`, or `rank` is not positive, or for CP if the rank rounds to
+    /// 0 ([`cp_rank`]).
     pub fn new_factorized(
         device: &Device,
         in_channels: usize,
@@ -360,11 +379,7 @@ impl<const R: usize> SpectralConv<R> {
             R - 2,
             "modes must have one entry per spatial axis (R - 2)"
         );
-        let last = modes.len() - 1;
-        let extents: Vec<usize> = (modes.iter().enumerate())
-            .map(|(axis, &m)| if axis == last { m } else { 2 * m })
-            .collect();
-        let shape: [usize; R] = with_bc(in_channels, out_channels, &extents);
+        let shape: [usize; R] = with_bc(in_channels, out_channels, &stacked_extents(modes));
         let std = (2.0 / (in_channels + out_channels) as f64).sqrt();
         Self::from_factorized(FactorizedWeight::new(
             device,
@@ -381,24 +396,24 @@ impl<const R: usize> SpectralConv<R> {
     ///
     /// # Panics
     ///
-    /// If a non-last mode extent of `weight` is odd.
+    /// If a non-last mode extent of `weight` is odd, or `weight` is not a valid
+    /// decomposition ([`FactorizedWeight::validate`]).
     pub fn from_factorized(weight: FactorizedWeight<R>) -> Self {
         let () = Self::RANK_OK;
+        weight.validate();
         let shape = weight.shape();
         assert!(
             shape[2..R - 1].iter().all(|n| n % 2 == 0),
             "SpectralConv: factorised weight {shape:?} has an odd non-last mode extent"
         );
-        let mut conv = Self {
+        Self {
             weights_re: Vec::new(),
             weights_im: Vec::new(),
-            factorized: vec![weight],
-            modes: Vec::new(),
+            factorized: Some(weight),
+            modes: corner_modes(&shape[2..]),
             separable: false,
             precision: None,
-        };
-        conv.modes = conv.stored_modes();
-        conv
+        }
     }
 
     /// The layer with its frequency path in `precision` (2.0.0's `fno_block_precision`,
@@ -453,19 +468,8 @@ impl<const R: usize> SpectralConv<R> {
     /// The stored mode counts: the weights' spatial extents (a factorised weight's
     /// non-last extents halved: one corner's).
     fn stored_modes(&self) -> Vec<usize> {
-        match self.factorized.first() {
-            Some(w) => {
-                let shape = w.shape();
-                (2..R)
-                    .map(|axis| {
-                        if axis == R - 1 {
-                            shape[axis]
-                        } else {
-                            shape[axis] / 2
-                        }
-                    })
-                    .collect()
-            }
+        match &self.factorized {
+            Some(w) => corner_modes(&w.shape()[2..]),
             None => self.weights_re[0].val().dims()[2..].to_vec(),
         }
     }
@@ -705,7 +709,7 @@ impl<const R: usize> SpectralConv<R> {
     /// CM1.7c). A factorised layer's are sliced from its reconstruction: on a non-last axis
     /// the low corner its first half, the high corner its second.
     pub(crate) fn corner_weights(&self) -> Vec<(Tensor<R>, Tensor<R>)> {
-        let Some(w) = self.factorized.first() else {
+        let Some(w) = &self.factorized else {
             return self
                 .weights_re
                 .iter()
@@ -718,17 +722,11 @@ impl<const R: usize> SpectralConv<R> {
         let stored = self.stored_modes();
         (0..1usize << (R - 3))
             .map(|mask| {
-                let ranges: [Range<usize>; R] = core::array::from_fn(|axis| {
-                    if axis < 2 {
-                        return 0..shape[axis];
-                    }
-                    let m = stored[axis - 2];
-                    if axis < R - 1 && (mask >> (axis - 2)) & 1 == 1 {
-                        m..2 * m
-                    } else {
-                        0..m
-                    }
-                });
+                let ranges: [Range<usize>; R] = with_bc(
+                    0..shape[0],
+                    0..shape[1],
+                    &Self::corner_ranges(mask, &stored, &shape[2..]),
+                );
                 (re.clone().slice(ranges.clone()), im.clone().slice(ranges))
             })
             .collect()

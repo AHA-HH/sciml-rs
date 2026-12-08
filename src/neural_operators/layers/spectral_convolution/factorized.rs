@@ -111,7 +111,7 @@ impl<const R: usize> FactorizedWeight<R> {
     /// `Π √r_k`; 2.0.0's distribution is kept).
     ///
     /// # Panics
-    /// If `rank` is not positive.
+    /// If `rank` is not positive, or for CP if the rank rounds to 0 ([`cp_rank`]).
     pub fn new(
         device: &Device,
         factorization: Factorization,
@@ -159,18 +159,67 @@ impl<const R: usize> FactorizedWeight<R> {
     }
 
     /// The dense weight's shape: the factors' extents.
+    ///
+    /// # Panics
+    /// If there are fewer than `R` factors.
     pub fn shape(&self) -> [usize; R] {
-        let extents: Vec<usize> = match self {
-            Self::Tucker { factors, .. } | Self::Cp { factors, .. } => {
-                factors.iter().map(|f| f.re.dims()[0]).collect()
-            }
-            Self::Tt { cores } => cores.iter().map(|g| g.re.dims()[1]).collect(),
+        core::array::from_fn(|k| match self {
+            Self::Tucker { factors, .. } | Self::Cp { factors, .. } => factors[k].re.dims()[0],
+            Self::Tt { cores } => cores[k].re.dims()[1],
+        })
+    }
+
+    /// Checks the decomposition is consistent: `R` factors (or cores), real and imaginary
+    /// parts of one shape, the Tucker core of the factors' ranks, the CP weights and factors
+    /// of one rank, the TT cores chained with boundary ranks 1.
+    ///
+    /// # Panics
+    /// If any of these fails.
+    pub fn validate(&self) {
+        fn parts<const D: usize>(c: &ComplexParam<D>) -> [usize; D] {
+            let shape = c.re.dims();
+            assert_eq!(
+                shape,
+                c.im.dims(),
+                "FactorizedWeight: real and imaginary parts differ"
+            );
+            shape
+        }
+        let count = match self {
+            Self::Tucker { factors, .. } | Self::Cp { factors, .. } => factors.len(),
+            Self::Tt { cores } => cores.len(),
         };
-        extents.try_into().expect("one factor per axis")
+        assert_eq!(count, R, "FactorizedWeight: {count} factors for rank {R}");
+        match self {
+            Self::Tucker { core, factors } => {
+                let ranks: Vec<usize> = factors.iter().map(|f| parts(f)[1]).collect();
+                assert_eq!(
+                    parts(core).to_vec(),
+                    ranks,
+                    "FactorizedWeight: Tucker core ≠ ranks"
+                );
+            }
+            Self::Cp { weights, factors } => {
+                let [r] = parts(weights);
+                assert!(
+                    factors.iter().all(|f| parts(f)[1] == r),
+                    "FactorizedWeight: CP ranks differ"
+                );
+            }
+            Self::Tt { cores } => {
+                let mut r = 1;
+                for g in cores {
+                    let [a, _, b] = parts(g);
+                    assert_eq!(a, r, "FactorizedWeight: TT ranks do not chain");
+                    r = b;
+                }
+                assert_eq!(r, 1, "FactorizedWeight: TT's last rank is not 1");
+            }
+        }
     }
 
     /// The dense complex weight, `(re, im)`, each of [`shape`](Self::shape).
-    pub fn reconstruct(&self) -> Complex<R> {
+    pub fn reconstruct(&self) -> (Tensor<R>, Tensor<R>) {
         let shape = self.shape();
         match self {
             Self::Tucker { core, factors } => {
@@ -321,6 +370,8 @@ mod tests {
     }
 
     /// Asserts the reconstruction of `w` (rank 3, `shape`) equals `direct(i, j, k)`.
+    /// Asserts the reconstruction of `w` (rank 3) equals `direct(i, j, k)` within a relative
+    /// max error (D3's measure) of 1e-6, over both parts.
     fn assert_reconstructs(
         w: &FactorizedWeight<3>,
         direct: impl Fn(usize, usize, usize) -> (f64, f64),
@@ -329,19 +380,38 @@ mod tests {
         let (re, im) = w.reconstruct();
         assert_eq!(re.dims(), shape);
         let (re, im) = (host(re), host(im));
-        let mut flat = 0;
+        let (mut err, mut scale, mut flat) = (0.0_f64, 0.0_f64, 0);
         for i in 0..shape[0] {
             for j in 0..shape[1] {
                 for k in 0..shape[2] {
                     let (er, ei) = direct(i, j, k);
-                    assert!(
-                        (re[flat] - er).abs() < 1e-5 && (im[flat] - ei).abs() < 1e-5,
-                        "({i}, {j}, {k})"
-                    );
+                    err = err.max((re[flat] - er).abs()).max((im[flat] - ei).abs());
+                    scale = scale.max(er.abs()).max(ei.abs());
                     flat += 1;
                 }
             }
         }
+        assert!(err / scale < 1e-6, "relative max error {:.3e}", err / scale);
+    }
+
+    /// A Tucker weight of full rank with identity factors is its core, bit for bit.
+    #[test]
+    fn tucker_with_identity_factors_is_its_core() {
+        let device = Device::default();
+        let n = [2, 3, 4];
+        let core = values(n, 0.0, &device);
+        let identity = |k: usize| ComplexParam {
+            re: Param::from_tensor(Tensor::eye(n[k], &device)),
+            im: Param::from_tensor(Tensor::zeros([n[k], n[k]], &device)),
+        };
+        let (want_re, want_im) = core.val();
+        let w = FactorizedWeight::Tucker {
+            core,
+            factors: (0..3).map(identity).collect(),
+        };
+        let (re, im) = w.reconstruct();
+        re.into_data().assert_eq(&want_re.into_data(), true);
+        im.into_data().assert_eq(&want_im.into_data(), true);
     }
 
     #[test]
@@ -481,5 +551,35 @@ mod tests {
     #[should_panic(expected = "rounds to 0")]
     fn a_cp_rank_of_zero_panics() {
         cp_rank(&[3, 4, 8, 4], 0.01);
+    }
+}
+
+#[cfg(test)]
+mod validate_tests {
+    use super::*;
+
+    #[test]
+    #[should_panic(expected = "TT ranks do not chain")]
+    fn a_tt_with_a_boundary_rank_above_1_panics() {
+        let device = Device::default();
+        let cores = vec![
+            ComplexParam::normal([2, 2, 1], 1.0, &device),
+            ComplexParam::normal([1, 2, 1], 1.0, &device),
+            ComplexParam::normal([1, 2, 1], 1.0, &device),
+        ];
+        FactorizedWeight::<3>::Tt { cores }.validate();
+    }
+
+    #[test]
+    #[should_panic(expected = "Tucker core ≠ ranks")]
+    fn a_tucker_core_of_other_ranks_panics() {
+        let device = Device::default();
+        let w = FactorizedWeight::<3>::Tucker {
+            core: ComplexParam::normal([2, 2, 2], 1.0, &device),
+            factors: (0..3)
+                .map(|_| ComplexParam::normal([3, 1], 1.0, &device))
+                .collect(),
+        };
+        w.validate();
     }
 }

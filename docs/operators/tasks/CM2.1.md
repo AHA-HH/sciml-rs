@@ -82,7 +82,15 @@ with gradient parity": both of 2.0.0's `implementation`s are fixtured and matche
 - CLAUDE.md "Layout", `feature-matrix.md` (`SpectralConv` row; `TFNO` stays missing until
   CM2.1b).
 
-Not in CM2.1a: separable factorised weights (2.0.0's `(channels, *modes)` shape; the
+As built (the plan review, 2026-12-08): `rank` is a float only (2.0.0's `FNO` and `TFNO`
+take a float), so no `FactorizedRank`; an integer or tuple rank is in the list below, and
+the rank table holds fractions only. `new_factorized` takes no `init`: it always draws as
+2.0.0's `init_std="auto"`; `from_factorized(weight)` builds a layer from given factors (the
+parity tests', and any ranks of one's own). The reconstruction unit tests use a relative max
+error of 1e-6; the init test checks each drawn part's scale against tltorch's (the
+reconstruction's E|w|² is a product of normals, too heavy-tailed for a tight sample test).
+
+Not in CM2.1a: an integer or tuple `rank`, separable factorised weights (2.0.0's `(channels, *modes)` shape; the
 matrix records it missing), `fixed_rank_modes`, `decomposition_kwargs`, the
 `joint_factorization` of the legacy layer.
 

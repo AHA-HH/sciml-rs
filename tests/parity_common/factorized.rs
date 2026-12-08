@@ -164,9 +164,9 @@ pub fn check<const R: usize>(case: &Case, precision: Precision, device: &Device)
     if let Some(m) = case.modes {
         conv = conv.with_modes(m);
     }
-    let bias_shape: [usize; R] = core::array::from_fn(|i| if i == 1 { 0 } else { 1 });
     let bias_arr = fx.array("param.bias");
     let out_ch = bias_arr.shape()[0];
+    let bias_shape: [usize; R] = core::array::from_fn(|i| if i == 1 { out_ch } else { 1 });
     let bias = Param::from_tensor(tensor::<1>(
         &bias_arr
             .clone()
@@ -176,7 +176,6 @@ pub fn check<const R: usize>(case: &Case, precision: Precision, device: &Device)
         p,
         &device,
     ));
-    let bias_shape = bias_shape.map(|n| if n == 0 { out_ch } else { n });
 
     let x: Tensor<R> = fx.input(&device);
     let y = conv.forward(x) + bias.val().reshape(bias_shape);

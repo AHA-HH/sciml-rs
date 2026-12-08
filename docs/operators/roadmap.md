@@ -514,7 +514,12 @@ The order of M2 and M3 is set at the M1 gate (D6).
     no second registered kind, the author's decision of 2026-12-08 (the plan's question 2),
     departing from this line's "second registered kind" above. *Done when:*
     2.0.0's 2D `TFNO` against a fixture, output and gradients, within D3 in f32; FNO outputs
-    unchanged bit for bit. *Needs:* CM2.1a.
+    unchanged bit for bit. *Needs:* CM2.1a. Also CM2.1a's code-quality finding F2: one complex
+    tensor type for the layers and the optimisers (`optim::galore::ComplexTensor` moved to
+    `utils/`, with the products and reshape `factorized.rs` writes as tuple helpers), first,
+    in its own commit; and F6: the factorised parity helper's `tensor`, `rel_max` and
+    `to_corners` through the shared harness (`Fixture::data`, a host-array core of
+    `rel_max_error`, the per-axis roll of `centred_to_corners`).
 - [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1.
 - [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
 - **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1, waived by the
