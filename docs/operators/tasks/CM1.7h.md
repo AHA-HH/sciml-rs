@@ -1,0 +1,154 @@
+# CM1.7h `Trainer(mixed_precision=True)`
+
+Started 2026-12-08 on `operators/cm1-7h`. Roadmap: CM1.7h (split from CM1.7e, signed off
+2026-12-07). Proposal: §10 (CM1.7); the spike `spikes/half/REPORT.md` (findings 2–4) and
+CM1.7g's plan. M1's last task.
+
+## Goal
+2.0.0's `Trainer(mixed_precision=True)` as `TrainingConfig::mixed_precision`: the training
+forward in f16 on f32 master weights, the loss and the optimiser in f32, an optional static
+loss scale; `None`, the default, today's training bit for bit.
+
+## Acceptance (roadmap *Done when*, verbatim)
+A run trains, its per-epoch losses within a measured tolerance of f32's, the default
+unchanged bit for bit; one Poisson epoch timed on cuda, f32 against mixed.
+
+The roadmap line also: "the forward in f16 on f32 master weights (Burn has no autocast),
+loss and optimiser in f32, an optional static loss scale, `None` by default (signed off
+2026-12-07; a dynamic scaler later if needed). Its VM step also reruns CM1.7g's
+`tools/parity/generate_precision.py` with the sidecar fields of `generate.py`
+(neuraloperator, numpy, Python, platform) and `fno2d`'s kwargs from `generate.py`'s
+`CONFIGS` (CM1.7g's code-quality findings 3–4)."
+
+## Read first
+- 2.0.0 `training/trainer.py` (read 2026-12-08): `train_one_batch` runs `self.model(**sample)`
+  and the training loss under `torch.autocast(device_type)`; no `GradScaler`;
+  `eval_one_batch` runs without autocast (evaluation in f32).
+- `spikes/half/REPORT.md`: finding 2 (Burn's GPU FFTs take f32/f64 only), 3 (dtype of
+  created tensors), 4 (f16 loses the spectral weights' gradients; a static scale 2^10
+  recovers them; autocast's update 1.0e-2 → 1.1e-3 of f32's).
+- `training/trainer.rs` (`train_epoch_with_loss`, `run_loop_with`'s asserts),
+  `training/step.rs` (`forward_loss`), `training/config.rs`,
+  `layers/spectral_convolution/mod.rs` (`forward_to`), `examples/train/common.rs`,
+  Burn's `Param::map`, `RunningState::map` (burn-core 0.23.0-pre.2).
+
+## Changes
+- `training/mixed_precision.rs` (new): `MixedPrecisionConfig { loss_scale: Option<f64> }`
+  (a Burn `Config`), `half_forward_model(&M) -> M` (a clone whose trainable float
+  parameters are cast to f16 by a `ModuleMapper`; `Param::map` keeps the cast in the
+  autodiff graph, so the backward reaches the f32 master weights; buffers that do not
+  require a gradient, e.g. batch norm's running statistics, are left as they are, since
+  `RunningState::map` writes through to the shared buffer) and `unscale(grads, &model,
+  scale)` (each parameter's f32 gradient ÷ the scale, by a `ModuleVisitor`).
+- `training/config.rs`: `TrainingConfig::mixed_precision: Option<MixedPrecisionConfig>`,
+  `None` by default (an `Option` so saved configs load).
+- `training/trainer.rs`, `train_epoch_with_loss`: under mixed precision each batch's
+  inputs are cast to f16 and run through `half_forward_model`; the output is cast to f32
+  before decoding (in `forward_loss`, a cast to the targets' dtype: a no-op on today's
+  path); the objective × scale is back-propagated and the gradients unscaled. Metrics,
+  evaluation (`evaluate`, f32 as 2.0.0's `eval_one_batch`) and the optimiser unchanged.
+  `run_loop_with` rejects mixed precision with Gauss–Newton, L-BFGS and replicas (asserts,
+  as SOAP's and the incremental schedules'): the plain optimiser path on one device.
+- `layers/spectral_convolution/mod.rs`, `forward_to`: an f16 input (the whole model in
+  f16) runs its FFTs in f32 (finding 2: Burn's GPU FFTs panic on f16) with the spectrum
+  ÷ N before its f16 rounding and × N after (CM1.7g's overflow guard), and its output
+  back in f16. The FFT dtype is the input's unless the input is f16: on f32 every cast is
+  to the tensor's own dtype, a no-op, so today's path does the same work.
+- `examples/train/common.rs`: `MIXED_PRECISION=1` and `LOSS_SCALE=<s>` (the run name
+  gains `_mixed` in each training example that names runs by option); documented in the
+  module comment and in `CLAUDE.md`'s commands.
+- `tools/parity/generate.py`: its sidecar's `versions` and `platform` as a function
+  (`versions()`), its output unchanged; `tools/parity/generate_precision.py`: the sidecar
+  with those fields (plus `cuda`), and `fno2d`'s kwargs from `generate.py`'s `CONFIGS`.
+- `CLAUDE.md` "Layout" (`training/mixed_precision`), the feature matrix's row.
+- No convention, dependency or pin change.
+
+Not offered: a dynamic loss scaler (signed off for later), bf16 (f16 only, as CM1.7g),
+mixed precision with Gauss–Newton, L-BFGS or data parallelism, and on GPUs the FNO
+options whose FFTs are outside the spectral layer (`resolution_scaling_factor`'s
+`resample`, Fourier continuation): their FFTs would see f16.
+
+## Tests that prove it
+1. **Losses within a measured tolerance** (`training/trainer/tests/mixed_precision.rs`):
+   a small 2D FNO on synthetic data, several epochs with Adam, f32 against mixed (no scale
+   and 2^10): every epoch's train and test L² within a tolerance measured on Flex (set at
+   about 3× the measured gap and recorded here), the mixed run's losses falling, and not
+   equal to f32's (the option reaches the forward).
+2. **Master weights and gradients**: after a mixed step the model's parameters are f32;
+   `half_forward_model`'s parameters are f16 and its backward gives every master weight
+   a finite f32 gradient; `unscale` divides each by the scale (against the unscaled run on
+   the same batch, close to rounding).
+3. **Spectral layer on an f16 input**: output f16, within 1e-2 of the f32 layer (CM1.7g's
+   whole-model bound in the spike, 4.3e-3), finite on a 256² grid (the ÷ N guard).
+4. **Constraint 1**: `fno_bit_identity`'s dumps `cmp` equal to `main`'s (separate target
+   dirs `~/sciml-rs-target/cm1-7h` and `~/sciml-rs-target/cm1-7h-main`); every existing
+   trainer, parity and precision test unedited and green; config round trip without the
+   field (`None`).
+5. **A Poisson run trains** (record, not a test): `train_poisson` with
+   `MIXED_PRECISION=1` for a few epochs on the Mac (Flex or Metal), its curve beside an f32
+   run's at the same seed.
+
+## Checks
+`/verify` (fmt, clippy default / `--examples` / `--all-targets`, `cargo test`, `cargo doc`,
+datagen clippy and tests); `fno_bit_identity` both sides and `cmp`; `--features metal`:
+the new tests, the spectral and precision tests (`parity_precision`) and
+`cargo test --features metal --test gpu_parity`. `CARGO_TARGET_DIR=~/sciml-rs-target/cm1-7h`
+for every command (`-main` for `main`'s side).
+
+## VM runs
+Two, on the orchestrator's go (no session here ssh-es). About 20 minutes in all.
+
+**1. The timing** (Poisson n = 65, s = 64, seed 42, 5 epochs each: f32, mixed, mixed with
+2^10; epoch 1 includes the kernels' autotune, so epochs 2–5 are the timing). Decides the
+timing half of the acceptance and the cuda column of the curves.
+
+```sh
+cd ~/sciml-rs && git fetch origin
+git worktree add --detach ~/sciml-rs-wt/cm1-7h origin/operators/cm1-7h
+cd ~/sciml-rs-wt/cm1-7h
+find ~/sciml-rs/datasets -mindepth 1 -maxdepth 1 ! -name README.md -exec ln -s {} datasets/ \;
+tmux new -d -s cm1-7h "env -i HOME=$HOME USER=$USER PATH=/usr/local/bin:/usr/bin:/bin \
+  CUDA_VISIBLE_DEVICES=N bash ~/sciml-rs-wt/cm1-7h/tools/vm/cm1-7h.sh \
+  2>&1 | tee ~/sciml-rs/logs/cm1-7h.log"
+```
+
+`tools/vm/cm1-7h.sh` (in the branch) takes the login PATH for `ld.lld` as
+`spikes/half/vm.sh` does, sources `~/sciml-gpu.sh`, sets
+`CARGO_TARGET_DIR=~/sciml-rs-target/cm1-7h`, builds `train_poisson` with
+`--no-default-features --features cuda` once, runs the three arms
+(`EPOCHS=5 [MIXED_PRECISION=1 [LOSS_SCALE=1024]] train_poisson -- 0 65 64 42`), and prints
+each run's `metrics.csv`.
+
+**2. The fixtures** (a few minutes, no cargo build): `generate_precision.py` again, now
+with the full sidecar; same tmux pattern, session `cm1-7h-fx`:
+
+```sh
+tmux new -d -s cm1-7h-fx "env -i HOME=$HOME USER=$USER PATH=/usr/local/bin:/usr/bin:/bin \
+  CUDA_VISIBLE_DEVICES=N bash -c 'cd ~/sciml-rs-wt/cm1-7h && export PATH=~/.cargo/bin:~/.local/bin:\$PATH \
+  && (cd tools/parity/train && uv sync --locked) \
+  && uv run --no-sync --project tools/parity/train python -W ignore tools/parity/generate_precision.py' \
+  2>&1 | tee ~/sciml-rs/logs/cm1-7h-fx.log"
+```
+
+Expected: the four `.npz` bit for bit as committed (cuda rerun determinism; `git diff
+--stat` shows only the `.json` sidecars), the sidecars with the new fields. Fetch the run
+directories (`runs/poisson_fno_*_mixed*` and the f32 one) and the sidecars into this
+branch; then `git -C ~/sciml-rs worktree remove --force ~/sciml-rs-wt/cm1-7h`.
+
+## Constraints and risks
+- Constraint 1: on today's path the trainer's new branch is not taken; `forward_loss`'s
+  cast and the spectral layer's FFT-dtype casts are to the tensor's own dtype (no-ops);
+  the dumps and the existing tests decide.
+- Without a loss scale f16 loses the spectral weights' small gradients (finding 4); the
+  default is still `None` (signed off). The tests and the VM run show both.
+- A static scale can overflow f16 (an inf gradient); there is no skip-and-shrink (a dynamic
+  scaler later, signed off). Documented on the option.
+- Batch norm under mixed precision: the f32 running statistics meet an f16 batch; if Burn
+  rejects the mix the trainer's doc says so (checked in implementation).
+- 2D effect: none (no 2D run sets the option).
+
+## Pending runs
+The two VM runs above.
+
+## Open questions
+None yet.
