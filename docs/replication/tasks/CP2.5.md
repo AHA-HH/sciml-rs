@@ -100,5 +100,16 @@ over the runs (plateau per run, D5) and the per-step `test_metric`, `output_norm
 `fc1_weight_norm`, `fc2_weight_norm` through each plateau from `steps.csv`, beside CP2.1's
 seed-42 `haiku` runs (c = 1) and CP1.1's REF.
 
+## Review notes
+- Plan review PASS. Advisories: the probe now always passes `--fc2-scale` (1 by default; the
+  Python command line is not recorded and PETSc's options are unchanged); c reaches
+  `train_cfg.json` only through `model.init` and the run name, so read c from those (or
+  check `initial.fc2_weight_norm`).
+- Code quality APPROVE with findings, no blockers. F1 fixed (L-BFGS's cap an explicit
+  argument of `vm_cp2_5.sh`'s `run`, not derived from the GN steps); F3 fixed
+  (`positive_float` raises directly). Left: F2 (the `fc2_scale == 1` test in three places,
+  each needed for the unchanged default; fold `(init, fc2_scale)` into one value if a second
+  start setting comes), F4 (`seeds <c>` does not check c; a bad c fails in seconds).
+
 ## Open questions
 None for the plan.

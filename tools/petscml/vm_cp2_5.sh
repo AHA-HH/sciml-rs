@@ -15,24 +15,23 @@ QUEUE=$1 DATA=$2 RUNS=$3
 PROBE="$(cd "$(dirname "$0")" && pwd)/vm_burgers_probe.sh"
 status=0
 
-# run <c> <seeds> <steps> <epochs>: the three second-order solvers at <steps>, REF at <epochs>
+# run <c> <seeds> <gn steps> <l-bfgs steps> <ref epochs>
 run() {
-  local c=$1 seeds=$2 steps=$3 epochs=$4
-  echo "=== fc2 scale $c seeds $seeds steps $steps epochs $epochs"
+  local c=$1 seeds=$2 steps=$3 lbfgs=$4 epochs=$5
+  echo "=== fc2 scale $c seeds $seeds steps $steps l-bfgs $lbfgs epochs $epochs"
   FC2_SCALE=$c SEEDS=$seeds SOLVERS='tr-gn ls-gn' STEPS=$steps bash "$PROBE" "$DATA" "$RUNS" \
     || status=1
-  FC2_SCALE=$c SEEDS=$seeds SOLVERS=l-bfgs STEPS=$((steps == 500 ? 10000 : steps)) \
-    bash "$PROBE" "$DATA" "$RUNS" || status=1
+  FC2_SCALE=$c SEEDS=$seeds SOLVERS=l-bfgs STEPS=$lbfgs bash "$PROBE" "$DATA" "$RUNS" || status=1
   FC2_SCALE=$c SEEDS=$seeds SOLVERS=ref EPOCHS=$epochs bash "$PROBE" "$DATA" "$RUNS" || status=1
 }
 
 case $QUEUE in
-  smoke) run 1e-4 42 5 1 ;;
-  a) for c in 1e-1 1e-2; do run "$c" 42 500 500; done ;;
-  b) for c in 1e-3 1e-4; do run "$c" 42 500 500; done ;;
+  smoke) run 1e-4 42 5 5 1 ;;
+  a) for c in 1e-1 1e-2; do run "$c" 42 500 10000 500; done ;;
+  b) for c in 1e-3 1e-4; do run "$c" 42 500 10000 500; done ;;
   seeds)
     [ $# -eq 4 ] || { echo "$usage" >&2; exit 2; }
-    run "$4" '43 44' 500 500
+    run "$4" '43 44' 500 10000 500
     ;;
   *)
     echo "error: queue $QUEUE is not smoke, a, b or seeds" >&2

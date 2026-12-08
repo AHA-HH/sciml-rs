@@ -615,12 +615,13 @@ def parse_args(argv):
 
 def positive_float(text):
     """`--fc2-scale`'s value: finite and > 0 (0 zeroes every inner gradient)."""
+    error = argparse.ArgumentTypeError(f'a finite number > 0, not {text!r}')
     try:
         value = float(text)
     except ValueError:
-        value = math.nan
+        raise error from None
     if not (math.isfinite(value) and value > 0):
-        raise argparse.ArgumentTypeError(f'a finite number > 0, not {text!r}')
+        raise error
     return value
 
 
