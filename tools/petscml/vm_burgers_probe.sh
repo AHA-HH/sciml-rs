@@ -3,9 +3,11 @@
 # epochs) on one GPU, with ~/petscml's interpreter (CP0.1), never in the Spack environment
 # ~/sciml-gpu.sh activates. Run from a fresh login shell, in the repository or a worktree:
 #   bash tools/petscml/vm_burgers_probe.sh <burgers_data_R10.mat> <runs dir> 2>&1 | tee <log>
-# STEPS (10), EPOCHS (2), SEED (42), SOLVERS ("tr-gn ls-gn l-bfgs ref"), INIT (haiku) override;
+# STEPS (10), EPOCHS (2), SEED (42), SEEDS ("$SEED"),
+# SOLVERS ("tr-gn ls-gn l-bfgs ref"), INIT (haiku) override;
 # CP1.1's full runs are this script with the caps of D5 (docs/replication/tasks/CP1.1.md), and
-# CP1.3's with INIT=he (docs/replication/tasks/CP1.3.md).
+# CP1.3's with INIT=he (docs/replication/tasks/CP1.3.md), CP2.1's with SEEDS="42 43 44"
+# (docs/replication/tasks/CP2.1.md): every solver at each seed, seed by seed.
 # CP1.4's LS-H (exact Hessian) is SOLVERS=ls-h (docs/replication/tasks/CP1.4.md).
 # SET ("KEY=VALUE ...", none) overrides pasc.py's PETSc options (CP2.2's ablations).
 # Exit 0: every solver finished; 1: at least one failed (the others still ran).
@@ -29,14 +31,16 @@ sets=()
 read -ra kvs <<< "${SET:-}"  # split on spaces, no globbing
 for kv in ${kvs[@]+"${kvs[@]}"}; do sets+=(--set "$kv"); done
 status=0
-for solver in ${SOLVERS:-tr-gn ls-gn l-bfgs ref}; do
-  echo "== $solver"
-  if ! "$PY" "$HERE/burgers_fno.py" --solver "$solver" --steps "${STEPS:-10}" \
-    --epochs "${EPOCHS:-2}" --seed "${SEED:-42}" --init "${INIT:-haiku}" ${sets[@]+"${sets[@]}"} \
-    --data "$DATA" --runs "$RUNS"; then
-    echo "FAILED $solver"
-    status=1
-  fi
+for seed in ${SEEDS:-${SEED:-42}}; do
+  for solver in ${SOLVERS:-tr-gn ls-gn l-bfgs ref}; do
+    echo "== $solver seed $seed"
+    if ! "$PY" "$HERE/burgers_fno.py" --solver "$solver" --steps "${STEPS:-10}" \
+      --epochs "${EPOCHS:-2}" --seed "$seed" --init "${INIT:-haiku}" ${sets[@]+"${sets[@]}"} \
+      --data "$DATA" --runs "$RUNS"; then
+      echo "FAILED $solver seed $seed"
+      status=1
+    fi
+  done
 done
 echo "EXIT $status"
 exit $status

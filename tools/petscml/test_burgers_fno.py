@@ -387,6 +387,8 @@ def _fake_run(
             'train_metric': 0.9 / (k + 1),
             'test_metric': 1.2 / (k + 1),
             'output_norm_ratio': 0.1 * k,
+            'fc1_weight_norm': 2.0 + k,
+            'fc2_weight_norm': 0.5 + k,
         }
         for k in range(100)
     )
@@ -478,6 +480,9 @@ def test_run_writer_columns_and_rows(tmp_path):
     assert float(steps[0]['actual_reduction']) == pytest.approx(0.25 - 0.5)
     assert float(steps[1]['step_norm']) == pytest.approx(2.0)  # ‖(2,2,2,2) − (1,1,1,1)‖
     assert steps[0]['delta'] == '' and steps[0]['nu'] == '0.9'
+    # CP2.1: the projection's norms from `evaluate`, on every full-batch step
+    assert [float(r['fc1_weight_norm']) for r in steps] == [2.0, 3.0, 4.0]
+    assert [float(r['fc2_weight_norm']) for r in steps] == [0.5, 1.5, 2.5]
     costs = json.loads((path / 'costs.json').read_text())
     assert costs['oracle_calls'] == 3 * 14
     assert costs['optimisation_steps'] == 3
@@ -485,6 +490,16 @@ def test_run_writer_columns_and_rows(tmp_path):
     assert costs['forward_passes'] == 3 * (2 + 1 + 10) and costs['backward_passes'] == 3 * 6
     cfg = json.loads((path / 'train_cfg.json').read_text())
     assert cfg['solver'] == 'fake'
+
+
+def test_projection_norms():
+    # CP2.1 (H7): the Frobenius norms of the projection's kernels, fc1 and fc2
+    params = bf.init_params(42)
+    norms = bf.projection_norms(params)
+    assert list(norms) == bf.PROJECTION_NORM_COLUMNS
+    for name in ('fc1', 'fc2'):
+        expected = np.linalg.norm(np.asarray(params[name]['kernel']))
+        assert float(norms[f'{name}_weight_norm']) == pytest.approx(expected, rel=1e-12)
 
 
 def test_monitor_books_exact_hessian_products_at_four(tmp_path):

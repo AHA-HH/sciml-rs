@@ -108,6 +108,11 @@ initialisation is named in the run directory (`burgers_petscml_<solver>_he_seed<
 `init_survey.py` is CP1.3's forward-pass survey of the candidates (no PETSc; its docstring
 gives the `uv run` command, results in `docs/replication/results/CP1.3.md`).
 
+`SEEDS="42 43 44"` runs every solver at each seed in turn (CP2.1; unset, the one `SEED`).
+Each epoch's end (every step for the full-batch solvers) logs, beside `test_metric` and
+`output_norm_ratio`, the projection's kernel norms `fc1_weight_norm` and `fc2_weight_norm`
+(Frobenius; H7's evidence), also in `train_cfg.json`'s `initial`.
+
 `--set KEY=VALUE` (repeatable; `SET="KEY=VALUE ..."` in the script) puts a PETSc option over
 `pasc.py`'s for a full-batch solver (CP2.2's ablations, e.g. `--set snes_tr_delta0=2`); the
 merged options and the overrides go in `train_cfg.json`, the overrides in the run directory's
