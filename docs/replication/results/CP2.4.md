@@ -16,7 +16,8 @@ PETScML's whole rule since CP2.4a (`RunDir::curve`'s docs).
 | theirs | TR-GN, LS-GN, L-BFGS at seeds 42/43/44, from the default (`haiku`) and the `he` start (CP2.1, 18 runs, logs beside them: `EXIT 0` twice and `ALL DONE` in each) | `vm-cp2-1/runs/` |
 
 CP2.1's runs (draft PR #231) reached the Mac on 2026-12-08 during this task's review; their
-seeds are in "Their seeds 42–44 (CP2.1)" below, and the sections after it use them.
+seeds are in "Their seeds 42–44 (CP2.1)" below; the ranges in the H4 section and the
+verdict include them.
 
 ## The table
 
@@ -96,8 +97,8 @@ What the axes say:
   our A1 (1,740–2,200 s).
 - **REF against the full-batch solvers.** This is where the accounting matters. On the
   epoch axis REF and A1 lead at once (after epoch 1 their test metric is 0.06–0.08, every
-  second-order run's still 0.65–1.0, or 0.55–1.6 from CP1.3's start) and reach 1e-2 in
-  8–14 epochs; on the step axis that is 400–700 steps against 13–21. In oracle calls they stay ahead to 1e-3 (942–1,914
+  second-order run's still 0.53–1.0, or 0.25–1.6 from the `he` start, CP2.1's seeds included) and reach 1e-2 in
+  8–14 epochs; on the step axis that is 400–700 steps against 12–21. In oracle calls they stay ahead to 1e-3 (942–1,914
   against 2,554–14,630 with CP2.1's seeds); in seconds they reach 1e-2 in 23–31 s, beside
   the second-order runs' 9–99 s, and are behind from 1e-3 on (489 s and 1,740–2,200 s
   against 36–336 s).
@@ -162,7 +163,7 @@ seconds), as above:
 - **G0 against their seeds.** To 1e-2: G0 21 steps at every seed, theirs 12–21; to 1e-3:
   G0 41–42, TR-GN 36–44, LS-GN 42–53. G0's best (mean 1.34e-4 over seeds 42–44) is 3.9×
   TR-GN's mean (3.46e-5) and 2.9× LS-GN's (4.66e-5); every G0 seed is behind every one of
-  theirs at the default start from 2e-4 on (G0 112–205 steps to 2e-4, theirs 78–109).
+  their Gauss–Newton runs at the default start from 2e-4 on (G0 112–205 steps to 2e-4, theirs 78–109).
 
 ## The ramps: our λ against their radius
 
