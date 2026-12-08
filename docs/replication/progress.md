@@ -474,3 +474,57 @@ template:
 - Follow-ups: none new; CP2.5 reads its result against CP2.1's `haiku` baseline (in its
   results' H7 section). The rerun nondeterminism bears on CP2.2's one-seed ablations: a
   difference smaller than a rerun's is not an effect (a sentence in CP2.2's roadmap line).
+
+## 2026-12-08: CP2.2 The globalisation ablations (H1–H3), Mac part
+- Done: TR-GN's radius per step without a getter: `tr-gn` runs with PETSc's `-info
+  <run dir>/petsc_info.log:snes` (`TrialLog`); every trial of 3.25.6's `SNESSolve_NEWTONTR`,
+  rejected ones included, prints `rho=…, delta=…` and PetscInfo flushes each line, so the
+  monitor reads the step's trials: `delta` (the accepted trial's radius, `%g`), `rho`,
+  `backtracks` (rejected trials). CG values made reliable: a KSP monitor counts the solves
+  (not `setPostSolve`: SNES's Eisenstat–Walker owns that slot), checked against the log; at
+  the Cauchy point `cg_stop` is `cauchy`, the CG columns empty. `--set KEY=VALUE` over
+  `pasc.py`'s options (recorded, named in the run); `SET` in `vm_burgers_probe.sh`;
+  `vm_cp2_2.sh` (smoke, queues a and b: TR-GN δ₀ 0.2/2/10 and the cap 10³; LS-GN ν₀ 0.1,
+  0.01; LS-H ν₀ 0.1 and from `he`; L-BFGS history 5, scaling scalar and none). Plan
+  `docs/replication/tasks/CP2.2.md`.
+- Tests: `test_tr_trials_reads_petscs_messages`, `test_tr_step_takes_the_accepted_trial`,
+  `test_tr_step_at_the_cauchy_point_has_no_cg_values`, `test_tr_step_refuses_a_mismatch`,
+  `test_trial_log_reads_each_steps_trials_as_petsc_appends_them`,
+  `test_set_overrides_pascs_options`; the existing tests unchanged.
+- Checks: ran pytest (29 passed; uv environment at the lock's pins, CPU;
+  `CARGO_TARGET_DIR=~/sciml-rs-target/cp2-2` for the `replication_plots` test), `ruff format
+  --check` (clean), `ruff check` (the same 18 findings as `main`), `bash -n`, a dry run of the
+  queue on a fake interpreter. Pending: the VM smoke and queues (the PETSc path runs only
+  there).
+- Decisions: none.
+- Review: plan review PASS (advisories fixed or noted in the plan); code quality APPROVE with
+  findings (1–3, 5–8 fixed; 4, the parser's own module, left).
+  Report `docs/code-quality/thermo-nuclear-review-2026-12-08-replication-cp2-2.md` (git-ignored).
+- Existing outputs: not touched; runs without `--set` keep their command line, options and
+  values (TR-GN's rows gain `delta`, `rho`, `backtracks` and lose stale CG values on Cauchy
+  steps); the writer fixture unchanged (its test passes byte for byte).
+- Follow-ups: the VM runs and `docs/replication/results/CP2.2.md` (this task); L-BFGS's
+  curvature pairs per step need `MatLMVMGetUpdateCount` through ctypes if H3's verdict needs
+  them (in the plan).
+
+## 2026-12-08: CP2.2 on the VM, results
+- Done: the smoke and the two queues at the author's go (the orchestrator; `e325e16`; queue a
+  GPU 0, queue b GPU 1, each after CP2.1's): 11 runs, all EXIT 0 at their caps.
+  `docs/replication/results/CP2.2.md`: `replication_plots`' table with the seed-42 baselines
+  (CP1.1, the L-BFGS rerun, CP1.4, CP2.1's reruns), the per-step evidence of proposal §5, and
+  the verdicts. Plateau (D5) 2–6 steps in every ablation. H1 ruled out (at most a step: δ₀ 2
+  or 10 leaves a step sooner; δ ≤ 2.5 everywhere, so the cap 10 never binds). H2 ruled out
+  (LS-GN leaves at step 1 at ν₀ 0.9, 0.1, 0.01; LS-H's stall at steps 1–3 is identical at ν₀
+  0.1, ν there being Eisenstat–Walker's 0.8, and absent from `he`). H3 ruled out (3–4 steps
+  at history 5 and diagonal, scalar or no scaling; best test ×2.1–4.6 worse).
+- Tests: none new (no code); the evidence is the run directories.
+- Checks: `replication_plots` (release, `CARGO_TARGET_DIR=~/sciml-rs-target/cp2-2`) over
+  18 runs; the per-step numbers recomputed from `steps.csv`; rerun noise measured: reruns at
+  identical settings agree to relative 1e-12 up to step 3 (TR-GN), 5 (LS-GN), 44 (L-BFGS),
+  so every plateau comparison is deterministic and best metrics carry about ±10% noise.
+- Decisions: none.
+- Review: docs-only update to the task's PR; numbers recomputed from the files.
+- Existing outputs: not touched.
+- Follow-ups: why LS-H's one-iteration directions do not reduce φ (left as a note in the
+  results: the stall does not occur from Fig. 1-like starts); L-BFGS's curvature pairs (a
+  ctypes call to `MatLMVMGetUpdateCount`, only if a later verdict needs them).

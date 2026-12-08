@@ -113,6 +113,18 @@ Each epoch's end (every step for the full-batch solvers) logs, beside `test_metr
 `output_norm_ratio`, the projection's kernel norms `fc1_weight_norm` and `fc2_weight_norm`
 (Frobenius; H7's evidence), also in `train_cfg.json`'s `initial`.
 
+`--set KEY=VALUE` (repeatable; `SET="KEY=VALUE ..."` in the script) puts a PETSc option over
+`pasc.py`'s for a full-batch solver (CP2.2's ablations, e.g. `--set snes_tr_delta0=2`); the
+merged options and the overrides go in `train_cfg.json`, the overrides in the run directory's
+name (`burgers_petscml_tr-gn_snes_tr_delta0-2_seed42_…`). `vm_cp2_2.sh` holds CP2.2's queues.
+
+TR-GN's radius has no getter in PETSc 3.25.6, so `tr-gn` runs with `-info <run dir>/petsc_info.log:snes`
+and keeps PETSc's trial log, `petsc_info.log.0`, in its run directory: every trial, accepted or
+rejected, prints its ρ and radius δ (`tr.c`). Each `steps.csv` row then has the accepted trial's
+`delta` (six significant digits) and `rho`, and `backtracks`, the rejected trials before it.
+Its CG columns are the accepted trial's solve, or empty with `cg_stop` `cauchy` when that trial
+took the Cauchy point without a KSP solve; a KSP monitor counts the solves to check the log.
+
 Seconds per step are `costs.json`'s `seconds_per_step` (the mean over steps after the first,
 which includes JIT compilation). For `tr-gn`, `ls-gn` and `ls-h` a step's time also
 includes one full-batch objective evaluation that PETScML's SNES monitor wrapper makes for

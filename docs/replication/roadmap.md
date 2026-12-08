@@ -39,7 +39,9 @@ ramp and their δ ramp the same mechanism). CP2.1 done 2026-12-08 (seeds 42–44
 and `he`, 18 runs: plateau 2–5 steps from `haiku`, 0–4 from `he`, the same at every seed and
 shorter than Fig. 1's (from `haiku` in its order); the `haiku` start sits at ‖ŷ‖ / ‖y‖
 0.03–0.09 with ‖fc2‖ at its drawn size, so H7's small projection never occurs; H6's seed
-part not supported; GPU reruns not bit for bit; D6 deferred). Next: CP2.5's Mac part, then
+part not supported; GPU reruns not bit for bit; D6 deferred). CP2.2 done 2026-12-08 (TR-GN's δ from PETSc's `-info` trial log, CG values per
+accepted trial; 11 one-factor ablations, plateau 2–6 steps in every one: H1–H3 ruled
+out from CP1.1's start). Next: CP2.5's Mac part, then
 CP1.2.
 
 ## How to read this file
@@ -103,6 +105,11 @@ CP1.2.
   **Addition (CP2.1, 2026-12-07; the reader ignores it):** `steps.csv` ends with
   `fc1_weight_norm` and `fc2_weight_norm`, the Frobenius norms of the projection's kernels,
   written with `test_metric` at each epoch's end; `train_cfg.json`'s `initial` has them too.
+  **TR-GN's values (CP2.2, 2026-12-08; no new column):** `delta` is the radius the step's
+  accepted trial was taken in, `rho` its ρ, `backtracks` the rejected trials before it, read
+  from PETSc's `-info` trial log (`petsc_info.log.0` in the run directory); at the Cauchy
+  point `cg_stop` is `cauchy` and the other CG columns are empty. TR-GN rows written before
+  CP2.2 may repeat a previous solve's CG values on such steps.
 
 ## Decisions
 
@@ -290,7 +297,7 @@ only P3 can answer, listed (or none, and P3 closes empty).
   near zero (0.03–0.09) with ‖fc2‖ unshrunk (0.81–0.94) and leave in 2–5 steps; CP2.5's
   scaled `fc2` is the state H7 needs. H6's seed part not supported. A100 reruns of seed 42
   differ from step 1–8 on (not deterministic); the plateau statistic repeats.
-- [ ] **CP2.2 The globalisation ablations (H1–H3).** One factor at a time from the
+- [x] **CP2.2 The globalisation ablations (H1–H3).** One factor at a time from the
   published setting, at CP1.1's seed: TR-GN with δ₀ ∈ {0.2, 2, 10} and the radius cap 10
   against 10³; LS-GN with ν₀ ∈ {0.9, 0.1, 0.01}; L-BFGS with history 30 against 5 and the
   initial scaling varied. *Done when:* the plateau statistic per ablation, the per-step
@@ -304,7 +311,14 @@ only P3 can answer, listed (or none, and P3 closes empty).
   that direction does not descend, if the stall matters from CP1.3's start. The A100 runs are
   not deterministic (CP2.1: a rerun of seed 42 differs from steps 1–8 on), so a difference
   between ablations smaller than a rerun's is not read as an effect. *Needs:* CP1.1,
-  CP1.3. *Machines:* the VM.
+  CP1.3. *Machines:* the VM. Done 2026-12-08: plan `docs/replication/tasks/CP2.2.md`, results
+  `docs/replication/results/CP2.2.md`. δ from PETSc's `-info` trial log, CG values per
+  accepted trial; 11 ablations at seed 42 (and LS-H from `he`): plateau 2–6 steps in every
+  one. H1 ruled out (contributes at most a step: δ₀ 2 or 10 leaves the zero level a step
+  sooner, the cap 10 never binds, δ ≤ 2.5); H2 ruled out (LS-GN leaves at step 1 at every ν₀;
+  LS-H's stall is independent of ν₀ and absent from `he`, so its ν₀ ablation's condition is
+  not met); H3 ruled out (3–4 steps at history 5 and every initial scaling; accuracy ×2–5
+  worse, plateau unchanged; curvature pairs not logged, petsc4py has no getter).
 - [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
   scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
   at a few steps, by Lanczos on PETScML's operator); TR-GN in f32. *Done when:* the
