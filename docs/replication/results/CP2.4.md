@@ -45,12 +45,14 @@ Read with three caveats:
 
 - **Our runs have no initial point.** CO1.3's runs predate CP0.4b's `initial.json`, so our
   curves start after the first epoch: G0's plateau is counted from step 1 (test metric
-  0.996, 1.000, 0.998), a lower bound by at most one step, and A1's first point (after 50
+  0.996, 1.000, 0.998), a lower bound by at most one step and, in seconds, by the first
+  step's 10.4–10.9 s (`metrics.csv`'s first row), and A1's first point (after 50
   steps, 0.075–0.083) is already below 0.5, hence 0. Theirs start at the initial point.
 - **Our memory column is not a measure of our runs.** CO1.3 sampled the whole device every
   second, and 12 of its 15 6T runs show 3.7–17.7 GiB, most likely another process (CO1.3,
-  "The long budget"). At equal time the same G0 cell measured 641–1,400 MiB, about
-  theirs (1.1–2.2 GiB, JAX's peak of the run's own process).
+  "The long budget"). At equal time the same G0 cell measured 641–1,400 MiB but for seed
+  42 (2,657–3,298 MiB among CO1.3's exceptions), about theirs (1,126–2,183 MiB as their
+  driver records it).
 - **Precision differs.** Ours are f32 with TF32 off, theirs f64.
 
 ## H4: steps, seconds and epochs
@@ -89,7 +91,7 @@ What the axes say:
   3.58e-5 (f32 against f64 is the first suspect; not tested here, precision is CP2.3's).
 - **Oracle calls.** G0 spends about twice their calls per step on the way (5,600–5,900 to
   1e-3, 137–141 a step, against TR-GN's 2,942, 80 a step); not analysed here.
-- **Seconds.** G0 takes 7.7 s a step on average against TR-GN's 2.8 s on the same kind of
+- **Seconds.** G0 takes 7.6 s a step on average (7.44–7.77) against TR-GN's 2.8 s on the same kind of
   GPU (f32 Burn against f64 JAX), so it is 8× slower to 1e-3 in wall clock (321–336 s
   against 41 s), and still 1.5× faster there than their REF (489 s) and 5–7× faster than
   our A1 (1,740–2,200 s).
@@ -97,7 +99,8 @@ What the axes say:
   epoch axis REF and A1 lead at once (after epoch 1 their test metric is 0.06–0.08, every
   second-order run's still 0.65–1.0, or 0.55–1.6 from CP1.3's start) and reach 1e-2 in
   8–14 epochs; on the step axis that is 400–700 steps against 13–21. In oracle calls they stay ahead to 1e-3 (942–1,914
-  against 2,923–5,920); in seconds they are behind from 1e-2 on.
+  against 2,923–14,630); in seconds they reach 1e-2 in 23–31 s, beside the second-order
+  runs' 10–99 s, and are behind from 1e-3 on (489 s and 1,740–2,200 s against 41–336 s).
 
 ## The ramps: our λ against their radius
 
@@ -113,10 +116,11 @@ The first steps of G0 (each seed) and of TR-GN (CP1.1, seed 42), from `gn_steps.
 | G0 s43: test after | 1.000 | 0.997 | 0.993 | 0.973 | 0.573 | 0.307 | 0.203 | 0.077 |
 | G0 s44: ‖s‖ | 0.066 | 0.084 | 0.165 | 0.494 | 0.484 | 0.292 | 0.238 | 0.237 |
 | G0 s44: test after | 0.998 | 0.993 | 0.974 | 0.728 | 0.601 | 0.253 | 0.195 | 0.087 |
-| TR-GN: ‖s‖ (δ where on the boundary) | **0.2** | **0.4** | 0.112 | **0.8** | **1.6** | 0.724 | 0.472 | **0.4** |
+| TR-GN: ‖s‖ (δ where on the boundary) | 0.2 (δ₀) | **0.4** | 0.112 | **0.8** | **1.6** | 0.724 | 0.472 | **0.4** |
 | TR-GN: test after | 0.922 | 0.527 | 0.442 | 0.194 | 0.167 | 0.051 | 0.028 | 0.012 |
 
-Bold: CG stopped on the trust region's boundary (`CONVERGED_STEP_LENGTH`), so ‖s‖ = δ;
+Bold: CG stopped on the trust region's boundary (`CONVERGED_STEP_LENGTH`), so ‖s‖ = δ (step 0:
+no CG iteration, `ITERATING`, the step δ₀ long);
 their radius is not logged (petsc4py 3.25.6 has no getter, CP2.2), so it shows only there.
 
 - **Our ramp is λ shrinking, theirs δ growing.** G0's λ starts at 1 and falls by 2/3 per
@@ -125,8 +129,9 @@ their radius is not logged (petsc4py 3.25.6 has no getter, CP2.2), so it shows o
   δ doubles from δ₀ = 0.2 on each boundary step, to 1.6 by step 4.
 - **Both hold the first steps short and both release within a few steps.** G0's first three
   steps are 0.055–0.22 long, the size of δ₀, and leave the test metric at 0.95–0.99; its
-  step grows to 0.5–0.66 at step 3 or 4 (λ ≈ 0.2–0.3, CG converging in 6–12 iterations),
-  and the metric drops below 0.5 at the next. TR-GN's δ ramp releases one to two steps sooner. The
+  step grows to 0.5–0.66 at step 3 or 4 (λ ≈ 0.2–0.3, CG converging in 8–12 iterations),
+  and the metric drops below 0.5 at that step (seed 42), one step later (seed 43) or two
+  (seed 44). TR-GN's δ ramp releases one to three steps sooner (below 0.5 after step 2). The
   plateau of each, 3–5 steps for G0 (4–6 counted from the initial point) and 2–3 for TR-GN
   and LS-GN, is this ramp: H1's mechanism in both forms, as proposal §5 expected, and a few
   steps long in both code bases.
@@ -138,9 +143,10 @@ bases, so Fig. 1's plateaus of about 5 (LS-GN), 10 (TR-GN), 20 (L-BFGS) and 60 (
 epochs are as many steps, and no accounting shortens them. On the steps and seconds axes
 neither code base shows a plateau that its epoch axis hides: every full-batch run here,
 ours (seeds 42–44) and theirs (two starts), leaves the zero predictor's level within 1–6
-steps and 0.2–8.3 s. What H4 does describe is the comparison with REF: on the epoch axis
+steps and 0.2–8.3 s (ours about 10 s more with the first step, still 14–19 s). What H4
+does describe is the comparison with REF: on the epoch axis
 REF's 50 steps an epoch put it ahead at once, on the step axis it needs 19–54× the steps of
-a Gauss–Newton solver to reach 1e-2, and in seconds the second-order solvers lead from 1e-2
+a Gauss–Newton solver to reach 1e-2, and in seconds the second-order solvers lead from 1e-3
 on. That is a fact about Fig. 1's axes, not a cause of the stall.
 
 For the P2 gate: H4 ruled out; H1's ramp (and our λ ramp) contributes a 2–6-step plateau

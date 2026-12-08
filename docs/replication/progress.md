@@ -414,7 +414,7 @@ template:
   both code bases; every full-batch run leaves the zero level in 1–6 steps, ≤ 8.3 s). G0
   tracks TR-GN and LS-GN step for step to 1e-3 (21 steps to 1e-2, 41–42 to 1e-3), then
   falls behind (best 1.17–1.56e-4 against 3.58e-5; f32 against f64 not tested); about 2×
-  their oracle calls a step and 2.7× their seconds a step. λ from 1 by 2/3 a step (floor
+  their oracle calls a step and 2.7× their seconds a step (7.6 s against 2.8 s). λ from 1 by 2/3 a step (floor
   1e-8 at steps 54–72) and δ doubling from 0.2 hold the first 2–4 steps short in the same
   way: H1's mechanism in both forms, a few steps long.
 - Missing: CP2.1's seeds (PR #231, still on the VM, `~/sciml-rs-wt/cp2-1`); our runs have
@@ -424,6 +424,9 @@ template:
 - Checks: `replication_plots` (release) over the 14 runs; the crossing points from
   `RunDir::curve` by a scratch program, their final oracle counts equal to the table's.
 - Decisions: none new.
-- Review: see the PR.
+- Review: plan review FAIL → fixed: the seconds claim (the second-order solvers lead from
+  1e-3, not 1e-2); advisories taken (the 1e-3 oracle range with LS-H, TR-GN's step 0 not a
+  boundary stop, 7.6 s a step, the release-step details, G0 seed 42's memory exception, our
+  plateau seconds without the first step). Docs only, so no code-quality review.
 - Existing outputs: not touched (no code).
 - Follow-ups: CP2.1's rows in `results/CP2.4.md` (roadmap, CP2.4b's line).
