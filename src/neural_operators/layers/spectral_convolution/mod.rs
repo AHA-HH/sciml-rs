@@ -530,7 +530,14 @@ impl<const R: usize> SpectralConv<R> {
             Some(BlockPrecision::Half) => x.cast(DType::F16).cast(x_dtype),
             _ => x,
         };
-        let (x_ft_re, x_ft_im) = fft_ctensor(x);
+        let (mut x_ft_re, mut x_ft_im) = fft_ctensor(x);
+        // 2.0.0 rounds its spectrum after `fft_norm="forward"` (÷ N); CONVENTIONS §4's is
+        // unnormalised, N times larger, and its zero bin overflows f16 (max 65,504) from
+        // N = 2^16. So in f16 the spectrum is ÷ N here and × N before the inverse.
+        let n_in = orig_dims[2..].iter().product::<usize>() as f64;
+        if self.precision.is_some() {
+            (x_ft_re, x_ft_im) = (x_ft_re.div_scalar(n_in), x_ft_im.div_scalar(n_in));
+        }
         let (x_ft_re, x_ft_im) = (x_ft_re.cast(spec_dtype), x_ft_im.cast(spec_dtype));
         // Post-transform extents - the last axis is now n/2 + 1.
         let spec_dims: Vec<usize> = x_ft_re.dims()[2..].to_vec();
@@ -578,6 +585,9 @@ impl<const R: usize> SpectralConv<R> {
         }
 
         let (mut out_ft_re, mut out_ft_im) = (out_ft_re.cast(x_dtype), out_ft_im.cast(x_dtype));
+        if self.precision.is_some() {
+            (out_ft_re, out_ft_im) = (out_ft_re.mul_scalar(n_in), out_ft_im.mul_scalar(n_in));
+        }
         let y = if out == &orig_dims[2..] {
             ifft_ctensor(out_ft_re, out_ft_im, &orig_dims)
         } else {
