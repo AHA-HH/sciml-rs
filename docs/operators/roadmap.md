@@ -57,6 +57,9 @@ kernel; `FourierDiff` outputs unchanged bit for bit). Next CM1.8b's VM runs on t
 go; optimisers CO1.6 may take `training/`. CM1.7e done 2026-12-08: the half-precision
 spike (PR #232; Flex, Metal and cuda: half works with the FFTs in f32);
 the split into CM1.7e, CM1.7g and CM1.7h and its five questions signed off 2026-12-07.
+CM1.8b done 2026-12-08 (the
+12 runs of 2026-12-04: training parity met on both arms, crate − 2.0.0 error 4 +1.9 % and
+−3.4 %; the crate 7–8× slower per epoch on cuda, Burn 0.23's known cost); with it CM1.8.
 CM1.7g done 2026-12-08 (`fno_block_precision`: `BlockPrecision` on the spectral layer,
 2.0.0's cuda `half` and `mixed` within 2e-3, layer ≤ 9.6e-4, FNO ≤ 5.7e-5; FNO outputs
 unchanged bit for bit). Next CM1.7h (`Trainer(mixed_precision=True)`, a VM timing).
@@ -444,7 +447,7 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     per-epoch losses within a measured tolerance of f32's, the default unchanged bit for
     bit; one Poisson epoch timed on cuda, f32 against mixed. *Needs:* CM1.7g. *Machines:*
     the VM.
-- [ ] **CM1.8 Training parity on the 2D Poisson baseline.** The protocol of proposal §5,
+- [x] **CM1.8 Training parity on the 2D Poisson baseline.** The protocol of proposal §5,
   2.0.0 configured to this crate's FNO and at its own defaults. *Needs:* CM1.5, D7.
   2.0.0's AdamW here keeps a complex weight's second moment per part (CM1.7a, signed off
   2026-12-02): if training parity misses, 2.0.0's shared |g|² becomes its own task.
@@ -471,8 +474,13 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     `SpectralInit` tests), the preset sets it, any other parameter whose initial
     distribution differs from 2.0.0's under the preset is listed (and matched, or recorded in
     the plan), and the FNO's dumps equal `main`'s. *Needs:* CM1.8a.
-  - [ ] **CM1.8b The runs and the report.** The plan's 12 runs (2 arms × 2 libraries × 3
+  - [x] **CM1.8b The runs and the report.** The plan's 12 runs (2 arms × 2 libraries × 3
     seeds) on the VM, scored by `poisson_errors`; `docs/operators/results/cm1-8.md`.
+    Done 2026-12-08: report `docs/operators/results/cm1-8.md`; parity met on both arms
+    (crate − 2.0.0 seed-mean error 4: arm A +1.9 %, arm B −3.4 %), so 2.0.0's shared |g|²
+    does not become a task. Follow-up: per-process peak memory was not measured (another
+    user's job shared GPU 1); a short rerun of one seed per arm and library with
+    `nvidia-smi --query-compute-apps` sampling gives it, only on the author's go.
     *Done when:* the report's table and the parity verdict per arm (signed off 2026-12-03: the
     crate's seed-mean error 4 within 10 % of 2.0.0's). *Needs:* CM1.8a, CM1.8c, CM1.7b (2.0.0's
     step-size order), D7.

@@ -1273,6 +1273,30 @@ template:
 - Matrix: the mixed-precision row notes the spike (still missing).
 - Follow-ups: the roadmap's CM1.7g and CM1.7h (question 2).
 
+## 2026-12-08: CM1.8b The runs and the report
+- Done: the plan's 12 runs (2 arms × 2 libraries × 3 seeds, 500 epochs, stage 3 at s = 64)
+  on the VM's GPU 1 in one queue, 2026-12-04 (the author's go; the replication objective on
+  GPU 0), scored 2026-12-07 by `predict_poisson` and `poisson_parity score`; report
+  `docs/operators/results/cm1-8.md`. Plan updates: the commands for CM1.8c and GPU 1, the
+  queue as a script (tmux does not inherit exports), `uv run --no-sync`, the cost
+  re-estimated from the VM smoke. 2.0.0's `LpLoss` reduction confirmed from its source: the
+  batch sum by default, with `eps` 1e-8 on ‖y‖ (below f32 resolution here).
+- Tests: none (no code). The scoring cross-checks, 12 of 12 (mean error 3 against the last
+  `test_l2`); the VM smoke's four `current_lr` columns equal.
+- Checks: ran none of `/verify`'s Rust checks (docs only); the runs above.
+- Decisions: decision 6 (both GPUs) superseded for CM1.8b by the author's GPU 1 only; the
+  per-process memory sampler approved 2026-12-04, not started (the queue had ended).
+  Parity (decision 2) met on both arms: crate − 2.0.0 seed-mean error 4 +1.9 % (arm A),
+  −3.4 % (arm B).
+- Review: plan review of the report against the run files (below, in the PR); no code
+  quality review (docs only).
+- FNO: not touched.
+- Matrix: the `FNO` row's training parity (CM1.8).
+- Follow-ups: per-process memory for both libraries, a short rerun with the sampler, only
+  on the author's go (the roadmap's CM1.8b line); the crate's 7–8× slower epoch is
+  Burn 0.23's cost, with optimisers CO0.3's candidate fixes. 2.0.0's shared |g|² does not
+  become a task.
+
 ## 2026-12-08: CM1.7g `fno_block_precision` (`half`, `mixed`)
 - Done: `BlockPrecision::{Half, Mixed}` (f16) on the spectral layer
   (`SpectralConv::with_precision`, a `#[module(skip)]` field) and

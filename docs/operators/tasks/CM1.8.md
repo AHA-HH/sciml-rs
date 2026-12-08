@@ -1,6 +1,7 @@
 # CM1.8 Training parity on the 2D Poisson baseline
 
-Started 2026-12-03 on `operators/cm1-8` (plan only, the author's request of 2026-12-03).
+Started 2026-12-03 on `operators/cm1-8` (plan only, the author's request of 2026-12-03);
+CM1.8b on `operators/cm1-8b`, 2026-12-03 (the VM commands updated for CM1.8c and GPU 1).
 Roadmap: "CM1.8 Training parity on the 2D Poisson baseline. The protocol of proposal §5,
 2.0.0 configured to this crate's FNO and at its own defaults. *Needs:* CM1.5, D7."
 Proposal: §5 (training parity), §1.4, §2, §8 (R5), §12 (D7). D3, D5, D7. Baseline:
@@ -51,7 +52,7 @@ the normalisers are the same by construction.
 | | Arm A: this crate's FNO | Arm B: 2.0.0's defaults |
 | --- | --- | --- |
 | Model | the Phase 5 baseline: modes [12, 12] (corners), width 32, 4 layers, linear lift, ReLU, 1×1 skip with bias, projection 128, the crate's grid (linspace 0 to 1, endpoints included) | 2.0.0's `FNO(n_modes=(24, 22), in_channels=1, out_channels=1, hidden_channels=32)`, every other argument at its default (GELU, channel MLP 0.5 with soft-gating skip, linear FNO skip, lifting and projection ratio 2, the spectral bias, `GridEmbeddingND` on the unit square); the same frequency set as arm A (CM1.5a's map: 24 − 12 = 12 rows per corner, 22 // 2 + 1 = 12) |
-| Crate side | `train_poisson` as on `main` | `FNOConfig::with_neuralop_defaults` (new, below), `FNO_PRESET=neuralop` |
+| Crate side | `train_poisson` as on `main` | `FNOConfig::with_neuralop_defaults` (new, below), `FNO_PRESET=neuralop`; since CM1.8c its spectral weights drawn as 2.0.0's (`SpectralInit::NeuralopAuto`, each part N(0, 1/(I+O))), every other initial distribution already 2.0.0's (CM1.8c's table) |
 | 2.0.0 side | 2.0.0's parts: `FNOBlocks` with the legacy (corner) convolution, `use_channel_mlp=False`, `fno_skip="linear"`, ReLU, as `generate.py`'s `FNOBlocksRun`, plus the crate's lift, grid and projection (as built: `CrateFNO`, 2.0.0's legacy convolution with torch layers, implementation note 2); initialised from the crate's distributions (spectral U(0, 1/(I·O)), Linear and 1×1 U(±1/√fan_in)) | `neuralop.models.FNO` as written, its own initialisation |
 | Optimiser | Adam, lr 1e-3, coupled L2 decay 1e-4 (Burn's `Adam`; `torch.optim.Adam(weight_decay=1e-4)`, which also treats a complex weight per part) | 2.0.0's AdamW, lr 1e-3, decay 1e-4 (decoupled), ε 1e-6, `correct_bias` (crate: `OPTIMIZER=neuralop-adamw`, CM1.7a's `NeuralopAdamW`; 2.0.0: `neuralop.training.AdamW`) (decision 1) |
 
@@ -78,8 +79,8 @@ after `torch.cuda.synchronize`); peak memory (`nvidia-smi dmon`'s framebuffer pe
 both libraries, the method of Phase 9 T3; also torch's own figure); time to target, the
 first epoch's cumulative `epoch_time_s` at which the test L² reaches 2e-2 (the 2D
 objective's D7 bound, decision 3); the per-seed error 4 for the spread. A check on the
-host: arm A's crate s/epoch against Phase 5's 1.69 (two runs share the host here; Phase 9
-T3 found the step host-bound).
+host: arm A's crate s/epoch against CO0.1's 5.93 on the Burn pin (Phase 5's 1.69 was the
+fork; Phase 9 T3 found the step host-bound).
 
 ## Read first
 
@@ -145,74 +146,113 @@ are estimates, to be replaced by the first epochs' figures:
 
 | Runs | s/epoch | per run | GPU time |
 | --- | --- | --- | --- |
-| crate, arm A × 3 | 1.7 (measured) | 15 min | 0.75 GPU-h |
-| crate, arm B × 3 | ~3 (estimate: channel MLPs and soft gating per block; the step is host-bound) | ~27 min | ~1.35 GPU-h |
-| 2.0.0, arm A × 3 | ~1 (estimate) | ~9 min | ~0.45 GPU-h |
-| 2.0.0, arm B × 3 | ~1.3 (estimate) | ~12 min | ~0.6 GPU-h |
-| total | | | **~3.2 GPU-h** |
+| crate, arm A × 3 | ~~1.7~~ 5.97 (smoke, epoch 1) | 50 min | 2.5 GPU-h |
+| crate, arm B × 3 | ~~~3~~ 6.94 (smoke, epoch 1) | 58 min | 2.9 GPU-h |
+| 2.0.0, arm A × 3 | ~~~1~~ 0.70 (smoke, epoch 1) | 6 min | 0.3 GPU-h |
+| 2.0.0, arm B × 3 | ~~~1.3~~ 0.99 (smoke, epoch 1) | 8 min | 0.4 GPU-h |
+| total | | | **~6.2 GPU-h** (was ~3.2) |
 
-Wall time with both GPUs busy (GPU 0: crate A × 3, crate B 42 and 43; GPU 1: 2.0.0 × 6,
-then crate B 44): about **1 h 45 min** of training, plus about 30 min of setup (the cuda
-release build into a fresh target directory, the Python environment's install) and 5 min
-of scoring, **about 2 h 20 min** in all. A first epoch slower than the estimate by 2× puts
-it at about 4 h.
+The smoke of 2026-12-03 (step 1 below, the VM, GPU 1) replaced the estimates. Each run
+also has an epoch 0 of 60–80 s (crate: cuda autotune) or 3–5 s (2.0.0). The crate's
+5.97 s is not new: 1.69 was measured on the Burn fork; on `=0.23.0-pre.2` (#119) the same
+setting takes 5.93 s (optimisers CO0.1's bisect, `docs/optimisers/results/CO0.1.md`), 3.56×
+the fork in CO0.3's profile (`docs/optimisers/results/CO0.3.md`: every phase that issues
+kernels slower by 3–4×, the step host-bound). The report quotes the crate's s/epoch as
+measured on the pin, with the fork's 1.69 and CO0.1/CO0.3 beside it; the parity verdict is
+on error 4 only (decision 2), so the speed gap is reported, not gated.
 
-**Commands** (the orchestrator runs them; nothing here was run). After CM1.8a is merged,
-with `<rev>` its merge commit or `origin/operators/cm1-8b`:
+**Scheduling (CM1.8b, 2026-12-03).** GPU 1 only (`CUDA_VISIBLE_DEVICES=1`): the
+replication objective holds GPU 0. This replaces decision 6's two queues by one queue of
+twelve runs in sequence, so none of this task's runs share the host with another and arm
+A's crate s/epoch can be held against CO0.1's 5.93 on the pin (the replication runs on GPU 0 may
+still share it: "Constraints and risks"). Wall time after the smoke: about **6 h 15 min**
+for the queue and 10 min of scoring (setup and smoke done).
+
+**Commands** (the author runs them on the VM; nothing here was run). The worktree is at
+`origin/operators/cm1-8b`: this plan's commit on `main` at `606ed7d` (CM1.7b, CM1.8a and
+CM1.8c merged), code unchanged. Every command runs from the worktree, so Burn finds its `cubek.toml` (TF32 off).
+Each tmux session sources the environment itself: a running tmux server does not inherit
+the calling shell's exports.
 
 ```sh
 ssh cricket
 cd ~/sciml-rs && git fetch origin
-git worktree add --detach ~/sciml-rs-wt/cm1-8 <rev>
-cd ~/sciml-rs-wt/cm1-8
+git worktree add --detach ~/sciml-rs-wt/cm1-8b origin/operators/cm1-8b
+cd ~/sciml-rs-wt/cm1-8b
 find ~/sciml-rs/datasets -mindepth 1 -maxdepth 1 ! -name README.md -exec ln -s {} datasets/ \;
+mkdir -p ~/sciml-rs/logs runs
+cat > runs/env.sh <<'SH'
+cd ~/sciml-rs-wt/cm1-8b
 source ~/sciml-gpu.sh
-export CARGO_TARGET_DIR=~/sciml-rs-target/cm1-8
+export PATH=~/.local/bin:$PATH     # uv (added at step 1, 2026-12-03)
+export CARGO_TARGET_DIR=~/sciml-rs-target/cm1-8b CUDA_VISIBLE_DEVICES=1
 F="--release --no-default-features --features cuda"
+PY="uv run --no-sync --project tools/parity/train python"   # the env as step 1 synced it, unchanged during the queue
+SH
+source ~/sciml-rs-wt/cm1-8b/runs/env.sh
 
-# setup: build, the Python environment, a CUDA check, the data file
+# 1. setup (~30 min): uv, the build, the Python environment, a CUDA check, the data file
+uv --version                       # absent: stop and ask (no install without the author)
+nvidia-smi -i 1 --query-gpu=name,memory.used --format=csv   # GPU 1 idle
 cargo build $F --example train_poisson --example predict_poisson --example poisson_parity
 (cd tools/parity/train && uv sync --locked)
-uv run --project tools/parity/train python -c \
-  "import torch, neuralop; assert torch.cuda.is_available(); print(torch.__version__, torch.version.cuda, neuralop.__version__)"
-mkdir -p runs && cargo run $F --example poisson_parity -- export runs/cm1-8_data.npz
+$PY -c "import torch, neuralop; assert torch.cuda.is_available(); print(torch.__version__, torch.version.cuda, neuralop.__version__, torch.cuda.get_device_name(0))"
+cargo run $F --example poisson_parity -- export runs/cm1-8_data.npz
 
-# smoke (2 epochs each, then delete the four run directories)
-CUDA_VISIBLE_DEVICES=0 EPOCHS=2 cargo run $F --example train_poisson -- 0 129 64 42
-CUDA_VISIBLE_DEVICES=0 EPOCHS=2 FNO_PRESET=neuralop OPTIMIZER=neuralop-adamw cargo run $F --example train_poisson -- 0 129 64 42
-for arm in a b; do CUDA_VISIBLE_DEVICES=1 uv run --project tools/parity/train python \
-  tools/parity/train/train_poisson.py --arm $arm --seed 42 --epochs 2 --data runs/cm1-8_data.npz --out runs/smoke_$arm; done
+# 2. smoke (~5 min): 2 epochs of each arm and library, then delete them
+EPOCHS=2 cargo run $F --example train_poisson -- 0 129 64 42
+EPOCHS=2 FNO_PRESET=neuralop OPTIMIZER=neuralop-adamw cargo run $F --example train_poisson -- 0 129 64 42
+for arm in a b; do $PY tools/parity/train/train_poisson.py --arm $arm --seed 42 --epochs 2 \
+  --data runs/cm1-8_data.npz --out runs/smoke_$arm; done
+tail -n 1 runs/poisson_fno_*/metrics.csv runs/smoke_*/metrics.csv   # the four lr columns equal (CM1.8a smoke)
 rm -rf runs/poisson_fno_* runs/smoke_*
 
-# memory log, then the two queues
-tmux new -d -s cm1-8-dmon "nvidia-smi dmon -s um -o DT > ~/sciml-rs/logs/cm1-8-dmon.log"
-tmux new -d -s cm1-8-gpu0 "export CUDA_VISIBLE_DEVICES=0; { \
-  for s in 42 43 44; do cargo run $F --example train_poisson -- 0 129 64 \$s; done; \
-  for s in 42 43; do FNO_PRESET=neuralop OPTIMIZER=neuralop-adamw cargo run $F --example train_poisson -- 0 129 64 \$s; done; \
-  } 2>&1 | tee ~/sciml-rs/logs/cm1-8-gpu0.log"
-tmux new -d -s cm1-8-gpu1 "export CUDA_VISIBLE_DEVICES=1; { \
-  for arm in a b; do for s in 42 43 44; do uv run --project tools/parity/train python tools/parity/train/train_poisson.py \
-    --arm \$arm --seed \$s --epochs 500 --data runs/cm1-8_data.npz --out runs/neuralop_\${arm}_s\$s; done; done; \
-  FNO_PRESET=neuralop OPTIMIZER=neuralop-adamw cargo run $F --example train_poisson -- 0 129 64 44; \
-  } 2>&1 | tee ~/sciml-rs/logs/cm1-8-gpu1.log"
+# 3. memory log and the queue (~6 h 15 min): 12 runs in sequence on GPU 1
+tmux new -d -s cm1-8b-dmon "nvidia-smi dmon -i 1 -s um -o DT > ~/sciml-rs/logs/cm1-8b-dmon.log"
+cat > runs/queue.sh <<'SH'
+source ~/sciml-rs-wt/cm1-8b/runs/env.sh
+nvidia-smi   # what else runs on the VM, at the start
+for s in 42 43 44; do cargo run $F --example train_poisson -- 0 129 64 $s; done
+for s in 42 43 44; do FNO_PRESET=neuralop OPTIMIZER=neuralop-adamw cargo run $F --example train_poisson -- 0 129 64 $s; done
+for arm in a b; do for s in 42 43 44; do
+  $PY tools/parity/train/train_poisson.py --arm $arm --seed $s --epochs 500 \
+    --data runs/cm1-8_data.npz --out runs/neuralop_${arm}_s$s
+done; done
+nvidia-smi   # and at the end
+echo CM1.8B-QUEUE-DONE
+SH
+tmux new -d -s cm1-8b "bash ~/sciml-rs-wt/cm1-8b/runs/queue.sh 2>&1 | tee ~/sciml-rs/logs/cm1-8b.log"
+# progress: tail -n 5 ~/sciml-rs/logs/cm1-8b.log
 
-# when both queues have ended: score, stop dmon, summarise
-for d in runs/poisson_fno_*; do cargo run $F --example predict_poisson -- $d; done
-for d in runs/neuralop_*; do cargo run $F --example poisson_parity -- score $d; done
-tmux kill-session -t cm1-8-dmon
-P=runs/poisson_fno_n129_s64_p0
-uv run --project tools/parity/train python tools/parity/train/summarise.py --dmon ~/sciml-rs/logs/cm1-8-dmon.log \
-  --gpu0 ${P}_[0-9]* ${P}_seed4[34]_[0-9]* ${P}_neuralop_* ${P}_seed43_neuralop_* \
-  --gpu1 runs/neuralop_* ${P}_seed44_neuralop_* > ~/sciml-rs/logs/cm1-8-table.md
+# 4. when the log ends with CM1.8B-QUEUE-DONE (~10 min): score, stop dmon, summarise
+source ~/sciml-rs-wt/cm1-8b/runs/env.sh
+for d in runs/poisson_fno_*; do cargo run $F --example predict_poisson -- $d; done 2>&1 | tee ~/sciml-rs/logs/cm1-8b-score.log
+for d in runs/neuralop_*; do cargo run $F --example poisson_parity -- score $d; done 2>&1 | tee -a ~/sciml-rs/logs/cm1-8b-score.log
+tmux kill-session -t cm1-8b-dmon
+$PY tools/parity/train/summarise.py --dmon ~/sciml-rs/logs/cm1-8b-dmon.log \
+  --gpu1 runs/poisson_fno_n129_s64_p0_* runs/neuralop_* > ~/sciml-rs/logs/cm1-8b-table.md
 ```
 
-Then (step 1 of `/next-task`): copy `runs/poisson_fno_*`, `runs/neuralop_*` to
-`~/sciml-rs/runs/`, fetch the table and the logs, remove the worktree.
+`summarise.py --gpu1`: every run's memory window is read from GPU 1's rows of the dmon log
+(`dmon -i 1` keeps the physical index 1).
+
+**Files to return** (to this checkout, by `scp` from `cricket`):
+- `~/sciml-rs/logs/cm1-8b-table.md` (the report's table), `cm1-8b.log`, `cm1-8b-score.log`,
+  `cm1-8b-dmon.log`, `cm1-8b-apps.log`;
+- from each of the 12 run directories, `runs/poisson_fno_n129_s64_p0_*/` and
+  `runs/neuralop_{a,b}_s{42,43,44}/`: `metrics.csv`, `costs.json`, `errors.json`, and
+  `config.json` (2.0.0) or `model_cfg.json`, `train_cfg.json`, `data_cfg.json` (crate);
+  weights and `predictions.npz` stay on the VM.
+
+Then (step 1 of `/next-task`): copy `runs/poisson_fno_n129_s64_p0_*` and `runs/neuralop_*`
+to `~/sciml-rs/runs/`, and remove the worktree
+(`git -C ~/sciml-rs worktree remove --force ~/sciml-rs-wt/cm1-8b`; `--force` for the
+untracked `runs/` and dataset links).
 
 **What it decides.** Per arm, parity met or missed (decision 2). If arm A meets and arm B
-misses, the likely causes are the optimiser's complex second moment, in which case 2.0.0's
-shared |g|² becomes its own task (roadmap note), and arm B's initialisation, which differs
-by library (implementation note 5, PR question 2); if arm A misses, the cause is in the loop or the data,
+misses, the likely cause is the optimiser's complex second moment, in which case 2.0.0's
+shared |g|² becomes its own task (roadmap note); arm B's initial distributions are 2.0.0's
+since CM1.8c (implementation note 5's difference closed), only the draws differ; if arm A misses, the cause is in the loop or the data,
 not the optimiser, and a same-initial-weights run (the crate's initial weights loaded into
 2.0.0) is the next step.
 
@@ -228,9 +268,10 @@ not the optimiser, and a same-initial-weights run (the crate's initial weights l
   (`cu128` or `cu126`; the driver, 610.57.04, supports CUDA ≤ 13.3). `torch-harmonics` 0.7.4
   is an sdist only, built on install; with CUDA 12.6 on `PATH` it may try its CUDA
   extension (to be tried in the smoke step). A new lock is a new dependency set: signed off (decision 4).
-- Host contention: the two queues share the host, and the crate's step is host-bound;
-  arm A's s/epoch against 1.69 measures it. Sequential runs would take about 3.5 to 4 h of wall
-  time instead.
+- Host contention: the crate's step is host-bound. CM1.8b's runs go one at a time on GPU 1,
+  but the replication objective's runs on GPU 0 may share the host; arm A's s/epoch against
+  CO0.1's 5.93 on the pin (Phase 5's 1.69 was the fork) measures it, and the report names whatever ran on GPU 0 in the window (`nvidia-smi`
+  at the start and end of the queue).
 - R5 (environment drift): the training environment pins what `tools/parity/` pins, plus
   the CUDA build of torch.
 - Initialisation: the seeds give each library its own draws; the arms compare
@@ -244,6 +285,12 @@ Where the code departs from the plan above, and why:
    `LpLoss::new(2, Reduction::Sum)`, the relative L² summed over the batch
    (`training/step.rs::forward_loss`), not the mean the protocol states. The script follows
    the crate (2.0.0's `LpLoss` default is also the sum). Question 1 of the PR.
+   Confirmed from 2.0.0's source in CM1.8b (`neuralop/losses/data_losses.py`, 2.0.0):
+   `LpLoss.__init__(d=1, p=2, measure=1.0, reduction="sum", eps=1e-8)`; `__call__` is `rel`,
+   the per-sample ‖x − y‖₂ / (‖y‖₂ + eps) over the last `d` axes, then `reduce_all`,
+   `torch.sum` over the batch for `"sum"`. The script's `rel_l2(...).sum()` and the crate's
+   `LpLoss::new(2, Reduction::Sum)` are that sum without `eps`; ‖y‖₂ of a stage 3 target
+   is many orders above 1e-8, so the `eps` is below f32 resolution here.
 2. **Arm A's 2.0.0 side is not `FNOBlocks`.** 2.0.0's linear FNO skip has no bias and the
    crate's 1×1 skip has one, so `CrateFNO` (`generate.py`) is 2.0.0's legacy corner
    `SpectralConv` with torch's `Linear` and `Conv1d`; `fno2d_crate_f32` proves it equal to the
@@ -276,9 +323,24 @@ Where the code departs from the plan above, and why:
 `unrecorded`, and leaves the features empty); both
 2.0.0 runs score with their cross-checks passed.
 
+## Smoke (the VM, cuda and torch cu128, GPU 1, 2026-12-03)
+
+Step 1 of "VM runs", run by the orchestrator: exit 0. torch 2.9.0+cu128, neuralop 2.0.0, A100;
+`uv` from `~/.local/bin`, now on `env.sh`'s `PATH`. The four `current_lr` columns are equal
+(5.205483257436735e-4, then 1.0244252618962858e-5). Test L² after 2 epochs: crate arm A
+0.338 → 0.247, arm B 0.505 → 0.301; 2.0.0 arm a 0.293 → 0.241, arm b 0.508 → 0.288. Epoch 1:
+5.97, 6.94, 0.70, 0.99 s (above, "Cost"). Each `uv run` re-installed one package (a few ms),
+so the queue's `PY` is `uv run --no-sync`: the environment stays as step 1's `uv sync --locked`
+left it. Log and the four runs: `~/Code/sciml-rs/runs/vm-cm1-8b/` on the Mac.
+
 ## Pending runs
 
-CM1.8b, after CM1.8a; none started.
+None. The queue ran 2026-12-04 (09:31–15:37 VM time; another user's job shared GPU 1 from
+about 10:03, see the report), scoring and the summary 2026-12-07 (step 4, the author's go),
+the files returned to `~/Code/sciml-rs/runs/vm-cm1-8b/` on the Mac, the run directories
+copied to `~/sciml-rs/runs/` on the VM and the VM worktree removed (the orchestrator).
+The per-process sampler approved on 2026-12-04 was not started: the queue had ended. Results
+`docs/operators/results/cm1-8.md`.
 
 ## Decisions
 
@@ -293,7 +355,9 @@ The author's answers of 2026-12-03 (through the orchestrator), each as recommend
 4. Python on the VM, signed off 2026-12-03: a separate lock in `tools/parity/train/` with
    torch 2.9.0 from PyTorch's cu128 aarch64 index.
 5. The split, signed off 2026-12-03: CM1.8a and CM1.8b, approved.
-6. Scheduling, signed off 2026-12-03: both GPUs at once.
+6. Scheduling, signed off 2026-12-03: both GPUs at once. Superseded 2026-12-03 for CM1.8b by
+   the author's instruction (through the orchestrator): GPU 1 only, `CUDA_VISIBLE_DEVICES=1`,
+   the replication objective holding GPU 0; one queue in sequence ("VM runs").
 
 ## Open questions
 
