@@ -32,6 +32,6 @@ pub use param_vec::{ParamVec, params, with_params};
 pub use products::{LeastSquares, adjoint_error, default_rel_step, jvp, vjp};
 pub use state::GaussNewtonState;
 pub use step::{
-    GaussNewton, GaussNewtonConfig, GnStep, Preconditioner, hutchinson_diagonal,
-    objective_evaluations,
+    GaussNewton, GaussNewtonConfig, GnStep, ObjectiveEvaluations, Preconditioner, StepPasses,
+    hutchinson_diagonal,
 };

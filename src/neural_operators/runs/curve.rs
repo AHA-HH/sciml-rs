@@ -16,7 +16,7 @@ use super::{
     COSTS, GN_STEPS_CSV, INITIAL_JSON, LBFGS_STEPS_CSV, METRICS_CSV, RunDir, STEPS_CSV, TRAIN_CFG,
     csv::read_columns, gn_steps,
 };
-use crate::neural_operators::optim::gauss_newton::{CgStop, objective_evaluations};
+use crate::neural_operators::optim::gauss_newton::ObjectiveEvaluations;
 
 /// A run's state at the end of one epoch, or before its first step (the initial point,
 /// replication CP0.4); the counts and the time are cumulative.
@@ -93,8 +93,8 @@ struct SharedTrainConfig {
 /// replication CP2.4a): an Adam epoch 2 (a gradient on every sample once); a Gauss–Newton
 /// step (2 × (backward passes, less the adjoint check's one) + s) × B/N, with B/N = 1 / the
 /// epoch's steps and s its objective evaluations (the ρ check and backtracking trials).
-/// `gn_steps.csv` has no column for s; [`objective_evaluations`] recovers it from the
-/// step's passes, beside the step that counts them (CP2.6).
+/// `gn_steps.csv` has no column for s; [`ObjectiveEvaluations`] recovers it from the
+/// steps' passes, beside the step that counts them (CP2.6).
 /// The loss is 2 Φ after the epoch's last Gauss–Newton step (eq. 6 when μ = 0; Φ includes
 /// ½μ‖θ‖² otherwise); Adam epochs have none, since our `metrics.csv` holds the MSE.
 /// Adam epochs share `costs.json`'s `optimisation_steps` left after the Gauss–Newton steps
@@ -254,31 +254,18 @@ impl RunDir {
         let mut gn: BTreeMap<usize, Vec<(f64, f64)>> = BTreeMap::new();
         let gn_path = self.path.join(GN_STEPS_CSV);
         if gn_path.exists() {
-            let mut warm = false; // the optimiser holds a warm start from the previous step
+            let mut evaluations = ObjectiveEvaluations::default();
             for row in in_file(gn_steps::read_rows(&gn_path), &gn_path)? {
-                if row.step == 0 {
-                    warm = false; // a fresh optimiser (a hybrid run's first Gauss–Newton step)
-                }
-                let evaluations = objective_evaluations(
-                    row.forward_passes,
-                    row.backward_passes,
-                    row.cg_iterations,
-                    row.cg_stop,
-                    row.adjoint_checked,
-                    warm,
-                )
-                .ok_or_else(|| {
+                let s = evaluations.next(row.step, row.passes).ok_or_else(|| {
                     invalid(format!(
                         "{}: step {}: forward passes below the rule's",
                         gn_path.display(),
                         row.step
                     ))
                 })?;
-                // the optimiser keeps its warm start through a ZeroRhs step
-                warm |= row.cg_stop != CgStop::ZeroRhs;
                 // gradients and products 2 × (backward − adjoint check), + the evaluations
-                let checked = f64::from(u8::from(row.adjoint_checked));
-                let calls = 2.0 * (row.backward_passes as f64 - checked) + evaluations as f64;
+                let checked = if row.passes.adjoint_checked { 1.0 } else { 0.0 };
+                let calls = 2.0 * (row.passes.backward_passes as f64 - checked) + s as f64;
                 gn.entry(row.epoch)
                     .or_default()
                     .push((calls, 2.0 * row.phi_after));

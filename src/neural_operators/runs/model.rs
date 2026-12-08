@@ -127,23 +127,6 @@ impl RunDir {
         self.load_config(DATA_CFG)
     }
 
-    pub(super) fn load_config<C: Config>(&self, file: &str) -> Result<C, Box<dyn Error>> {
-        let path = self.path.join(file);
-        C::load(&path).map_err(|e| format!("{}: {e}", path.display()).into())
-    }
-
-    /// The config file `name`, or `None` if the run has none.
-    pub(super) fn optional_config<C: Config>(
-        &self,
-        name: &str,
-    ) -> Result<Option<C>, Box<dyn Error>> {
-        if self.path.join(name).exists() {
-            self.load_config(name).map(Some)
-        } else {
-            Ok(None)
-        }
-    }
-
     /// The run's normalizers, or `None` for a run that has none (Burgers).
     ///
     /// # Errors

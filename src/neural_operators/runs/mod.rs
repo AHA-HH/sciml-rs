@@ -50,9 +50,12 @@ pub use curve::{CurvePoint, InitialPoint, RunCurve};
 pub use gn_steps::{GnPasses, GnStepRecord};
 pub use lbfgs_steps::LbfgsStepRecord;
 
+use std::error::Error;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use burn::config::Config;
 
 use crate::neural_operators::metrics::poisson::ERRORS_JSON;
 
@@ -175,6 +178,40 @@ impl RunDir {
         if let Err(e) = plots::plot_metrics(self.path.join(PLOTS_PNG), metrics, &self.name) {
             eprintln!("warning: skipping {PLOTS_PNG} ({e})");
         }
+    }
+
+    fn load_config<C: Config>(&self, file: &str) -> Result<C, Box<dyn Error>> {
+        let path = self.path.join(file);
+        C::load(&path).map_err(|e| format!("{}: {e}", path.display()).into())
+    }
+
+    /// The config file `name`, or `None` if the run has none.
+    fn optional_config<C: Config>(&self, name: &str) -> Result<Option<C>, Box<dyn Error>> {
+        if self.path.join(name).exists() {
+            self.load_config(name).map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Drops the rows of the step file `name` for epochs `next_epoch` and later; nothing to
+    /// do without the file.
+    fn truncate_steps(&self, name: &str, next_epoch: usize) -> io::Result<()> {
+        let path = self.path.join(name);
+        if !path.exists() {
+            return Ok(());
+        }
+        // its first column is the epoch, as in metrics.csv
+        csv::truncate_metrics_csv(path, next_epoch)
+    }
+
+    /// The passes summed over the step file `name`, `None` without the file.
+    fn step_passes(&self, name: &str) -> io::Result<Option<GnPasses>> {
+        let path = self.path.join(name);
+        if !path.exists() {
+            return Ok(None);
+        }
+        gn_steps::sum_passes(path).map(Some)
     }
 
     /// The run's files worth viewing beside its metrics, those present, sorted by name:

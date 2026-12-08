@@ -25,16 +25,16 @@ pub(super) fn read_metrics_csv(path: impl AsRef<Path>) -> io::Result<Vec<EpochMe
     let reader = BufReader::new(File::open(path)?);
     let mut metrics = Vec::new();
 
-    for (i, line) in reader.lines().enumerate().skip(1) {
+    for (i, line) in reader.lines().skip(1).enumerate() {
         let line = line?;
         let fields: Vec<&str> = line.split(',').collect();
         if !(5..=6).contains(&fields.len()) {
-            return Err(bad_line(
-                i + 1,
+            return Err(bad_row(
+                i,
                 format!("expected 5 or 6 fields, got {}", fields.len()),
             ));
         }
-        let bad = |name: &str| bad_line(i + 1, format!("could not parse {name}"));
+        let bad = |name: &str| unparsed(i, name);
         metrics.push(EpochMetrics {
             epoch: fields[0].parse().map_err(|_| bad("epoch"))?,
             train_mse: fields[1].parse().map_err(|_| bad("train_mse"))?,
@@ -75,15 +75,16 @@ pub(super) fn invalid_data(msg: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, msg.into())
 }
 
-/// [`invalid_data`] naming the file's one-based `line`: `line N: <what>`.
-pub(super) fn bad_line(line: usize, what: impl Display) -> io::Error {
-    invalid_data(format!("line {line}: {what}"))
+/// [`invalid_data`] naming data row `row` (zero-based, after the header) by its line in the
+/// file: `line N: <what>`, the header being line 1.
+pub(super) fn bad_row(row: usize, what: impl Display) -> io::Error {
+    invalid_data(format!("line {}: {what}", row + 2))
 }
 
-/// The error for column `name` of data row `row` (zero-based, after the header) of a file
-/// read by [`read_columns`]: `line N: could not parse <name>`, the header being line 1.
+/// [`bad_row`] for a field of column `name` that does not parse:
+/// `line N: could not parse <name>`.
 pub(super) fn unparsed(row: usize, name: &str) -> io::Error {
-    bad_line(row + 2, format!("could not parse {name}"))
+    bad_row(row, format!("could not parse {name}"))
 }
 
 /// Reads the columns `names` of a CSV with a header row (`steps.csv`, `gn_steps.csv`,
@@ -106,7 +107,7 @@ pub(super) fn read_columns<T: FromStr, const N: usize>(
             header
                 .split(',')
                 .position(|c| c == *n)
-                .ok_or_else(|| bad_line(1, format!("no {n} column")))
+                .ok_or_else(|| invalid_data(format!("line 1: no {n} column")))
         })
         .collect::<io::Result<Vec<_>>>()?;
     let mut rows = Vec::new();
@@ -148,21 +149,23 @@ pub(super) fn read_required_columns<T: FromStr, const N: usize>(
 pub(super) fn truncate_metrics_csv(path: impl AsRef<Path>, next_epoch: usize) -> io::Result<()> {
     let text = std::fs::read_to_string(&path)?;
     let mut kept = String::with_capacity(text.len());
-    for (i, line) in text.lines().enumerate() {
-        // the header (line 1) is always kept
-        if i > 0 {
-            let epoch: usize = line
-                .split(',')
-                .next()
-                .unwrap_or("")
-                .parse()
-                .map_err(|_| bad_line(i + 1, "could not parse epoch"))?;
-            if epoch >= next_epoch {
-                continue;
-            }
-        }
+    let mut lines = text.lines();
+    // the header is always kept
+    if let Some(line) = lines.next() {
         kept.push_str(line);
         kept.push('\n');
+    }
+    for (i, line) in lines.enumerate() {
+        let epoch: usize = line
+            .split(',')
+            .next()
+            .unwrap_or("")
+            .parse()
+            .map_err(|_| unparsed(i, "epoch"))?;
+        if epoch < next_epoch {
+            kept.push_str(line);
+            kept.push('\n');
+        }
     }
     std::fs::write(path, kept)
 }

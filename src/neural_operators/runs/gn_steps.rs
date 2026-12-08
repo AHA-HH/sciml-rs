@@ -9,7 +9,7 @@ use std::path::Path;
 use std::str::FromStr;
 
 use super::csv;
-use crate::neural_operators::optim::gauss_newton::{CgStop, GnStep};
+use crate::neural_operators::optim::gauss_newton::{CgStop, GnStep, StepPasses};
 
 /// One row of `gn_steps.csv`: a step's diagnostics and where and how long it ran.
 #[derive(Clone, Debug, PartialEq)]
@@ -95,20 +95,14 @@ pub(super) fn sum_passes(path: impl AsRef<Path>) -> io::Result<GnPasses> {
 /// CP2.6): the typed inverse of [`append_gn_step_row`] for those columns.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct GnStepRow {
+    /// The zero-based epoch.
     pub epoch: usize,
+    /// [`GnStep::step`].
     pub step: u64,
-    pub forward_passes: usize,
-    pub backward_passes: usize,
-    /// The step ran the adjoint check (its `adjoint_error` is recorded).
-    pub adjoint_checked: bool,
-    pub cg_iterations: usize,
-    pub cg_stop: CgStop,
+    /// The passes and what CG did.
+    pub passes: StepPasses,
+    /// [`GnStep::phi_after`].
     pub phi_after: f64,
-}
-
-/// Field `x` of column `name` in data row `row`, parsed.
-fn field<T: FromStr>(x: &str, row: usize, name: &str) -> io::Result<T> {
-    x.parse().map_err(|_| csv::unparsed(row, name))
 }
 
 /// The rows of `gn_steps.csv`, in file order.
@@ -118,25 +112,39 @@ fn field<T: FromStr>(x: &str, row: usize, name: &str) -> io::Result<T> {
 /// of the columns, a field that does not parse, an empty field other than `adjoint_error`,
 /// or a `cg_stop` that is not a [`CgStop`] as the writer prints it.
 pub(super) fn read_rows(path: impl AsRef<Path>) -> io::Result<Vec<GnStepRow>> {
-    let path = path.as_ref();
     let names = [
         "epoch",
         "step",
         "forward_passes",
         "backward_passes",
+        "adjoint_error",
         "cg_iterations",
+        "cg_stop",
         "phi_after",
     ];
-    let rows = csv::read_required_columns::<String, 6>(path, names)?;
-    let others = csv::read_columns::<String, 2>(path, ["adjoint_error", "cg_stop"])?;
+    let rows = csv::read_columns::<String, 8>(path, names)?;
     rows.into_iter()
-        .zip(others)
         .enumerate()
-        .map(|(i, (row, [adjoint, stop]))| {
-            let [epoch, step, forward, backward, iterations, phi_after] = row;
-            let step: u64 = field(&step, i, names[1])?;
-            if let Some(a) = &adjoint {
-                field::<f64>(a, i, "adjoint_error")?;
+        .map(|(i, row)| {
+            // field `x` of column `name`, required and parsed
+            fn req<T: FromStr>(x: Option<String>, i: usize, name: &str) -> io::Result<T> {
+                x.and_then(|x| x.parse().ok())
+                    .ok_or_else(|| csv::unparsed(i, name))
+            }
+            let [
+                epoch,
+                step,
+                forward,
+                backward,
+                adjoint,
+                iterations,
+                stop,
+                phi_after,
+            ] = row;
+            let step: u64 = req(step, i, "step")?;
+            if let Some(a) = adjoint.as_deref() {
+                a.parse::<f64>()
+                    .map_err(|_| csv::unparsed(i, "adjoint_error"))?;
             }
             // `CgStop`'s names as the writer prints them (`{:?}`)
             let cg_stop = match stop.as_deref() {
@@ -152,14 +160,16 @@ pub(super) fn read_rows(path: impl AsRef<Path>) -> io::Result<Vec<GnStepRow>> {
                 }
             };
             Ok(GnStepRow {
-                epoch: field(&epoch, i, names[0])?,
+                epoch: req(epoch, i, "epoch")?,
                 step,
-                forward_passes: field(&forward, i, names[2])?,
-                backward_passes: field(&backward, i, names[3])?,
-                adjoint_checked: adjoint.is_some(),
-                cg_iterations: field(&iterations, i, names[4])?,
-                cg_stop,
-                phi_after: field(&phi_after, i, names[5])?,
+                passes: StepPasses {
+                    forward_passes: req(forward, i, "forward_passes")?,
+                    backward_passes: req(backward, i, "backward_passes")?,
+                    cg_iterations: req(iterations, i, "cg_iterations")?,
+                    cg_stop,
+                    adjoint_checked: adjoint.is_some(),
+                },
+                phi_after: req(phi_after, i, "phi_after")?,
             })
         })
         .collect()
@@ -193,26 +203,6 @@ impl RunDir {
     /// parse ([`io::ErrorKind::InvalidData`]).
     pub fn gn_passes(&self) -> io::Result<Option<GnPasses>> {
         self.step_passes(GN_STEPS_CSV)
-    }
-
-    /// Drops the rows of the step file `name` for epochs `next_epoch` and later; nothing to
-    /// do without the file.
-    pub(super) fn truncate_steps(&self, name: &str, next_epoch: usize) -> io::Result<()> {
-        let path = self.path.join(name);
-        if !path.exists() {
-            return Ok(());
-        }
-        // its first column is the epoch, as in metrics.csv
-        csv::truncate_metrics_csv(path, next_epoch)
-    }
-
-    /// The passes summed over the step file `name`, `None` without the file.
-    pub(super) fn step_passes(&self, name: &str) -> io::Result<Option<GnPasses>> {
-        let path = self.path.join(name);
-        if !path.exists() {
-            return Ok(None);
-        }
-        sum_passes(path).map(Some)
     }
 }
 
@@ -295,11 +285,7 @@ mod tests {
         let expected = |epoch, step| GnStepRow {
             epoch,
             step,
-            forward_passes: 12,
-            backward_passes: 5,
-            adjoint_checked: false,
-            cg_iterations: 4,
-            cg_stop: CgStop::MaxIters,
+            passes: StepPasses::from(&record(epoch, step, None).step),
             phi_after: 1.25,
         };
         assert_eq!(rows, vec![expected(0, 0), expected(1, 1)]);
