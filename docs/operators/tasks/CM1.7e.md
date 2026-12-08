@@ -97,7 +97,9 @@ of the report and whether the cuda half path is usable for CM1.8-style training.
   device's default otherwise (the reviews' B1, fixed, guarded by an assert).
 
 ## Pending runs
-One run on the VM, at the author's go (the orchestrator runs it; no session here ssh-es):
+None: the run below finished 2026-12-08 (`vm.sh` at `23e81f7`, GPU 0 of the A100s; the log
+in `spikes/half/REPORT.md`'s cuda section). As planned, run by the orchestrator at the
+author's go (no session here ssh-es):
 
 ```sh
 cd ~/sciml-rs && git fetch origin
@@ -123,7 +125,7 @@ origin && git -C ~/sciml-rs-wt/cm1-7e checkout --detach origin/operators/cm1-7e`
 ~/sciml-rs-wt/cm1-7e`). The log's two tables go into `spikes/half/REPORT.md`'s cuda
 section.
 
-## Result of the spike (Mac, 2026-12-07)
+## Result of the spike (Mac 2026-12-07, cuda 2026-12-08)
 `spikes/half/REPORT.md`. Half precision works on Flex and Metal for what 2.0.0's two block
 modes need, with the FFTs in f32: Burn's GPU FFT kernels take f32 and f64 only (half
 panics on Metal; cuda shares the kernel), Flex takes half but computes in f32; matmul,
@@ -135,6 +137,12 @@ loss scale 2^10 recovers every one (worst 2.2e-2) and one autocast SGD step's up
 from 1.0e-2 to 1.1e-3 of f32's; bf16 needs no scale (none ≥ 50 % wrong, 4.6e-3).
 2.0.0's `mixed` FNO is 2–3e-5 from its f32 on MPS (only the spectral path half); its CPU
 autocast (bf16) 7.6e-3 / 9.8e-3, the crate's whole-model bf16 2.1e-2 / 2.6e-2.
+cuda (2026-12-08) reproduces Metal row for row: half FFTs panic, the cast FNO hits
+`DTypeMismatch`, the 1D layer with f32 FFTs and an f16 contraction is 4.0e-4 forward,
+5.9e-4 gradients; the FFT panics do not poison the device (later probes run). 2.0.0 on
+cuda: whole FNO `half` / `mixed` 3–5e-5 from its f32, 1D layer 9.8e-4 / 6.1e-4, fp16
+autocast forward 1.3–1.4e-3, one autocast SGD step's loss decrease 3.0e-4. The signed-off
+≤ 2e-3 holds the layer with room (two half layers differ by ≤ ~1.4e-3).
 
 ## After the spike: the plan of the blocks and the trainer option
 Split (question 2, signed off 2026-12-07): this task closes with the spike and its cuda column; two new

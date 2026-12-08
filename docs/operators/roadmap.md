@@ -55,8 +55,9 @@ schedules in `training_loop`, checkpointed and resumed; FNO outputs unchanged bi
 CM2.4c done 2026-12-04 (`losses/differentiation` split by type, one 1D spectral
 kernel; `FourierDiff` outputs unchanged bit for bit). Next CM1.8b's VM runs on the author's
 go; optimisers CO1.6 may take `training/`. CM1.7e started 2026-12-07: the half-precision
-spike's Mac part is in (draft PR #232; its cuda run started on the author's go); the split
-into CM1.7e, CM1.7g and CM1.7h and the five questions signed off 2026-12-07.
+spike done 2026-12-08 (PR #232; Flex, Metal and cuda: half works with the FFTs in f32);
+the split into CM1.7e, CM1.7g and CM1.7h and its five questions signed off 2026-12-07.
+Next CM1.7g (`fno_block_precision`, its fixtures on the VM).
 
 ## How to read this file
 
@@ -411,14 +412,15 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     FNO reached through `Operator`'s provided hooks (`None` by default), the decoder's points
     subsampled with the batch (`FlatDecoder::select_points`), an optional sixth checkpoint
     blob; plain optimiser path, one device; `INCREMENTAL*` in the four training examples.
-  - [ ] **CM1.7e Mixed precision.** `Trainer(mixed_precision=True)` and
+  - [x] **CM1.7e Mixed precision.** `Trainer(mixed_precision=True)` and
     `fno_block_precision` (`half`, `mixed`). First a spike on Burn's f16/bf16 on Flex,
     metal and cuda. *Done when:* the spike's report, and if half precision works, the
     FNO's `half` and `mixed` blocks against 2.0.0 within a tolerance the spike sets.
     *Needs:* CM1.5. *Machines:* the VM (cuda). Plan `docs/operators/tasks/CM1.7e.md` (2026-12-07). The spike
     (`spikes/half/REPORT.md`) is in for Flex and Metal: half precision works with the FFTs
-    in f32 (Burn's GPU FFT kernels take f32 and f64 only); its cuda column waits for
-    `spikes/half/vm.sh` on the VM. Split signed off 2026-12-07 (the PR's question 2):
+    in f32 (Burn's GPU FFT kernels take f32 and f64 only); its cuda column (2026-12-08,
+    `spikes/half/vm.sh`) shows the same, and 2.0.0's own half 3–5e-5 (FNO) and
+    6–10e-4 (layer) from its f32. Done 2026-12-08 (report `spikes/half/REPORT.md`). Split signed off 2026-12-07 (the PR's question 2):
     this task closes with the spike and its cuda column, then
   - [ ] **CM1.7g `fno_block_precision` (`half`, `mixed`)**. `FNOConfig`'s option
     passed to each `SpectralConv`: the FFTs in f32 with the input and spectrum rounded to

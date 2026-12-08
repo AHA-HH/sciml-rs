@@ -1,9 +1,10 @@
 # Library CM1.7e: Burn's f16 and bf16 for the FNO (spike)
 
 Spike for `docs/operators/tasks/CM1.7e.md`. Burn `=0.23.0-pre.2`; release builds; Flex and
-Metal on the author's M2 Pro Mac (2026-12-07); cuda pending (`vm.sh`). Not part of
+Metal on the author's M2 Pro Mac (2026-12-07); cuda on the VM's A100 80GB (2026-12-08,
+`vm.sh` at `23e81f7`, GPU 0). Not part of
 `sciml-rs`: a non-default workspace member, never built by CI. 2.0.0's side:
-`tools/parity/probe_precision.py` (torch 2.9.0).
+`tools/parity/probe_precision.py` (torch 2.9.0; 2.9.0+cu128 on cuda).
 
 ## What is measured (`src/main.rs`)
 
@@ -11,8 +12,9 @@ Every probe runs the same computation in f32 and in the half dtype on the same i
 weights, and reports D3's error max |a − e| / max |e| against f32 (a panic is a finding).
 F32 as the "half" dtype is the harness's control. Its rows are 0, except: the 1D blocks'
 ~2e-7 (the written-out layer against the crate's `SpectralConv`, f32 rounding); Metal's
-`cfft n=65` at 1.9e-7 (the same op twice on Metal is not bit for bit, a different kernel
-path or fusion between the two calls); and the SGD rows' 1.9e-6 (Flex) and 7.5e-6 (Metal),
+`cfft n=65` at 1.9e-7 and cuda's at 1.3e-7 (the same op twice on a GPU is not bit for bit,
+a different kernel path or fusion between the two calls); cuda's whole-FNO gradients at
+5.6e-8 (the same); and the SGD rows' 1.9e-6 (Flex) and 7.5e-6 (Metal and cuda),
 θ₁ − θ₀ formed from f32 weights against the exact −lr·g.
 
 1. **Operations, cast on an f32 device** (`Tensor::cast` of inputs and parameters, as a
@@ -49,38 +51,39 @@ statistics (another draw moved the same rows by up to 2×).
 
 | | Flex (CPU) | Metal | cuda |
 |---|---|---|---|
-| matmul f16 / bf16 | 1.9e-3 / 2.9e-3 | 5.4e-4 / 2.7e-3 | pending |
-| `rfft`, `irfft`, `cfft` in f16 / bf16 | work (≤ 1.1e-3 / ≤ 8.3e-3; computed in f32 inside, Burn's `rfft_f16`) | **panic** ("an error happened during execution": the cubecl FFT kernels take F32 and F64 only, `burn-cubecl/src/kernel/fft/base.rs:42`) | pending (same cubecl kernels: expected to panic) |
-| crate `SpectralConv` / `FNO` with cast parameters | **panic**: dtype mismatch | **panic**: `DTypeMismatch` | pending |
-| 1D layer, 2.0.0 `half` / `mixed`, f16 | 7.7e-4 / 6.1e-4 fwd, 9.2e-4 grads | panic (FFTs in half) | pending |
-| 1D layer, FFTs f32 + contraction half, f16 | 5.5e-4 fwd, 9.2e-4 grads | **4.2e-4 fwd, 5.8e-4 grads** | pending |
-| 1D layer, FFTs f32 + contraction half, bf16 | 3.4e-3 fwd, 5.0e-3 grads | 3.4e-3 fwd, 4.5e-3 grads | pending |
-| whole FNO in f16: forward 32² / 64² | 4.3e-3 / 4.7e-3 | panic (FFTs in half) | pending |
-| whole FNO in bf16: forward 32² / 64² | 2.1e-2 / 2.6e-2 | panic | pending |
-| whole FNO f16: every gradient / worst parameter / parameters ≥ 50 % wrong | 1.0e-2 / 1.0 (a spectral weight) / 11 of 30 | panic | pending |
-| whole FNO bf16: every gradient / worst parameter / parameters ≥ 50 % wrong | 4.6e-3 / 8.5e-2 / 0 | panic | pending |
-| f16 autocast + 2^10: worst parameter / parameters ≥ 50 % wrong | 2.2e-2 / 0 | panic | pending |
-| one SGD step f16, θ₁ − θ₀: all half / autocast / autocast + 2^10 | 1.0e-2 / 1.0e-2 / 1.1e-3 | panic | pending |
-| one SGD step bf16, θ₁ − θ₀: all half / autocast / autocast + 2^10 | 3.6e-2 / 4.6e-3 / 4.6e-3 | panic | pending |
-| one SGD step, loss decrease, f16: same arms | 1.4e-4 / 5.5e-4 / 3.4e-4 | panic | pending |
-| one SGD step, loss decrease, bf16: same arms | 1.4e-2 / 8.1e-4 / 8.1e-4 | panic | pending |
+| matmul f16 / bf16 | 1.9e-3 / 2.9e-3 | 5.4e-4 / 2.7e-3 | 5.4e-4 / 2.7e-3 |
+| `rfft`, `irfft`, `cfft` in f16 / bf16 | work (≤ 1.1e-3 / ≤ 8.3e-3; computed in f32 inside, Burn's `rfft_f16`) | **panic** ("an error happened during execution": the cubecl FFT kernels take F32 and F64 only, `burn-cubecl/src/kernel/fft/base.rs:42`) | **panic**, as Metal ("Unsupported type F16" / "BF16" at `base.rs:42`) |
+| crate `SpectralConv` / `FNO` with cast parameters | **panic**: dtype mismatch | **panic**: `DTypeMismatch` | **panic**: `DTypeMismatch` |
+| 1D layer, 2.0.0 `half` / `mixed`, f16 | 7.7e-4 / 6.1e-4 fwd, 9.2e-4 grads | panic (FFTs in half) | panic (FFTs in half; `mixed`'s irfft) |
+| 1D layer, FFTs f32 + contraction half, f16 | 5.5e-4 fwd, 9.2e-4 grads | **4.2e-4 fwd, 5.8e-4 grads** | **4.0e-4 fwd, 5.9e-4 grads** |
+| 1D layer, FFTs f32 + contraction half, bf16 | 3.4e-3 fwd, 5.0e-3 grads | 3.4e-3 fwd, 4.5e-3 grads | 3.6e-3 fwd, 4.5e-3 grads |
+| whole FNO in f16: forward 32² / 64² | 4.3e-3 / 4.7e-3 | panic (FFTs in half) | panic (FFTs in half) |
+| whole FNO in bf16: forward 32² / 64² | 2.1e-2 / 2.6e-2 | panic | panic (FFTs in half) |
+| whole FNO f16: every gradient / worst parameter / parameters ≥ 50 % wrong | 1.0e-2 / 1.0 (a spectral weight) / 11 of 30 | panic | panic (FFTs in half) |
+| whole FNO bf16: every gradient / worst parameter / parameters ≥ 50 % wrong | 4.6e-3 / 8.5e-2 / 0 | panic | panic (FFTs in half) |
+| f16 autocast + 2^10: worst parameter / parameters ≥ 50 % wrong | 2.2e-2 / 0 | panic | panic (FFTs in half) |
+| one SGD step f16, θ₁ − θ₀: all half / autocast / autocast + 2^10 | 1.0e-2 / 1.0e-2 / 1.1e-3 | panic | panic (FFTs in half) |
+| one SGD step bf16, θ₁ − θ₀: all half / autocast / autocast + 2^10 | 3.6e-2 / 4.6e-3 / 4.6e-3 | panic | panic (FFTs in half) |
+| one SGD step, loss decrease, f16: same arms | 1.4e-4 / 5.5e-4 / 3.4e-4 | panic | panic (FFTs in half) |
+| one SGD step, loss decrease, bf16: same arms | 1.4e-2 / 8.1e-4 / 8.1e-4 | panic | panic (FFTs in half) |
 
 2.0.0 itself (`probe_precision.py`, its own f32 as the reference):
 
 | | CPU | MPS | cuda |
 |---|---|---|---|
-| FNO `half`, 32² / 64² | "Unsupported dtype Half" | "Unsupported dtype Half" | pending |
-| FNO `mixed`, 32² / 64² | irfft of ComplexHalf unsupported | 2.8e-5 / 2.0e-5 | pending |
-| 1D `SpectralConv` `half` / `mixed` | unsupported / unsupported | unsupported / 4.8e-4 | pending |
-| FNO under autocast, 32² / 64² | bf16: 7.6e-3 / 9.8e-3 | fp16: unsupported | pending (fp16) |
-| one SGD step under autocast, loss decrease | bf16: 1.5e-3 | unsupported | pending |
+| FNO `half`, 32² / 64² | "Unsupported dtype Half" | "Unsupported dtype Half" | 4.2e-5 / 3.3e-5 |
+| FNO `mixed`, 32² / 64² | irfft of ComplexHalf unsupported | 2.8e-5 / 2.0e-5 | 3.4e-5 / 4.5e-5 |
+| 1D `SpectralConv` `half` / `mixed` | unsupported / unsupported | unsupported / 4.8e-4 | 9.8e-4 / 6.1e-4 |
+| FNO under autocast, 32² / 64² | bf16: 7.6e-3 / 9.8e-3 | fp16: unsupported | fp16: 1.3e-3 / 1.4e-3 |
+| one SGD step under autocast, loss decrease | bf16: 1.5e-3 | unsupported | fp16: 3.0e-4 |
 
 ### Findings
 
 1. **Half arithmetic works on both Mac backends**: matmul and the elementwise ops in f16
    and bf16 on Flex and Metal, and autodiff through `cast` (the 1D layer's f32 master
    weights get their gradients through the half contraction on both).
-2. **Burn's GPU FFTs are f32/f64 only.** On Metal (and, by the same cubecl kernel, cuda)
+2. **Burn's GPU FFTs are f32/f64 only.** On Metal and cuda (the same cubecl kernel; on
+   cuda its stream thread reports "Unsupported type F16" at `base.rs:42`)
    `rfft`/`irfft` of an f16 or bf16 tensor fails at execution. Flex accepts them but
    computes in f32 and rounds. So 2.0.0's `half` (an FFT in half: cuFFT, cuda only, powers
    of two) cannot be reproduced on Burn's GPU backends; its arithmetic can be emulated by
@@ -113,6 +116,14 @@ statistics (another draw moved the same rows by up to 2×).
    2.1e-2 / 2.6e-2 from f32, 2.0.0 under CPU autocast (bf16) 7.6e-3 / 9.8e-3, since torch
    keeps some operations in f32 under autocast; 2.0.0's `mixed` (only the spectral
    contraction and irfft in half) is 2–3e-5.
+7. **cuda reproduces Metal row for row.** matmul in half (5.4e-4 / 2.7e-3), every half FFT
+   panics, the crate's cast `SpectralConv`/`FNO` hit `DTypeMismatch`, and the layer with
+   its FFTs in f32 and the contraction in f16 is 4.0e-4 forward, 5.9e-4 gradients. The FFT
+   panics do not poison the device: probes after them on the same device and process
+   (the "FFTs f32" layer, bf16's matmul) run and agree with Metal, so every panic is the
+   op's own. 2.0.0's own half on cuda: its whole FNO in `half` or `mixed` is 3–5e-5 from
+   its f32, its 1D layer 9.8e-4 (`half`) and 6.1e-4 (`mixed`), its fp16 autocast forward
+   1.3–1.4e-3.
 
 ### Verdict
 
@@ -121,20 +132,21 @@ in f32**: the contraction (and on Flex the FFT's output rounding) in f16, the ma
 weights f32, autodiff through the casts. 2.0.0's `mixed` is reproducible on every backend
 up to the irfft, which runs in f32 and is rounded to half after; its `half` is
 reproducible in its arithmetic (input rounded to half, f32 FFT, spectrum rounded to half)
-but not in the cuFFT half kernel itself. Whole-model half (an autocast for
+but not in the cuFFT half kernel itself (accepted 2026-12-07, the plan's question 5). Whole-model half (an autocast for
 `Trainer(mixed_precision=True)`) runs on Flex after finding 3's change; on GPUs it needs
-the FFTs wrapped the same way; f16 needs a loss scale to keep the spectral gradients.
+the FFTs wrapped the same way (cuda as Metal); f16 needs a loss scale to keep the spectral
+gradients.
 
-### Tolerance for the blocks against 2.0.0 (proposed, for sign-off)
+### Tolerance for the blocks against 2.0.0 (signed off 2026-12-07)
 
-The 1D layer in f16 is 4–9e-4 from f32 in the spike and 4.8e-4 in 2.0.0's `mixed` on MPS;
-two independent half computations of it differ by at most about their sum. 2.0.0's whole
-`mixed` FNO is far closer to f32 (2–3e-5), since only the spectral path is half.
-Proposed, against 2.0.0's output (same weights and inputs, 2.0.0's fixture from cuda), in
-f16, D3's metric:
+The 1D layer in f16 is 4–9e-4 from f32 in the spike (4.0e-4 on cuda) and 9.8e-4 / 6.1e-4 in
+2.0.0's `half` / `mixed` on cuda; two independent half computations of it differ by at
+most about their sum, ≤ 1.4e-3. 2.0.0's whole FNO in `half` or `mixed` is far closer to
+f32 (3–5e-5 on cuda), since only the spectral path is half. Against 2.0.0's output (same
+weights and inputs, 2.0.0's fixture from cuda), in f16, D3's metric:
 - the layer alone (`half` and `mixed`): **≤ 2e-3**;
-- the whole FNO with the blocks: **≤ 2e-3** as well, or tighter (≤ 2e-4) if the cuda
-  run confirms 2.0.0's 2–3e-5 there (question 1 of the plan);
+- the whole FNO with the blocks: **≤ 2e-3**, tightened later if CM1.7g's fixtures show the
+  crate as close to 2.0.0 as 2.0.0 is to its own f32;
 - everything in f32 unchanged (D3, 1e-5).
 
 bf16 is not a 2.0.0 block mode (its CPU autocast is bf16, but its blocks are fp16): if
@@ -372,4 +384,127 @@ f32's one-step loss decrease: 2.826e-03
 
 ### cuda (`vm.sh`)
 
-Pending: the orchestrator runs `vm.sh` on the VM at the author's go.
+Run 2026-12-08 by the orchestrator at the author's go (`~/sciml-rs/logs/cm1-7e.log`; the
+first attempt failed to link, `ld.lld` not on `env -i`'s PATH, fixed in `23e81f7`).
+
+```
+== ld.lld: /home/ucaba82/.rustup/toolchains/stable-aarch64-unknown-linux-gnu/lib/rustlib/aarch64-unknown-linux-gnu/bin/gcc-ld/ld.lld
+== 23e81f7, CUDA_VISIBLE_DEVICES=0
+0, NVIDIA A100 80GB PCIe
+1, NVIDIA A100 80GB PCIe
+== Rust spike, cuda
+device: Device<Cube(Cuda(Cuda(0)))>
+
+Operations, inputs and parameters cast on an f32 device:
+
+| probe | dtype | D3 error vs f32 | result dtype |
+|---|---|---|---|
+| matmul 64×96·96×48 | F32 | 0.00e0 | F32 |
+| rfft n=64 | F32 | 0.00e0 | F32 |
+| irfft n=64 | F32 | 0.00e0 | F32 |
+| cfft n=64 | F32 | 0.00e0 | F32 |
+| rfft n=65 | F32 | 0.00e0 | F32 |
+| irfft n=65 | F32 | 0.00e0 | F32 |
+| cfft n=65 | F32 | 1.25e-7 | F32 |
+| SpectralConv 2D 8→8, modes 6×6, 32² | F32 | 0.00e0 | F32 |
+| FNO 2D forward (16 ch, 4 layers, 8×8 modes), 32² | F32 | 0.00e0 | F32 |
+| FNO 2D forward (16 ch, 4 layers, 8×8 modes), 64² | F32 | 0.00e0 | F32 |
+| 2.0.0 `half` (all half): SpectralConv 1D forward | F32 | 1.96e-7 | F32 |
+| 2.0.0 `half` (all half): SpectralConv 1D weight gradients | F32 | 0.00e0 | F32 |
+| 2.0.0 `mixed` (rfft f32, rest half): SpectralConv 1D forward | F32 | 1.96e-7 | F32 |
+| 2.0.0 `mixed` (rfft f32, rest half): SpectralConv 1D weight gradients | F32 | 0.00e0 | F32 |
+| FFTs f32, contraction half: SpectralConv 1D forward | F32 | 1.96e-7 | F32 |
+| FFTs f32, contraction half: SpectralConv 1D weight gradients | F32 | 0.00e0 | F32 |
+| matmul 64×96·96×48 | F16 | 5.39e-4 | F16 |
+| rfft n=64 | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| irfft n=64 | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| cfft n=64 | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| rfft n=65 | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| irfft n=65 | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| cfft n=65 | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| SpectralConv 2D 8→8, modes 6×6, 32² | F16 | panic: called `Result::unwrap()` on an `Err` value: DTypeMismatch | – |
+| FNO 2D forward (16 ch, 4 layers, 8×8 modes), 32² | F16 | panic: called `Result::unwrap()` on an `Err` value: DTypeMismatch | – |
+| FNO 2D forward (16 ch, 4 layers, 8×8 modes), 64² | F16 | panic: called `Result::unwrap()` on an `Err` value: DTypeMismatch | – |
+
+thread 'DSU-0-0' (2086879) panicked at /home/ucaba82/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-cubecl-0.23.0-pre.2/src/kernel/fft/base.rs:42:14:
+Unsupported type F16
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+| 2.0.0 `half` (all half): SpectralConv 1D forward | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| 2.0.0 `half` (all half): SpectralConv 1D weight gradients | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| 2.0.0 `mixed` (rfft f32, rest half): SpectralConv 1D forward | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| 2.0.0 `mixed` (rfft f32, rest half): SpectralConv 1D weight gradients | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| FFTs f32, contraction half: SpectralConv 1D forward | F16 | 3.97e-4 | F32 |
+| FFTs f32, contraction half: SpectralConv 1D weight gradients | F16 | 5.85e-4 | F32 |
+| matmul 64×96·96×48 | BF16 | 2.65e-3 | BF16 |
+| rfft n=64 | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| irfft n=64 | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| cfft n=64 | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| rfft n=65 | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| irfft n=65 | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| cfft n=65 | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| SpectralConv 2D 8→8, modes 6×6, 32² | BF16 | panic: called `Result::unwrap()` on an `Err` value: DTypeMismatch | – |
+| FNO 2D forward (16 ch, 4 layers, 8×8 modes), 32² | BF16 | panic: called `Result::unwrap()` on an `Err` value: DTypeMismatch | – |
+| FNO 2D forward (16 ch, 4 layers, 8×8 modes), 64² | BF16 | panic: called `Result::unwrap()` on an `Err` value: DTypeMismatch | – |
+
+thread 'DSU-0-0' (2086879) panicked at /home/ucaba82/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/burn-cubecl-0.23.0-pre.2/src/kernel/fft/base.rs:42:14:
+Unsupported type BF16
+| 2.0.0 `half` (all half): SpectralConv 1D forward | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| 2.0.0 `half` (all half): SpectralConv 1D weight gradients | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| 2.0.0 `mixed` (rfft f32, rest half): SpectralConv 1D forward | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| 2.0.0 `mixed` (rfft f32, rest half): SpectralConv 1D weight gradients | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| FFTs f32, contraction half: SpectralConv 1D forward | BF16 | 3.55e-3 | F32 |
+| FFTs f32, contraction half: SpectralConv 1D weight gradients | BF16 | 4.50e-3 | F32 |
+
+The whole FNO on a device whose default float dtype is the half one
+(f32's one-step loss decrease: 2.404e-4 from 1.0062, SGD lr 0.1):
+
+| probe | dtype | D3 error vs f32 | result dtype |
+|---|---|---|---|
+| FNO 2D forward, 32² | F32 | 0.00e0 | F32 |
+| FNO 2D forward, 64² | F32 | 0.00e0 | F32 |
+| FNO backward: every gradient; 0 of 30 parameters ≥ 50 % wrong; worst 28 (128 values, max abs gradient f32 1.1e-2, half 1.1e-2): 1.63e-7 | F32 | 5.56e-8 | F32 |
+| one SGD step, all half (weights half): θ₁ − θ₀ vs f32's; 0 of 30 parameters ≥ 50 % wrong; worst 28 (128 values, max abs gradient f32 1.1e-2, half 1.1e-2): 1.63e-7 | F32 | 7.54e-6 | F32 |
+| one SGD step, autocast (half fwd/bwd, f32 master): θ₁ − θ₀ vs f32's; 0 of 30 parameters ≥ 50 % wrong; worst 24 (256 values, max abs gradient f32 1.6e-3, half 1.6e-3): 1.43e-7 | F32 | 7.54e-6 | F32 |
+| one SGD step, autocast, loss scale 2^10: θ₁ − θ₀ vs f32's; 0 of 30 parameters ≥ 50 % wrong; worst 28 (128 values, max abs gradient f32 1.1e-2, half 1.1e-2): 1.63e-7 | F32 | 7.54e-6 | F32 |
+| one SGD step, all half (weights half): loss decrease (f32 eval) | f32 | 0.00e0 | – |
+| one SGD step, autocast (half fwd/bwd, f32 master): loss decrease (f32 eval) | f32 | 0.00e0 | – |
+| one SGD step, autocast, loss scale 2^10: loss decrease (f32 eval) | f32 | 0.00e0 | – |
+| FNO 2D forward, 32² | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| FNO 2D forward, 64² | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| FNO backward: every gradient | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| one SGD step, all half (weights half): θ₁ − θ₀ vs f32's | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| one SGD step, autocast (half fwd/bwd, f32 master): θ₁ − θ₀ vs f32's | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| one SGD step, autocast, loss scale 2^10: θ₁ − θ₀ vs f32's | F16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| FNO 2D forward, 32² | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| FNO 2D forward, 64² | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| FNO backward: every gradient | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| one SGD step, all half (weights half): θ₁ − θ₀ vs f32's | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| one SGD step, autocast (half fwd/bwd, f32 master): θ₁ − θ₀ vs f32's | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+| one SGD step, autocast, loss scale 2^10: θ₁ − θ₀ vs f32's | BF16 | panic: Error while reading data: use `try_into_data` instead to catch the error at runtime: An error happened during execution | – |
+== neuraloperator 2.0.0, cuda
+uv 0.12.21 (aarch64-unknown-linux-gnu)
+Using CPython 3.12.9 interpreter at: /usr/bin/python3.12
+Creating virtual environment at: .venv
+Resolved 81 packages in 1ms
+Installed 79 packages in 963ms
+[79 "+ package==version" lines of `uv sync` elided]
+/home/ucaba82/sciml-rs-wt/cm1-7e/tools/parity/train/.venv/lib64/python3.12/site-packages/neuralop/layers/spectral_convolution.py:428: UserWarning: ComplexHalf support is experimental and many operators don't support it yet. (Triggered internally at /pytorch/aten/src/ATen/EmptyTensor.cpp:57.)
+  x = torch.fft.rfftn(x, norm=self.fft_norm, dim=fft_dims)
+torch 2.9.0+cu128, NVIDIA A100 80GB PCIe
+
+| probe | D3 error vs f32 |
+|---|---|
+| FNO 2D forward `half`, 32^2 | 4.19e-05 |
+| FNO 2D forward `mixed`, 32^2 | 3.43e-05 |
+| FNO 2D forward under autocast (fp16), 32^2 | 1.33e-03 |
+| FNO 2D forward `half`, 64^2 | 3.31e-05 |
+| FNO 2D forward `mixed`, 64^2 | 4.46e-05 |
+| FNO 2D forward under autocast (fp16), 64^2 | 1.38e-03 |
+| SpectralConv 1D `half` | 9.81e-04 |
+| SpectralConv 1D `mixed` | 6.10e-04 |
+
+f32's one-step loss decrease: 2.011e-03
+
+| one SGD step under autocast (fp16): loss decrease | 2.96e-04 |
+== done
+```

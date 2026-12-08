@@ -1239,7 +1239,7 @@ template:
   of replication's P0 gate (D10, Q3, 2026-12-07), for the next task that touches
   `training/incremental`.
 
-## 2026-12-07: CM1.7e Mixed precision: the spike (Mac part; cuda pending)
+## 2026-12-07: CM1.7e Mixed precision: the spike (Mac 2026-12-07, cuda 2026-12-08)
 - Done: `spikes/half/` (a non-default workspace member): Burn 0.23.0-pre.2's f16 and bf16
   against f32 on matmul, `rfft`/`irfft`/`cfft`, the crate's `SpectralConv` and `FNO`, 2.0.0's
   spectral layer in 1D written out (`half`, `mixed`, FFTs in f32), the whole FNO in a child
@@ -1255,8 +1255,11 @@ template:
   rounding), and an assert that the autocast arms' master weights equal f32's.
 - Checks: ran fmt, clippy (default, `--examples`, `--all-targets`), `cargo test` (755
   passed, 26 ignored), `cargo doc`; the spike's clippy (flex and `--features metal`) and its
-  runs on Flex and Metal. Pending: the cuda run (`vm.sh`). datagen and metal crate tests
-  not run (no crate code touched).
+  runs on Flex and Metal; the cuda run (`vm.sh` at `23e81f7`, 2026-12-08, by the
+  orchestrator; the first attempt failed to link, `ld.lld` not on `env -i`'s PATH, fixed):
+  cuda as Metal row for row (half FFTs panic, no device poisoning), 2.0.0's own half on
+  cuda 3–5e-5 (FNO) and 6–10e-4 (layer) from its f32. datagen and metal crate tests not
+  run (no crate code touched).
 - Decisions: signed off 2026-12-07 (the author, via the orchestrator), all as recommended:
   D3 ≤ 2e-3 in f16 for the layer and the whole FNO (1); the split into CM1.7e, CM1.7g,
   CM1.7h (2); an optional static loss scale, `None` by default (3); f16 now, bf16 later
