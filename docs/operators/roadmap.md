@@ -54,8 +54,8 @@ resolution schedules; FNO outputs unchanged bit for bit). CM1.7f done 2026-12-04
 schedules in `training_loop`, checkpointed and resumed; FNO outputs unchanged bit for bit).
 CM2.4c done 2026-12-04 (`losses/differentiation` split by type, one 1D spectral
 kernel; `FourierDiff` outputs unchanged bit for bit). Next CM1.8b's VM runs on the author's
-go; optimisers CO1.6 may take `training/`. CM1.7e started 2026-12-07: the half-precision
-spike done 2026-12-08 (PR #232; Flex, Metal and cuda: half works with the FFTs in f32);
+go; optimisers CO1.6 may take `training/`. CM1.7e done 2026-12-08: the half-precision
+spike (PR #232; Flex, Metal and cuda: half works with the FFTs in f32);
 the split into CM1.7e, CM1.7g and CM1.7h and its five questions signed off 2026-12-07.
 Next CM1.7g (`fno_block_precision`, its fixtures on the VM).
 
