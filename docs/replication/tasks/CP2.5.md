@@ -91,6 +91,13 @@ tmux new -d -s cp2-5-b 'env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/us
 tmux new -d -s cp2-5-seeds 'env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin CUDA_VISIBLE_DEVICES=0 bash -c "cd ~/sciml-rs-wt/cp2-5 && bash tools/petscml/vm_cp2_5.sh seeds ~/sciml-rs/datasets/burgers_data_R10.mat runs <c> 2>&1 | tee ~/sciml-rs/logs/cp2-5-seeds.log"'
 ```
 
+**Ran 2026-12-08** at the author's go, by the orchestrator, as above: the smoke, then
+queues a (GPU 0) and b (GPU 1), all `ALL DONE (status 0)`, every call `EXIT 0`, no unused
+PETSc option; every run at its cap. The worktree is removed; the runs are in the main
+checkout's `runs/vm-cp2-5/`; results in `docs/replication/results/CP2.5.md`. The seeds step
+was not taken: TR-GN's 4 steps at c ≤ 1e-2 against 3 is its first radius-limited Cauchy
+step, deterministic and seed-independent, not a stall (reasons in the results). As planned:
+
 Returns: the logs and the 16 (then 8 more) run directories
 `runs/burgers_petscml_{tr-gn,ls-gn,l-bfgs,ref}_fc2-<c>_seed42_*/`, copied to the main
 checkout's `runs/vm-cp2-5/`; then the worktree is removed. Check first: every log ends

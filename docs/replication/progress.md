@@ -549,3 +549,24 @@ template:
 - Decisions: none.
 - Existing outputs: none changed (the default path is the old one, by the hash test).
 - Follow-ups: the VM runs and `docs/replication/results/CP2.5.md` (this task).
+
+## 2026-12-08: CP2.5 on the VM, results
+- Done: the smoke and queues a (c = 1e-1, 1e-2, GPU 0) and b (1e-3, 1e-4, GPU 1) at the
+  author's go (the orchestrator): 16 runs, all EXIT 0 at their caps, no unused PETSc option.
+  `docs/replication/results/CP2.5.md`: `replication_plots`' table beside the c = 1 baselines
+  (CP2.1 seed 42, CP1.1's REF), the per-step test metric, ratio, ‖fc1‖, ‖fc2‖, δ or α through
+  each window, and H7's verdict. Starts as constructed (test 1.000–1.003, ratio c × 0.0303,
+  ‖fc2‖ c × 0.875). Plateau (D5) TR-GN 3, 4, 4, 4; LS-GN 3, 2, 1, 1; L-BFGS 4, 3, 3, 3; REF 1
+  epoch, at c = 1e-1 … 1e-4. The first step goes almost wholly into `fc2` (TR-GN: the δ₀ 0.2
+  Cauchy step, ‖fc2‖ 0.2; LS-GN: a full GN step, ‖fc2‖ 3.04); ‖fc1‖ 9.93 throughout. H7
+  weakened: the Gauss–Newton matrix is singular only in the inner layers' directions, not
+  in `fc2`'s. Best test metrics within the reruns' noise of c = 1.
+- Tests: none new (no code).
+- Checks: `replication_plots` (release, `CARGO_TARGET_DIR=~/sciml-rs-target/cp2-5`) over 20
+  runs; the per-step numbers from `steps.csv`, `metrics.csv` and `train_cfg.json`.
+- Decisions: the seeds step (43–44) not taken, a judgement against the plan's literal
+  condition (TR-GN 4 > 3): the extra step is TR-GN's radius-limited first step,
+  deterministic and seed-independent, not a stall. In the results and the PR; the queue
+  stays ready (`vm_cp2_5.sh seeds … 1e-3`) if the author wants it.
+- Existing outputs: not touched.
+- Follow-ups: CP2.3 takes H7's verdict with CP2.1's and this evidence.
