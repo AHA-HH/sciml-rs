@@ -241,7 +241,7 @@ with `generate.py`'s seeds (f32 weights), run on cuda in eval under `no_grad`; `
 cast to f32, and `output_full` is the same model in `"full"` on the same device (2.0.0's own
 half error, for the record). A rerun on cuda must reproduce the output bit for bit
 (asserted); there is no `--check` (cuda is not the machine the other fixtures come from).
-`tests/parity_precision.rs` holds the crate to D3's 2e-3 against them.
+`tests/parity_precision.rs` holds the crate to D3's 2e-3 (the layer) and 2e-4 (the whole FNO) against them.
 
 ## Training parity (CM1.8)
 
