@@ -27,6 +27,7 @@ mod components;
 mod gauss_newton;
 mod incremental;
 mod lbfgs;
+mod mixed_precision;
 mod optimizers;
 mod poisson;
 mod replicas;
