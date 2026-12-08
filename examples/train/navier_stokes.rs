@@ -9,7 +9,8 @@
 //! annotated version.
 //!
 //! Run with (the optimiser is named: this example has no Adam default):
-//! OPTIMIZER=adamw cargo run --release --features metal --example train_navier_stokes
+//! OPTIMIZER=adamw cargo run --release --example train_navier_stokes
+//! (Flex on the Mac: Metal's GPU watchdog killed the first epoch of the smoke run.)
 //!
 //! Environment variables:
 //! - `OPTIMIZER`: `adamw` (PETScML's reference) or `gauss-newton` (O1's arm, for CP4.4).

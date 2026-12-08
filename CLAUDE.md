@@ -510,8 +510,9 @@ than trusting prose when checking how an API behaves.
   `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`,
   `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`)
 - Train on Navier–Stokes (replication CP4.3; `fourier_3d.py` at PETScML's reference):
-  `OPTIMIZER=adamw cargo run --release --features metal --example train_navier_stokes`
-  (`NS_FILE`, `N_TRAIN`, `N_TEST`, `EPOCHS`, `SEED`; needs the file in `datasets/`)
+  `OPTIMIZER=adamw cargo run --release --example train_navier_stokes`
+  (`NS_FILE`, `N_TRAIN`, `N_TEST`, `EPOCHS`, `SEED`; needs the file in `datasets/`; on
+  the Mac use Flex: Metal's GPU watchdog killed the first epoch, CP4.3's plan)
 - Training parity with 2.0.0 (library CM1.8): `train_poisson` takes `FNO_PRESET=neuralop`
   (`FNOConfig::with_neuralop_defaults`, run name `_neuralop`) and `OPTIMIZER=neuralop-adamw`
   (`_nadamw`); `cargo run --release --example poisson_parity -- export <out.npz> | predict

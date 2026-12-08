@@ -129,10 +129,21 @@ Mac); CP4.1 downloads the N5000 file and records its hash.
 ## Checks
 `/verify` with `CARGO_TARGET_DIR=~/sciml-rs-target/cp4-3` (the `main` side in
 `~/sciml-rs-target/cp4-3-main`); the ignored file test run locally; the smoke run:
-`N_TRAIN=100 N_TEST=20 EPOCHS=5 OPTIMIZER=adamw cargo run --release --features metal
---example train_navier_stokes`. Five epochs, not two: `common::training_config` requires
+`N_TRAIN=100 N_TEST=20 EPOCHS=5 OPTIMIZER=adamw cargo run --release --example
+train_navier_stokes` (Flex). Five epochs, not two: `common::training_config` requires
 AdamW's epochs to be a multiple of 5 (it halves the rate every `EPOCHS / 5`), and 5 covers
 the roadmap's 2 with the schedule's first halvings in it.
+
+**Smoke run, 2026-12-08 (M2 Pro, 16 GB).** On Metal (`--features metal`) the first epoch
+failed: macOS's GPU watchdog killed a command buffer ("Impacting Interactivity",
+`kIOGPUCommandBufferCallbackErrorImpactingInteractivity`) at 10 GB peak memory, so nothing
+trained; the empty run directory was removed. On Flex the same command passed:
+5 epochs in 4,737 s of training (4,909 s with the release build already done; 678–1,337 s
+an epoch), peak memory 12.5 GB; test relative L² 0.5654, 0.5600, 0.5534, 0.5484, 0.5454
+(train 0.5567 → 0.5379), the rate halved every epoch (1e-3 → 6.25e-5); run
+`runs/navier_stokes_fno_1796750897` (local, git-ignored). The Metal failure is a property of
+the desktop GPU's watchdog on these 64³·40 batches, not of the code; CP4.4's runs are on the
+VM.
 
 ## VM runs
 None (Mac only). The full 1,000 / 200 run is CP4.4's: the 40× repeated inputs are
@@ -147,7 +158,8 @@ None (Mac only). The full 1,000 / 200 run is CP4.4's: the 40× repeated inputs a
 - The parameter count differs by the unused batch norms (sign-off question 1).
 
 ## Pending runs
-None.
+None. The smoke run and the bit-identity dumps are done (Checks; the four dumps of
+`fno_bit_identity` `cmp` equal, `main` 1e9afd4 against this branch).
 
 ## Open questions
 1. **The parameter count (roadmap: a gap is a sign-off question).** Our `FNO<5>` has
