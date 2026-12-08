@@ -27,7 +27,7 @@ constraint 1 by the `fno_bit_identity` dumps; `runs/mod.rs` under 700 lines."
 - **CP1.5 F1, F2, F3 (`runs/csv.rs`).** `read_columns<T, const N>(path, [&str; N]) ->
   Vec<[Option<T>; N]>`, callers destructure (`for [epoch, calls] in …`);
   `read_required_columns` (an empty field is the parse error, as `sum_passes` had it);
-  `bad_line(line, what)` the one line-numbered error (`line N: …`) and `invalid_data(msg)`
+  `bad_row(row, what)` the one line-numbered error (`line N: …`, the header's offset in one place) and `invalid_data(msg)`
   the one `InvalidData` constructor, used by every reader in `runs/` (`read_metrics_csv`,
   `truncate_metrics_csv`, `read_columns`, `sum_passes`, `curve.rs`'s `invalid`).
 - **CP2.4a F1 (`optim/gauss_newton/step.rs`).** The pass costs named once

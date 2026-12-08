@@ -142,6 +142,7 @@ pub(super) fn read_rows(path: impl AsRef<Path>) -> io::Result<Vec<GnStepRow>> {
                 phi_after,
             ] = row;
             let step: u64 = req(step, i, "step")?;
+            // only its presence counts, but a garbled value is still refused, as before CP2.6
             if let Some(a) = adjoint.as_deref() {
                 a.parse::<f64>()
                     .map_err(|_| csv::unparsed(i, "adjoint_error"))?;
