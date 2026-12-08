@@ -219,7 +219,14 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   resolution on training batches with the decoder's points (`FlatDecoder::select_points`),
   the state in `checkpoint.bin`; the examples' `INCREMENTAL*` variables), `lbfgs` (optimisers CO2.1:
   `train_epoch_lbfgs`, one Burn `LBFGS::step` per epoch on the full batch, its closure Φ +
-  ½μ‖θ‖², for `OptimizerConfig::Lbfgs(LbfgsArm)`), `learner` (Burn `Learner` impls).
+  ½μ‖θ‖², for `OptimizerConfig::Lbfgs(LbfgsArm)`), `mixed_precision` (library CM1.7h:
+  2.0.0's `Trainer(mixed_precision=True)` as `TrainingConfig::mixed_precision`, a
+  `MixedPrecisionConfig` with an optional static `loss_scale`: each training forward in f16
+  through `half_forward_model` (the parameters cast inside the graph, so the backward reaches
+  the f32 master weights), the loss and the optimiser in f32, `unscale`; plain optimiser path,
+  one device; buffers (batch norm) rejected; the spectral layer runs an f16 input's FFTs in
+  f32; the examples' `MIXED_PRECISION=1`, `LOSS_SCALE`, run name `_mixed`), `learner` (Burn
+  `Learner` impls).
 - `optim/gauss_newton/` (Phase 10 T1, generic over any Burn `Module`; imports nothing from
   `models/` or `training/`): `ParamVec` (a model's float parameters as one vector, on
   the model's device without autodiff), `params` / `with_params`, `LeastSquares`

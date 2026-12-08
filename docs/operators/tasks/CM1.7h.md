@@ -54,11 +54,12 @@ loss and optimiser in f32, an optional static loss scale, `None` by default (sig
   ÷ N before its f16 rounding and × N after (CM1.7g's overflow guard), and its output
   back in f16. The FFT dtype is the input's unless the input is f16: on f32 every cast is
   to the tensor's own dtype, a no-op, so today's path does the same work.
-- `examples/train/common.rs`: `MIXED_PRECISION=1` and `LOSS_SCALE=<s>` (the run name
-  gains `_mixed` in each training example that names runs by option); documented in the
-  module comment and in `CLAUDE.md`'s commands.
-- `tools/parity/generate.py`: its sidecar's `versions` and `platform` as a function
-  (`versions()`), its output unchanged; `tools/parity/generate_precision.py`: the sidecar
+- `examples/train/common.rs`: `MIXED_PRECISION=1` and `LOSS_SCALE=<s>`; the run name
+  gains `_mixed` in the four training examples (`incremental_tag` becomes `option_tags`);
+  documented in the module comment and in `CLAUDE.md`'s commands.
+- `tools/parity/vm_cm1_7h.sh` (new): the VM step.
+- `tools/parity/generate.py`: its sidecar's `versions` and `platform` as functions
+  (`versions()`, `platform_name()`), its output unchanged (`generate.py --check`); `tools/parity/generate_precision.py`: the sidecar
   with those fields (plus `cuda`), and `fno2d`'s kwargs from `generate.py`'s `CONFIGS`.
 - `CLAUDE.md` "Layout" (`training/mixed_precision`), the feature matrix's row.
 - No convention, dependency or pin change.
@@ -96,11 +97,19 @@ the new tests, the spectral and precision tests (`parity_precision`) and
 for every command (`-main` for `main`'s side).
 
 ## VM runs
-Two, on the orchestrator's go (no session here ssh-es). About 20 minutes in all.
+One tmux session on the orchestrator's go (no session here ssh-es), about 20 minutes:
+`tools/parity/vm_cm1_7h.sh` (in the branch). It takes the login PATH for `ld.lld` as
+`spikes/half/vm.sh` does, sources `~/sciml-gpu.sh`, sets
+`CARGO_TARGET_DIR=~/sciml-rs-target/cm1-7h`, and runs:
 
-**1. The timing** (Poisson n = 65, s = 64, seed 42, 5 epochs each: f32, mixed, mixed with
-2^10; epoch 1 includes the kernels' autotune, so epochs 2–5 are the timing). Decides the
-timing half of the acceptance and the cuda column of the curves.
+1. **The timing**: `train_poisson` at its defaults (n = 65, s = 64, padding 4, seed 42),
+   `EPOCHS=5`, in three arms: f32, `MIXED_PRECISION=1`, and `MIXED_PRECISION=1
+   LOSS_SCALE=1024`, printing each run's `metrics.csv`. Epoch 1 includes the kernels'
+   autotune, so epochs 2–5 are the timing (median `epoch_time_s`). Decides the timing half
+   of the acceptance and gives the cuda column of the curves.
+2. **The fixtures**: `generate_precision.py` again (no cargo build), now with
+   `generate.py`'s sidecar fields and `fno2d` from its `CONFIGS`. Expected: the four
+   `.npz` bit for bit as committed (`git status` shows only the `.json` sidecars).
 
 ```sh
 cd ~/sciml-rs && git fetch origin
@@ -108,32 +117,14 @@ git worktree add --detach ~/sciml-rs-wt/cm1-7h origin/operators/cm1-7h
 cd ~/sciml-rs-wt/cm1-7h
 find ~/sciml-rs/datasets -mindepth 1 -maxdepth 1 ! -name README.md -exec ln -s {} datasets/ \;
 tmux new -d -s cm1-7h "env -i HOME=$HOME USER=$USER PATH=/usr/local/bin:/usr/bin:/bin \
-  CUDA_VISIBLE_DEVICES=N bash ~/sciml-rs-wt/cm1-7h/tools/vm/cm1-7h.sh \
+  CUDA_VISIBLE_DEVICES=N bash ~/sciml-rs-wt/cm1-7h/tools/parity/vm_cm1_7h.sh \
   2>&1 | tee ~/sciml-rs/logs/cm1-7h.log"
 ```
 
-`tools/vm/cm1-7h.sh` (in the branch) takes the login PATH for `ld.lld` as
-`spikes/half/vm.sh` does, sources `~/sciml-gpu.sh`, sets
-`CARGO_TARGET_DIR=~/sciml-rs-target/cm1-7h`, builds `train_poisson` with
-`--no-default-features --features cuda` once, runs the three arms
-(`EPOCHS=5 [MIXED_PRECISION=1 [LOSS_SCALE=1024]] train_poisson -- 0 65 64 42`), and prints
-each run's `metrics.csv`.
-
-**2. The fixtures** (a few minutes, no cargo build): `generate_precision.py` again, now
-with the full sidecar; same tmux pattern, session `cm1-7h-fx`:
-
-```sh
-tmux new -d -s cm1-7h-fx "env -i HOME=$HOME USER=$USER PATH=/usr/local/bin:/usr/bin:/bin \
-  CUDA_VISIBLE_DEVICES=N bash -c 'cd ~/sciml-rs-wt/cm1-7h && export PATH=~/.cargo/bin:~/.local/bin:\$PATH \
-  && (cd tools/parity/train && uv sync --locked) \
-  && uv run --no-sync --project tools/parity/train python -W ignore tools/parity/generate_precision.py' \
-  2>&1 | tee ~/sciml-rs/logs/cm1-7h-fx.log"
-```
-
-Expected: the four `.npz` bit for bit as committed (cuda rerun determinism; `git diff
---stat` shows only the `.json` sidecars), the sidecars with the new fields. Fetch the run
-directories (`runs/poisson_fno_*_mixed*` and the f32 one) and the sidecars into this
-branch; then `git -C ~/sciml-rs worktree remove --force ~/sciml-rs-wt/cm1-7h`.
+`N` the free GPU. Afterwards: copy the three run directories
+(`~/sciml-rs-wt/cm1-7h/runs/poisson_fno_p4_*`) to `~/sciml-rs/runs/`, fetch them, the log
+and the four sidecars (`tests/fixtures/parity/*_{half,mixed}_f32.json`) into this branch,
+then `git -C ~/sciml-rs worktree remove --force ~/sciml-rs-wt/cm1-7h`.
 
 ## Constraints and risks
 - Constraint 1: on today's path the trainer's new branch is not taken; `forward_loss`'s
@@ -143,12 +134,16 @@ branch; then `git -C ~/sciml-rs worktree remove --force ~/sciml-rs-wt/cm1-7h`.
   default is still `None` (signed off). The tests and the VM run show both.
 - A static scale can overflow f16 (an inf gradient); there is no skip-and-shrink (a dynamic
   scaler later, signed off). Documented on the option.
-- Batch norm under mixed precision: the f32 running statistics meet an f16 batch; if Burn
-  rejects the mix the trainer's doc says so (checked in implementation).
+- Batch norm under mixed precision: checked 2026-12-08, Flex panics on the f32 running
+  statistics meeting the f16 batch (`binary_op: dtype mismatch`), and casting the buffer
+  would write f16 into the master model's shared `RunningState`. So `half_forward_model`
+  rejects any float tensor without a gradient with a message (test
+  `mixed_precision_rejects_batch_norm`); batch norm under mixed precision is a follow-up.
 - 2D effect: none (no 2D run sets the option).
 
 ## Pending runs
-The two VM runs above.
+The VM run above (`tools/parity/vm_cm1_7h.sh`, tmux `cm1-7h`, log
+`~/sciml-rs/logs/cm1-7h.log`): the cuda timing and the fixtures' sidecars.
 
 ## Open questions
 None yet.
