@@ -1272,3 +1272,61 @@ template:
 - FNO: not touched.
 - Matrix: the mixed-precision row notes the spike (still missing).
 - Follow-ups: the roadmap's CM1.7g and CM1.7h (question 2).
+
+## 2026-12-08: CM1.8b The runs and the report
+- Done: the plan's 12 runs (2 arms × 2 libraries × 3 seeds, 500 epochs, stage 3 at s = 64)
+  on the VM's GPU 1 in one queue, 2026-12-04 (the author's go; the replication objective on
+  GPU 0), scored 2026-12-07 by `predict_poisson` and `poisson_parity score`; report
+  `docs/operators/results/cm1-8.md`. Plan updates: the commands for CM1.8c and GPU 1, the
+  queue as a script (tmux does not inherit exports), `uv run --no-sync`, the cost
+  re-estimated from the VM smoke. 2.0.0's `LpLoss` reduction confirmed from its source: the
+  batch sum by default, with `eps` 1e-8 on ‖y‖ (below f32 resolution here).
+- Tests: none (no code). The scoring cross-checks, 12 of 12 (mean error 3 against the last
+  `test_l2`); the VM smoke's four `current_lr` columns equal.
+- Checks: ran none of `/verify`'s Rust checks (docs only); the runs above.
+- Decisions: decision 6 (both GPUs) superseded for CM1.8b by the author's GPU 1 only; the
+  per-process memory sampler approved 2026-12-04, not started (the queue had ended).
+  Parity (decision 2) met on both arms: crate − 2.0.0 seed-mean error 4 +1.9 % (arm A),
+  −3.4 % (arm B).
+- Review: plan review of the report against the run files (below, in the PR); no code
+  quality review (docs only).
+- FNO: not touched.
+- Matrix: the `FNO` row's training parity (CM1.8).
+- Follow-ups: per-process memory for both libraries, a short rerun with the sampler, only
+  on the author's go (the roadmap's CM1.8b line); the crate's 7–8× slower epoch is
+  Burn 0.23's cost, with optimisers CO0.3's candidate fixes. 2.0.0's shared |g|² does not
+  become a task.
+
+## 2026-12-08: CM1.7g `fno_block_precision` (`half`, `mixed`)
+- Done: `BlockPrecision::{Half, Mixed}` (f16) on the spectral layer
+  (`SpectralConv::with_precision`, a `#[module(skip)]` field) and
+  `FNOConfig::fno_block_precision`, 2.0.0's half blocks: the FFTs in f32 around f16
+  rounding (`half` rounds the input, both modes the spectrum after 2.0.0's forward norm,
+  ÷ N, and the inverse's output), the contraction in f16 by 2.0.0's four real products,
+  f32 master weights and output; the output spectrum's zeros in the spectrum's dtype.
+  Fixtures `tools/parity/generate_precision.py`, run on the VM (A100, `c571922`, by the
+  orchestrator at the author's go).
+- Tests: `tests/parity_precision.rs` against 2.0.0's cuda output, bounds 2e-3 (layer) and
+  2e-4 (FNO): layer 9.6e-4 /
+  7.2e-4, FNO 5.7e-5 / 3.8e-5 (`half` / `mixed`, Flex); Metal 7.2e-4 / 6.6e-4, 5.3e-5 /
+  2.9e-5; 2.0.0's own from its f32 8.3e-4 and 4.5–4.8e-5. Unit: each mode within 2e-3 of
+  f32 and not equal to it (1D, 2D, separable), finite on a 256² grid, the f16 product
+  exact on representable values, f32 gradients for every weight in both modes, the FNO
+  option reaching its layers.
+- Checks: ran fmt, clippy (default, `--examples`, `--all-targets`, datagen
+  `--all-targets`), `cargo test` and `cargo test --features datagen` (38 binaries each, all
+  ok), `cargo doc`; `--features metal`: `parity_precision`, the spectral and FNO unit tests,
+  `gpu_parity`, `parity_spectral_conv`, `parity_fno`; passed.
+- Decisions: the whole FNO's bound tightened to 2e-4, the layer's kept at 2e-3 (signed off
+  2026-12-08, the author via the orchestrator; the PR's question 1).
+- Review: plan review FAIL on the f16 spectrum overflowing from N = 2^16 (unnormalised,
+  CONVENTIONS §4; 2.0.0 rounds after its ÷ N): fixed by the forward norm on the f16 path
+  and a 256² test; re-review PASS. Code quality APPROVE with findings: 1 (one spectrum
+  dtype in `forward_to`), 2 (the contraction's form from its dtype), 5–6 (the parity test
+  through `rel_max_error`, `CONV1D`'s channels) fixed; 3–4 (the fixture script's sidecar
+  versions, `fno2d`'s kwargs from `generate.py`) a sentence in CM1.7h, whose VM step
+  reruns the script.
+- FNO: unchanged bit for bit: `fno_bit_identity`'s four dumps `cmp` equal to `main`'s
+  (separate target dirs), after the review's refactor and after the fix.
+- Matrix: `FNO`, `SpectralConv`, `einsum_complexhalf`, `FNOBlocks`, mixed precision.
+- Follow-ups: CM1.7h's sentence (findings 3–4).

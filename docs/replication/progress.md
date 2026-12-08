@@ -363,6 +363,77 @@ template:
   after an indefinite first step a candidate): CP2.2's line (H2); our
   oracle calls per epoch about 2× Fig. 1's (LS-H and LS-GN), recorded in the results.
 
+## 2026-12-08: CP2.4a Our oracle calls by PETScML's whole rule
+- Done: `RunDir::curve` counts each Gauss–Newton step's objective evaluations s (its ρ check
+  and backtracking trials, 1 × B/N) in our runs' oracle calls, as signed off 2026-12-03 on
+  CP0.3's PR. `gn_steps.csv` has no column for s, and adding one would change a training
+  output, so s is recovered from the row's passes: s = forward − backward − 2 (k + adjoint
+  check), k = `cg_iterations` + the warm start's r₀ product + a negative-curvature stop's
+  last product (`RunCurve`'s docs). An unexplained row (s < 0) or an unknown `cg_stop` is
+  an error. CP2.4 split into CP2.4a and CP2.4b. Plan `docs/replication/tasks/CP2.4a.md`.
+- The derivation checked against CG's iterate selection (iterates kept at ⌈1.3ʲ⌉ and the
+  last, evaluated from the last back to the accepted one) on every `gn_steps.csv` under the
+  main checkout's `runs/`: 57 files, 13,270 rows, all equal (a scratch script, not
+  committed); every one of those runs (but one voided run) read by `replication_plots`
+  without error.
+- New oracle calls (CO1.3's runs, `replication_plots` on `main` against this branch):
+  G0 20,322 → 20,436; G0-6T 130,100 → 131,039; G0-6T seed 43 130,432 → 131,399; seed 44
+  128,338 → 129,264; G0-200-6T 24,845 → 24,968; G5 21,364 → 21,494. At μ = 0 every step
+  takes one objective evaluation (+1 × B/N a step, no backtracking); G5 backtracks on a few
+  steps (+130 over 122 steps). Under 1 % of the count; A1, A1-6T and PETScML's TR-GN rows
+  byte for byte equal.
+- Tests: `reads_our_gauss_newton_run` and `reads_our_initial_point` on the updated fixtures
+  (`ours_gn*`: forward passes consistent with the rule, one step backtracking; costs.json
+  forward 51); new `objective_evaluations_are_recovered_from_the_passes` (step 0, warm
+  starts, a negative-curvature stop, a rejected step, Hutchinson probes, the adjoint check,
+  a ZeroRhs step keeping the warm start, a repeated step 0, the error cases), its runs
+  written by `append_gn_step` and `append_metrics`.
+- Checks: ran fmt, the four clippy runs (with datagen), `cargo doc`, `cargo test`,
+  `cargo test --features datagen`; `fno_bit_identity` dumps on `main` and the branch
+  (separate target directories): 4 of 4 `cmp`-equal; `replication_plots` before and after.
+  No Metal (no backend code touched).
+- Decisions: the author, 2026-12-08: CP2.4b uses CO1.3's existing G0 runs (seeds 42–44,
+  939/967/926 steps), no new VM runs.
+- Review: plan review FAIL → fixed: the warm start survives a ZeroRhs step (`step.rs` never
+  clears it; no recorded run has one), the new counts recorded here; advisories taken (the
+  roadmap's "our Gauss–Newton rows", a ZeroRhs test). Code quality APPROVE with findings:
+  F2 (`cg_stop` checked), F4 (step 0 resets the warm start), F5 (tests through the writers)
+  fixed; F1 and F3 left as follow-ups.
+- Existing outputs: unchanged bit for bit (the dumps above); the intended change is the
+  oracle-calls axis of our Gauss–Newton runs in `replication_plots`.
+- Follow-ups: CP2.4b (roadmap); the pass rule next to the step that makes it (F1) and a
+  typed `gn_steps.csv` row reader (F3), in CP2.4a's roadmap line.
+
+## 2026-12-08: CP2.4b The comparison and H4's verdict
+- Done: `docs/replication/results/CP2.4.md` from runs already on the Mac (the author,
+  2026-12-08: no VM runs): CO1.3's 6T G0 at seeds 42–44 (939/967/926 steps) and A1 6T beside
+  CP1.1's four solvers, CP1.3's three `he` runs and CP1.4's LS-H, by `replication_plots`
+  with CP2.4a's counting; threshold crossings on the four axes; our λ ramp against TR-GN's
+  δ ramp. Plan `docs/replication/tasks/CP2.4b.md`.
+- Findings: H4 ruled out as the cause of Fig. 1's plateau (a full-batch epoch is one step in
+  both code bases; every full-batch run leaves the zero level in 0–6 steps, ≤ 8.3 s). G0
+  tracks TR-GN and LS-GN step for step to 1e-3 (21 steps to 1e-2, 41–42 to 1e-3), then
+  falls behind (best 1.17–1.56e-4 against 3.58e-5; f32 against f64 not tested); about 2×
+  their oracle calls a step and 2.7× their seconds a step (7.6 s against 2.8 s). λ from 1 by 2/3 a step (floor
+  1e-8 at steps 54–72) and δ doubling from 0.2 hold the first 2–4 steps short in the same
+  way: H1's mechanism in both forms, a few steps long.
+- CP2.1's 18 runs (theirs at seeds 42–44, default and `he` starts; `runs/vm-cp2-1/runs/`)
+  added after the first review, at the orchestrator's request: plateaus 0–5 steps (≤ 2.5 s)
+  at every seed; G0 to 1e-3 in 41–42 steps against their 36–53; G0's best 3.9× TR-GN's
+  seed mean; the verdict unchanged. Our runs have
+  no initial point (pre-CP0.4b), so our plateau is a lower bound by one step; our memory
+  column is whole-device sampling (CO1.3's caveat).
+- Tests: none (docs only).
+- Checks: `replication_plots` (release) over the 14 runs; the crossing points from
+  `RunDir::curve` by a scratch program, their final oracle counts equal to the table's.
+- Decisions: none new.
+- Review: plan review FAIL → fixed: the seconds claim (the second-order solvers lead from
+  1e-3, not 1e-2); advisories taken (the 1e-3 oracle range with LS-H, TR-GN's step 0 not a
+  boundary stop, 7.6 s a step, the release-step details, G0 seed 42's memory exception, our
+  plateau seconds without the first step). Docs only, so no code-quality review.
+- Existing outputs: not touched (no code).
+- Follow-ups: none.
+
 ## 2026-12-08: CP2.2 The globalisation ablations (H1–H3), Mac part
 - Done: TR-GN's radius per step without a getter: `tr-gn` runs with PETSc's `-info
   <run dir>/petsc_info.log:snes` (`TrialLog`); every trial of 3.25.6's `SNESSolve_NEWTONTR`,
