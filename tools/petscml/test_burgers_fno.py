@@ -267,7 +267,7 @@ def test_ls_h_is_a_solver():
 
 
 # Replication CP2.2: TR-GN's trials from PETSc 3.25.6's `-info` lines, in the formats of
-# src/snes/impls/tr/tr.c (lines 67, 689–702, 715, 782, 812) and verboseinfo.c's prefix. A
+# src/snes/impls/tr/tr.c (lines 67, 689–702, 715, 782, 805) and verboseinfo.c's prefix. A
 # rejected Cauchy trial, then an accepted KSP trial scaled back to the radius.
 TR_LOG = """\
 [0] <sys> PetscInfoSetFile(): Opened PetscInfo file runs/x/petsc_info.log.0

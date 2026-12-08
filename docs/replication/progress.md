@@ -362,3 +362,35 @@ template:
 - Follow-ups: why the one-iteration CG direction does not descend (the LMVM preconditioner
   after an indefinite first step a candidate): CP2.2's line (H2); our
   oracle calls per epoch about 2× Fig. 1's (LS-H and LS-GN), recorded in the results.
+
+## 2026-12-08: CP2.2 The globalisation ablations (H1–H3), Mac part
+- Done: TR-GN's radius per step without a getter: `tr-gn` runs with PETSc's `-info
+  <run dir>/petsc_info.log:snes` (`TrialLog`); every trial of 3.25.6's `SNESSolve_NEWTONTR`,
+  rejected ones included, prints `rho=…, delta=…` and PetscInfo flushes each line, so the
+  monitor reads the step's trials: `delta` (the accepted trial's radius, `%g`), `rho`,
+  `backtracks` (rejected trials). CG values made reliable: a KSP monitor counts the solves
+  (not `setPostSolve`: SNES's Eisenstat–Walker owns that slot), checked against the log; at
+  the Cauchy point `cg_stop` is `cauchy`, the CG columns empty. `--set KEY=VALUE` over
+  `pasc.py`'s options (recorded, named in the run); `SET` in `vm_burgers_probe.sh`;
+  `vm_cp2_2.sh` (smoke, queues a and b: TR-GN δ₀ 0.2/2/10 and the cap 10³; LS-GN ν₀ 0.1,
+  0.01; LS-H ν₀ 0.1 and from `he`; L-BFGS history 5, scaling scalar and none). Plan
+  `docs/replication/tasks/CP2.2.md`.
+- Tests: `test_tr_trials_reads_petscs_messages`, `test_tr_step_takes_the_accepted_trial`,
+  `test_tr_step_at_the_cauchy_point_has_no_cg_values`, `test_tr_step_refuses_a_mismatch`,
+  `test_trial_log_reads_each_steps_trials_as_petsc_appends_them`,
+  `test_set_overrides_pascs_options`; the existing tests unchanged.
+- Checks: ran pytest (29 passed; uv environment at the lock's pins, CPU;
+  `CARGO_TARGET_DIR=~/sciml-rs-target/cp2-2` for the `replication_plots` test), `ruff format
+  --check` (clean), `ruff check` (the same 18 findings as `main`), `bash -n`, a dry run of the
+  queue on a fake interpreter. Pending: the VM smoke and queues (the PETSc path runs only
+  there).
+- Decisions: none.
+- Review: plan review PASS (advisories fixed or noted in the plan); code quality APPROVE with
+  findings (1–3, 5–8 fixed; 4, the parser's own module, left).
+  Report `docs/code-quality/thermo-nuclear-review-2026-12-08-replication-cp2-2.md` (git-ignored).
+- Existing outputs: not touched; runs without `--set` keep their command line, options and
+  values (TR-GN's rows gain `delta`, `rho`, `backtracks` and lose stale CG values on Cauchy
+  steps); the writer fixture unchanged (its test passes byte for byte).
+- Follow-ups: the VM runs and `docs/replication/results/CP2.2.md` (this task); L-BFGS's
+  curvature pairs per step need `MatLMVMGetUpdateCount` through ctypes if H3's verdict needs
+  them (in the plan).

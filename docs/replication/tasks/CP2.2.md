@@ -132,7 +132,10 @@ so the override replaces it rather than setting both. L-BFGS's initial scaling: 
 `MATLMVMBFGS` default `decide` resolves to `diagonal` (`symbrdnrescale.c`), so `scalar`
 (Shanno's) and `none` (the identity) are the two departures. Queue A about 1.7 h, queue B
 about 2.3 h, on two GPUs. Decides H1 (TR's radius), H2 (LS's forcing term, LS-H's stall),
-H3 (L-BFGS's memory and scaling).
+H3 (L-BFGS's memory and scaling). H3's evidence in proposal §5 also names "curvature pairs
+accepted": petsc4py 3.25.6 wraps no `MatLMVMGetUpdateCount` or `MatLMVMGetRejectCount`, so
+the L-BFGS rows carry α only, and H3's verdict rests on α and the plateau statistic (said in
+the results; a ctypes call into libpetsc would be a follow-up if the verdict needs it).
 
 ## Constraints and risks
 - Constraint 1: every existing output untouched; runs without `--set` compute the same
@@ -163,12 +166,21 @@ tmux new -d -s cp2-2-b 'env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/us
 Check the smoke before the queues: `EXIT 0` five times and, after each run, PETSc's
 `-options_left` report with no unused option (an ignored key would waste a queue run); smoke 1's `steps.csv` has `delta` 0.2 on
 its first row and a `petsc_info.log.0`; smoke 2's has `cg_stop` `cauchy` on at least one row
-with `delta` equal to `step_norm` there. Returns: the three logs and the run directories
+with `delta` equal to `step_norm` there to `%g`'s precision (relative 1e-5). Returns: the three logs and the run directories
 (`runs-smoke/` and `runs/burgers_petscml_*_seed42_*/`), copied to `~/sciml-rs/runs/vm-cp2-2/`
 before the worktree is removed (`runs-smoke/` is not git-ignored). On the Mac:
 `replication_plots` over the eleven runs and the four baselines (the plateau per run, D5),
 and the per-step evidence from `steps.csv` (δ and boundary steps, rejected trials, CG
 iterations and stops, ν, α, step lengths) into `docs/replication/results/CP2.2.md`.
+
+## Review notes
+Plan review PASS (HEAD `f1071ac`); its advisories: the monitor on LS runs (fixed by
+`TrialLog`, TR-GN only), the source line cited for "Trying again" (805, fixed), the smoke's
+δ = ‖s‖ check at `%g`'s precision (fixed above), H3's pairs (above), overrides recorded as
+strings beside `pasc.py`'s numbers (PETSc reads both alike; left). Code quality APPROVE with
+findings 1–3 and 5–8 fixed (`TrialLog`, `--set` parsed once by `petsc_option`, the writer no
+longer makes the directory, `read -ra`, one usage line, `cauchy` documented as "no KSP
+solve"); finding 4 (the parser in its own module) left.
 
 ## Open questions
 None for the plan. (LS-H's ν₀ point: B3 is the ablation; B4 tells whether the stall matters

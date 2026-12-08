@@ -30,7 +30,9 @@ checked across languages by a writer-made fixture; no output change; the Metal c
 CP0.4b equal). CP1.4 done 2026-12-07 (`burgers_fno.py --solver ls-h`,
 PETScML's exact-Hessian line search; 650 steps from CP1.1's initialisation: best 1.32e-4
 against the legend's 1.2e-4, no plateau, a 4-epoch line-search stall; D3's verdict signed off
-2026-12-07 as the other four's). Next: CP1.2.
+2026-12-07 as the other four's). CP2.2's Mac part 2026-12-08 (TR-GN's δ from PETSc's
+`-info` trial log, CG values per accepted trial, `--set` ablations, the VM queue
+`vm_cp2_2.sh`; the runs wait for the author's go). Next: CP1.2.
 
 ## How to read this file
 
