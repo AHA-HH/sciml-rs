@@ -57,6 +57,12 @@ loss and optimiser in f32, an optional static loss scale, `None` by default (sig
 - `examples/train/common.rs`: `MIXED_PRECISION=1` and `LOSS_SCALE=<s>`; the run name
   gains `_mixed` in the four training examples (`incremental_tag` becomes `option_tags`);
   documented in the module comment and in `CLAUDE.md`'s commands.
+- After the code-quality review (findings 1–2): the batch's f16 forward and the loss
+  scale live in `mixed_precision::{forward_loss, gradients}`, the epoch takes a
+  `BatchObjective` (squared loss, mixed precision) instead of the whole config, and
+  `run_loop_with` rejects an uncastable model (batch norm) before the first epoch; the
+  FFTs outside the spectral layer are documented on `MixedPrecisionConfig`; a bf16 input
+  also runs the spectral layer's FFTs in f32.
 - `tools/parity/vm_cm1_7h.sh` (new): the VM step.
 - `tools/parity/generate.py`: its sidecar's `versions` and `platform` as functions
   (`versions()`, `platform_name()`), its output unchanged (`generate.py --check`); `tools/parity/generate_precision.py`: the sidecar
@@ -75,6 +81,8 @@ options whose FFTs are outside the spectral layer (`resolution_scaling_factor`'s
    and 2^10): every epoch's train and test L² within a tolerance measured on Flex (set at
    about 3× the measured gap and recorded here), the mixed run's losses falling, and not
    equal to f32's (the option reaches the forward).
+   *Measured 2026-12-08 (Flex, M2 Pro, 10 epochs, train L² 0.80 → 0.081): worst relative
+   gap 1.4e-3 without a scale, 1.9e-3 with 2^10; bound 6e-3.*
 2. **Master weights and gradients**: after a mixed step the model's parameters are f32;
    `half_forward_model`'s parameters are f16 and its backward gives every master weight
    a finite f32 gradient; `unscale` divides each by the scale (against the unscaled run on

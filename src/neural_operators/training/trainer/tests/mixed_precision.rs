@@ -7,7 +7,6 @@ use crate::neural_operators::training::mixed_precision::{
     MixedPrecisionConfig, half_forward_model, unscale,
 };
 use burn::module::{ModuleVisitor, Param};
-use burn::optim::GradientsParams;
 use burn::tensor::{DType, Distribution};
 
 /// `n` smooth samples on a 16 × 16 grid: inputs `[n, 16, 16, 1]`, targets `[n, 16, 16]`
@@ -229,4 +228,21 @@ fn mixed_precision_rejects_batch_norm() {
     let mut cfg = model_cfg();
     cfg.norm = Some(crate::neural_operators::layers::norm::NormKind::Batch);
     half_forward_model(&FNO::<4>::init(&cfg, &Device::default().autodiff()));
+}
+
+/// The trainer rejects it before its first epoch, not at its first batch.
+#[test]
+#[should_panic(expected = "batch norm's running statistics")]
+fn training_rejects_batch_norm_up_front() {
+    let mut model = model_cfg();
+    model.norm = Some(crate::neural_operators::layers::norm::NormKind::Batch);
+    let cfg = train_cfg(Some(MixedPrecisionConfig::new())).with_epochs(1);
+    let c = build_components::<FNO<4>, 4, 3, _>(
+        &model,
+        &cfg,
+        smooth_dataset_2d(4, 0),
+        smooth_dataset_2d(4, 100),
+        &Device::default().autodiff(),
+    );
+    training_loop(c, &cfg, None, &mut |_, _| {}, None, None);
 }

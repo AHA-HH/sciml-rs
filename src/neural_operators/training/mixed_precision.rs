@@ -15,8 +15,19 @@ use burn::{
     tensor::DType,
 };
 
+use crate::neural_operators::{
+    data::{batcher::Batch, transforms::normalizers::FlatDecoder},
+    models::operator::GridOperator,
+    training::step::{self, StepLoss},
+};
+
 /// [`TrainingConfig::mixed_precision`](super::config::TrainingConfig::mixed_precision):
 /// the training forward in f16 on f32 master weights, the loss and the optimiser in f32.
+///
+/// Only the spectral layer moves its FFTs to f32 for an f16 input: an FNO option with FFTs
+/// of its own (`resolution_scaling_factor`'s `resample`, Fourier continuation) runs them in
+/// f16, which Burn's GPU FFTs reject (a panic on cuda and Metal; Flex computes in f32 and
+/// rounds).
 #[derive(Config, Debug)]
 pub struct MixedPrecisionConfig {
     /// A static loss scale: the objective is multiplied by it before the backward and the
@@ -78,4 +89,42 @@ pub fn unscale<M: Module>(mut grads: GradientsParams, model: &M, scale: f64) -> 
         scale,
     });
     grads
+}
+
+/// The training forward and loss of one batch ([`step::forward_loss`]): with `mixed`, the
+/// inputs cast to f16 through [`half_forward_model`], the loss in f32 on the output cast
+/// back; without, in f32 on `model`.
+pub(crate) fn forward_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
+    model: &M,
+    batch: Batch<R, RM1>,
+    decoder: Option<&FlatDecoder>,
+    mixed: Option<&MixedPrecisionConfig>,
+) -> StepLoss {
+    match mixed {
+        None => step::forward_loss(model, batch, decoder),
+        Some(_) => {
+            let batch = Batch {
+                inputs: batch.inputs.cast(DType::F16),
+                ..batch
+            };
+            step::forward_loss(&half_forward_model(model), batch, decoder)
+        }
+    }
+}
+
+/// The gradients of `loss` for `model`'s parameters: with `mixed`'s loss scale, from the
+/// scaled loss, then [`unscale`]d.
+pub(crate) fn gradients<M: Module>(
+    loss: Tensor<1>,
+    model: &M,
+    mixed: Option<&MixedPrecisionConfig>,
+) -> GradientsParams {
+    match mixed.and_then(|m| m.loss_scale) {
+        None => GradientsParams::from_grads(loss.backward(), model),
+        Some(scale) => unscale(
+            GradientsParams::from_grads(loss.mul_scalar(scale).backward(), model),
+            model,
+            scale,
+        ),
+    }
 }

@@ -522,12 +522,12 @@ impl<const R: usize> SpectralConv<R> {
 
         // The frequency path's dtype: f16 under a `BlockPrecision` (2.0.0's half path, the
         // FFTs in the input's dtype around f16 rounding), else the input's. The FFTs' dtype:
-        // the input's, but f32 for an f16 input (the whole model in f16, mixed-precision
+        // the input's, but f32 for a half input (the whole model in f16, mixed-precision
         // training, library CM1.7h: Burn's GPU FFTs take f32 and f64 only). A cast to a
         // tensor's own dtype returns it unchanged, so the default path does no work below.
         let x_dtype = x.dtype();
         let fft_dtype = match x_dtype {
-            DType::F16 => DType::F32,
+            DType::F16 | DType::BF16 => DType::F32,
             other => other,
         };
         let spec_dtype = match self.precision {
