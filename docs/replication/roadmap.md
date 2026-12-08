@@ -30,7 +30,8 @@ checked across languages by a writer-made fixture; no output change; the Metal c
 CP0.4b equal). CP1.4 done 2026-12-07 (`burgers_fno.py --solver ls-h`,
 PETScML's exact-Hessian line search; 650 steps from CP1.1's initialisation: best 1.32e-4
 against the legend's 1.2e-4, no plateau, a 4-epoch line-search stall; D3's verdict signed off
-2026-12-07 as the other four's). Next: CP1.2.
+2026-12-07 as the other four's). CP2.1's VM runs started 2026-12-08; CP2.5 (the
+zero-output start, D11) added 2026-12-08. Next: CP2.5's Mac part, then CP1.2.
 
 ## How to read this file
 
@@ -108,6 +109,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D8 | VM priority | P1–P2 before optimisers CO1.4 | – | – | signed off 2026-12-03: as recommended |
 | D9 | CP0.2's model library | (design §13's drafting call: DM-Haiku) | CP0.1 | CP0.2 | signed off 2026-12-03: the FNO is a Flax (`flax.linen`) model, run through PETScML's `FlaxModel`, with DM-Haiku's default initialisation reproduced per layer; the parameter count stays asserted at 549,569 (reverses design §13's drafting call). On CP0.2's PR, signed off 2026-12-03: the spectral weights Li's U[0, 1/(c_in c_out)) per part (matches our crate, CONVENTIONS); GELU JAX's default (tanh approximation), recorded as an assumption about their code, to be asked in the D6 email to the authors |
 | D10 | P0's gate: corrections and questions (`gates/P0.md` §7) | C1–C3, Q1–Q5 as the report recommends | P0's gate | P0's close | signed off 2026-12-07 (the author), all as recommended: "C1 accept (Appendix A line, no new draft for R5's move to CP4.1). C2 accept (CP4.1's probe records CG iterations per step and projects the full-run cost). C3 accept: proposal draft 0.2 (D3's amendment in §6 and §12, CP1.3 and CP1.4 in §6, an Appendix A line; milestones unchanged). Q1: the D6 email has NOT been sent yet, no reply; record that. Q2: yes, the packaging bug goes to the authors with the D6 email (the author's account). Q3: pass each flaky test to its lane as a follow-up in that objective's progress log. Q4: add CP1.5 in full as you proposed. Q5: yes, inside CP1.5." |
+| D11 | The zero-output start (H7 by construction) | add CP2.5 to P2 | – | CP2.5 | signed off 2026-12-08 (the author): "add the zero-output start experiment to the roadmap"; the orchestrator's proposal of 2026-12-07/08: the stall level 1 is the zero prediction's error, so start the solvers with the output near zero and see whether they stall where REF does not |
 
 ## P0: Setup
 
@@ -284,8 +286,8 @@ only P3 can answer, listed (or none, and P3 closes empty).
 - [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
   scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
   at a few steps, by Lanczos on PETScML's operator); TR-GN in f32. *Done when:* the
-  verdicts H5–H7 with CP1.2's and CP2.1's evidence, in `docs/replication/results/CP2.3.md`.
-  *Needs:* CP1.2, CP2.1. *Machines:* the VM.
+  verdicts H5–H7 with CP1.2's, CP2.1's and CP2.5's evidence, in
+  `docs/replication/results/CP2.3.md`. *Needs:* CP1.2, CP2.1, CP2.5. *Machines:* the VM.
 - [ ] **CP2.4 Ours beside theirs (H4).** Our G0 (CO1.3) re-plotted with theirs on the four
   axes, our λ ramp against their radius ramp, and runs of our G0 at seeds 42–44 to TR-GN's
   step count in Fig. 1 (about 500 steps) where CO1.3's runs stop sooner. *Done when:* the
@@ -298,6 +300,19 @@ only P3 can answer, listed (or none, and P3 closes empty).
   set beside theirs, needs its oracle count defined in `RunDir::curve` first (CP0.3 refuses
   them). *Needs:* CP0.3, CP1.1, CP1.3.
   *Machines:* the VM.
+- [ ] **CP2.5 The zero-output start (H7; added 2026-12-08, the author, D11).** H7 made to
+  happen on purpose: TR-GN, LS-GN and L-BFGS at the published setting from starts with the
+  output near zero, the last dense layer's (`fc2`'s) initial weights and bias scaled by
+  c ∈ {1e-1, 1e-2, 1e-3, 1e-4}, every other layer as `haiku` (c = 0 exactly is excluded: it
+  zeroes every inner gradient), at CP1.1's seed; seeds 43–44 at the scale that plateaus
+  longest, if any does. REF at the same starts as the control (proposal §5: its noise and
+  momentum should pass through). A driver flag for the scale (`--fc2-scale`, default 1,
+  the default's hash unchanged), per-step ‖ŷ‖ / ‖y‖ and the `fc1`/`fc2` weight norms from
+  CP2.1's columns. *Done when:* the plateau statistic (D5) per (solver, c), the level it
+  sits at, and the per-step norms through it, in `docs/replication/results/CP2.5.md`, with
+  H7's evidence for CP2.3: a plateau at a test metric near 1 that REF passes and the
+  second-order solvers do not supports H7; none at any c weakens it. *Needs:* CP2.1 (the
+  columns). *Machines:* the Mac (the flag, its tests), the VM (the runs).
 
 ## P3: Their solvers in Rust (conditional)
 
