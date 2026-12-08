@@ -286,18 +286,25 @@ only P3 can answer, listed (or none, and P3 closes empty).
   at a few steps, by Lanczos on PETScML's operator); TR-GN in f32. *Done when:* the
   verdicts H5–H7 with CP1.2's and CP2.1's evidence, in `docs/replication/results/CP2.3.md`.
   *Needs:* CP1.2, CP2.1. *Machines:* the VM.
-- [ ] **CP2.4 Ours beside theirs (H4).** Our G0 (CO1.3) re-plotted with theirs on the four
-  axes, our λ ramp against their radius ramp, and runs of our G0 at seeds 42–44 to TR-GN's
-  step count in Fig. 1 (about 500 steps) where CO1.3's runs stop sooner. *Done when:* the
-  comparison table (plateau, best test metric, steps, time, memory, both code bases) and
-  H4's verdict, in `docs/replication/results/CP2.4.md`. First, our runs' oracle calls in
-  `RunDir::curve` by PETScML's whole rule, objective evaluations included (each ρ check
-  and backtracking trial of a Gauss–Newton step, 1 × B/N; signed off 2026-12-03 on CP0.3's
-  PR: our oracle calls counted by PETScML's rule, objective evaluations included, folded
-  into CP2.4), with the fixture test updated. An L-BFGS run of ours, if one is
-  set beside theirs, needs its oracle count defined in `RunDir::curve` first (CP0.3 refuses
-  them). *Needs:* CP0.3, CP1.1, CP1.3.
-  *Machines:* the VM.
+- **CP2.4 Ours beside theirs (H4).** Split 2026-12-08 (counting first, then the
+  comparison):
+  - [ ] **CP2.4a Our oracle calls by PETScML's whole rule.** `RunDir::curve` counts our
+    Gauss–Newton steps' objective evaluations (each ρ check and backtracking trial, 1 × B/N;
+    signed off 2026-12-03 on CP0.3's PR: our oracle calls counted by PETScML's rule,
+    objective evaluations included, folded into CP2.4), recovered from `gn_steps.csv`'s
+    pass counts; the fixture test updated. *Done when:* the fixture tests updated and
+    passing, the derivation checked against CG's iterate selection on every recorded
+    `gn_steps.csv` on the Mac, CO1.3's G0 runs' new oracle counts recorded; no other output
+    changed (`fno_bit_identity`, CP0.3's table other than G0's oracle column). An L-BFGS run
+    of ours, if one is set beside theirs, needs its oracle count defined in `RunDir::curve`
+    first (CP0.3 refuses them). *Needs:* CP0.3. *Machines:* the Mac.
+  - [ ] **CP2.4b The comparison and H4's verdict.** Our G0 (CO1.3) re-plotted with theirs
+    on the four axes, our λ ramp against their radius ramp, at seeds 42–44 to TR-GN's step
+    count in Fig. 1 (about 500 steps): CO1.3's 6T runs of G0 (939, 967 and 926 steps) already
+    go that far, so no new runs unless the author asks (proposal §5: "H4 needs no new
+    runs"). *Done when:* the comparison table (plateau, best test metric, steps, time,
+    memory, both code bases) and H4's verdict, in `docs/replication/results/CP2.4.md`.
+    *Needs:* CP2.4a, CP1.1, CP1.3. *Machines:* the Mac (the VM only for new runs).
 
 ## P3: Their solvers in Rust (conditional)
 
