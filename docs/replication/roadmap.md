@@ -41,7 +41,10 @@ shorter than Fig. 1's (from `haiku` in its order); the `haiku` start sits at ‖
 0.03–0.09 with ‖fc2‖ at its drawn size, so H7's small projection never occurs; H6's seed
 part not supported; GPU reruns not bit for bit; D6 deferred). CP2.2 done 2026-12-08 (TR-GN's δ from PETSc's `-info` trial log, CG values per
 accepted trial; 11 one-factor ablations, plateau 2–6 steps in every one: H1–H3 ruled
-out from CP1.1's start). Next: CP2.5's Mac part, then
+out from CP1.1's start). CP4.3 done 2026-12-08 (CP4.1 waived for the Rust code: the
+Navier–Stokes loader, `fourier_3d.py` as `FNO<5>`, 6,558,377 parameters, its four unused
+batch norms signed off; `train_navier_stokes`, a 5-epoch smoke on Flex, Metal's watchdog
+killed it; the N5000 file's MAT format left to CP4.1). Next: CP2.5's Mac part, then
 CP1.2.
 
 ## How to read this file
@@ -389,7 +392,10 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   asserted at 6,558,537, REF at batch 10, the shared run layout. *Done when:* 5 steps of
   each solver on the VM; seconds per step and memory recorded, with CG iterations per step
   for TR-GN and LS-GN and their full-run cost projected from CG's growth (a 10-step probe
-  understated a Burgers Gauss–Newton step 4–5×; P0's gate, C2, the author, 2026-12-07). *Needs:* CP0.2, P2's gate.
+  understated a Burgers Gauss–Newton step 4–5×; P0's gate, C2, the author, 2026-12-07). The
+  file's MAT version checked: our `MatFileReader` reads v5 only, and a 4.1 GB `u` is likely
+  v7.3 (CP4.3's open question 2: an HDF5 path, a sign-off for its dependency, or a one-off
+  `.npz` conversion). *Needs:* CP0.2, P2's gate.
   *Machines:* the VM.
 - [ ] **CP4.2 Navier–Stokes in their code.** The four solvers at the published setting, to
   the end of their curves in Fig. 3 (REF about 500 epochs, TR-GN about 150, LS-GN about 200,
@@ -399,7 +405,8 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   PETScML's model, so their Gauss–Newton matrix has 160 null directions there (damping or
   the trust region handles them; a note for CP4.2's plan, from CP4.3's sign-off).
   *Needs:* CP4.1. *Machines:* the VM. *Sign-off:* D3's verdict where a solver misses.
-- [ ] **CP4.3 Navier–Stokes in Rust: data and model.** A loader for the Navier–Stokes
+- [x] **CP4.3 Navier–Stokes in Rust: data and model.** Done 2026-12-08:
+  `docs/replication/tasks/CP4.3.md`. A loader for the Navier–Stokes
   `.mat` (`data/loaders/`, a catalogue entry), normalised as `fourier_3d.py`; the
   space-time model as an `FNO<5>` configuration with its parameter count tested against
   6,558,537 (a gap is a sign-off question, not accepted silently); a
@@ -411,6 +418,6 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   gap: signed off 2026-12-08 (the author): our 6,558,377 accepted, asserted as 6,558,537 −
   4 · 2 · 20, `fourier_3d.py`'s four `BatchNorm3d(20)` built and counted but never called.
 - [ ] **CP4.4 Our Navier–Stokes runs.** A memory probe of our Gauss–Newton step (D7's
-  batch proposed from it), then our AdamW and Gauss–Newton at seeds 42–44, set beside
+  batch proposed from it; the 1,000 repeated inputs are 6.6 GB in f32, CP4.3), then our AdamW and Gauss–Newton at seeds 42–44, set beside
   CP4.2 on the four axes. *Done when:* `docs/replication/results/CP4.4.md`. *Needs:*
   CP4.2, CP4.3. *Machines:* the VM. *Sign-off:* D7's batch.
