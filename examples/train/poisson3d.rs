@@ -170,7 +170,7 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     };
     let name = format!(
         "poisson3d_fno_n{n}_s{s}_p{padding}{seed_tag}{}",
-        common::incremental_tag(&train_cfg)
+        common::option_tags(&train_cfg)
     );
     let run = RunDir::create(&Path::new(env!("CARGO_MANIFEST_DIR")).join("runs"), &name)
         .unwrap_or_else(|e| panic!("could not create the run directory: {e}"));
