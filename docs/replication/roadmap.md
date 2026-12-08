@@ -313,9 +313,8 @@ only P3 can answer, listed (or none, and P3 closes empty).
     first (CP0.3 refuses them). *Needs:* CP0.3. *Machines:* the Mac.
   - [x] **CP2.4b The comparison and H4's verdict.** Done 2026-12-08:
     `docs/replication/results/CP2.4.md` (plan `docs/replication/tasks/CP2.4b.md`): H4
-    ruled out as the plateau's cause. Follow-up: CP2.1's seeds 42–44 of theirs (still on
-    the VM, PR #231) join `results/CP2.4.md`'s table when they land in `runs/vm-cp2-1/`;
-    CP2.1's PR adds the rows. Our G0 (CO1.3) re-plotted with theirs
+    ruled out as the plateau's cause, with CP2.1's 18 runs (`runs/vm-cp2-1/`, theirs at
+    seeds 42–44) added on the orchestrator's request the same day. Our G0 (CO1.3) re-plotted with theirs
     on the four axes, our λ ramp against their radius ramp, at seeds 42–44 to TR-GN's step
     count in Fig. 1 (about 500 steps), from CO1.3's existing 6T runs of G0 (939, 967 and 926
     steps; signed off 2026-12-08: yes, CP2.4b uses CO1.3's existing G0 runs (seeds 42–44,

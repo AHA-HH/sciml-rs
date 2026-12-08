@@ -13,11 +13,10 @@ PETScML's whole rule since CP2.4a (`RunDir::curve`'s docs).
 | theirs (`tools/petscml/`, JAX and PETSc, f64, A100) | TR-GN, LS-GN, L-BFGS (the rerun), REF, seed 42, CP1.1's shared initialisation | `vm-cp1-1/` |
 | theirs | TR-GN, LS-GN, L-BFGS from CP1.3's `he` start (test metric 2.97) | `vm-cp1-3/runs/` |
 | theirs | LS-H (CP1.4) | `vm-cp1-4/runs/` |
+| theirs | TR-GN, LS-GN, L-BFGS at seeds 42/43/44, from the default (`haiku`) and the `he` start (CP2.1, 18 runs, logs beside them: `EXIT 0` twice and `ALL DONE` in each) | `vm-cp2-1/runs/` |
 
-**Not on the Mac:** CP2.1's seeds 42–44 of TR-GN, LS-GN and L-BFGS (draft PR #231). They
-are still on the VM (worktree `~/sciml-rs-wt/cp2-1`, logs
-`~/sciml-rs/logs/cp2-1-{haiku,he}.log`), to be copied to `runs/vm-cp2-1/`. Their rows join
-this table when they land (roadmap, CP2.4b's follow-up). Until then theirs are seed 42 only.
+CP2.1's runs (draft PR #231) reached the Mac on 2026-12-08 during this task's review; their
+seeds are in "Their seeds 42–44 (CP2.1)" below, and the sections after it use them.
 
 ## The table
 
@@ -99,8 +98,71 @@ What the axes say:
   epoch axis REF and A1 lead at once (after epoch 1 their test metric is 0.06–0.08, every
   second-order run's still 0.65–1.0, or 0.55–1.6 from CP1.3's start) and reach 1e-2 in
   8–14 epochs; on the step axis that is 400–700 steps against 13–21. In oracle calls they stay ahead to 1e-3 (942–1,914
-  against 2,923–14,630); in seconds they reach 1e-2 in 23–31 s, beside the second-order
-  runs' 10–99 s, and are behind from 1e-3 on (489 s and 1,740–2,200 s against 41–336 s).
+  against 2,554–14,630 with CP2.1's seeds); in seconds they reach 1e-2 in 23–31 s, beside
+  the second-order runs' 9–99 s, and are behind from 1e-3 on (489 s and 1,740–2,200 s
+  against 36–336 s).
+
+## Their seeds 42–44 (CP2.1)
+
+The same commands over CP2.1's 18 runs (seed 42 at the default start reruns CP1.1's
+initialisation, test metric 1.026; the `he` start's initial test metric is 2.97, 4.47 and
+1.42 at seeds 42, 43 and 44):
+
+| run | plateau steps | plateau s | best test | final test | epochs | steps | oracle calls | passes (fwd / bwd) | time (s) | peak memory |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| TR-GN s42 | 3 | 2.3 | 3.215e-5 | 3.226e-5 | 500 | 500 | 89733 | 89230 / 44365 | 1207.3 | 1299 MiB |
+| TR-GN s43 | 3 | 2.5 | 3.383e-5 | 3.442e-5 | 500 | 500 | 86555 | 86048 / 42774 | 1162.5 | 1299 MiB |
+| TR-GN s44 | 3 | 2.3 | 3.786e-5 | 3.799e-5 | 500 | 500 | 88581 | 88078 / 43789 | 1185.1 | 1299 MiB |
+| TR-GN he s42 | 1 | 0.5 | 1.034e-4 | 1.034e-4 | 471 | 471 | 82782 | 82309 / 40919 | 1132.0 | 1299 MiB |
+| TR-GN he s43 | 1 | 0.4 | 1.638e-4 | 1.638e-4 | 475 | 475 | 79807 | 79327 / 39426 | 1082.3 | 1299 MiB |
+| TR-GN he s44 | 0 | 0.0 | 1.082e-4 | 1.087e-4 | 500 | 500 | 91202 | 90700 / 45100 | 1223.9 | 1299 MiB |
+| LS-GN s42 | 2 | 2.1 | 4.517e-5 | 4.596e-5 | 500 | 500 | 80657 | 80156 / 39821 | 1068.6 | 1299 MiB |
+| LS-GN s43 | 2 | 2.2 | 5.174e-5 | 5.375e-5 | 500 | 500 | 77480 | 76979 / 38236 | 1072.4 | 1299 MiB |
+| LS-GN s44 | 2 | 2.2 | 4.277e-5 | 4.297e-5 | 500 | 500 | 79928 | 79427 / 39460 | 1075.6 | 1295 MiB |
+| LS-GN he s42 | 1 | 0.1 | 1.986e-4 | 1.986e-4 | 305 | 305 | 45919 | 45613 / 22647 | 619.6 | 1299 MiB |
+| LS-GN he s43 | 1 | 0.2 | 2.332e-4 | 2.332e-4 | 313 | 313 | 43823 | 43509 / 21593 | 592.9 | 1299 MiB |
+| LS-GN he s44 | 2 | 0.4 | 1.351e-4 | 1.384e-4 | 500 | 500 | 80877 | 80376 / 39933 | 1078.4 | 1299 MiB |
+| L-BFGS s42 | 4 | 1.3 | 7.282e-5 | 7.311e-5 | 10000 | 10000 | 40384 | 30383 / 10001 | 622.6 | 1127 MiB |
+| L-BFGS s43 | 5 | 1.4 | 8.117e-5 | 8.124e-5 | 10000 | 10000 | 40427 | 30426 / 10001 | 647.9 | 1127 MiB |
+| L-BFGS s44 | 4 | 1.3 | 7.913e-5 | 7.926e-5 | 10000 | 10000 | 40417 | 30416 / 10001 | 636.8 | 1127 MiB |
+| L-BFGS he s42 | 3 | 0.2 | 2.351e-4 | 2.351e-4 | 10000 | 10000 | 40370 | 30369 / 10001 | 641.3 | 1126 MiB |
+| L-BFGS he s43 | 2 | 0.1 | 3.238e-4 | 3.238e-4 | 10000 | 10000 | 40318 | 30317 / 10001 | 633.5 | 1126 MiB |
+| L-BFGS he s44 | 4 | 0.2 | 3.200e-4 | 3.200e-4 | 10000 | 10000 | 40418 | 30417 / 10001 | 622.2 | 1126 MiB |
+
+Where each best-so-far test metric first falls below a threshold (epoch, steps, oracle calls,
+seconds), as above:
+
+| run | < 1e-2 | < 1e-3 | < 2e-4 | < 1e-4 |
+| --- | --- | --- | --- | --- |
+| TR-GN s42 | 13, 13, 606, 10 s | 37, 37, 3,081, 43 s | 85, 85, 10,083, 137 s | 135, 135, 18,807, 254 s |
+| TR-GN s43 | 12, 12, 655, 11 s | 44, 44, 3,903, 56 s | 97, 97, 11,263, 157 s | 146, 146, 19,203, 266 s |
+| TR-GN s44 | 12, 12, 759, 12 s | 36, 36, 2,933, 41 s | 78, 78, 9,213, 126 s | 135, 135, 18,047, 244 s |
+| TR-GN he s42 | 16, 16, 936, 14 s | 53, 53, 4,618, 65 s | 173, 173, 25,876, 355 s | – |
+| TR-GN he s43 | 16, 16, 1,301, 20 s | 62, 62, 5,549, 77 s | 215, 215, 31,947, 434 s | – |
+| TR-GN he s44 | 14, 14, 1,054, 16 s | 49, 49, 4,676, 64 s | 106, 106, 14,756, 200 s | – |
+| LS-GN s42 | 21, 21, 616, 10 s | 42, 42, 2,856, 40 s | 85, 85, 8,828, 120 s | 141, 141, 15,692, 211 s |
+| LS-GN s43 | 16, 16, 500, 9 s | 53, 53, 3,008, 43 s | 109, 109, 9,520, 134 s | 154, 154, 15,068, 216 s |
+| LS-GN s44 | 12, 12, 566, 10 s | 44, 44, 2,554, 36 s | 96, 96, 8,938, 121 s | 146, 146, 15,470, 209 s |
+| LS-GN he s42 | 14, 14, 971, 15 s | 59, 59, 4,435, 61 s | 242, 242, 32,941, 444 s | – |
+| LS-GN he s43 | 19, 19, 1,058, 16 s | 61, 61, 5,235, 72 s | – | – |
+| LS-GN he s44 | 15, 15, 1,010, 15 s | 61, 61, 4,975, 70 s | 137, 137, 14,947, 207 s | – |
+| L-BFGS s42 | 145, 145, 589, 10 s | 1,132, 1,132, 4,613, 72 s | 3,619, 3,619, 14,729, 229 s | 5,855, 5,855, 23,758, 370 s |
+| L-BFGS s43 | 145, 145, 590, 10 s | 1,212, 1,212, 4,952, 79 s | 3,996, 3,996, 16,280, 259 s | 6,232, 6,232, 25,328, 404 s |
+| L-BFGS s44 | 142, 142, 580, 10 s | 1,225, 1,225, 5,016, 83 s | 3,966, 3,966, 16,155, 259 s | 6,092, 6,092, 24,742, 391 s |
+| L-BFGS he s42 | 281, 281, 1,146, 19 s | 1,642, 1,642, 6,703, 107 s | – | – |
+| L-BFGS he s43 | 332, 332, 1,350, 22 s | 1,879, 1,879, 7,644, 122 s | – | – |
+| L-BFGS he s44 | 307, 307, 1,261, 21 s | 1,895, 1,895, 7,759, 120 s | – | – |
+
+- **No plateau at any seed.** D5's plateau is 2–3 steps for TR-GN and LS-GN, 4–5 for
+  L-BFGS; from the `he` start 0–2 for TR-GN and LS-GN, 2–4 for L-BFGS; at most 2.5 s. The
+  seeds change it by two steps at most.
+  CP1.1's seed-42 runs and CP2.1's rerun agree on the plateau and differ by up to 11 % in
+  the best test metric (TR-GN 3.58e-5 against 3.22e-5), as CP1.1 found for its L-BFGS
+  rerun on the GPU.
+- **G0 against their seeds.** To 1e-2: G0 21 steps at every seed, theirs 12–21; to 1e-3:
+  G0 41–42, TR-GN 36–44, LS-GN 42–53. G0's best (mean 1.34e-4 over seeds 42–44) is 3.9×
+  TR-GN's mean (3.46e-5) and 2.9× LS-GN's (4.66e-5); every G0 seed is behind every one of
+  theirs at the default start from 2e-4 on (G0 112–205 steps to 2e-4, theirs 78–109).
 
 ## The ramps: our λ against their radius
 
@@ -142,13 +204,14 @@ their radius is not logged (petsc4py 3.25.6 has no getter, CP2.2), so it shows o
 bases, so Fig. 1's plateaus of about 5 (LS-GN), 10 (TR-GN), 20 (L-BFGS) and 60 (LS-H)
 epochs are as many steps, and no accounting shortens them. On the steps and seconds axes
 neither code base shows a plateau that its epoch axis hides: every full-batch run here,
-ours (seeds 42–44) and theirs (two starts), leaves the zero predictor's level within 1–6
-steps and 0.2–8.3 s (ours about 10 s more with the first step, still 14–19 s). What H4
+ours (seeds 42–44) and theirs (seeds 42–44 at two starts, and LS-H), leaves the zero
+predictor's level within 0–6 steps and 0–8.3 s (ours about 10 s more with the first step, still 14–19 s). What H4
 does describe is the comparison with REF: on the epoch axis
-REF's 50 steps an epoch put it ahead at once, on the step axis it needs 19–54× the steps of
+REF's 50 steps an epoch put it ahead at once, on the step axis it needs 19–58× the steps of
 a Gauss–Newton solver to reach 1e-2, and in seconds the second-order solvers lead from 1e-3
 on. That is a fact about Fig. 1's axes, not a cause of the stall.
 
 For the P2 gate: H4 ruled out; H1's ramp (and our λ ramp) contributes a 2–6-step plateau
 in both code bases, its ablation CP2.2's; the stall Fig. 1 shows remains unreproduced from
-either of our starts (CP1.1, CP1.3), so H7 (CP2.5) and H6 (CP2.1) carry it.
+either start at any of seeds 42–44 (CP1.1, CP1.3, CP2.1), so H7 (CP2.5) carries it; H6's
+verdict is CP2.1's.

@@ -27,9 +27,9 @@ with our CO1.3 runs on the same axes".
   `burgers_fno_seed43_1796220552`, `burgers_fno_seed44_1796255537`.
 - Theirs, f64 JAX/PETSc, A100: CP1.1 `vm-cp1-1/` (TR-GN, LS-GN, L-BFGS rerun, REF);
   CP1.3 `vm-cp1-3/runs/` (`he` starts); CP1.4 `vm-cp1-4/runs/` (LS-H).
-- Missing: CP2.1's seeds 42–44 (draft PR #231): still on the VM (worktree
-  `~/sciml-rs-wt/cp2-1`, logs `~/sciml-rs/logs/cp2-1-{haiku,he}.log`), to be copied to
-  `runs/vm-cp2-1/`. Their seeds join CP2.4 as a follow-up line when they land.
+- CP2.1's seeds 42–44 (draft PR #231), default and `he` starts, 18 runs: on the VM when
+  this plan was written; copied to `runs/vm-cp2-1/runs/` on 2026-12-08 and added to
+  CP2.4's results then (the orchestrator, in place of a follow-up).
 
 ## Changes
 Docs only: `docs/replication/results/CP2.4.md`, this plan, roadmap and progress. No code:
