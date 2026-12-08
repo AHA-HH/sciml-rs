@@ -147,6 +147,93 @@ pub struct GaussNewton {
     state: GaussNewtonState,
 }
 
+/// (forward, backward) passes of the residual and gradient, once per step.
+const GRADIENT: (usize, usize) = (1, 1);
+/// (forward, backward) passes of one Hutchinson probe (one VJP).
+const PROBE: (usize, usize) = (1, 1);
+/// (forward, backward) passes of one CG product G v + (λ + μ) v: a finite-difference J v
+/// (two forwards) and a VJP.
+const CG_PRODUCT: (usize, usize) = (3, 1);
+/// (forward, backward) passes of one Φ evaluation (the ρ check, a backtracking trial).
+const OBJECTIVE: (usize, usize) = (1, 0);
+/// (forward, backward) passes of the adjoint check: a J v and a VJP.
+const ADJOINT_CHECK: (usize, usize) = (3, 1);
+
+// what `ObjectiveEvaluations` relies on: the gradient and the probes cancel in forward −
+// backward, and an objective evaluation is the one pass kind without a backward
+const _: () =
+    assert!(GRADIENT.0 == GRADIENT.1 && PROBE.0 == PROBE.1 && OBJECTIVE.0 == 1 && OBJECTIVE.1 == 0);
+
+/// What a step's record says about its passes: the inputs of [`ObjectiveEvaluations`]
+/// (replication CP2.6), from a [`GnStep`] or a `gn_steps.csv` row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StepPasses {
+    /// [`GnStep::forward_passes`].
+    pub forward_passes: usize,
+    /// [`GnStep::backward_passes`].
+    pub backward_passes: usize,
+    /// [`GnStep::cg_iterations`].
+    pub cg_iterations: usize,
+    /// [`GnStep::cg_stop`].
+    pub cg_stop: CgStop,
+    /// The step ran the adjoint check ([`GnStep::adjoint_error`] is recorded).
+    pub adjoint_checked: bool,
+}
+
+impl From<&GnStep> for StepPasses {
+    fn from(s: &GnStep) -> Self {
+        StepPasses {
+            forward_passes: s.forward_passes,
+            backward_passes: s.backward_passes,
+            cg_iterations: s.cg_iterations,
+            cg_stop: s.cg_stop,
+            adjoint_checked: s.adjoint_error.is_some(),
+        }
+    }
+}
+
+/// The objective (Φ) evaluations of each step of a run (its ρ check and backtracking
+/// trials), recovered from what the steps record (replication CP2.4a, moved beside the step
+/// in CP2.6): the forward passes left after the gradient, the Hutchinson probes, CG's
+/// products and the adjoint check. CG's products are its iterations, one more for a warm
+/// start's residual r₀ = b − A x₀ (none when CG returns at once on [`CgStop::ZeroRhs`]),
+/// and one more on a [`CgStop::NegativeCurvature`] stop (its last product is not an
+/// iteration). It follows the optimiser's warm start as [`GaussNewton::step`] keeps it: none
+/// at step 0 (a fresh optimiser), then held from the first step that stops other than on
+/// [`CgStop::ZeroRhs`].
+#[derive(Clone, Debug, Default)]
+pub struct ObjectiveEvaluations {
+    warm: bool,
+}
+
+impl ObjectiveEvaluations {
+    /// The objective evaluations of step `step` (its [`GnStep::step`]), the run's steps
+    /// taken in order; `None` if its forward passes are fewer than its other passes need (a
+    /// record this rule cannot explain).
+    pub fn next(&mut self, step: u64, p: StepPasses) -> Option<usize> {
+        if step == 0 {
+            self.warm = false;
+        }
+        let products = p.cg_iterations
+            + usize::from(self.warm && p.cg_stop != CgStop::ZeroRhs)
+            + usize::from(p.cg_stop == CgStop::NegativeCurvature);
+        let unbalanced = products * (CG_PRODUCT.0 - CG_PRODUCT.1)
+            + usize::from(p.adjoint_checked) * (ADJOINT_CHECK.0 - ADJOINT_CHECK.1);
+        // `step` keeps its warm start through a ZeroRhs step
+        self.warm |= p.cg_stop != CgStop::ZeroRhs;
+        p.forward_passes
+            .checked_sub(p.backward_passes)?
+            .checked_sub(unbalanced)
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Φ evaluations in `select`'s closure on this thread, for the tests of
+    /// [`ObjectiveEvaluations`].
+    static OBJECTIVES: Cell<usize> = const { Cell::new(0) };
+}
+
 /// Counts forward and backward passes inside a step.
 #[derive(Default)]
 struct Passes {
@@ -155,9 +242,10 @@ struct Passes {
 }
 
 impl Passes {
-    fn add(&self, forward: usize, backward: usize) {
-        self.forward.set(self.forward.get() + forward);
-        self.backward.set(self.backward.get() + backward);
+    /// Adds `times` passes of the kind costing `(forward, backward)`.
+    fn add(&self, (forward, backward): (usize, usize), times: usize) {
+        self.forward.set(self.forward.get() + times * forward);
+        self.backward.set(self.backward.get() + times * backward);
     }
 }
 
@@ -324,7 +412,7 @@ impl GaussNewton {
         let theta = params(&model);
 
         let (r, jtr) = residual_and_gradient(problem, &model, batch);
-        passes.add(1, 1);
+        passes.add(GRADIENT, 1);
         let phi_before = 0.5 * squared_norm(&r) + 0.5 * mu * theta.dot(&theta);
         let g = jtr.axpy(mu, &theta);
 
@@ -333,7 +421,7 @@ impl GaussNewton {
         let damping = lambda + mu;
         let curvature = |v: &ParamVec| {
             let jv = jvp(problem, &model, batch, v, cfg.jvp_rel_step);
-            passes.add(3, 1);
+            passes.add(CG_PRODUCT, 1);
             vjp(problem, &model, batch, &jv).axpy(damping, v)
         };
         let warm = self
@@ -359,7 +447,9 @@ impl GaussNewton {
         let choice = select(&solve.iterates, phi_before, |p| {
             let shifted = theta.axpy(1.0, p);
             let r = problem.residual(&replace(model.clone(), &shifted, false), batch);
-            passes.add(1, 0);
+            passes.add(OBJECTIVE, 1);
+            #[cfg(test)]
+            OBJECTIVES.with(|c| c.set(c.get() + 1));
             0.5 * squared_norm(&r.inner()) + 0.5 * mu * shifted.dot(&shifted)
         });
         // m(p) − m(0) = q(p) − ½λ‖p‖²: CG's q includes the damping, the model of Φ does not.
@@ -380,7 +470,7 @@ impl GaussNewton {
                 .step
                 .is_multiple_of(cfg.adjoint_check_every as u64))
         .then(|| {
-            passes.add(3, 1);
+            passes.add(ADJOINT_CHECK, 1);
             adjoint_error(problem, &model, batch, &r, &g, cfg.jvp_rel_step)
         });
 
@@ -447,7 +537,7 @@ impl GaussNewton {
         if stale {
             let seed = cfg.seed ^ step.wrapping_mul(0x9E37_79B9_7F4A_7C15);
             let d = hutchinson_diagonal(problem, model, batch, m, probes, seed);
-            passes.add(probes, probes);
+            passes.add(PROBE, probes);
             self.state.diagonal = Some((step, d));
         }
         let (_, d) = self.state.diagonal.as_ref().expect("estimated above");
@@ -497,421 +587,4 @@ pub fn hutchinson_diagonal<M: Module, P: LeastSquares<M>>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::neural_operators::optim::gauss_newton::products::residual_and_gradient;
-    use burn::nn::{Linear, LinearConfig};
-
-    fn wave(n: usize, phase: f64) -> Vec<f64> {
-        (0..n).map(|i| (i as f64 * 0.37 + phase).sin()).collect()
-    }
-
-    fn tensor(values: &[f64], device: &Device) -> Tensor<1> {
-        let v: Vec<f32> = values.iter().map(|x| *x as f32).collect();
-        Tensor::from_floats(v.as_slice(), device)
-    }
-
-    fn host(t: Tensor<1>) -> Vec<f64> {
-        t.into_data().convert::<f64>().try_to_vec::<f64>().unwrap()
-    }
-
-    /// `model` with deterministic weights `scale · sin(0.37 i + phase)`.
-    fn deterministic<M: Module>(model: M, scale: f64, phase: f64, device: &Device) -> M {
-        let p = params(&model);
-        let values: Vec<f64> = wave(p.numel(), phase).iter().map(|x| scale * x).collect();
-        with_params(model, &p.from_flat_like(tensor(&values, device)))
-    }
-
-    /// Inputs `[n, d_in]`, targets `[n, d_out]`.
-    struct Data {
-        x: Tensor<2>,
-        y: Tensor<2>,
-    }
-
-    fn flatten(t: Tensor<2>) -> Tensor<1> {
-        let [n, c] = t.dims();
-        t.reshape([n * c])
-    }
-
-    /// r = W x + b − y: linear in θ.
-    struct LinearFit;
-
-    impl LeastSquares<Linear> for LinearFit {
-        type Batch = Data;
-        fn residual(&self, model: &Linear, batch: &Data) -> Tensor<1> {
-            flatten(model.forward(batch.x.clone()) - batch.y.clone())
-        }
-    }
-
-    /// r = tanh(W x + b) − y.
-    struct TanhFit;
-
-    impl LeastSquares<Linear> for TanhFit {
-        type Batch = Data;
-        fn residual(&self, model: &Linear, batch: &Data) -> Tensor<1> {
-            flatten(model.forward(batch.x.clone()).tanh() - batch.y.clone())
-        }
-    }
-
-    /// Inputs sin(0.61 i² + 0.3): unlike a single sinusoid sampled at a fixed step (whose
-    /// rows span only sin, cos and the constant), these give a full-rank design matrix.
-    fn linear_data(n: usize, device: &Device) -> Data {
-        let x: Vec<f64> = (0..3 * n)
-            .map(|i| ((i * i) as f64 * 0.61 + 0.3).sin())
-            .collect();
-        Data {
-            x: tensor(&x, device).reshape([n, 3]),
-            y: tensor(&wave(2 * n, 2.1), device)
-                .reshape([n, 2])
-                .mul_scalar(0.5),
-        }
-    }
-
-    /// J by rows on the host: row i is Jᵀeᵢ.
-    fn explicit_jacobian<P: LeastSquares<Linear, Batch = Data>>(
-        problem: &P,
-        model: &Linear,
-        data: &Data,
-        m: usize,
-    ) -> Vec<Vec<f64>> {
-        let device = model.weight.val().device().inner();
-        (0..m)
-            .map(|i| {
-                let mut e = vec![0.0; m];
-                e[i] = 1.0;
-                host(vjp(problem, model, data, &tensor(&e, &device)).to_flat())
-            })
-            .collect()
-    }
-
-    /// Solves A x = b by Gaussian elimination with partial pivoting (f64, host).
-    fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Vec<f64> {
-        let n = b.len();
-        for col in 0..n {
-            let pivot = (col..n)
-                .max_by(|&i, &j| a[i][col].abs().total_cmp(&a[j][col].abs()))
-                .unwrap();
-            a.swap(col, pivot);
-            b.swap(col, pivot);
-            for row in col + 1..n {
-                let f = a[row][col] / a[col][col];
-                let (top, bottom) = a.split_at_mut(row);
-                for (x, p) in bottom[0][col..].iter_mut().zip(&top[col][col..]) {
-                    *x -= f * p;
-                }
-                b[row] -= f * b[col];
-            }
-        }
-        let mut x = vec![0.0; n];
-        for row in (0..n).rev() {
-            let s: f64 = (row + 1..n).map(|k| a[row][k] * x[k]).sum();
-            x[row] = (b[row] - s) / a[row][row];
-        }
-        x
-    }
-
-    #[test]
-    fn one_step_solves_linear_least_squares() {
-        let device = Device::default().autodiff();
-        let model = deterministic(LinearConfig::new(3, 2).init(&device), 0.3, 0.2, &device);
-        let data = linear_data(6, &device);
-        let m = 12;
-
-        // the normal-equations solution θ* = θ₀ − (JᵀJ)⁻¹ Jᵀr₀, on the host in f64
-        let j = explicit_jacobian(&LinearFit, &model, &data, m);
-        let p = j[0].len();
-        let r0 = host(LinearFit.residual(&model, &data).inner());
-        let jtj: Vec<Vec<f64>> = (0..p)
-            .map(|a| {
-                (0..p)
-                    .map(|b| (0..m).map(|i| j[i][a] * j[i][b]).sum())
-                    .collect()
-            })
-            .collect();
-        let jtr: Vec<f64> = (0..p)
-            .map(|a| -(0..m).map(|i| j[i][a] * r0[i]).sum::<f64>())
-            .collect();
-        let delta = solve(jtj, jtr);
-        let theta0 = host(params(&model).to_flat());
-        let expected: Vec<f64> = theta0.iter().zip(&delta).map(|(t, d)| t + d).collect();
-
-        let mut gn = GaussNewton::new(
-            GaussNewtonConfig::new()
-                .with_lambda_init(1e-10)
-                .with_lambda_min(1e-12)
-                .with_weight_decay(0.0)
-                .with_cg_rel_tol(1e-6)
-                .with_cg_progress_tol(0.0),
-        );
-        let (model, report) = gn.step(model, &LinearFit, &data);
-        assert!(report.accepted);
-        let theta1 = host(params(&model).to_flat());
-        let err = theta1
-            .iter()
-            .zip(&expected)
-            .fold(0.0f64, |acc, (a, b)| acc.max((a - b).abs()));
-        assert!(err < 1e-4, "max |θ₁ − θ*| = {err}");
-        assert!((report.rho - 1.0).abs() < 1e-3, "ρ = {}", report.rho);
-        assert_eq!(report.lambda_next, 1e-12f64.max(1e-10 * 2.0 / 3.0));
-        assert!(report.forward_passes > 0 && report.backward_passes > 0);
-    }
-
-    /// A 1 → 8 → 1 tanh network.
-    #[derive(Module, Debug)]
-    struct Mlp {
-        a: Linear,
-        b: Linear,
-    }
-
-    impl Mlp {
-        fn new(device: &Device) -> Self {
-            let model = Self {
-                a: LinearConfig::new(1, 8).init(device),
-                b: LinearConfig::new(8, 1).init(device),
-            };
-            deterministic(model, 0.5, 0.4, device)
-        }
-    }
-
-    struct MlpFit;
-
-    impl LeastSquares<Mlp> for MlpFit {
-        type Batch = Data;
-        fn residual(&self, model: &Mlp, batch: &Data) -> Tensor<1> {
-            flatten(model.b.forward(model.a.forward(batch.x.clone()).tanh()) - batch.y.clone())
-        }
-    }
-
-    /// y = 0.8 sin(1.5 x) on 16 points in [−2, 2].
-    fn curve(device: &Device) -> Data {
-        let x: Vec<f64> = (0..16).map(|i| -2.0 + 4.0 * i as f64 / 15.0).collect();
-        let y: Vec<f64> = x.iter().map(|v| 0.8 * (1.5 * v).sin()).collect();
-        Data {
-            x: tensor(&x, device).reshape([16, 1]),
-            y: tensor(&y, device).reshape([16, 1]),
-        }
-    }
-
-    fn phi(model: &Mlp, data: &Data) -> f64 {
-        0.5 * squared_norm(&MlpFit.residual(model, data).inner())
-    }
-
-    /// Steps of gradient descent θ ← θ − η Jᵀr until Φ ≤ `tol` (`None` if not within
-    /// `max_steps`).
-    fn gd_steps(eta: f64, tol: f64, max_steps: usize, device: &Device) -> Option<usize> {
-        let data = curve(device);
-        let mut model = Mlp::new(device);
-        for step in 0..max_steps {
-            if phi(&model, &data) <= tol {
-                return Some(step);
-            }
-            let (_, g) = residual_and_gradient(&MlpFit, &model, &data);
-            let theta = params(&model);
-            model = with_params(model, &theta.axpy(-eta, &g));
-        }
-        None
-    }
-
-    /// Measured once with a 30,000-step cap (Phase 10 README, T2 row): GN reaches
-    /// Φ ≤ 1e-3 from Φ = 7.5 in 13 steps; gradient descent at its best tested rate
-    /// (η = 0.01) in 12,458, and not at all at 0.003 or 0.02 (≥ 0.1 diverges). The test
-    /// keeps a 1,000-step cap on gradient descent to stay fast.
-    #[test]
-    fn gauss_newton_beats_gradient_descent_on_a_nonlinear_fit() {
-        let device = Device::default().autodiff();
-        let data = curve(&device);
-        let tol = 1e-3;
-        let mut model = Mlp::new(&device);
-        let mut gn = GaussNewton::new(GaussNewtonConfig::new().with_weight_decay(0.0));
-        let mut gn_steps = None;
-        for step in 0..20 {
-            let (next, report) = gn.step(model, &MlpFit, &data);
-            model = next;
-            assert!(report.accepted, "step {step} rejected");
-            assert!(report.phi_after < report.phi_before);
-            // ρ → 1 near the optimum, until f32 rounding of Φ dominates (below ~1e-5)
-            if (1e-5..=1e-3).contains(&report.phi_before) {
-                assert!(
-                    (report.rho - 1.0).abs() < 0.2,
-                    "step {step}: ρ = {}",
-                    report.rho
-                );
-            }
-            if report.phi_after <= tol && gn_steps.is_none() {
-                gn_steps = Some(step + 1);
-            }
-        }
-        let gn_steps = gn_steps.expect("GN reaches the tolerance within 20 steps");
-        assert!(gn_steps <= 15, "GN took {gn_steps} steps");
-        for eta in [0.003, 0.01, 0.02, 0.03, 0.1] {
-            assert_eq!(gd_steps(eta, tol, 1000, &device), None, "η = {eta}");
-        }
-    }
-
-    #[test]
-    fn hutchinson_matches_the_explicit_diagonal_within_sampling_error() {
-        let device = Device::default().autodiff();
-        let model = deterministic(LinearConfig::new(3, 2).init(&device), 0.4, 0.9, &device);
-        let data = linear_data(5, &device);
-        let m = 10;
-        let probes = 2000;
-        let j = explicit_jacobian(&TanhFit, &model, &data, m);
-        let estimate = host(hutchinson_diagonal(&TanhFit, &model, &data, m, probes, 7).to_flat());
-        for (k, est) in estimate.iter().enumerate() {
-            let squares: Vec<f64> = (0..m).map(|i| j[i][k] * j[i][k]).collect();
-            let exact: f64 = squares.iter().sum();
-            let fourth: f64 = squares.iter().map(|s| s * s).sum();
-            let sigma = (2.0 * (exact * exact - fourth) / probes as f64).sqrt();
-            assert!(
-                (est - exact).abs() <= 5.0 * sigma + 1e-6 * exact.max(1.0),
-                "entry {k}: {est} vs {exact} (σ {sigma})"
-            );
-        }
-    }
-
-    #[test]
-    fn a_step_after_save_and_load_equals_a_step_without() {
-        let device = Device::default().autodiff();
-        let data = curve(&device);
-        let cfg = || {
-            GaussNewtonConfig::new()
-                .with_preconditioner(Preconditioner::HutchinsonDiagonal { probes: 4 })
-                .with_precond_every(2)
-                .with_adjoint_check_every(2)
-        };
-        let mut gn = GaussNewton::new(cfg());
-        let mut model = Mlp::new(&device);
-        // 3 steps with re-estimation every 2: the diagonal saved (from step 2) is the one
-        // step 3 uses, so the saved state's copy of it is exercised
-        for _ in 0..3 {
-            model = gn.step(model, &MlpFit, &data).0;
-        }
-        let bytes = gn.state().to_bytes();
-        let state = GaussNewtonState::from_bytes(&bytes, &device.clone().inner()).unwrap();
-        let mut resumed = GaussNewton::from_state(cfg(), state);
-        assert_eq!(
-            (resumed.lambda(), resumed.steps()),
-            (gn.lambda(), gn.steps())
-        );
-
-        let (a, report_a) = gn.step(model.clone(), &MlpFit, &data);
-        let (b, report_b) = resumed.step(model, &MlpFit, &data);
-        assert_eq!(report_a, report_b);
-        assert_eq!(
-            params(&a).to_flat().into_data(),
-            params(&b).to_flat().into_data()
-        );
-        assert_eq!(gn.state().to_bytes(), resumed.state().to_bytes());
-    }
-
-    /// A problem whose "exact" J v is a quarter of the true one: the curvature is
-    /// under-estimated 4×, so on a linear residual every CG iterate is 4× its true value.
-    /// For a CG iterate x, gᵀx = −xᵀG x (Galerkin), so Φ(θ + 4x) − Φ(θ) = 4xᵀG x > 0:
-    /// every candidate raises Φ.
-    struct QuarterJvp;
-
-    impl LeastSquares<Linear> for QuarterJvp {
-        type Batch = Data;
-        fn residual(&self, model: &Linear, batch: &Data) -> Tensor<1> {
-            LinearFit.residual(model, batch)
-        }
-        fn jvp(&self, model: &Linear, batch: &Data, v: &ParamVec) -> Option<Tensor<1>> {
-            Some(jvp(&LinearFit, model, batch, v, None).mul_scalar(0.25))
-        }
-    }
-
-    #[test]
-    fn a_step_is_rejected_when_no_cg_iterate_lowers_phi() {
-        let device = Device::default().autodiff();
-        let model = deterministic(LinearConfig::new(3, 2).init(&device), 0.3, 0.2, &device);
-        let before = params(&model).to_flat().into_data();
-        let mut gn = GaussNewton::new(
-            GaussNewtonConfig::new()
-                .with_lambda_init(1e-10)
-                .with_lambda_min(1e-12)
-                .with_weight_decay(0.0)
-                .with_cg_progress_tol(0.0),
-        );
-        let (model, report) = gn.step(model, &QuarterJvp, &linear_data(6, &device));
-        assert!(report.cg_iterations > 0);
-        assert!(!report.accepted && report.actual_reduction > 0.0);
-        assert!(report.rho < 0.0, "ρ = {}", report.rho);
-        assert_eq!(params(&model).to_flat().into_data(), before);
-        assert!(report.lambda_next > report.lambda);
-    }
-
-    #[test]
-    #[should_panic(expected = "outside the config's bounds")]
-    fn from_state_rejects_a_bad_lambda() {
-        let mut state = GaussNewton::new(GaussNewtonConfig::new()).state().clone();
-        state.lambda = f64::NAN;
-        let _ = GaussNewton::from_state(GaussNewtonConfig::new(), state);
-    }
-
-    /// Three kept iterates (iterations 1, 2, 3) sharing one vector: `select` sees them only
-    /// through `phi_at`, which here returns `phis` in call order and counts the calls.
-    fn select_with(phis: &[f64]) -> (Option<usize>, Option<(usize, f64)>, usize) {
-        let x = params(&LinearConfig::new(1, 1).init(&Device::default()));
-        let iterates: Vec<CgIterate> = (1..=3)
-            .map(|iteration| CgIterate {
-                iteration,
-                x: x.clone(),
-                quadratic: -1.0,
-            })
-            .collect();
-        let mut calls = 0;
-        let choice = select(&iterates, 1.0, |_| {
-            calls += 1;
-            phis[calls - 1]
-        });
-        let accepted = match choice {
-            Selection::Accepted { it, .. } => Some(it.iteration),
-            Selection::Rejected { .. } => None,
-        };
-        let judged = choice.judged().map(|(it, phi)| (it.iteration, phi));
-        (accepted, judged, calls)
-    }
-
-    #[test]
-    fn select_takes_the_last_good_iterate_and_backtracks_only_when_needed() {
-        // the last iterate lowers Φ: taken at once, one evaluation
-        assert_eq!(select_with(&[0.5]), (Some(3), Some((3, 0.5)), 1));
-        // only the second-to-last does: taken after one step back
-        assert_eq!(select_with(&[1.2, 0.9]), (Some(2), Some((2, 0.9)), 2));
-        // none does: rejected, ρ judged at the last iterate, all three evaluated
-        assert_eq!(select_with(&[1.2, 1.1, 1.05]), (None, Some((3, 1.2)), 3));
-        // no candidate at all
-        let choice = select(&[], 1.0, |_| unreachable!("no iterate to evaluate"));
-        assert!(matches!(choice, Selection::Rejected { last: None }));
-    }
-
-    #[test]
-    fn next_lambda_follows_rho_and_stays_in_bounds() {
-        let cfg = GaussNewtonConfig::new()
-            .with_lambda_min(0.1)
-            .with_lambda_max(10.0);
-        let raise = 1.5;
-        let lower = cfg.lambda_lower;
-        assert_eq!(next_lambda(&cfg, 1.0, false, 0.9), raise); // rejected
-        assert_eq!(next_lambda(&cfg, 1.0, true, f64::NAN), raise); // ρ undefined
-        assert_eq!(next_lambda(&cfg, 1.0, true, 0.1), raise); // ρ < ¼
-        assert_eq!(next_lambda(&cfg, 1.0, true, 0.5), 1.0); // ¼ ≤ ρ ≤ ¾
-        assert_eq!(next_lambda(&cfg, 1.0, true, 0.9), lower); // ρ > ¾
-        assert_eq!(next_lambda(&cfg, 9.0, false, 0.0), 10.0); // clamped above
-        assert_eq!(next_lambda(&cfg, 0.12, true, 0.9), 0.1); // clamped below
-    }
-
-    #[test]
-    fn state_rejects_bad_bytes() {
-        let device = Device::default();
-        let bytes = GaussNewton::new(GaussNewtonConfig::new())
-            .state()
-            .to_bytes();
-        assert!(GaussNewtonState::from_bytes(&bytes, &device).is_ok());
-        assert!(GaussNewtonState::from_bytes(&bytes[..bytes.len() - 1], &device).is_err());
-        let mut long = bytes.clone();
-        long.push(0);
-        assert!(GaussNewtonState::from_bytes(&long, &device).is_err());
-        assert!(GaussNewtonState::from_bytes(b"SCIMLCK1", &device).is_err());
-    }
-}
+mod tests;
