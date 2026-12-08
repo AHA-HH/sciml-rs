@@ -395,6 +395,9 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   the end of their curves in Fig. 3 (REF about 500 epochs, TR-GN about 150, LS-GN about 200,
   L-BFGS about 5 × 10³) or 24 h, and P2's ablations that mattered. *Done when:*
   `docs/replication/results/CP4.2.md` with D3's verdicts and the plateau statistic.
+  `fourier_3d.py`'s four unused `BatchNorm3d(20)` (160 parameters, zero gradient) stay in
+  PETScML's model, so their Gauss–Newton matrix has 160 null directions there (damping or
+  the trust region handles them; a note for CP4.2's plan, from CP4.3's sign-off).
   *Needs:* CP4.1. *Machines:* the VM. *Sign-off:* D3's verdict where a solver misses.
 - [ ] **CP4.3 Navier–Stokes in Rust: data and model.** A loader for the Navier–Stokes
   `.mat` (`data/loaders/`, a catalogue entry), normalised as `fourier_3d.py`; the
@@ -405,7 +408,8 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   bit-identity dumps. *Needs:* CP4.1 (waived 2026-12-08 by the author for the Rust code
   only, the loader, the model and the example; CP4.1's download, their driver and the VM
   probe stay behind P2's gate). *Machines:* the Mac. *Sign-off:* any parameter-count
-  gap.
+  gap: signed off 2026-12-08 (the author): our 6,558,377 accepted, asserted as 6,558,537 −
+  4 · 2 · 20, `fourier_3d.py`'s four `BatchNorm3d(20)` built and counted but never called.
 - [ ] **CP4.4 Our Navier–Stokes runs.** A memory probe of our Gauss–Newton step (D7's
   batch proposed from it), then our AdamW and Gauss–Newton at seeds 42–44, set beside
   CP4.2 on the four axes. *Done when:* `docs/replication/results/CP4.4.md`. *Needs:*

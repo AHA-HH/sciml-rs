@@ -121,7 +121,7 @@ Mac); CP4.1 downloads the N5000 file and records its hash.
    `u[-1, 5, 7, 49]` (test sample 199, target step 39), and the fitted normalisers at one
    point against NumPy's `mean(0)` and `std(0, ddof=1)` to 1e-12 relative.
 3. `tests/navier_stokes_fno.rs`: the configuration's `num_params()` is 6,558,377, asserted
-   as 6,558,537 − 4 · 2 · 20 (the unused batch norms), **pending the sign-off below**; a
+   as 6,558,537 − 4 · 2 · 20 (the unused batch norms), as signed off (question 1); a
    forward on `[1, 64, 64, 40, 10]` gives `[1, 64, 64, 40, 1]` (the padding crops back).
 4. Constraint 1: `tests/fno_bit_identity.rs` on a `main` worktree and on the branch, each
    with its own target dir, the dumps `cmp`'d.
@@ -156,3 +156,9 @@ None.
    `forward`. Recommendation: accept; the test asserts 6,558,377 and states it as
    6,558,537 − 160. Alternative: add four unused 40-parameter tensors to match the count
    (a new model option for dead parameters; not recommended).
+   **Signed off 2026-12-08 (the author, through the orchestrator):** "Q1 accepted as
+   recommended: the test asserts 6,558,377, written as 6,558,537 - 4*2*20 (fourier_3d.py's
+   four BatchNorm3d(20), built and counted but never called)." With it: on PETScML's side
+   the PyTorch model keeps those 160 parameters with zero gradient, so its Gauss–Newton
+   matrix has 160 null directions there (damping or the trust region handles them): a note
+   in CP4.2's roadmap line.
