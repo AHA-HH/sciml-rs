@@ -30,13 +30,17 @@ checked across languages by a writer-made fixture; no output change; the Metal c
 CP0.4b equal). CP1.4 done 2026-12-07 (`burgers_fno.py --solver ls-h`,
 PETScML's exact-Hessian line search; 650 steps from CP1.1's initialisation: best 1.32e-4
 against the legend's 1.2e-4, no plateau, a 4-epoch line-search stall; D3's verdict signed off
-2026-12-07 as the other four's). CP2.1's VM runs started 2026-12-08; CP2.5 (the
-zero-output start, D11) added 2026-12-08. CP2.4a done 2026-12-08 (our oracle calls by
-PETScML's whole rule, objective evaluations recovered from `gn_steps.csv`'s passes; CP2.4
-split, CP2.4b from CO1.3's existing runs, the author). CP2.4b done 2026-12-08
-(`results/CP2.4.md`: H4 ruled out; our G0 tracks their Gauss–Newton solvers step for step to
-1e-3, plateaus of 2–6 steps in both code bases, our λ ramp and their δ ramp the same
-mechanism). Next: CP2.5's Mac part, then CP1.2.
+2026-12-07 as the other four's). CP2.5 (the zero-output start, D11) added 2026-12-08.
+CP2.4a done 2026-12-08 (our oracle calls by PETScML's whole rule, objective evaluations
+recovered from `gn_steps.csv`'s passes; CP2.4 split, CP2.4b from CO1.3's existing runs, the
+author). CP2.4b done 2026-12-08 (`results/CP2.4.md`: H4 ruled out; our G0 tracks their
+Gauss–Newton solvers step for step to 1e-3, plateaus of 2–6 steps in both code bases, our λ
+ramp and their δ ramp the same mechanism). CP2.1 done 2026-12-08 (seeds 42–44 from `haiku`
+and `he`, 18 runs: plateau 2–5 steps from `haiku`, 0–4 from `he`, the same at every seed and
+shorter than Fig. 1's (from `haiku` in its order); the `haiku` start sits at ‖ŷ‖ / ‖y‖
+0.03–0.09 with ‖fc2‖ at its drawn size, so H7's small projection never occurs; H6's seed
+part not supported; GPU reruns not bit for bit; D6 deferred). Next: CP2.5's Mac part, then
+CP1.2.
 
 ## How to read this file
 
@@ -96,6 +100,9 @@ mechanism). Next: CP2.5's Mac part, then CP1.2.
   (`test_writer_fixture_is_current`), and `cargo test` reads it
   (`reads_the_writers_fixture`). A change to the layout regenerates it
   (`regenerate_writer_fixture()`).
+  **Addition (CP2.1, 2026-12-07; the reader ignores it):** `steps.csv` ends with
+  `fc1_weight_norm` and `fc2_weight_norm`, the Frobenius norms of the projection's kernels,
+  written with `test_metric` at each epoch's end; `train_cfg.json`'s `initial` has them too.
 
 ## Decisions
 
@@ -110,7 +117,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP1.4, CP4.2 | signed off 2026-12-03: as recommended. Amended 2026-12-04 (the author): D3's acceptance also covers LS with the exact Hessian (LS-H, Fig. 1's cyan curve; CP1.4); TR with the exact Hessian is not added. Verdicts (the author): REF, TR-GN, LS-GN 2026-12-04, L-BFGS (rerun) and LS-H 2026-12-07, each "accuracy reproduced; plateau not reproduced from our initialisation" (REF: met) |
 | D4 | Seeds | P1 one shared initialisation; P2's ablations at that seed; the published setting at seeds 42–44 | – | CP1.1, CP2.1 | signed off 2026-12-03: as recommended |
 | D5 | Plateau thresholds and run caps | from the first step with test metric ≤ 1.1 to the first below 0.5; each run capped where its curve ends in their figure, or 24 h | – | CP0.3, CP1.1 | signed off 2026-12-03: as recommended |
-| D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended. P0's gate, 2026-12-07 (the author): the email not sent yet, no reply; it also reports PETScML's packaging bug (CP0.1's subpackages without `__init__.py`), from the author's account |
+| D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended. P0's gate, 2026-12-07 (the author): the email not sent yet, no reply; it also reports PETScML's packaging bug (CP0.1's subpackages without `__init__.py`), from the author's account. Deferred 2026-12-08 (the author): "D6 deferred: the email is not sent until CP2.1 and CP2.5 report. We have the model (Li et al.'s FNO; counts 549,569 and 6,558,537 match), Haiku's initialisation and pasc.py's settings unchanged; their unpublished driver is asked for only if neither CP2.1's seeds nor CP2.5's zero-output start shows the stall. Found 2026-12-08: no FNO driver in any commit of gitlab.com/stefanozampini/petscml (main or develop); develop fixes the packaging and petsc4py 3.26 issues; the paper predates the first public commit (80717a49, 2024-05-30)." |
 | D7 | Our Navier–Stokes Gauss–Newton batch | from a memory probe; full batch if it fits | CP4.4 | CP4.4 | signed off 2026-12-03: as recommended (the batch itself is CP4.4's to propose) |
 | D8 | VM priority | P1–P2 before optimisers CO1.4 | – | – | signed off 2026-12-03: as recommended |
 | D9 | CP0.2's model library | (design §13's drafting call: DM-Haiku) | CP0.1 | CP0.2 | signed off 2026-12-03: the FNO is a Flax (`flax.linen`) model, run through PETScML's `FlaxModel`, with DM-Haiku's default initialisation reproduced per layer; the parameter count stays asserted at 549,569 (reverses design §13's drafting call). On CP0.2's PR, signed off 2026-12-03: the spectral weights Li's U[0, 1/(c_in c_out)) per part (matches our crate, CONVENTIONS); GELU JAX's default (tanh approximation), recorded as an assumption about their code, to be asked in the D6 email to the authors |
@@ -270,12 +277,19 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
 each from its ablation; our Gauss–Newton set beside theirs on the four axes; the questions
 only P3 can answer, listed (or none, and P3 closes empty).
 
-- [ ] **CP2.1 Seeds and the zero-output level.** The published setting of TR-GN, LS-GN and
+- [x] **CP2.1 Seeds and the zero-output level.** The published setting of TR-GN, LS-GN and
   L-BFGS at seeds 42–44 (D4), with the output norm ratio and the projection layer's weight
   norm per step. *Done when:* the plateau's spread across seeds (H6's initialisation part)
   and whether every plateau sits at ‖ŷ‖ / ‖y‖ near 0 (H7's evidence), in
   `docs/replication/results/CP2.1.md`. LS-H (CP1.4) joins the seeds if CP1.4, done by
-  the time CP2.1 runs, shows a plateau. *Needs:* CP1.1, CP1.3. *Machines:* the VM.
+  the time CP2.1 runs, shows a plateau. *Needs:* CP1.1, CP1.3. *Machines:* the VM. Done
+  2026-12-08: `docs/replication/results/CP2.1.md` (plan `docs/replication/tasks/CP2.1.md`;
+  both starts at seeds 42–44, LS-H not joined: CP1.4 no plateau). Plateau (D5) from `haiku`
+  TR-GN 3, 3, 3, LS-GN 2, 2, 2, L-BFGS 4, 5, 4 steps; from `he` 0–4; best test metric from
+  `haiku` within a factor 1.25 of the legend at every seed. H7 not tested: the outputs start
+  near zero (0.03–0.09) with ‖fc2‖ unshrunk (0.81–0.94) and leave in 2–5 steps; CP2.5's
+  scaled `fc2` is the state H7 needs. H6's seed part not supported. A100 reruns of seed 42
+  differ from step 1–8 on (not deterministic); the plateau statistic repeats.
 - [ ] **CP2.2 The globalisation ablations (H1–H3).** One factor at a time from the
   published setting, at CP1.1's seed: TR-GN with δ₀ ∈ {0.2, 2, 10} and the radius cap 10
   against 10³; LS-GN with ν₀ ∈ {0.9, 0.1, 0.01}; L-BFGS with history 30 against 5 and the
@@ -287,7 +301,9 @@ only P3 can answer, listed (or none, and P3 closes empty).
   CG's per-step values made reliable on a TR step taken at the Cauchy point (KSP not
   solved). LS-H's 4-epoch stall (CP1.4: one CG iteration under ν ≈ 0.7–0.8, the line
   search to α ≈ 9e-13 three times) is H2's evidence too: its ν₀ ablation, or a note on why
-  that direction does not descend, if the stall matters from CP1.3's start. *Needs:* CP1.1,
+  that direction does not descend, if the stall matters from CP1.3's start. The A100 runs are
+  not deterministic (CP2.1: a rerun of seed 42 differs from steps 1–8 on), so a difference
+  between ablations smaller than a rerun's is not read as an effect. *Needs:* CP1.1,
   CP1.3. *Machines:* the VM.
 - [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
   scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
