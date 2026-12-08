@@ -89,6 +89,11 @@ against the legend's 1.2e-4, no plateau, a 4-epoch line-search stall; D3's verdi
   (`test_writer_fixture_is_current`), and `cargo test` reads it
   (`reads_the_writers_fixture`). A change to the layout regenerates it
   (`regenerate_writer_fixture()`).
+  **TR-GN's values (CP2.2, 2026-12-08; no new column):** `delta` is the radius the step's
+  accepted trial was taken in, `rho` its ρ, `backtracks` the rejected trials before it, read
+  from PETSc's `-info` trial log (`petsc_info.log.0` in the run directory); at the Cauchy
+  point `cg_stop` is `cauchy` and the other CG columns are empty. TR-GN rows written before
+  CP2.2 may repeat a previous solve's CG values on such steps.
 
 ## Decisions
 

@@ -53,12 +53,16 @@ on a boundary step `step_norm` equals `delta` to `%g`'s precision.
 Today `snes_info` reads the KSP after the step, so a step whose accepted trial took the
 Cauchy point (`use_cauchy`: τ = 1 with an objective, which PETScML sets; no `KSPSolve`)
 repeats the previous solve's values, and a step with rejected trials reports the last solve,
-which may be a rejected trial's. Now a `KSP.setPostSolve` hook records each solve (iterations,
-reason, relative residual, rtol); the trial log says which trials solved. The row takes the
-accepted trial's solve; at the Cauchy point `cg_stop` is `cauchy` and the CG columns are
-empty. Check: the trials that are not Cauchy equal the solves recorded, else the run stops
-with the step's numbers (the source makes them equal; a mismatch means the log was misread).
-LS-GN and LS-H (one solve a step, no trial log) take the same hook; their values do not
+which may be a rejected trial's. Now a KSP monitor counts the solves (petsc4py's
+`KSP.setMonitor` adds to `KSPMonitorSet`'s list; `KSPSolve_CG` calls `KSPMonitor` at
+iteration 0 of every solve, `cg.c` line 201). Not `KSP.setPostSolve`: SNES's
+Eisenstat–Walker owns the pre- and post-solve slots (`KSPPreSolve_SNESEW`,
+`KSPPostSolve_SNESEW`, `snes.c` line 5760), so a hook there would change LS-GN's forcing
+term. The trial log says which trials solved; the accepted trial is the last, so when it
+solved, its solve is the step's last and the KSP's getters are its values; at the Cauchy
+point `cg_stop` is `cauchy` and the CG columns are empty. Check: the trials that are not
+Cauchy equal the solves counted, else the run stops with the step's numbers (the source makes
+them equal; a mismatch means the log was misread). LS-GN and LS-H (one solve a step, no trial log) take the same hook; their values do not
 change. `cg_stop` already names the reason, so negative-curvature stops
 (`CONVERGED_NEG_CURVE`, `ksp_converged_neg_curve 1` in `pasc.py`) and radius stops
 (`CONVERGED_STEP_LENGTH`) are counted from it in the results.
@@ -69,8 +73,8 @@ change. `cg_stop` already names the reason, so negative-curvature stops
     solvers (refused for `ref`); `train_cfg.json` records the merged options and the
     overrides; the run directory is named with them
     (`burgers_petscml_tr-gn_snes_tr_delta0-2_seed42_…`). Without `--set` nothing changes.
-  - `tr_trials(lines)` (the trial log's parser) and `tr_step(trials, solves)` (the row's
-    TR and CG values); the `KSP.setPostSolve` hook; `-info` for `tr-gn` only.
+  - `tr_trials(lines)` (the trial log's parser) and `tr_step(trials, solves, cg)` (the
+    row's TR and CG values); the KSP monitor counting solves; `-info` for `tr-gn` only.
   - The run directory is made before PETSc starts (the trial log opens at
     `PetscInitialize`); `RunWriter` accepts it existing.
 - `tools/petscml/vm_burgers_probe.sh`: `SET` (space-separated `KEY=VALUE`s, passed as
@@ -110,6 +114,7 @@ rerun), LS-H (CP1.4). TR-GN's published setting is rerun, for δ.
 | --- | --- | --- | --- | --- |
 | smoke 1 | tr-gn | – | 5 | 1 min |
 | smoke 2 | tr-gn | `snes_tr_delta0=1e-6` (forces Cauchy trials) | 5 | 1 min |
+| smoke 3–5 | tr-gn, ls-gn, l-bfgs | each other override key once (the cap; ν₀; history and scaling together) | 5 | 3 min |
 | A1 | tr-gn | – (published: δ₀ 0.2, cap 10) | 500 | 25 min |
 | A2 | tr-gn | `snes_tr_delta0=2` | 500 | 25 min |
 | A3 | tr-gn | `snes_tr_delta0=10` | 500 | 25 min |
@@ -148,14 +153,15 @@ on the VM. One worktree; the smoke first, then the two queues in tmux:
 ```sh
 cd ~/sciml-rs && git fetch origin
 git worktree add --detach ~/sciml-rs-wt/cp2-2 origin/replication/cp2-2
-# (1) smoke, about 3 min: the trial log and the CG hook on real PETSc
+# (1) smoke, about 5 min: the trial log, the CG hook and every override key on real PETSc
 env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin CUDA_VISIBLE_DEVICES=0 bash -c "cd ~/sciml-rs-wt/cp2-2 && bash tools/petscml/vm_cp2_2.sh smoke ~/sciml-rs/datasets/burgers_data_R10.mat runs-smoke 2>&1 | tee ~/sciml-rs/logs/cp2-2-smoke.log"
 # (2) the queues, about 1.7 h and 2.3 h
 tmux new -d -s cp2-2-a 'env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin CUDA_VISIBLE_DEVICES=0 bash -c "cd ~/sciml-rs-wt/cp2-2 && bash tools/petscml/vm_cp2_2.sh a ~/sciml-rs/datasets/burgers_data_R10.mat runs 2>&1 | tee ~/sciml-rs/logs/cp2-2-a.log"'
 tmux new -d -s cp2-2-b 'env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin CUDA_VISIBLE_DEVICES=1 bash -c "cd ~/sciml-rs-wt/cp2-2 && bash tools/petscml/vm_cp2_2.sh b ~/sciml-rs/datasets/burgers_data_R10.mat runs 2>&1 | tee ~/sciml-rs/logs/cp2-2-b.log"'
 ```
 
-Check the smoke before the queues: `EXIT 0` twice; smoke 1's `steps.csv` has `delta` 0.2 on
+Check the smoke before the queues: `EXIT 0` five times and, after each run, PETSc's
+`-options_left` report with no unused option (an ignored key would waste a queue run); smoke 1's `steps.csv` has `delta` 0.2 on
 its first row and a `petsc_info.log.0`; smoke 2's has `cg_stop` `cauchy` on at least one row
 with `delta` equal to `step_norm` there. Returns: the three logs and the run directories
 (`runs-smoke/` and `runs/burgers_petscml_*_seed42_*/`), copied to `~/sciml-rs/runs/vm-cp2-2/`
