@@ -1,0 +1,48 @@
+{
+  "config": "factorized_tucker2d_reconstructed",
+  "model": "SpectralConv",
+  "kwargs": {
+    "in_channels": 3,
+    "out_channels": 4,
+    "n_modes": [
+      8,
+      6
+    ],
+    "factorization": "tucker",
+    "rank": 0.5,
+    "implementation": "reconstructed"
+  },
+  "dtype": "f64",
+  "weight_seed": 0,
+  "input_seed": 1,
+  "probe_seed": 2,
+  "input_shape": [
+    2,
+    3,
+    24,
+    21
+  ],
+  "ranks": [
+    2,
+    3,
+    6,
+    3
+  ],
+  "n_params_real": 376,
+  "param_prefix": "param.",
+  "grad_prefix": "grad.",
+  "gradient": "d sum(probe * output) / d parameter, per real part (view_as_real)",
+  "complex_params": [
+    "weight.core",
+    "weight.factors.factor_0",
+    "weight.factors.factor_1",
+    "weight.factors.factor_2",
+    "weight.factors.factor_3"
+  ],
+  "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
+  "mode": "train mode (no dropout or norm in the layer), CPU, deterministic algorithms",
+  "versions": {
+    "torch": "2.9.0",
+    "tensorly": "0.9.0"
+  }
+}
