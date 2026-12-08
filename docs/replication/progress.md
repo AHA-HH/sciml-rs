@@ -403,3 +403,33 @@ template:
   oracle-calls axis of our Gauss–Newton runs in `replication_plots`.
 - Follow-ups: CP2.4b (roadmap); the pass rule next to the step that makes it (F1) and a
   typed `gn_steps.csv` row reader (F3), in CP2.4a's roadmap line.
+
+## 2026-12-08: CP2.4b The comparison and H4's verdict
+- Done: `docs/replication/results/CP2.4.md` from runs already on the Mac (the author,
+  2026-12-08: no VM runs): CO1.3's 6T G0 at seeds 42–44 (939/967/926 steps) and A1 6T beside
+  CP1.1's four solvers, CP1.3's three `he` runs and CP1.4's LS-H, by `replication_plots`
+  with CP2.4a's counting; threshold crossings on the four axes; our λ ramp against TR-GN's
+  δ ramp. Plan `docs/replication/tasks/CP2.4b.md`.
+- Findings: H4 ruled out as the cause of Fig. 1's plateau (a full-batch epoch is one step in
+  both code bases; every full-batch run leaves the zero level in 0–6 steps, ≤ 8.3 s). G0
+  tracks TR-GN and LS-GN step for step to 1e-3 (21 steps to 1e-2, 41–42 to 1e-3), then
+  falls behind (best 1.17–1.56e-4 against 3.58e-5; f32 against f64 not tested); about 2×
+  their oracle calls a step and 2.7× their seconds a step (7.6 s against 2.8 s). λ from 1 by 2/3 a step (floor
+  1e-8 at steps 54–72) and δ doubling from 0.2 hold the first 2–4 steps short in the same
+  way: H1's mechanism in both forms, a few steps long.
+- CP2.1's 18 runs (theirs at seeds 42–44, default and `he` starts; `runs/vm-cp2-1/runs/`)
+  added after the first review, at the orchestrator's request: plateaus 0–5 steps (≤ 2.5 s)
+  at every seed; G0 to 1e-3 in 41–42 steps against their 36–53; G0's best 3.9× TR-GN's
+  seed mean; the verdict unchanged. Our runs have
+  no initial point (pre-CP0.4b), so our plateau is a lower bound by one step; our memory
+  column is whole-device sampling (CO1.3's caveat).
+- Tests: none (docs only).
+- Checks: `replication_plots` (release) over the 14 runs; the crossing points from
+  `RunDir::curve` by a scratch program, their final oracle counts equal to the table's.
+- Decisions: none new.
+- Review: plan review FAIL → fixed: the seconds claim (the second-order solvers lead from
+  1e-3, not 1e-2); advisories taken (the 1e-3 oracle range with LS-H, TR-GN's step 0 not a
+  boundary stop, 7.6 s a step, the release-step details, G0 seed 42's memory exception, our
+  plateau seconds without the first step). Docs only, so no code-quality review.
+- Existing outputs: not touched (no code).
+- Follow-ups: none.
