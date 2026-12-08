@@ -158,7 +158,10 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `GridOperator`), `layers/spectral_convolution/`
   (SpectralConv, SpectralInit; since library CM1.2 `new_separable` and `with_modes`, modes
   below the stored ones; tests in `tests.rs` since CM1.5e; since CM1.8c
-  `SpectralInit::NeuralopAuto`, 2.0.0's `init_std="auto"`, set by `with_neuralop_defaults`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
+  `SpectralInit::NeuralopAuto`, 2.0.0's `init_std="auto"`, set by `with_neuralop_defaults`;
+  since CM1.7g `BlockPrecision` (`Half`, `Mixed`, f16), `with_precision`, set by `FNOConfig`'s
+  `fno_block_precision`: 2.0.0's half blocks, the FFTs in f32 around f16 rounding, parity
+  `tests/parity_precision.rs` on cuda fixtures from `tools/parity/generate_precision.py`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
   2.0.0's `ChannelMlp`, `SkipKind`/`Skip<R>`, `AdaIn`; `layers/pointwise.rs`, the shared
   `conv1x1`; activations are Burn's `ActivationConfig`, instance and group norm Burn's;
   parity in `tests/parity_block_parts*.rs`; since CM1.3b `norm::{NormKind, Norm}`, the

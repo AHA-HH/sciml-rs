@@ -453,3 +453,131 @@ fn separable_equals_dense_with_diagonal_weights() {
         "separable vs dense: {err:e} of {scale:e}"
     );
 }
+
+// --- block precision, 2.0.0's `fno_block_precision` (library CM1.7g) ---
+
+/// D3's metric: max |a − e| / max |e|.
+fn rel_max_error<const R: usize>(a: Tensor<R>, e: Tensor<R>) -> f64 {
+    let scale = e.clone().abs().max().into_scalar::<f64>();
+    (a - e).abs().max().into_scalar::<f64>() / scale
+}
+
+/// A `precision` layer against the same weights in f32: an f32 output, not equal to f32's
+/// (the option reaches the layer) and within the signed-off 2e-3 (the spike: 4–9e-4).
+fn precision_close_to_f32<const R: usize>(
+    precision: BlockPrecision,
+    modes: &[usize],
+    x_shape: [usize; R],
+    separable: bool,
+) {
+    let device = Device::default();
+    let c = x_shape[1];
+    let full = if separable {
+        SpectralConv::<R>::new_separable(&device, c, modes, SpectralInit::Normal)
+    } else {
+        SpectralConv::<R>::new_with_init(&device, c, c, modes, SpectralInit::Normal)
+    };
+    let low = full.clone().with_precision(Some(precision.clone()));
+    let x = Tensor::<R>::random(x_shape, Distribution::Normal(0.0, 1.0), &device);
+    let a = low.forward(x.clone());
+    assert_eq!(a.dtype(), DType::F32, "{precision:?}: output dtype");
+    let err = rel_max_error(a, full.forward(x));
+    println!("{precision:?} {modes:?} separable {separable}: {err:.2e} from f32");
+    assert!(err > 0.0, "{precision:?}: the option changed nothing");
+    assert!(err <= 2e-3, "{precision:?}: {err:.2e} from f32");
+}
+
+#[test]
+fn half_1d_is_close_to_f32() {
+    precision_close_to_f32::<3>(BlockPrecision::Half, &[16], [2, 8, 64], false);
+}
+
+#[test]
+fn mixed_1d_is_close_to_f32() {
+    precision_close_to_f32::<3>(BlockPrecision::Mixed, &[16], [2, 8, 64], false);
+}
+
+#[test]
+fn half_2d_is_close_to_f32() {
+    precision_close_to_f32::<4>(BlockPrecision::Half, &[4, 5], [2, 4, 16, 16], false);
+}
+
+#[test]
+fn mixed_2d_separable_is_close_to_f32() {
+    precision_close_to_f32::<4>(BlockPrecision::Mixed, &[4, 5], [2, 4, 16, 16], true);
+}
+
+/// On a 256² grid (N = 65,536, above f16's largest finite value) the unnormalised spectrum of
+/// a field with mean 1 would overflow f16; 2.0.0 rounds the spectrum after its forward norm
+/// (÷ N), and so does the layer: finite, and as close to f32 as on a small grid.
+#[test]
+fn precision_spectrum_is_normalised_on_large_grids() {
+    let device = Device::default();
+    let full = SpectralConv::<4>::new_with_init(&device, 4, 4, &[8, 8], SpectralInit::Normal);
+    let x = Tensor::<4>::random([1, 4, 256, 256], Distribution::Normal(1.0, 0.5), &device);
+    let e = full.clone().forward(x.clone());
+    for precision in [BlockPrecision::Half, BlockPrecision::Mixed] {
+        let a = full
+            .clone()
+            .with_precision(Some(precision.clone()))
+            .forward(x.clone());
+        let v = a.clone().into_data().try_to_vec::<f32>().unwrap();
+        assert!(v.iter().all(|v| v.is_finite()), "{precision:?}: not finite");
+        let err = rel_max_error(a, e.clone());
+        assert!(err <= 2e-3, "{precision:?}: {err:.2e} from f32");
+    }
+}
+
+/// The four-product contraction in f16 on values f16 holds exactly: the einsum test's
+/// inputs, its expected products within f16's rounding.
+#[test]
+fn complex_multiplication_in_f16_is_the_direct_product() {
+    let device = Device::default();
+    let t = |v: [[[f32; 2]; 2]; 1]| Tensor::<3>::from_data(v, &device).cast(DType::F16);
+    let (x_re, x_im) = (t([[[1.0, 2.0], [3.0, 4.0]]]), t([[[0.5, 1.5], [2.5, 3.5]]]));
+    let w = |v: [[[f32; 2]; 2]; 2]| Tensor::<3>::from_data(v, &device).cast(DType::F16);
+    let w_re = w([[[1.0, 0.5], [0.5, 1.0]], [[0.5, 1.5], [1.5, 0.5]]]);
+    let w_im = w([[[0.125, 0.25], [0.375, 0.5]], [[0.5, 0.625], [0.75, 0.875]]]);
+    let (re, im) = SpectralConv::<3>::complex_multiplication(x_re, x_im, w_re, w_im);
+    assert_eq!(re.dtype(), DType::F16);
+    let v = |t: Tensor<3>| t.cast(DType::F32).into_data().try_to_vec::<f32>().unwrap();
+    // Every input, product and sum is a multiple of 1/64 below 16: exact in f16.
+    assert_eq!(v(re), [1.1875, 4.4375, 2.9375, 0.1875]);
+    assert_eq!(v(im), [3.375, 9.0, 6.625, 7.75]);
+}
+
+/// A backward through a `half` or `mixed` layer reaches every f32 master weight with a
+/// finite, nonzero f32 gradient.
+#[test]
+fn half_gradients_reach_f32_weights() {
+    gradients_reach_f32_weights(BlockPrecision::Half);
+}
+
+#[test]
+fn mixed_gradients_reach_f32_weights() {
+    gradients_reach_f32_weights(BlockPrecision::Mixed);
+}
+
+fn gradients_reach_f32_weights(precision: BlockPrecision) {
+    let device = Device::default().autodiff();
+    let conv = SpectralConv::<4>::new_with_init(&device, 3, 3, &[3, 3], SpectralInit::Normal)
+        .with_precision(Some(precision));
+    let x =
+        Tensor::<4>::random([2, 3, 8, 8], Distribution::Normal(0.0, 1.0), &device).require_grad();
+    let grads = conv.forward(x.clone()).powf_scalar(2.0).sum().backward();
+    assert!(x.grad(&grads).is_some(), "no input gradient");
+    for (k, (re, im)) in conv.corner_weights().into_iter().enumerate() {
+        for (part, w) in [("re", re), ("im", im)] {
+            let g = w
+                .grad(&grads)
+                .unwrap_or_else(|| panic!("corner {k} {part}: no gradient"));
+            assert_eq!(g.dtype(), DType::F32, "corner {k} {part}: dtype");
+            let v = g.into_data().try_to_vec::<f32>().unwrap();
+            assert!(
+                v.iter().all(|g| g.is_finite()),
+                "corner {k} {part}: not finite"
+            );
+            assert!(v.iter().any(|&g| g != 0.0), "corner {k} {part}: all zero");
+        }
+    }
+}

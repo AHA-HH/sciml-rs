@@ -230,6 +230,19 @@ the last axis's channel first), a linear lift, `relu(conv(x) + w(x))` per layer 
 `FNOConfig::new(vec![4, 4], 1, 1)` and checks D3, so CM1.8's arm A trains the crate's model in
 both libraries.
 
+## Half-precision blocks (CM1.7g)
+
+`generate_precision.py` writes `{spectral_conv1d,fno2d}_{half,mixed}_f32`: 2.0.0's
+`fno_block_precision` `"half"` and `"mixed"`, which torch runs only on cuda, so it runs on the
+GPU VM in `train/`'s environment (the command in `docs/operators/tasks/CM1.7g.md`).
+`spectral_conv1d` is the centred `SpectralConv(4, 4, n_modes=(16,))` on (2, 4, 64);
+`fno2d` is `generate.py`'s (2.0.0's defaults, (2, 1, 32, 32)). Built and drawn on the CPU
+with `generate.py`'s seeds (f32 weights), run on cuda in eval under `no_grad`; `output` is
+cast to f32, and `output_full` is the same model in `"full"` on the same device (2.0.0's own
+half error, for the record). A rerun on cuda must reproduce the output bit for bit
+(asserted); there is no `--check` (cuda is not the machine the other fixtures come from).
+`tests/parity_precision.rs` holds the crate to D3's 2e-3 against them.
+
 ## Training parity (CM1.8)
 
 `train/` is a separate uv project for training on the GPU VM (CM1.8 decision 4): the pins
