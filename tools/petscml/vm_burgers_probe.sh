@@ -26,7 +26,8 @@ export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}
 git -C "$HERE" rev-parse HEAD
 nvidia-smi --query-gpu=name,driver_version,memory.used --format=csv,noheader
 sets=()
-for kv in ${SET:-}; do sets+=(--set "$kv"); done
+read -ra kvs <<< "${SET:-}"  # split on spaces, no globbing
+for kv in ${kvs[@]+"${kvs[@]}"}; do sets+=(--set "$kv"); done
 status=0
 for solver in ${SOLVERS:-tr-gn ls-gn l-bfgs ref}; do
   echo "== $solver"

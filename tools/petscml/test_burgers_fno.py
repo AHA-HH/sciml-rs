@@ -312,6 +312,25 @@ def test_tr_step_refuses_a_mismatch():
         bf.tr_step([], solves=0, cg=CG)
 
 
+def test_trial_log_reads_each_steps_trials_as_petsc_appends_them(tmp_path):
+    class Ksp:  # petsc4py's setMonitor: the callback gets (ksp, it, rnorm) per iteration
+        def setMonitor(self, f):
+            self.monitor = f
+
+    log, ksp = bf.TrialLog(tmp_path), Ksp()
+    assert log.petsc_args == ['-info', f'{tmp_path / "petsc_info.log"}:snes']
+    lines = TR_LOG.splitlines(keepends=True)
+    log.path.write_text(''.join(lines[:4]))  # PETSc opened it; step 0: one Cauchy trial
+    log.attach(ksp)
+    assert log.step(CG) == {'delta': 0.2, 'rho': -0.5, 'backtracks': 0, 'cg_stop': 'cauchy'}
+    with open(log.path, 'a') as f:  # step 1: the KSP trial, a 4-iteration solve
+        f.writelines(lines[4:])
+    for it in range(5):
+        ksp.monitor(ksp, it, 1.0)
+    assert log.step(CG) == {'delta': 0.05, 'rho': 0.8, 'backtracks': 0, **CG}
+    log.close()
+
+
 def test_set_overrides_pascs_options():
     pasc = {'snes_type': 'newtontr', 'snes_tr_delta0': 0.2, 'snes_tr_deltaM': 10}
     args = bf.parse_args(
@@ -330,9 +349,16 @@ def test_set_overrides_pascs_options():
     assert bf.run_name(plain, 7) == 'burgers_petscml_tr-gn_seed42_7'
     he = bf.parse_args(['--solver', 'ls-h', '--init', 'he', '--data', 'd', '--runs', 'r'])
     assert bf.run_name(he, 7) == 'burgers_petscml_ls-h_he_seed42_7'
-    for bad in (['--solver', 'ref', '--set', 'a=1'], ['--solver', 'tr-gn', '--set', 'a']):
+    bad_sets = (
+        ['ref', 'a=1'],
+        ['tr-gn', 'a'],
+        ['tr-gn', '=1'],
+        ['tr-gn', 'a=x/y'],
+        ['tr-gn', 'a=1:2'],
+    )
+    for solver, kv in bad_sets:
         with pytest.raises(SystemExit):
-            bf.parse_args([*bad, '--data', 'd', '--runs', 'r'])
+            bf.parse_args(['--solver', solver, '--set', kv, '--data', 'd', '--runs', 'r'])
 
 
 def _read_csv(path):
@@ -352,6 +378,7 @@ def _fake_run(
 ):
     """A run through `Monitor` with made-up solver values: what the PETSc monitor feeds it;
     `stopped`, killed after its last step (no `finish`)."""
+    (root / name).mkdir(parents=True)
     writer = bf.RunWriter(root / name, config or {'solver': 'fake'})
     t = iter(float(k) for k in range(1000))
     evals = iter(

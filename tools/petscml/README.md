@@ -118,7 +118,7 @@ and keeps PETSc's trial log, `petsc_info.log.0`, in its run directory: every tri
 rejected, prints its ρ and radius δ (`tr.c`). Each `steps.csv` row then has the accepted trial's
 `delta` (six significant digits) and `rho`, and `backtracks`, the rejected trials before it.
 Its CG columns are the accepted trial's solve, or empty with `cg_stop` `cauchy` when that trial
-took the Cauchy point (no KSP solve); a KSP monitor counts the solves to check the log.
+took the Cauchy point without a KSP solve; a KSP monitor counts the solves to check the log.
 
 Seconds per step are `costs.json`'s `seconds_per_step` (the mean over steps after the first,
 which includes JIT compilation). For `tr-gn`, `ls-gn` and `ls-h` a step's time also

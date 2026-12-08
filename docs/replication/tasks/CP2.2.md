@@ -73,8 +73,8 @@ change. `cg_stop` already names the reason, so negative-curvature stops
     solvers (refused for `ref`); `train_cfg.json` records the merged options and the
     overrides; the run directory is named with them
     (`burgers_petscml_tr-gn_snes_tr_delta0-2_seed42_…`). Without `--set` nothing changes.
-  - `tr_trials(lines)` (the trial log's parser) and `tr_step(trials, solves, cg)` (the
-    row's TR and CG values); the KSP monitor counting solves; `-info` for `tr-gn` only.
+  - `tr_trials(lines)` (the trial log's parser), `tr_step(trials, solves, cg)` (the
+    row's TR and CG values) and `TrialLog` (the `-info` file, the KSP monitor counting solves, for `tr-gn` only).
   - The run directory is made before PETSc starts (the trial log opens at
     `PetscInitialize`); `RunWriter` accepts it existing.
 - `tools/petscml/vm_burgers_probe.sh`: `SET` (space-separated `KEY=VALUE`s, passed as

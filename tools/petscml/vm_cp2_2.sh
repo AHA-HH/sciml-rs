@@ -10,9 +10,9 @@
 #    initial scaling scalar and none; about 2.3 h.
 # Ends "ALL DONE"; exit 1 if any run failed (the others still ran).
 set -uo pipefail
-QUEUE=${1:?usage: vm_cp2_2.sh smoke|a|b <burgers_data_R10.mat> <runs dir>}
-DATA=${2:?usage: vm_cp2_2.sh smoke|a|b <burgers_data_R10.mat> <runs dir>}
-RUNS=${3:?usage: vm_cp2_2.sh smoke|a|b <burgers_data_R10.mat> <runs dir>}
+usage='usage: vm_cp2_2.sh smoke|a|b <burgers_data_R10.mat> <runs dir>'
+[ $# -eq 3 ] || { echo "$usage" >&2; exit 2; }
+QUEUE=$1 DATA=$2 RUNS=$3
 PROBE="$(cd "$(dirname "$0")" && pwd)/vm_burgers_probe.sh"
 status=0
 
