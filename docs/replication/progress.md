@@ -529,6 +529,43 @@ template:
   results: the stall does not occur from Fig. 1-like starts); L-BFGS's curvature pairs (a
   ctypes call to `MatLMVMGetUpdateCount`, only if a later verdict needs them).
 
+## 2026-12-08: CP2.6 Tidy `runs/` (the recorded follow-ups)
+- Done: added to P2 by the author 2026-12-08 and done the same day (plan
+  `docs/replication/tasks/CP2.6.md`). CP1.5's F1–F3: `csv::read_columns<T, N>` returns
+  `[Option<T>; N]` rows that callers destructure, `read_required_columns`, `bad_row` the one
+  line-numbered error and `invalid_data` the one `InvalidData`; `runs/mod.rs` split by
+  concern (937 → 645 lines: `model.rs` new, the rest into `csv`, `gn_steps`, `lbfgs_steps`,
+  `costs`, `checkpoint`). CP2.4a's F1: the pass costs named once in
+  `optim/gauss_newton/step.rs`, and `ObjectiveEvaluations` / `StepPasses` there, which own
+  CG's product count and the warm start, so `curve.rs` holds neither; `step.rs`' tests in
+  `step/tests.rs`. CP2.4a's F3: `gn_steps::read_rows`, typed rows read once.
+- Tests: `objective_evaluations_counts_the_steps_phi_evaluations` (real steps: Hutchinson,
+  the adjoint check on and off, warm starts, rejected steps; an `ObjectiveEvaluations` fed
+  the reports alone equals the Φ evaluations counted in `select`, and its warm start the
+  optimiser's), `objective_evaluations_keeps_the_warm_start_through_zero_rhs`,
+  `read_required_columns_refuses_empty_fields`, `read_rows` in the writer's round trip. The
+  existing `runs/` tests unchanged (bodies byte for byte; `mod.rs`' test imports and the
+  `read_columns` test's call shape only).
+- Checks: ran `cargo fmt -- --check`, `cargo clippy --no-deps -- -D warnings`, `--examples`,
+  `--all-targets`, `--features datagen --all-targets`, `cargo doc --no-deps`, `cargo test`,
+  `cargo test --features datagen` (results in the PR); `replication_plots` on each of the
+  105 run directories of the main checkout with `gn_steps.csv` or `steps.csv`, `main`
+  (`1e9afd4`) against the branch in separate target directories: tables and logs
+  identical; `fno_bit_identity` dumps `cmp` equal (4 of 4). Not run: Metal (not
+  backend-sensitive). No recorded run has a `ZeroRhs` row, so that branch is covered by
+  the unit tests only.
+- Decisions: none.
+- Review: plan review PASS (advisories: the error-text list completed in the plan, a warm
+  assertion added); code quality round 1 BLOCKED (`step.rs` past 1,000 lines → tests to
+  `step/tests.rs`; F1, F2, F3, F5, F6 fixed), round 2 APPROVE (nits N1, N3 fixed). Reports
+  `docs/code-quality/thermo-nuclear-review-2026-12-08-replication-cp2-6{,-r2}.md`
+  (git-ignored).
+- Existing outputs: unchanged bit for bit (the dumps, the 105 tables). Error texts kept but
+  for `gn_steps.csv` rows our writer never writes (listed in the plan).
+- Follow-ups: `CgStop: FromStr` in `cg.rs` with a round-trip test (F4; CP2.6's roadmap
+  line); `runs/mod.rs`' tests to `runs/tests.rs` beside the methods they test (left so the
+  unedited tests show no behaviour change; a note, not a task).
+
 ## 2026-12-08: CP4.3 Navier–Stokes in Rust: data and model
 - Done: `NavierStokesConfig` and `load_navier_stokes` (`data/loaders/navier_stokes.rs`),
   Li et al.'s `fourier_3d.py` split of `u` `[N, 64, 64, 50]` (train from the start, test
