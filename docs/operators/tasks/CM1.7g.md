@@ -30,9 +30,13 @@ and `fno_bit_identity`'s dumps equal `main`'s.
   - `Half`: the input rounded to f16 and back (2.0.0's `x.half()`), the forward FFT in the
     input's float dtype (f32: Burn's GPU FFTs take no half, question 5), the spectrum cast
     to f16; `Mixed`: the FFT in f32, the spectrum cast to f16;
+  - the spectrum divided by N (the input's spatial product) before the f16 cast and
+    multiplied by N after the cast back: 2.0.0 rounds after `fft_norm="forward"`, and
+    CONVENTIONS §4's unnormalised spectrum overflows f16 from N = 2^16 (the plan review's
+    blocker, added 2026-12-08);
   - the weights cast to f16 (f32 master weights; autodiff through `cast`), the contraction
-    in f16 by the direct four-product form, as 2.0.0's `einsum_complexhalf` (the f32 path
-    keeps Gauss's three-product form, bit for bit);
+    in f16 by the direct four-product form, as 2.0.0's `einsum_complexhalf`, chosen by the
+    operands' dtype (the f32 path keeps Gauss's three-product form, bit for bit);
   - the output spectrum's zeros created in the spectrum's dtype, `(&device, dtype)`: f32 on
     today's path, the same zeros;
   - the inverse in f32 on the f16 spectrum, its output rounded to f16 and cast back to the
@@ -104,8 +108,25 @@ into this branch, then remove the worktree (`git -C ~/sciml-rs worktree remove -
 - 2D effect: none (no 2D run sets the option).
 
 ## Pending runs
-The fixture run above (not started; waits for the orchestrator and the author's go).
+None. The fixture run finished 2026-12-08 at `c571922` (the orchestrator, at the author's
+go; A100 GPU 1, torch 2.9.0+cu128, exit 0; log in the main checkout's
+`runs/vm-cm1-7g/cm1-7g.log`): 2.0.0's own error from its f32, `spectral_conv1d` half
+8.26e-4, mixed 8.33e-4; `fno2d` half 4.46e-5, mixed 4.76e-5. The VM worktree is removed.
+
+## Results (2026-12-08, M2 Pro)
+`tests/parity_precision.rs`, D3's metric against 2.0.0's cuda output (bound 2e-3):
+
+| fixture | Flex | Metal | 2.0.0's own from its f32 |
+|---|---|---|---|
+| `spectral_conv1d_half` | 9.6e-4 | 7.2e-4 | 8.3e-4 |
+| `spectral_conv1d_mixed` | 7.2e-4 | 6.6e-4 | 8.3e-4 |
+| `fno2d_half` | 5.7e-5 | 5.3e-5 | 4.5e-5 |
+| `fno2d_mixed` | 3.8e-5 | 2.9e-5 | 4.8e-5 |
+
+The crate's half blocks are as far from 2.0.0's as 2.0.0's are from its own f32.
 
 ## Open questions
-None at planning: every choice above is CM1.7e's signed-off plan, except the four-product
-contraction in half, which follows 2.0.0's arithmetic and leaves the f32 path untouched.
+1. **Tighten the FNO's bound?** Signed off 2026-12-07: ≤ 2e-3 for the whole FNO,
+   "tightened later if the VM fixtures show it can be". They show 5.7e-5 (Flex) and
+   5.3e-5 (Metal). Recommended: 2e-4 for the FNO (3.5× the worst measured), the layer
+   kept at 2e-3. Or keep 2e-3.

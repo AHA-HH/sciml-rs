@@ -1272,3 +1272,35 @@ template:
 - FNO: not touched.
 - Matrix: the mixed-precision row notes the spike (still missing).
 - Follow-ups: the roadmap's CM1.7g and CM1.7h (question 2).
+
+## 2026-12-08: CM1.7g `fno_block_precision` (`half`, `mixed`)
+- Done: `BlockPrecision::{Half, Mixed}` (f16) on the spectral layer
+  (`SpectralConv::with_precision`, a `#[module(skip)]` field) and
+  `FNOConfig::fno_block_precision`, 2.0.0's half blocks: the FFTs in f32 around f16
+  rounding (`half` rounds the input, both modes the spectrum after 2.0.0's forward norm,
+  ÷ N, and the inverse's output), the contraction in f16 by 2.0.0's four real products,
+  f32 master weights and output; the output spectrum's zeros in the spectrum's dtype.
+  Fixtures `tools/parity/generate_precision.py`, run on the VM (A100, `c571922`, by the
+  orchestrator at the author's go).
+- Tests: `tests/parity_precision.rs` against 2.0.0's cuda output, bound 2e-3: layer 9.6e-4 /
+  7.2e-4, FNO 5.7e-5 / 3.8e-5 (`half` / `mixed`, Flex); Metal 7.2e-4 / 6.6e-4, 5.3e-5 /
+  2.9e-5; 2.0.0's own from its f32 8.3e-4 and 4.5–4.8e-5. Unit: each mode within 2e-3 of
+  f32 and not equal to it (1D, 2D, separable), finite on a 256² grid, the f16 product
+  exact on representable values, f32 gradients for every weight in both modes, the FNO
+  option reaching its layers.
+- Checks: ran fmt, clippy (default, `--examples`, `--all-targets`, datagen
+  `--all-targets`), `cargo test` and `cargo test --features datagen` (38 binaries each, all
+  ok), `cargo doc`; `--features metal`: `parity_precision`, the spectral and FNO unit tests,
+  `gpu_parity`, `parity_spectral_conv`, `parity_fno`; passed.
+- Decisions: none new; question 1 of the PR (tighten the FNO's bound to 2e-4) for sign-off.
+- Review: plan review FAIL on the f16 spectrum overflowing from N = 2^16 (unnormalised,
+  CONVENTIONS §4; 2.0.0 rounds after its ÷ N): fixed by the forward norm on the f16 path
+  and a 256² test; re-review PASS. Code quality APPROVE with findings: 1 (one spectrum
+  dtype in `forward_to`), 2 (the contraction's form from its dtype), 5–6 (the parity test
+  through `rel_max_error`, `CONV1D`'s channels) fixed; 3–4 (the fixture script's sidecar
+  versions, `fno2d`'s kwargs from `generate.py`) a sentence in CM1.7h, whose VM step
+  reruns the script.
+- FNO: unchanged bit for bit: `fno_bit_identity`'s four dumps `cmp` equal to `main`'s
+  (separate target dirs), after the review's refactor and after the fix.
+- Matrix: `FNO`, `SpectralConv`, `einsum_complexhalf`, `FNOBlocks`, mixed precision.
+- Follow-ups: CM1.7h's sentence (findings 3–4).
