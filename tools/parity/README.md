@@ -243,6 +243,22 @@ half error, for the record). A rerun on cuda must reproduce the output bit for b
 (asserted); there is no `--check` (cuda is not the machine the other fixtures come from).
 `tests/parity_precision.rs` holds the crate to D3's 2e-3 (the layer) and 2e-4 (the whole FNO) against them.
 
+## Factorised spectral weights (CM2.1a)
+
+`generate_factorized.py` (`uv run python generate_factorized.py`, on the Mac's CPU) writes
+`factorized_*_{f32,f64}`: 2.0.0's centred `SpectralConv` with `factorization` Tucker, CP or
+TT (tltorch's factorised tensors), defaults otherwise (bias on), with `generate.py`'s seeds:
+`SpectralConv(3, 4, n_modes=(8, 6))` at rank 0.5 on (2, 3, 24, 21) under
+`implementation="factorized"` and `"reconstructed"` (the same weights), Tucker with
+`n_modes=(7, 6)`, Tucker in 3D (`SpectralConv(2, 3, n_modes=(6, 4, 4))` on (2, 2, 12, 10,
+9)), and CP with `n_modes=(6, 6)` under `max_n_modes=(10, 8)`. Each holds `input`, `output`,
+`probe` (seed 2), every parameter, and `grad.<name>`, the gradient of `Σ probe · output`
+(complex as `view_as_real`, the derivatives along each part), the forward in train mode (the
+layer has no dropout or norm). P ≤ 992, files ≤ 149 kB. `factorized_ranks_f64.npz` holds
+tensorly's Tucker, CP and TT ranks for a table of 36 shapes and fractions (`<i>.shape`,
+`<i>.rank`, `<i>.tucker`, `<i>.cp`, `<i>.tt`). There is no `--check`. `tests/parity_factorized.rs` holds the crate to D3 against them (f32; the f64
+binary `#[ignore]`d as `parity_spectral_conv_f64`).
+
 ## Training parity (CM1.8)
 
 `train/` is a separate uv project for training on the GPU VM (CM1.8 decision 4): the pins
