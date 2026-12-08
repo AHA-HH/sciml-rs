@@ -451,7 +451,9 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     `fno2d`'s kwargs from `generate.py`'s `CONFIGS` (CM1.7g's code-quality findings 3–4). *Done when:* a run trains, its
     per-epoch losses within a measured tolerance of f32's, the default unchanged bit for
     bit; one Poisson epoch timed on cuda, f32 against mixed. *Needs:* CM1.7g. *Machines:*
-    the VM.
+    the VM. Plan `docs/operators/tasks/CM1.7h.md` (2026-12-08). Not offered, follow-ups
+    if needed: batch norm under mixed precision (rejected: its running statistics are buffers
+    the f16 copy cannot cast), a dynamic loss scaler (signed off for later), bf16.
 - [x] **CM1.8 Training parity on the 2D Poisson baseline.** The protocol of proposal §5,
   2.0.0 configured to this crate's FNO and at its own defaults. *Needs:* CM1.5, D7.
   2.0.0's AdamW here keeps a complex weight's second moment per part (CM1.7a, signed off
