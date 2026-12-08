@@ -238,7 +238,7 @@ $PY tools/parity/train/summarise.py --dmon ~/sciml-rs/logs/cm1-8b-dmon.log \
 
 **Files to return** (to this checkout, by `scp` from `cricket`):
 - `~/sciml-rs/logs/cm1-8b-table.md` (the report's table), `cm1-8b.log`, `cm1-8b-score.log`,
-  `cm1-8b-dmon.log`;
+  `cm1-8b-dmon.log`, `cm1-8b-apps.log`;
 - from each of the 12 run directories, `runs/poisson_fno_n129_s64_p0_*/` and
   `runs/neuralop_{a,b}_s{42,43,44}/`: `metrics.csv`, `costs.json`, `errors.json`, and
   `config.json` (2.0.0) or `model_cfg.json`, `train_cfg.json`, `data_cfg.json` (crate);
@@ -342,8 +342,8 @@ From about 11:17 (VM time) another user's job shares both GPUs (11.9 GB and 34 %
 GPU 1 at 11:46, beside crate arm A seed 44; its epoch time unchanged at 6.05 s). `dmon -i 1`
 reports the whole GPU, so for the runs from then on: memory from a process-level figure
 (2.0.0: `torch.cuda.max_memory_allocated` in `costs.json`; the crate has none in its run
-directory, so per-process `nvidia-smi --query-compute-apps` samples if the author allows
-them, else its dmon peak minus the other job's level, marked), dmon only for runs with GPU 1
+directory, so per-process `nvidia-smi --query-compute-apps` samples every 5 s (the author's go,
+the tmux session `cm1-8b-apps`, `~/sciml-rs/logs/cm1-8b-apps.log`, from its start on), before it its dmon peak minus the other job's level, marked), dmon only for runs with GPU 1
 to themselves; the report flags every overlapping run, beside its s/epoch too (the dmon
 log's memory jump and the queue's `nvidia-smi` snapshots decide which).
 VM worktree `~/sciml-rs-wt/cm1-8b`, tmux sessions `cm1-8b` (the queue) and `cm1-8b-dmon`,
