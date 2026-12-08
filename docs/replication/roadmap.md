@@ -296,7 +296,7 @@ only P3 can answer, listed (or none, and P3 closes empty).
     pass counts; the fixture test updated. *Done when:* the fixture tests updated and
     passing, the derivation checked against CG's iterate selection on every recorded
     `gn_steps.csv` on the Mac, CO1.3's G0 runs' new oracle counts recorded; no other output
-    changed (`fno_bit_identity`, CP0.3's table other than G0's oracle column). An L-BFGS run
+    changed (`fno_bit_identity`, CP0.3's table other than the oracle column of our Gauss–Newton rows). An L-BFGS run
     of ours, if one is set beside theirs, needs its oracle count defined in `RunDir::curve`
     first (CP0.3 refuses them). *Needs:* CP0.3. *Machines:* the Mac.
   - [ ] **CP2.4b The comparison and H4's verdict.** Our G0 (CO1.3) re-plotted with theirs

@@ -96,9 +96,9 @@ struct SharedTrainConfig {
 /// bookkeeping (gradient (1, 1), Hutchinson probe (1, 1), CG product (3, 1), objective
 /// evaluation (1, 0), adjoint check (3, 1) forward and backward passes) as s = forward −
 /// backward − 2 (k + adjoint check), k the CG products: `cg_iterations`, + 1 for the warm
-/// start's residual on every step but step 0 when neither it nor the step before stopped on
-/// `ZeroRhs`, + 1 on a `NegativeCurvature` stop (its last product is not an iteration). A
-/// new pass kind in the step changes this rule.
+/// start's residual (on every step after one since step 0 that did not stop on `ZeroRhs`,
+/// itself not stopping on `ZeroRhs`), + 1 on a `NegativeCurvature` stop (its last product
+/// is not an iteration). A new pass kind in the step changes this rule.
 /// The loss is 2 Φ after the epoch's last Gauss–Newton step (eq. 6 when μ = 0; Φ includes
 /// ½μ‖θ‖² otherwise); Adam epochs have none, since our `metrics.csv` holds the MSE.
 /// Adam epochs share `costs.json`'s `optimisation_steps` left after the Gauss–Newton steps
@@ -278,11 +278,26 @@ impl RunDir {
                 let backward = required(row[2], "backward_passes", &gn_path)?;
                 let forward = required(row[3], "forward_passes", &gn_path)?;
                 let checked = one(row[4].is_some());
-                let stop = stop[0].as_deref().unwrap_or_default();
+                // `CgStop`'s names as the writer prints them (`{:?}`)
+                let stop = match stop[0].as_deref() {
+                    Some(
+                        s @ ("Converged" | "Progress" | "MaxIters" | "NegativeCurvature"
+                        | "ZeroRhs"),
+                    ) => s,
+                    other => {
+                        return Err(invalid(format!(
+                            "{}: step {step}: cg_stop {other:?} is not a CgStop",
+                            gn_path.display()
+                        )));
+                    }
+                };
+                if step == 0.0 {
+                    warm = false; // a fresh optimiser (a hybrid run's first Gauss–Newton step)
+                }
                 // CG's products: its iterations, r₀ = b − A x₀ for a warm start (none when CG
                 // returns at once on ZeroRhs), a negative-curvature stop's last product
                 let products = required(row[5], "cg_iterations", &gn_path)?
-                    + one(warm && step > 0.0 && stop != "ZeroRhs")
+                    + one(warm && stop != "ZeroRhs")
                     + one(stop == "NegativeCurvature");
                 let evaluations = forward - backward - 2.0 * (products + checked);
                 if evaluations < 0.0 {
@@ -291,7 +306,8 @@ impl RunDir {
                         gn_path.display()
                     )));
                 }
-                warm = stop != "ZeroRhs";
+                // the optimiser keeps its warm start through a ZeroRhs step
+                warm |= stop != "ZeroRhs";
                 gn.entry(epoch_of(row[0], &gn_path)?).or_default().push((
                     2.0 * (backward - checked) + evaluations,
                     2.0 * required(row[6], "phi_after", &gn_path)?,
@@ -367,6 +383,8 @@ impl RunDir {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::neural_operators::optim::gauss_newton::{CgStop, GnStep};
+    use crate::neural_operators::runs::{EpochMetrics, GnStepRecord};
 
     fn fixture(name: &str) -> RunCurve {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -478,55 +496,70 @@ mod tests {
         assert_eq!(c.peak_gpu_memory.as_deref(), Some("300 MiB"));
     }
 
-    /// Our run with `gn_steps.csv` rows (after the header) and one epoch per step, read in a
-    /// scratch directory.
-    fn read_ours_with_gn_steps(tag: &str, rows: &[&str]) -> Result<RunCurve, String> {
-        let header = std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("tests/fixtures/replication/ours_gn")
-                .join(GN_STEPS_CSV),
-        )
-        .unwrap();
-        let header = header.lines().next().unwrap();
+    /// A scratch run of ours, one epoch per Gauss–Newton step, written by the run's own
+    /// writers; `edit` may then change `gn_steps.csv`'s text before it is read.
+    fn read_ours_with_gn_steps(
+        tag: &str,
+        steps: &[GnStep],
+        edit: impl FnOnce(String) -> String,
+    ) -> Result<RunCurve, String> {
         let dir = std::env::temp_dir().join(format!("sciml_rs_ours_{tag}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
-            dir.join(GN_STEPS_CSV),
-            format!("{header}\n{}\n", rows.join("\n")),
-        )
-        .unwrap();
-        let metrics: String = (0..rows.len())
-            .map(|e| format!("{e},0.1,0.5,0.5,0.1,1.0\n"))
-            .collect();
-        std::fs::write(
-            dir.join(METRICS_CSV),
-            format!("epoch,train_mse,train_l2,test_l2,current_lr,epoch_time_s\n{metrics}"),
-        )
-        .unwrap();
-        let curve = RunDir::open(&dir).unwrap().curve();
+        let run = RunDir::open(&dir).unwrap();
+        for (epoch, step) in steps.iter().enumerate() {
+            let record = GnStepRecord {
+                epoch,
+                step: step.clone(),
+                wall_time_s: 1.0,
+            };
+            run.append_gn_step(&record).unwrap();
+            run.append_metrics(&EpochMetrics {
+                epoch,
+                train_mse: 0.1,
+                train_l2: 0.5,
+                test_l2: 0.5,
+                current_lr: 0.1,
+                epoch_time_s: Some(1.0),
+            })
+            .unwrap();
+        }
+        let path = dir.join(GN_STEPS_CSV);
+        std::fs::write(&path, edit(std::fs::read_to_string(&path).unwrap())).unwrap();
+        let curve = run.curve();
         let _ = std::fs::remove_dir_all(&dir);
         curve.map_err(|e| e.to_string())
     }
 
-    /// A `gn_steps.csv` row: what the count reads, the rest fixed.
-    fn gn_row(
-        step: usize,
+    /// A Gauss–Newton step with what the count reads; the rest fixed.
+    fn gn_step(
+        step: u64,
         accepted_iteration: Option<usize>,
-        cg: (usize, &str),
+        cg: (usize, CgStop),
         adjoint: bool,
         passes: (usize, usize),
-    ) -> String {
-        let accepted = accepted_iteration.map_or(String::new(), |i| i.to_string());
-        format!(
-            "{step},{step},0.5,0.4,1,1,-0.1,-0.1,1,1,1,{},{accepted},{},0.1,{},0.1,2,{},{},{},1",
-            accepted_iteration.is_some(),
-            cg.0,
-            cg.1,
-            if adjoint { "0.001" } else { "" },
-            passes.0,
-            passes.1,
-        )
+    ) -> GnStep {
+        GnStep {
+            step,
+            phi_before: 0.5,
+            phi_after: 0.4,
+            grad_norm: 1.0,
+            step_norm: 1.0,
+            predicted_reduction: -0.1,
+            actual_reduction: -0.1,
+            rho: 1.0,
+            lambda: 1.0,
+            lambda_next: 1.0,
+            accepted: accepted_iteration.is_some(),
+            accepted_iteration,
+            cg_iterations: cg.0,
+            cg_rel_residual: 0.1,
+            cg_stop: cg.1,
+            ritz: Some((0.1, 2.0)),
+            adjoint_error: adjoint.then_some(1e-3),
+            forward_passes: passes.0,
+            backward_passes: passes.1,
+        }
     }
 
     // replication CP2.4a: objective evaluations s = forward − backward − 2 k − 2 a, k the
@@ -535,29 +568,52 @@ mod tests {
     // last, from the last back to the accepted one)
     #[test]
     fn objective_evaluations_are_recovered_from_the_passes() {
-        let rows = [
+        use CgStop::{Converged, NegativeCurvature};
+        let steps = [
             // step 0, no warm start: 2 products, the last iterate accepted, s = 1;
             // passes (1 + 3 · 2 + 1, 1 + 2); oracle calls 2 · 3 + 1
-            gn_row(0, Some(2), (2, "Converged"), false, (8, 3)),
+            gn_step(0, Some(2), (2, Converged), false, (8, 3)),
             // warm start, negative curvature after 2 iterations (4 products), rejected: both
             // kept iterates (1, 2) evaluated, s = 2; passes (1 + 12 + 2, 1 + 4); 2 · 5 + 2
-            gn_row(1, None, (2, "NegativeCurvature"), false, (15, 5)),
+            gn_step(1, None, (2, NegativeCurvature), false, (15, 5)),
             // warm start, 1 iteration (2 products), 4 Hutchinson probes, the adjoint check:
             // passes (1 + 6 + 1 + 4 + 3, 1 + 2 + 4 + 1); 2 · (8 − 1) + 1
-            gn_row(2, Some(1), (1, "Converged"), true, (15, 8)),
+            gn_step(2, Some(1), (1, Converged), true, (15, 8)),
         ];
-        let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
-        let c = read_ours_with_gn_steps("evals", &rows).unwrap();
+        let c = read_ours_with_gn_steps("evals", &steps, |text| text).unwrap();
         let oracle: Vec<f64> = c.points.iter().map(|p| p.oracle_calls).collect();
         assert_eq!(oracle, [7.0, 19.0, 34.0]);
 
+        // a ZeroRhs step (the gradient only, no iterate) keeps the earlier warm start: the
+        // next step's 1 iteration is 2 products, passes (1 + 6 + 1, 1 + 2), 2 · 3 + 1
+        let zero = [
+            steps[0].clone(),
+            gn_step(1, None, (0, CgStop::ZeroRhs), false, (1, 1)),
+            gn_step(2, Some(1), (1, Converged), false, (8, 3)),
+        ];
+        let c = read_ours_with_gn_steps("zero", &zero, |text| text).unwrap();
+        let oracle: Vec<f64> = c.points.iter().map(|p| p.oracle_calls).collect();
+        assert_eq!(oracle, [7.0, 9.0, 16.0]);
+
+        // a step 0 after other rows (a fresh optimiser) has no warm start
+        let restart = [steps[0].clone(), steps[0].clone()];
+        let c = read_ours_with_gn_steps("restart", &restart, |text| text).unwrap();
+        assert_eq!(c.points[1].oracle_calls, 14.0);
+
         // fewer forward passes than the products need: a row the rule cannot explain
-        let bad = gn_row(0, Some(2), (2, "Converged"), false, (6, 3));
-        let err = read_ours_with_gn_steps("bad", &[&bad]).unwrap_err();
+        let bad = [gn_step(0, Some(2), (2, Converged), false, (6, 3))];
+        let err = read_ours_with_gn_steps("bad", &bad, |text| text).unwrap_err();
         assert!(
             err.ends_with("step 0: forward passes below the rule's"),
             "{err}"
         );
+
+        // a cg_stop the writer never prints, or none
+        for (tag, to) in [("unknown", "Bogus"), ("empty", "")] {
+            let err = read_ours_with_gn_steps(tag, &steps[..1], |t| t.replace("Converged", to))
+                .unwrap_err();
+            assert!(err.ends_with("is not a CgStop"), "{err}");
+        }
     }
 
     // 7 steps over 3 epochs: ⌊7k/3⌋ = 2, 4, 7; 2 oracle calls an epoch; no loss

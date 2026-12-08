@@ -12,8 +12,8 @@ added to CO1.3's count, as signed off 2026-12-03 on CP0.3's PR.
 ## Acceptance (roadmap *Done when*, verbatim)
 "the fixture tests updated and passing, the derivation checked against CG's iterate
 selection on every recorded `gn_steps.csv` on the Mac, CO1.3's G0 runs' new oracle counts
-recorded; no other output changed (`fno_bit_identity`, CP0.3's table other than G0's oracle
-column)."
+recorded; no other output changed (`fno_bit_identity`, CP0.3's table other than the oracle
+column of our Gauss–Newton rows)."
 
 ## Read first
 `src/neural_operators/runs/curve.rs` (`our_curve`); `optim/gauss_newton/step.rs`
@@ -36,8 +36,9 @@ are (forward, backward):
 
 So forward − backward = 2 (k + a) + s, with k the CG products, a = 1 if `adjoint_error` is
 set, s the objective evaluations. k = `cg_iterations` + 1 for the warm start's r₀ = b − A x₀
-(every step but step 0, since the optimiser keeps x₀ from the previous step unless its CG
-stopped on `ZeroRhs`; checkpointed, so a resume keeps it) + 1 if CG stopped on
+(every step after the first since step 0 whose CG did not stop on `ZeroRhs`, unless this
+step's CG stops on `ZeroRhs` before any product: the optimiser sets x₀ after each step not
+stopped on `ZeroRhs` and never clears it; checkpointed, so a resume keeps it) + 1 if CG stopped on
 `NegativeCurvature` (that iteration's product is not counted in `cg_iterations`). Hence
 
   s = forward − backward − 2 (cg_iterations + warm + negative_curvature + adjoint).
