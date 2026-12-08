@@ -33,7 +33,7 @@ impl NavierStokesFiles {
     /// 1,200 trajectories, the field `u` `[1200, 64, 64, 50]` only (sha256 `8a2d4f1e…fa51`).
     pub const V1E3_N1200: &'static str = "ns_V1e-3_N1200_T50.mat";
     /// 5,000 trajectories, the file PETScML's replication proposal names (§2.1; `a`, `u`
-    /// `[5000, 64, 64, 50]`, `t`).
+    /// `[5000, 64, 64, 50]`, `t`); likely MAT v7.3, which `MatFileReader` does not read yet.
     pub const V1E3_N5000: &'static str = "NavierStokes_V1e-3_N5000_T50.mat";
 }
 

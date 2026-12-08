@@ -66,7 +66,8 @@ MATLAB 5.0): one field `u`, `[1200, 64, 64, 50]`, single. The proposal names
 PETScML used is open, and because the test set is the file's last 200 samples, the two
 files give different test sets (and the same train set only if the first 1,000 samples
 agree, which nobody has checked). The loader reads only `u`, as `fourier_3d.py`, so it takes
-either file; the catalogue names both; the data config records the file name, so a run says
+either file's layout (but see open question 2: the N5000 file is likely MAT v7.3, which our
+reader does not read); the catalogue names both; the data config records the file name, so a run says
 which test set it scored. **Tests and the smoke run use the N1200 file** (the one on the
 Mac); CP4.1 downloads the N5000 file and records its hash.
 
@@ -122,7 +123,7 @@ Mac); CP4.1 downloads the N5000 file and records its hash.
    point against NumPy's `mean(0)` and `std(0, ddof=1)` to 1e-12 relative.
 3. `tests/navier_stokes_fno.rs`: the configuration's `num_params()` is 6,558,377, asserted
    as 6,558,537 − 4 · 2 · 20 (the unused batch norms), as signed off (question 1); a
-   forward on `[1, 64, 64, 40, 10]` gives `[1, 64, 64, 40, 1]` (the padding crops back).
+   forward on `[1, 16, 16, 40, 10]` gives `[1, 16, 16, 40, 1]` (16 × 16 to keep the test cheap; time, the padded axis, at its 40) (the padding crops back).
 4. Constraint 1: `tests/fno_bit_identity.rs` on a `main` worktree and on the branch, each
    with its own target dir, the dumps `cmp`'d.
 
@@ -174,3 +175,12 @@ None. The smoke run and the bit-identity dumps are done (Checks; the four dumps 
    the PyTorch model keeps those 160 parameters with zero gradient, so its Gauss–Newton
    matrix has 160 null directions there (damping or the trust region handles them): a note
    in CP4.2's roadmap line.
+2. **The N5000 file's format (found in review, 2026-12-08).** `MatFileReader` (`matfile`
+   0.5) reads MAT v5 files only. The N5000 file's `u` is 5000 · 64 · 64 · 50 · 4 B = 4.1 GB,
+   above the 2 GB per-variable limit of MAT v5/v7, so it is almost certainly v7.3 (HDF5),
+   which Li et al.'s `MatReader` reads with `h5py` (axes reversed). Unverified: the file is
+   not on the Mac. The layout code (`navier_stokes_from_field`) takes either file once `u`
+   is read as `[N, 64, 64, 50]`. Recommendation: CP4.1, which downloads the file, checks its
+   format; if v7.3, a follow-up adds an HDF5 path to `MatFileReader` (a new dependency, the
+   `hdf5` crate and the system libhdf5, so a sign-off question then), or CP4.1 converts the
+   file once to `.npz` with `tools/petscml/`. Nothing in CP4.3 waits for it.

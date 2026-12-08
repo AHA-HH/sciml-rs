@@ -383,7 +383,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
   `GN_*` variables over each example's `Literals`), `session` (new run or `--resume`),
   `run_costs`; every item must be used by all five, `train_navier_stokes` (replication
-  CP4.3) included (no `dead_code` allows).
+  CP4.3) included (no `dead_code` allows). `examples/train/fourier_3d.rs` is no example
+  either: `mod fourier_3d;` of `train_navier_stokes`, `#[path]`-included by `tests/navier_stokes_fno.rs`.
   `examples/predict/poisson_score.rs` (library CM1.8a) is no example either: the scoring tail
   (`poisson_errors`, `evaluate`, `errors.json`) that `predict_poisson` and `poisson_parity`
   include with `#[path]`.

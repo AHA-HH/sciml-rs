@@ -10,8 +10,10 @@
 //! on the training targets. Targets stay physical (CONVENTIONS §10): decoding the prediction
 //! before the loss gives `fourier_3d.py`'s loss on decoded outputs and targets.
 //!
-//! Only `u` is read, so the loader takes `ns_V1e-3_N1200_T50.mat` (only `u`) and
-//! `NavierStokes_V1e-3_N5000_T50.mat` (also `a` and `t`) alike; their test sets differ.
+//! Only `u` is read, so the layout of `ns_V1e-3_N1200_T50.mat` (only `u`) and of
+//! `NavierStokes_V1e-3_N5000_T50.mat` (also `a` and `t`) is the same; their test sets differ.
+//! `MatFileReader` reads MAT v5 files only: the N5000 file's `u` (4.1 GB) is likely v7.3
+//! (HDF5), unread and untested until CP4.1 (CP4.3's plan, open question 2).
 
 // Burn's `#[derive(Config)]` writes `field: field` in the `new` it generates, in an
 // impl block outside the struct's attributes (burn-derive `config/analyzer_struct.rs`).
@@ -277,7 +279,7 @@ mod tests {
         assert_eq!(train.inputs().shape(), [1000, 64, 64, 40, 10]);
         assert_eq!(test.targets().shape(), [200, 64, 64, 40]);
         // u[-1, 5, 7, 49] is the last test sample's last target step
-        assert_eq!(test.targets()[[199, 5, 7, 39]], 1.6946643590927124);
+        assert_eq!(test.targets()[[199, 5, 7, 39]], 1.694_664_4);
         let close = |a: f64, b: f64| assert!((a - b).abs() <= 1e-12 * b.abs(), "{a} vs {b}");
         close(norm.x.mean()[[5, 7, 3]], 0.44122449611872433);
         close(norm.x.std()[[5, 7, 3]], 0.1965186590560671);

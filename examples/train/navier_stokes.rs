@@ -15,7 +15,8 @@
 //! Environment variables:
 //! - `OPTIMIZER`: `adamw` (PETScML's reference) or `gauss-newton` (O1's arm, for CP4.4).
 //! - `NS_FILE`: the data file under `datasets/` (default `ns_V1e-3_N1200_T50.mat`; the
-//!   proposal's `NavierStokes_V1e-3_N5000_T50.mat` also loads). The test set is the file's
+//!   proposal's `NavierStokes_V1e-3_N5000_T50.mat` has the same layout but is likely MAT
+//!   v7.3, which the reader does not take yet: CP4.3's plan, open question 2). The test set is the file's
 //!   last `N_TEST` samples, so the two files score on different test sets; the run's
 //!   `data_cfg.json` names the file.
 //! - `N_TRAIN`, `N_TEST` (defaults 1,000 and 200): fewer for a smoke run. At 1,000 the
@@ -27,6 +28,7 @@
 //! `-- --resume runs/<run_dir>`; it writes `costs.json` and its normalisers.
 
 mod common;
+mod fourier_3d;
 
 use burn::{module::Module, tensor::Device};
 use common::{CHECKPOINT_EVERY, GnLiterals, Literals, Measured};
@@ -39,7 +41,7 @@ use sciml_rs::neural_operators::{
             navier_stokes::{NavierStokesConfig, load_navier_stokes},
         },
     },
-    models::fno::{Activation, FNO, FNOConfig},
+    models::fno::{FNO, FNOConfig},
     runs::RunDir,
     training::{
         config::{TrainLoss, TrainingConfig},
@@ -61,22 +63,7 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, NavierStokesConfig) {
     // fourier_3d.py's T_in = 10 steps in, T = 40 out (the config's defaults)
     let dataset_cfg = NavierStokesConfig::new(data_cfg.clone(), file);
 
-    // fourier_3d.py's FNO3d(8, 8, 8, 20); tests/navier_stokes_fno.rs repeats it
-    let model_cfg = FNOConfig::new(
-        // (x, y, t): three spatial axes, FNO<5>
-        vec![8, 8, 8],
-        // the 10 input steps are channels; the model appends the 3 grid channels (fc0 13 → 20)
-        dataset_cfg.t_in,
-        1,
-    )
-    .with_hidden_channels(20)
-    .with_n_layers(4)
-    .with_spectral_init(None)
-    .with_activation(Some(Activation::Gelu))
-    // fourier_3d.py pads 6 zeros at the end of time only; 3 at each end is the same function
-    // (every layer is shift-equivariant on the padded grid, CONVENTIONS §3), and
-    // round(0.075 · 40) = 3. CONVENTIONS §3's `padding` would pad every axis.
-    .with_domain_padding(Some(vec![0.0, 0.0, 0.075]));
+    let model_cfg = fourier_3d::fourier_3d(dataset_cfg.t_in);
 
     let default_seed = TrainingConfig::new().seed;
     let seed = common::env_var("SEED").unwrap_or(default_seed);
