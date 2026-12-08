@@ -27,6 +27,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import time
@@ -307,6 +308,53 @@ class OracleCounter:
         return raw
 
 
+# --- TR-GN's trials (CP2.2) ---------------------------------------------------------------------
+
+# PETSc 3.25.6 keeps newtontr's radius private (no getter in C or petsc4py), but prints it:
+# every trial of SNESSolve_NEWTONTR, accepted or rejected, ends with this message (tr.c line
+# 782), and a Cauchy trial (no KSPSolve) printed "CP evaluated on boundary" (line 702) before
+# it. A rejected trial loops without calling the monitor, so only this log shows it.
+_TRIAL_END = re.compile(r'rho=([^,]+), delta=([^,]+),')
+
+
+@dataclass(frozen=True)
+class Trial:
+    """One trust-region trial: its ρ and the radius δ it was taken in (before the update),
+    and whether it took the Cauchy point."""
+
+    rho: float
+    delta: float
+    cauchy: bool
+
+
+def tr_trials(lines):
+    """The trials in PETSc's `-info` lines (`%g`: six significant digits)."""
+    trials, cauchy = [], False
+    for line in lines:
+        if 'CP evaluated on boundary' in line:
+            cauchy = True
+        elif m := _TRIAL_END.search(line):
+            trials.append(Trial(float(m[1]), float(m[2]), cauchy))
+            cauchy = False
+    return trials
+
+
+def tr_step(trials, solves, cg):
+    """A TR-GN step's row values from its trials (the last accepted, the others rejected) and
+    the KSP solves counted in it: δ and ρ of the accepted trial, the rejected trials as
+    `backtracks`, and `cg`, the KSP's values after the step, which are the accepted trial's
+    when it solved (its solve is the step's last); at the Cauchy point no CG values."""
+    solving = sum(not t.cauchy for t in trials)
+    if not trials or solving != solves:
+        raise RuntimeError(
+            f'{len(trials)} TR trials ({solving} with a KSP solve) against {solves} solves '
+            'counted: the trial log was misread'
+        )
+    last = trials[-1]
+    row = {'delta': last.delta, 'rho': last.rho, 'backtracks': len(trials) - 1}
+    return {**row, **({'cg_stop': 'cauchy'} if last.cauchy else cg)}
+
+
 def _field(v):
     if v is None:
         return ''
@@ -320,7 +368,7 @@ class RunWriter:
 
     def __init__(self, path, config):
         self.path = Path(path)
-        self.path.mkdir(parents=True)
+        self.path.mkdir(parents=True, exist_ok=True)  # main makes it before PETSc starts
         (self.path / 'train_cfg.json').write_text(json.dumps(config, indent=2) + '\n')
         self._files = {}
         for name, cols in (
@@ -487,7 +535,32 @@ def parse_args(argv):
     p.add_argument('--init', choices=INITS, default='haiku', help='initialisation (CP1.3)')
     p.add_argument('--data', type=Path, required=True, help='burgers_data_R10.mat')
     p.add_argument('--runs', type=Path, required=True, help='parent of the run directory')
-    return p.parse_args(argv)
+    p.add_argument(
+        '--set',
+        action='append',
+        default=[],
+        metavar='KEY=VALUE',
+        help="a PETSc option over pasc.py's (full-batch solvers; CP2.2's ablations)",
+    )
+    args = p.parse_args(argv)
+    if args.set and args.solver == 'ref':
+        p.error('--set is for the full-batch solvers')
+    if bad := [kv for kv in args.set if '=' not in kv]:
+        p.error(f'--set takes KEY=VALUE: {bad}')
+    return args
+
+
+def with_overrides(opts, sets):
+    """(`opts` with the `--set` options over them, the overrides as a dict)."""
+    overrides = dict(kv.split('=', 1) for kv in sets)
+    return {**opts, **overrides}, overrides
+
+
+def run_name(args, unix_secs):
+    """The run directory's name: solver, a non-default initialisation, the overrides, seed."""
+    tags = [] if args.init == 'haiku' else [args.init]
+    tags += [kv.replace('=', '-') for kv in args.set]
+    return '_'.join(['burgers_petscml', args.solver, *tags, f'seed{args.seed}', str(unix_secs)])
 
 
 def _versions(petscml, petsc):
@@ -562,19 +635,20 @@ def build_ref(pl, args, model_def, xtr, ytr):
     return Run(solver, steps_per_epoch, REF_BATCH / N_TRAIN, steps, settings, dict)
 
 
-def build_second_order(pl, args, model_def, xtr, ytr):
-    """TR-GN, LS-GN, LS-H (SNES) or L-BFGS (TAO), full batch, as `SECOND_ORDER`."""
+def build_second_order(pl, args, model_def, xtr, ytr, trial_log=None):
+    """TR-GN, LS-GN, LS-H (SNES) or L-BFGS (TAO), full batch, as `SECOND_ORDER`, with the
+    `--set` overrides; `trial_log`: TR-GN's `-info` file (`tr_trials`)."""
     full = pl.PreloadLoader([(xtr, ytr)], randomized=False, to_device='jax')
     model = pl.FlaxModel(model_def, loss_eq6, full, stochastic=False)
     key, product = SECOND_ORDER[args.solver]
     model.gauss_newton = product is GN_PRODUCT  # FlaxModel's default True
-    opts = _pasc_options(pl.petscml)[key]
+    opts, overrides = with_overrides(_pasc_options(pl.petscml)[key], args.set)
     option_db = pl.PETSc.Options()
     for k, v in opts.items():
         option_db[k] = v
     kind = 'tao' if key == 'l-bfgs' else 'snes'
     solver = pl.create_solver(model, solver_type=kind, max_steps=args.steps)
-    settings = {'max_steps': args.steps, 'petsc_options': opts}
+    settings = {'max_steps': args.steps, 'petsc_options': opts, 'overrides': overrides}
 
     if kind == 'tao':
         # PETScML's setMaximumFunctionEvaluations(-1) meant "unlimited" up to PETSc 3.21; in
@@ -612,8 +686,19 @@ def build_second_order(pl, args, model_def, xtr, ytr):
 
         snes.setLineSearchPreCheck(precheck)
 
-    # shortcut: a TR step taken at the Cauchy point skips KSPSolve, so these then repeat the
-    # previous solve's values; detect it (e.g. a KSP solve counter) if CP2.2 needs CG per step.
+    # KSP solves since the last step, for TR-GN's Cauchy trials (no KSPSolve): KSPSolve_CG
+    # monitors iteration 0 of every solve. A monitor, not KSP.setPostSolve: SNES's
+    # Eisenstat-Walker owns the pre- and post-solve slots (snes.c, KSPPostSolve_SNESEW).
+    solves = [0]
+
+    def count_solves(_ksp, it, _rnorm):
+        solves[0] += it == 0
+
+    ksp.setMonitor(count_solves)
+    if trial_log is not None:
+        settings['trial_log'] = trial_log.name
+        trial_lines = open(trial_log)  # noqa: SIM115 (read to the end of the run)
+
     def snes_info():
         history = ksp.getConvergenceHistory()
         info = {
@@ -622,6 +707,9 @@ def build_second_order(pl, args, model_def, xtr, ytr):
             'cg_rel_residual': history[-1] / history[0] if len(history) and history[0] else None,
             'nu': ksp.getTolerances()[0],  # the rtol Eisenstat-Walker set for this solve
         }
+        n_solves, solves[0] = solves[0], 0
+        if trial_log is not None:  # PETSc flushed the step's trials before the monitor
+            info = tr_step(tr_trials(trial_lines.readlines()), n_solves, info)
         if 'norm' in direction:
             info['direction_norm'] = direction.pop('norm')
         return info
@@ -636,6 +724,14 @@ def main(argv=None):
 
     rc.seed = args.seed
     rc.petsc_args = [sys.argv[0], '-use_gpu_aware_mpi', '0', '-options_left']
+    # made now: TR-GN's trial log opens in it when PETSc starts
+    run_dir = args.runs / run_name(args, int(time.time()))
+    run_dir.mkdir(parents=True)
+    trial_log = None
+    if args.solver == 'tr-gn':
+        assert ':' not in str(run_dir), run_dir  # -info's separator
+        rc.petsc_args += ['-info', f'{run_dir / "petsc_info.log"}:snes']
+        trial_log = run_dir / 'petsc_info.log.0'  # PETSc appends the rank
 
     import optax
     import petscml
@@ -681,8 +777,10 @@ def main(argv=None):
     def evaluate(p):
         return {k: float(v) for k, v in _evaluate(p, dev).items()}
 
-    build = build_ref if args.solver == 'ref' else build_second_order
-    run = build(pl, args, model_def, xtr, ytr)
+    if args.solver == 'ref':
+        run = build_ref(pl, args, model_def, xtr, ytr)
+    else:
+        run = build_second_order(pl, args, model_def, xtr, ytr, trial_log)
     petsc_solver = run.solver.petsc_solver
     run.settings['petsc_type'] = petsc_solver.getType()
     config = {
@@ -713,9 +811,7 @@ def main(argv=None):
         'device': str(device),
         'versions': _versions(petscml, PETSc),
     }
-    init_tag = '' if args.init == 'haiku' else f'_{args.init}'
-    name = f'burgers_petscml_{args.solver}{init_tag}_seed{args.seed}_{int(time.time())}'
-    writer = RunWriter(args.runs / name, config)
+    writer = RunWriter(run_dir, config)
     monitor = Monitor(writer, evaluate, run.fraction, run.steps_per_epoch, product=run.product)
 
     def hook(_solver, it, p, loss, grad_norm):

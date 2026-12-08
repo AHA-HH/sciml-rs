@@ -7,6 +7,7 @@
 # CP1.1's full runs are this script with the caps of D5 (docs/replication/tasks/CP1.1.md), and
 # CP1.3's with INIT=he (docs/replication/tasks/CP1.3.md).
 # CP1.4's LS-H (exact Hessian) is SOLVERS=ls-h (docs/replication/tasks/CP1.4.md).
+# SET ("KEY=VALUE ...", none) overrides pasc.py's PETSc options (CP2.2's ablations).
 # Exit 0: every solver finished; 1: at least one failed (the others still ran).
 set -uo pipefail
 
@@ -24,11 +25,13 @@ export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}
 
 git -C "$HERE" rev-parse HEAD
 nvidia-smi --query-gpu=name,driver_version,memory.used --format=csv,noheader
+sets=()
+for kv in ${SET:-}; do sets+=(--set "$kv"); done
 status=0
 for solver in ${SOLVERS:-tr-gn ls-gn l-bfgs ref}; do
   echo "== $solver"
   if ! "$PY" "$HERE/burgers_fno.py" --solver "$solver" --steps "${STEPS:-10}" \
-    --epochs "${EPOCHS:-2}" --seed "${SEED:-42}" --init "${INIT:-haiku}" \
+    --epochs "${EPOCHS:-2}" --seed "${SEED:-42}" --init "${INIT:-haiku}" ${sets[@]+"${sets[@]}"} \
     --data "$DATA" --runs "$RUNS"; then
     echo "FAILED $solver"
     status=1

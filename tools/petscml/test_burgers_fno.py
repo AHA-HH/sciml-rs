@@ -11,6 +11,7 @@ Run with the pixi pins (or a venv with jax 0.12.1, flax 0.12.12, dm-haiku 0.0.17
 
 import csv
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -263,6 +264,75 @@ def test_ls_h_is_a_solver():
     assert bf.parse_args(['--solver', 'ls-h', '--data', 'd', '--runs', 'r']).solver == 'ls-h'
     with pytest.raises(SystemExit):
         bf.parse_args(['--solver', 'ls', '--data', 'd', '--runs', 'r'])
+
+
+# Replication CP2.2: TR-GN's trials from PETSc 3.25.6's `-info` lines, in the formats of
+# src/snes/impls/tr/tr.c (lines 67, 689–702, 715, 782, 812) and verboseinfo.c's prefix. A
+# rejected Cauchy trial, then an accepted KSP trial scaled back to the radius.
+TR_LOG = """\
+[0] <sys> PetscInfoSetFile(): Opened PetscInfo file runs/x/petsc_info.log.0
+[0] <snes:newtontr> SNESSolve_NEWTONTR(): Using Krylov convergence test SNESTR_KSPConverged_Private
+[0] <snes:newtontr> SNESSolve_NEWTONTR(): CP evaluated on boundary. delta: 0.2, ycnorm: 0.2, gTBg: 12.5
+[0] <snes:newtontr> SNESSolve_NEWTONTR(): rho=-0.5, delta=0.2, fk=1.05, fkp1=1.2, deltaqm=0.3, gTy=0.4, yTHy=0.2, ynormk=0.2, gnorm=3
+[0] <snes:newtontr> SNESSolve_NEWTONTR(): Trying again in smaller region
+[0] <snes:newtontr> SNESTR_KSPConverged_Private(): Ending linear iteration early due to exiting trust region, delta=0.05, length=0.0512
+[0] <snes:newtontr> SNESSolve_NEWTONTR(): iter=0, linear solve iterations=4
+[0] <snes:newtontr> SNESSolve_NEWTONTR(): SN evaluated. delta: 0.05, ynorm: 0.0512
+[0] <snes:newtontr> SNESSolve_NEWTONTR(): rho=0.8, delta=0.05, fk=1.05, fkp1=1, deltaqm=0.0625, gTy=0.07, yTHy=0.02, ynormk=0.05, gnorm=2.5
+"""
+CG = {'cg_iterations': 4, 'cg_stop': 'CONVERGED_STEP_LENGTH', 'cg_rel_residual': 0.3, 'nu': 0.01}
+
+
+def test_tr_trials_reads_petscs_messages():
+    trials = bf.tr_trials(TR_LOG.splitlines())
+    assert trials == [bf.Trial(rho=-0.5, delta=0.2, cauchy=True), bf.Trial(0.8, 0.05, False)]
+    assert bf.tr_trials(TR_LOG.splitlines()[:3]) == []
+    nan = '[0] <snes:newtontr> SNESSolve_NEWTONTR(): rho=-nan, delta=10, fk=1, fkp1=inf, ...'
+    (t,) = bf.tr_trials([nan])
+    assert math.isnan(t.rho) and t.delta == 10.0 and not t.cauchy
+
+
+def test_tr_step_takes_the_accepted_trial():
+    row = bf.tr_step(bf.tr_trials(TR_LOG.splitlines()), solves=1, cg=CG)
+    assert row == {'delta': 0.05, 'rho': 0.8, 'backtracks': 1, **CG}
+
+
+def test_tr_step_at_the_cauchy_point_has_no_cg_values():
+    trials = [bf.Trial(0.0, 0.2, False), bf.Trial(0.9, 0.05, True)]
+    # the KSP's getters hold the rejected trial's solve: not this step's
+    row = bf.tr_step(trials, solves=1, cg=CG)
+    assert row == {'delta': 0.05, 'rho': 0.9, 'backtracks': 1, 'cg_stop': 'cauchy'}
+
+
+def test_tr_step_refuses_a_mismatch():
+    trials = [bf.Trial(0.0, 0.2, False), bf.Trial(0.9, 0.05, False)]
+    with pytest.raises(RuntimeError, match='2 with a KSP solve.*1 solve'):
+        bf.tr_step(trials, solves=1, cg=CG)
+    with pytest.raises(RuntimeError):
+        bf.tr_step([], solves=0, cg=CG)
+
+
+def test_set_overrides_pascs_options():
+    pasc = {'snes_type': 'newtontr', 'snes_tr_delta0': 0.2, 'snes_tr_deltaM': 10}
+    args = bf.parse_args(
+        ['--solver', 'tr-gn', '--set', 'snes_tr_delta0=2', '--set', 'snes_tr_deltaM=1000',
+         '--data', 'd', '--runs', 'r']
+    )  # fmt: skip
+    opts, overrides = bf.with_overrides(pasc, args.set)
+    assert overrides == {'snes_tr_delta0': '2', 'snes_tr_deltaM': '1000'}
+    assert opts == {'snes_type': 'newtontr', 'snes_tr_delta0': '2', 'snes_tr_deltaM': '1000'}
+    assert pasc['snes_tr_delta0'] == 0.2  # pasc.py's dict untouched
+    assert bf.run_name(args, 7) == (
+        'burgers_petscml_tr-gn_snes_tr_delta0-2_snes_tr_deltaM-1000_seed42_7'
+    )
+    plain = bf.parse_args(['--solver', 'tr-gn', '--data', 'd', '--runs', 'r'])
+    assert bf.with_overrides(pasc, plain.set) == (pasc, {})
+    assert bf.run_name(plain, 7) == 'burgers_petscml_tr-gn_seed42_7'
+    he = bf.parse_args(['--solver', 'ls-h', '--init', 'he', '--data', 'd', '--runs', 'r'])
+    assert bf.run_name(he, 7) == 'burgers_petscml_ls-h_he_seed42_7'
+    for bad in (['--solver', 'ref', '--set', 'a=1'], ['--solver', 'tr-gn', '--set', 'a']):
+        with pytest.raises(SystemExit):
+            bf.parse_args([*bad, '--data', 'd', '--runs', 'r'])
 
 
 def _read_csv(path):
