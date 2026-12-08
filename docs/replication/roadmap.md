@@ -30,7 +30,9 @@ checked across languages by a writer-made fixture; no output change; the Metal c
 CP0.4b equal). CP1.4 done 2026-12-07 (`burgers_fno.py --solver ls-h`,
 PETScML's exact-Hessian line search; 650 steps from CP1.1's initialisation: best 1.32e-4
 against the legend's 1.2e-4, no plateau, a 4-epoch line-search stall; D3's verdict signed off
-2026-12-07 as the other four's). Next: CP1.2.
+2026-12-07 as the other four's). CP2.4a done 2026-12-08 (our oracle calls by PETScML's whole rule, objective
+evaluations recovered from `gn_steps.csv`'s passes; CP2.4 split, CP2.4b from CO1.3's
+existing runs, the author). Next: CP1.2; CP2.4b.
 
 ## How to read this file
 
@@ -289,7 +291,12 @@ only P3 can answer, listed (or none, and P3 closes empty).
   *Needs:* CP1.2, CP2.1. *Machines:* the VM.
 - **CP2.4 Ours beside theirs (H4).** Split 2026-12-08 (counting first, then the
   comparison):
-  - [ ] **CP2.4a Our oracle calls by PETScML's whole rule.** `RunDir::curve` counts our
+  - [x] **CP2.4a Our oracle calls by PETScML's whole rule.** Done 2026-12-08:
+    `docs/replication/tasks/CP2.4a.md`, the counts in `progress.md`. Follow-ups (code
+    quality review): the pass rule lives in `runs/curve.rs` though `GaussNewton::step`
+    makes it; a pure `objective_evaluations` beside the step, its pass costs named once and
+    tested against counted Φ evaluations, would keep them in step (F1); a typed
+    `gn_steps.csv` row reader in `runs/gn_steps.rs` (F3, with CP1.5's typed-rows note). `RunDir::curve` counts our
     Gauss–Newton steps' objective evaluations (each ρ check and backtracking trial, 1 × B/N;
     signed off 2026-12-03 on CP0.3's PR: our oracle calls counted by PETScML's rule,
     objective evaluations included, folded into CP2.4), recovered from `gn_steps.csv`'s
