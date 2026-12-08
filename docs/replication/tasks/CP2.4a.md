@@ -77,7 +77,7 @@ datagen`); `replication_plots` before and after as above. `CARGO_TARGET_DIR=~/sc
 (and `~/sciml-rs-target/cp2-4-main` for `main`'s side).
 
 ## VM runs
-None. CP2.4b's plan question: CO1.3's 6T G0 runs at seeds 42–44 already reach 939, 967 and
+None. CP2.4b (signed off 2026-12-08: no VM runs): CO1.3's 6T G0 runs at seeds 42–44 already reach 939, 967 and
 926 steps, past Fig. 1's ~500, so CP2.4b needs no VM runs unless the author wants fresh
 ones (proposal §5: "H4 needs no new runs"). If they do, the command per seed s ∈ {42, 43,
 44}, GPU N = s − 42 (one A100 each, about 1 h at CO1.3's 7.7 s a step):
@@ -111,5 +111,6 @@ tmux new -d -s cp2-4b-s$SEED "env -i HOME=$HOME USER=$USER \
 None.
 
 ## Open questions
-1. CP2.4b without VM runs (CO1.3's 6T G0 runs as the seeds-42–44 evidence)? Asked of the
-   orchestrator 2026-12-08.
+1. CP2.4b without VM runs (CO1.3's 6T G0 runs as the seeds-42–44 evidence)? Signed off
+   2026-12-08 (the author, through the orchestrator): yes, CP2.4b uses CO1.3's existing G0
+   runs; no new VM runs. The fresh-run commands above stay as optional.

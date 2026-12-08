@@ -301,11 +301,12 @@ only P3 can answer, listed (or none, and P3 closes empty).
     first (CP0.3 refuses them). *Needs:* CP0.3. *Machines:* the Mac.
   - [ ] **CP2.4b The comparison and H4's verdict.** Our G0 (CO1.3) re-plotted with theirs
     on the four axes, our λ ramp against their radius ramp, at seeds 42–44 to TR-GN's step
-    count in Fig. 1 (about 500 steps): CO1.3's 6T runs of G0 (939, 967 and 926 steps) already
-    go that far, so no new runs unless the author asks (proposal §5: "H4 needs no new
-    runs"). *Done when:* the comparison table (plateau, best test metric, steps, time,
+    count in Fig. 1 (about 500 steps), from CO1.3's existing 6T runs of G0 (939, 967 and 926
+    steps; signed off 2026-12-08: yes, CP2.4b uses CO1.3's existing G0 runs (seeds 42–44,
+    939/967/926 steps, past Fig. 1's ~500); no new VM runs (proposal §5, H4 needs none);
+    the original line's "runs of our G0 … where CO1.3's runs stop sooner" corrected by it). *Done when:* the comparison table (plateau, best test metric, steps, time,
     memory, both code bases) and H4's verdict, in `docs/replication/results/CP2.4.md`.
-    *Needs:* CP2.4a, CP1.1, CP1.3. *Machines:* the Mac (the VM only for new runs).
+    *Needs:* CP2.4a, CP1.1, CP1.3. *Machines:* the Mac.
 
 ## P3: Their solvers in Rust (conditional)
 
