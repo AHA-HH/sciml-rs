@@ -5,8 +5,10 @@
 use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::path::Path;
+use std::str::FromStr;
 
-use crate::neural_operators::optim::gauss_newton::GnStep;
+use super::csv;
+use crate::neural_operators::optim::gauss_newton::{CgStop, GnStep};
 
 /// One row of `gn_steps.csv`: a step's diagnostics and where and how long it ran.
 #[derive(Clone, Debug, PartialEq)]
@@ -78,38 +80,93 @@ pub(super) fn append_gn_step_row(path: impl AsRef<Path>, r: &GnStepRecord) -> io
 ///
 /// # Errors
 /// I/O errors, and [`io::ErrorKind::InvalidData`] naming the line for a header without
-/// those columns or a field that does not parse.
+/// those columns or a field that is empty or does not parse.
 pub(super) fn sum_passes(path: impl AsRef<Path>) -> io::Result<GnPasses> {
-    let names = ["forward_passes", "backward_passes"];
-    let mut sum = GnPasses {
-        forward: 0,
-        backward: 0,
-        steps: 0,
-    };
-    for (i, row) in super::csv::read_columns::<usize>(path, &names)?
-        .into_iter()
+    let rows = csv::read_required_columns(path, ["forward_passes", "backward_passes"])?;
+    Ok(GnPasses {
+        forward: rows.iter().map(|[f, _]| f).sum(),
+        backward: rows.iter().map(|[_, b]| b).sum(),
+        steps: rows.len(),
+    })
+}
+
+/// What [`RunDir::curve`](super::RunDir::curve) reads of a `gn_steps.csv` row (replication
+/// CP2.6): the typed inverse of [`append_gn_step_row`] for those columns.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct GnStepRow {
+    pub epoch: usize,
+    pub step: u64,
+    pub forward_passes: usize,
+    pub backward_passes: usize,
+    /// The step ran the adjoint check (its `adjoint_error` is recorded).
+    pub adjoint_checked: bool,
+    pub cg_iterations: usize,
+    pub cg_stop: CgStop,
+    pub phi_after: f64,
+}
+
+/// Field `x` of column `name` in data row `row`, parsed.
+fn field<T: FromStr>(x: &str, row: usize, name: &str) -> io::Result<T> {
+    x.parse().map_err(|_| csv::unparsed(row, name))
+}
+
+/// The rows of `gn_steps.csv`, in file order.
+///
+/// # Errors
+/// I/O errors, and [`io::ErrorKind::InvalidData`] naming the line for a header without one
+/// of the columns, a field that does not parse, an empty field other than `adjoint_error`,
+/// or a `cg_stop` that is not a [`CgStop`] as the writer prints it.
+pub(super) fn read_rows(path: impl AsRef<Path>) -> io::Result<Vec<GnStepRow>> {
+    let path = path.as_ref();
+    let names = [
+        "epoch",
+        "step",
+        "forward_passes",
+        "backward_passes",
+        "cg_iterations",
+        "phi_after",
+    ];
+    let rows = csv::read_required_columns::<String, 6>(path, names)?;
+    let others = csv::read_columns::<String, 2>(path, ["adjoint_error", "cg_stop"])?;
+    rows.into_iter()
+        .zip(others)
         .enumerate()
-    {
-        // an empty field is no count either
-        let count = |k: usize| {
-            row[k].ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!("line {}: could not parse {}", i + 2, names[k]),
-                )
+        .map(|(i, (row, [adjoint, stop]))| {
+            let [epoch, step, forward, backward, iterations, phi_after] = row;
+            let step: u64 = field(&step, i, names[1])?;
+            if let Some(a) = &adjoint {
+                field::<f64>(a, i, "adjoint_error")?;
+            }
+            // `CgStop`'s names as the writer prints them (`{:?}`)
+            let cg_stop = match stop.as_deref() {
+                Some("Converged") => CgStop::Converged,
+                Some("Progress") => CgStop::Progress,
+                Some("MaxIters") => CgStop::MaxIters,
+                Some("NegativeCurvature") => CgStop::NegativeCurvature,
+                Some("ZeroRhs") => CgStop::ZeroRhs,
+                other => {
+                    return Err(csv::invalid_data(format!(
+                        "step {step}: cg_stop {other:?} is not a CgStop"
+                    )));
+                }
+            };
+            Ok(GnStepRow {
+                epoch: field(&epoch, i, names[0])?,
+                step,
+                forward_passes: field(&forward, i, names[2])?,
+                backward_passes: field(&backward, i, names[3])?,
+                adjoint_checked: adjoint.is_some(),
+                cg_iterations: field(&iterations, i, names[4])?,
+                cg_stop,
+                phi_after: field(&phi_after, i, names[5])?,
             })
-        };
-        sum.forward += count(0)?;
-        sum.backward += count(1)?;
-        sum.steps += 1;
-    }
-    Ok(sum)
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::neural_operators::optim::gauss_newton::CgStop;
 
     fn record(epoch: usize, step: u64, ritz: Option<(f64, f64)>) -> GnStepRecord {
         GnStepRecord {
@@ -180,6 +237,20 @@ mod tests {
             steps: 2,
         };
         assert_eq!(sum_passes(&path).unwrap(), expected);
+
+        // replication CP2.6: the typed rows read back what the writer wrote
+        let rows = read_rows(&path).unwrap();
+        let expected = |epoch, step| GnStepRow {
+            epoch,
+            step,
+            forward_passes: 12,
+            backward_passes: 5,
+            adjoint_checked: false,
+            cg_iterations: 4,
+            cg_stop: CgStop::MaxIters,
+            phi_after: 1.25,
+        };
+        assert_eq!(rows, vec![expected(0, 0), expected(1, 1)]);
 
         std::fs::write(&path, format!("{HEADER}\n0,0,x\n")).unwrap();
         let err = sum_passes(&path).unwrap_err();

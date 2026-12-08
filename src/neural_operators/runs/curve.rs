@@ -9,13 +9,14 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::io;
 use std::path::Path;
-use std::str::FromStr;
 
 use burn::config::Config;
 
 use super::{
     COSTS, GN_STEPS_CSV, INITIAL_JSON, LBFGS_STEPS_CSV, METRICS_CSV, RunDir, STEPS_CSV, TRAIN_CFG,
+    csv::read_columns, gn_steps,
 };
+use crate::neural_operators::optim::gauss_newton::{CgStop, objective_evaluations};
 
 /// A run's state at the end of one epoch, or before its first step (the initial point,
 /// replication CP0.4); the counts and the time are cumulative.
@@ -92,13 +93,8 @@ struct SharedTrainConfig {
 /// replication CP2.4a): an Adam epoch 2 (a gradient on every sample once); a Gauss–Newton
 /// step (2 × (backward passes, less the adjoint check's one) + s) × B/N, with B/N = 1 / the
 /// epoch's steps and s its objective evaluations (the ρ check and backtracking trials).
-/// `gn_steps.csv` has no column for s; it follows from `GaussNewton::step`'s pass
-/// bookkeeping (gradient (1, 1), Hutchinson probe (1, 1), CG product (3, 1), objective
-/// evaluation (1, 0), adjoint check (3, 1) forward and backward passes) as s = forward −
-/// backward − 2 (k + adjoint check), k the CG products: `cg_iterations`, + 1 for the warm
-/// start's residual (on every step after one since step 0 that did not stop on `ZeroRhs`,
-/// itself not stopping on `ZeroRhs`), + 1 on a `NegativeCurvature` stop (its last product
-/// is not an iteration). A new pass kind in the step changes this rule.
+/// `gn_steps.csv` has no column for s; [`objective_evaluations`] recovers it from the
+/// step's passes, beside the step that counts them (CP2.6).
 /// The loss is 2 Φ after the epoch's last Gauss–Newton step (eq. 6 when μ = 0; Φ includes
 /// ½μ‖θ‖² otherwise); Adam epochs have none, since our `metrics.csv` holds the MSE.
 /// Adam epochs share `costs.json`'s `optimisation_steps` left after the Gauss–Newton steps
@@ -125,16 +121,12 @@ struct SharedCosts {
 }
 
 fn invalid(what: String) -> Box<dyn Error> {
-    io::Error::new(io::ErrorKind::InvalidData, what).into()
+    super::csv::invalid_data(what).into()
 }
 
-/// [`csv::read_columns`](super::csv::read_columns), its errors naming the file.
-fn read_columns<T: FromStr>(
-    path: &Path,
-    names: &[&str],
-) -> Result<Vec<Vec<Option<T>>>, Box<dyn Error>> {
-    super::csv::read_columns(path, names)
-        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())).into())
+/// `result`, its error naming the file `path`.
+fn in_file<T>(result: io::Result<T>, path: &Path) -> Result<T, Box<dyn Error>> {
+    result.map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())).into())
 }
 
 /// `value` or an error naming the column and file.
@@ -198,17 +190,18 @@ impl RunDir {
         let steps_path = self.path.join(STEPS_CSV);
         // per epoch: (steps, oracle calls)
         let mut per_epoch: BTreeMap<usize, (usize, f64)> = BTreeMap::new();
-        for row in read_columns(&steps_path, &["epoch", "oracle_calls"])? {
-            let e = per_epoch.entry(epoch_of(row[0], &steps_path)?).or_default();
+        let rows = read_columns(&steps_path, ["epoch", "oracle_calls"]);
+        for [epoch, calls] in in_file(rows, &steps_path)? {
+            let e = per_epoch.entry(epoch_of(epoch, &steps_path)?).or_default();
             e.0 += 1;
-            e.1 += required(row[1], "oracle_calls", &steps_path)?;
+            e.1 += required(calls, "oracle_calls", &steps_path)?;
         }
         let path = self.path.join(METRICS_CSV);
         let cols = ["epoch", "train_loss", "test_metric", "epoch_time_s"];
         let (mut steps, mut oracle_calls, mut time_s) = (0, 0.0, 0.0);
         let mut points = Vec::new();
-        for row in read_columns(&path, &cols)? {
-            let epoch = epoch_of(row[0], &path)?;
+        for [epoch, loss, test, time] in in_file(read_columns(&path, cols), &path)? {
+            let epoch = epoch_of(epoch, &path)?;
             // every epoch has at least one step, and every step an epoch in metrics.csv
             let (s, o) = per_epoch.remove(&epoch).ok_or_else(|| {
                 invalid(format!(
@@ -218,14 +211,14 @@ impl RunDir {
             })?;
             steps += s;
             oracle_calls += o;
-            time_s += required(row[3], "epoch_time_s", &path)?;
+            time_s += required(time, "epoch_time_s", &path)?;
             points.push(CurvePoint {
                 epochs: epoch + 1,
                 steps,
                 oracle_calls,
                 time_s,
-                loss: row[1],
-                test_metric: required(row[2], "test_metric", &path)?,
+                loss,
+                test_metric: required(test, "test_metric", &path)?,
             });
         }
         // a run stopped mid-epoch: the epoch after the last row has steps but no row yet
@@ -261,57 +254,34 @@ impl RunDir {
         let mut gn: BTreeMap<usize, Vec<(f64, f64)>> = BTreeMap::new();
         let gn_path = self.path.join(GN_STEPS_CSV);
         if gn_path.exists() {
-            let cols = [
-                "epoch",
-                "step",
-                "backward_passes",
-                "forward_passes",
-                "adjoint_error",
-                "cg_iterations",
-                "phi_after",
-            ];
-            let stops = read_columns::<String>(&gn_path, &["cg_stop"])?;
-            let one = |b: bool| if b { 1.0 } else { 0.0 };
             let mut warm = false; // the optimiser holds a warm start from the previous step
-            for (row, stop) in read_columns::<f64>(&gn_path, &cols)?.into_iter().zip(stops) {
-                let step = required(row[1], "step", &gn_path)?;
-                let backward = required(row[2], "backward_passes", &gn_path)?;
-                let forward = required(row[3], "forward_passes", &gn_path)?;
-                let checked = one(row[4].is_some());
-                // `CgStop`'s names as the writer prints them (`{:?}`)
-                let stop = match stop[0].as_deref() {
-                    Some(
-                        s @ ("Converged" | "Progress" | "MaxIters" | "NegativeCurvature"
-                        | "ZeroRhs"),
-                    ) => s,
-                    other => {
-                        return Err(invalid(format!(
-                            "{}: step {step}: cg_stop {other:?} is not a CgStop",
-                            gn_path.display()
-                        )));
-                    }
-                };
-                if step == 0.0 {
+            for row in in_file(gn_steps::read_rows(&gn_path), &gn_path)? {
+                if row.step == 0 {
                     warm = false; // a fresh optimiser (a hybrid run's first Gauss–Newton step)
                 }
-                // CG's products: its iterations, r₀ = b − A x₀ for a warm start (none when CG
-                // returns at once on ZeroRhs), a negative-curvature stop's last product
-                let products = required(row[5], "cg_iterations", &gn_path)?
-                    + one(warm && stop != "ZeroRhs")
-                    + one(stop == "NegativeCurvature");
-                let evaluations = forward - backward - 2.0 * (products + checked);
-                if evaluations < 0.0 {
-                    return Err(invalid(format!(
-                        "{}: step {step}: forward passes below the rule's",
-                        gn_path.display()
-                    )));
-                }
+                let evaluations = objective_evaluations(
+                    row.forward_passes,
+                    row.backward_passes,
+                    row.cg_iterations,
+                    row.cg_stop,
+                    row.adjoint_checked,
+                    warm,
+                )
+                .ok_or_else(|| {
+                    invalid(format!(
+                        "{}: step {}: forward passes below the rule's",
+                        gn_path.display(),
+                        row.step
+                    ))
+                })?;
                 // the optimiser keeps its warm start through a ZeroRhs step
-                warm |= stop != "ZeroRhs";
-                gn.entry(epoch_of(row[0], &gn_path)?).or_default().push((
-                    2.0 * (backward - checked) + evaluations,
-                    2.0 * required(row[6], "phi_after", &gn_path)?,
-                ));
+                warm |= row.cg_stop != CgStop::ZeroRhs;
+                // gradients and products 2 × (backward − adjoint check), + the evaluations
+                let checked = f64::from(u8::from(row.adjoint_checked));
+                let calls = 2.0 * (row.backward_passes as f64 - checked) + evaluations as f64;
+                gn.entry(row.epoch)
+                    .or_default()
+                    .push((calls, 2.0 * row.phi_after));
             }
         }
         let gn_steps: usize = gn.values().map(Vec::len).sum();

@@ -147,6 +147,59 @@ pub struct GaussNewton {
     state: GaussNewtonState,
 }
 
+/// (forward, backward) passes of the residual and gradient, once per step.
+const GRADIENT: (usize, usize) = (1, 1);
+/// (forward, backward) passes of one Hutchinson probe (one VJP).
+const PROBE: (usize, usize) = (1, 1);
+/// (forward, backward) passes of one CG product G v + (λ + μ) v: a finite-difference J v
+/// (two forwards) and a VJP.
+const CG_PRODUCT: (usize, usize) = (3, 1);
+/// (forward, backward) passes of one Φ evaluation (the ρ check, a backtracking trial).
+const OBJECTIVE: (usize, usize) = (1, 0);
+/// (forward, backward) passes of the adjoint check: a J v and a VJP.
+const ADJOINT_CHECK: (usize, usize) = (3, 1);
+
+// what `objective_evaluations` relies on: the gradient and the probes cancel in forward −
+// backward, and an objective evaluation is the one pass kind without a backward
+const _: () =
+    assert!(GRADIENT.0 == GRADIENT.1 && PROBE.0 == PROBE.1 && OBJECTIVE.0 == 1 && OBJECTIVE.1 == 0);
+
+/// The objective (Φ) evaluations of a step (its ρ check and backtracking trials), recovered
+/// from what [`GnStep`] records (replication CP2.4a, moved here in CP2.6): the forward passes
+/// left after the gradient, the Hutchinson probes, CG's products and the adjoint check. CG's
+/// products are its iterations, one more for a warm start's residual r₀ = b − A x₀ (none
+/// when CG returns at once on [`CgStop::ZeroRhs`]), and one more on a
+/// [`CgStop::NegativeCurvature`] stop (its last product is not an iteration).
+///
+/// `warm`: the optimiser held a warm start when it took the step, that is some step since
+/// its first (a fresh optimiser's step 0) stopped other than on [`CgStop::ZeroRhs`].
+/// `None` if the forward passes are fewer than the other passes need (a record this rule
+/// cannot explain).
+pub fn objective_evaluations(
+    forward_passes: usize,
+    backward_passes: usize,
+    cg_iterations: usize,
+    cg_stop: CgStop,
+    adjoint_checked: bool,
+    warm: bool,
+) -> Option<usize> {
+    let products = cg_iterations
+        + usize::from(warm && cg_stop != CgStop::ZeroRhs)
+        + usize::from(cg_stop == CgStop::NegativeCurvature);
+    let unbalanced = products * (CG_PRODUCT.0 - CG_PRODUCT.1)
+        + usize::from(adjoint_checked) * (ADJOINT_CHECK.0 - ADJOINT_CHECK.1);
+    forward_passes
+        .checked_sub(backward_passes)?
+        .checked_sub(unbalanced)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Φ evaluations in `select`'s closure on this thread, for the tests of
+    /// [`objective_evaluations`].
+    static OBJECTIVES: Cell<usize> = const { Cell::new(0) };
+}
+
 /// Counts forward and backward passes inside a step.
 #[derive(Default)]
 struct Passes {
@@ -155,9 +208,10 @@ struct Passes {
 }
 
 impl Passes {
-    fn add(&self, forward: usize, backward: usize) {
-        self.forward.set(self.forward.get() + forward);
-        self.backward.set(self.backward.get() + backward);
+    /// Adds `times` passes of the kind costing `(forward, backward)`.
+    fn add(&self, (forward, backward): (usize, usize), times: usize) {
+        self.forward.set(self.forward.get() + times * forward);
+        self.backward.set(self.backward.get() + times * backward);
     }
 }
 
@@ -324,7 +378,7 @@ impl GaussNewton {
         let theta = params(&model);
 
         let (r, jtr) = residual_and_gradient(problem, &model, batch);
-        passes.add(1, 1);
+        passes.add(GRADIENT, 1);
         let phi_before = 0.5 * squared_norm(&r) + 0.5 * mu * theta.dot(&theta);
         let g = jtr.axpy(mu, &theta);
 
@@ -333,7 +387,7 @@ impl GaussNewton {
         let damping = lambda + mu;
         let curvature = |v: &ParamVec| {
             let jv = jvp(problem, &model, batch, v, cfg.jvp_rel_step);
-            passes.add(3, 1);
+            passes.add(CG_PRODUCT, 1);
             vjp(problem, &model, batch, &jv).axpy(damping, v)
         };
         let warm = self
@@ -359,7 +413,9 @@ impl GaussNewton {
         let choice = select(&solve.iterates, phi_before, |p| {
             let shifted = theta.axpy(1.0, p);
             let r = problem.residual(&replace(model.clone(), &shifted, false), batch);
-            passes.add(1, 0);
+            passes.add(OBJECTIVE, 1);
+            #[cfg(test)]
+            OBJECTIVES.with(|c| c.set(c.get() + 1));
             0.5 * squared_norm(&r.inner()) + 0.5 * mu * shifted.dot(&shifted)
         });
         // m(p) − m(0) = q(p) − ½λ‖p‖²: CG's q includes the damping, the model of Φ does not.
@@ -380,7 +436,7 @@ impl GaussNewton {
                 .step
                 .is_multiple_of(cfg.adjoint_check_every as u64))
         .then(|| {
-            passes.add(3, 1);
+            passes.add(ADJOINT_CHECK, 1);
             adjoint_error(problem, &model, batch, &r, &g, cfg.jvp_rel_step)
         });
 
@@ -447,7 +503,7 @@ impl GaussNewton {
         if stale {
             let seed = cfg.seed ^ step.wrapping_mul(0x9E37_79B9_7F4A_7C15);
             let d = hutchinson_diagonal(problem, model, batch, m, probes, seed);
-            passes.add(probes, probes);
+            passes.add(PROBE, probes);
             self.state.diagonal = Some((step, d));
         }
         let (_, d) = self.state.diagonal.as_ref().expect("estimated above");
@@ -838,6 +894,101 @@ mod tests {
         assert!(report.rho < 0.0, "ρ = {}", report.rho);
         assert_eq!(params(&model).to_flat().into_data(), before);
         assert!(report.lambda_next > report.lambda);
+    }
+
+    /// Steps `gn` `n` times on `problem`, checking each step's [`objective_evaluations`]
+    /// (`warm` the optimiser's own state before the step) against the Φ evaluations counted
+    /// in `select`'s closure; returns the reports.
+    fn check_objective_evaluations<M: Module, P: LeastSquares<M>>(
+        gn: &mut GaussNewton,
+        mut model: M,
+        problem: &P,
+        batch: &P::Batch,
+        n: usize,
+    ) -> Vec<GnStep> {
+        let mut reports = Vec::new();
+        for _ in 0..n {
+            let warm = gn.state().warm_start.is_some();
+            OBJECTIVES.with(|c| c.set(0));
+            let (next, s) = gn.step(model, problem, batch);
+            model = next;
+            let counted = OBJECTIVES.with(Cell::get);
+            let recovered = objective_evaluations(
+                s.forward_passes,
+                s.backward_passes,
+                s.cg_iterations,
+                s.cg_stop,
+                s.adjoint_error.is_some(),
+                warm,
+            );
+            assert_eq!(recovered, Some(counted), "step {}: {s:?}", s.step);
+            reports.push(s);
+        }
+        reports
+    }
+
+    // replication CP2.6 (CP2.4a's F1): the rule `RunDir::curve` uses, against real steps
+    #[test]
+    fn objective_evaluations_counts_the_steps_phi_evaluations() {
+        let device = Device::default().autodiff();
+        let mut gn = GaussNewton::new(
+            GaussNewtonConfig::new()
+                .with_lambda_init(1e-2)
+                .with_preconditioner(Preconditioner::HutchinsonDiagonal { probes: 3 })
+                .with_precond_every(2)
+                .with_adjoint_check_every(2),
+        );
+        let reports =
+            check_objective_evaluations(&mut gn, Mlp::new(&device), &MlpFit, &curve(&device), 6);
+        // a cold start, then warm ones; the adjoint check on and off
+        assert!(reports.iter().any(|s| s.adjoint_error.is_some()));
+        assert!(reports.iter().any(|s| s.adjoint_error.is_none()));
+
+        // rejected steps evaluate every kept iterate (more than one evaluation)
+        let model = deterministic(LinearConfig::new(3, 2).init(&device), 0.3, 0.2, &device);
+        let mut gn = GaussNewton::new(
+            GaussNewtonConfig::new()
+                .with_lambda_init(1e-10)
+                .with_lambda_min(1e-12)
+                .with_weight_decay(0.0)
+                .with_cg_progress_tol(0.0),
+        );
+        let rejected =
+            check_objective_evaluations(&mut gn, model, &QuarterJvp, &linear_data(6, &device), 2);
+        assert!(rejected.iter().all(|s| !s.accepted));
+        assert!(rejected.iter().any(|s| s.cg_iterations > 1));
+    }
+
+    // the rule's arithmetic on the cases real steps rarely reach (CP2.4a's hand counts)
+    #[test]
+    fn objective_evaluations_follows_cgs_products() {
+        use CgStop::{Converged, NegativeCurvature, ZeroRhs};
+        // 2 products, 1 evaluation: forward 1 + 6 + 1, backward 1 + 2
+        assert_eq!(
+            objective_evaluations(8, 3, 2, Converged, false, false),
+            Some(1)
+        );
+        // warm start, negative curvature after 2 iterations: 4 products, 2 evaluations
+        assert_eq!(
+            objective_evaluations(15, 5, 2, NegativeCurvature, false, true),
+            Some(2)
+        );
+        // the adjoint check (3, 1) and 4 Hutchinson probes (balanced)
+        assert_eq!(
+            objective_evaluations(15, 8, 1, Converged, true, true),
+            Some(1)
+        );
+        // ZeroRhs: no warm start's residual, no iterate
+        assert_eq!(
+            objective_evaluations(1, 1, 0, ZeroRhs, false, true),
+            Some(0)
+        );
+        // fewer forward passes than the products need
+        assert_eq!(
+            objective_evaluations(6, 3, 2, Converged, false, false),
+            None
+        );
+        assert_eq!(objective_evaluations(0, 1, 0, ZeroRhs, false, false), None);
     }
 
     #[test]
