@@ -41,8 +41,8 @@ shorter than Fig. 1's (from `haiku` in its order); the `haiku` start sits at ‖
 0.03–0.09 with ‖fc2‖ at its drawn size, so H7's small projection never occurs; H6's seed
 part not supported; GPU reruns not bit for bit; D6 deferred). CP2.2 done 2026-12-08 (TR-GN's δ from PETSc's `-info` trial log, CG values per
 accepted trial; 11 one-factor ablations, plateau 2–6 steps in every one: H1–H3 ruled
-out from CP1.1's start). Next: CP2.5's Mac part, then
-CP1.2.
+out from CP1.1's start). CP2.5's Mac part 2026-12-08 (`--fc2-scale`, `vm_cp2_5.sh`; the VM
+runs pending). Next: CP2.5's VM runs, then CP1.2.
 
 ## How to read this file
 

@@ -528,3 +528,24 @@ template:
 - Follow-ups: why LS-H's one-iteration directions do not reduce φ (left as a note in the
   results: the stall does not occur from Fig. 1-like starts); L-BFGS's curvature pairs (a
   ctypes call to `MatLMVMGetUpdateCount`, only if a later verdict needs them).
+
+## 2026-12-08: CP2.5 The zero-output start (H7), Mac part
+- Done: `burgers_fno.py --fc2-scale c` (any solver; finite c > 0, 0 refused): `fc2`'s initial
+  kernel and bias times c after the draw, every other leaf as drawn; at c = 1 nothing is
+  multiplied, so the draw, `init_sha256`, `model.init` and the run name are the old ones;
+  otherwise `model.init` ends `; fc2 kernel and bias x <c> (CP2.5)` and the run name carries
+  `fc2-<c>`. `FC2_SCALE` in `vm_burgers_probe.sh`; `vm_cp2_5.sh` (smoke; queue a c = 1e-1,
+  1e-2; b 1e-3, 1e-4; TR-GN, LS-GN, L-BFGS and REF at seed 42, CP1.1's caps; `seeds <c>`,
+  43–44 at one c). Plan `docs/replication/tasks/CP2.5.md`.
+- Tests: `test_fc2_scale_scales_only_fc2` (`haiku`, `he`), `test_fc2_scale_shrinks_the_output`,
+  `test_fc2_scale_name_and_refusals`; `test_the_default_initialisation_is_unchanged` extended
+  to the flag's default.
+- Checks: pytest 34 passed (uv environment at the lock's pins, CPU;
+  `CARGO_TARGET_DIR=~/sciml-rs-target/cp2-5` for the `replication_plots` test); `main`'s
+  module and the branch's give equal hashes at seeds 0, 42, 43 for `haiku` and `he`, and the
+  same default text; `ruff format --check` clean, `ruff check` the same 18 findings as
+  `main`; `bash -n` on both scripts; a dry run of every queue on a fake interpreter. Pending:
+  the VM smoke, queues a and b, then possibly `seeds` (the PETSc path runs only there).
+- Decisions: none.
+- Existing outputs: none changed (the default path is the old one, by the hash test).
+- Follow-ups: the VM runs and `docs/replication/results/CP2.5.md` (this task).
