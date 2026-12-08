@@ -6,6 +6,7 @@
 # STEPS (10), EPOCHS (2), SEED (42), SOLVERS ("tr-gn ls-gn l-bfgs ref"), INIT (haiku) override;
 # CP1.1's full runs are this script with the caps of D5 (docs/replication/tasks/CP1.1.md), and
 # CP1.3's with INIT=he (docs/replication/tasks/CP1.3.md).
+# CP1.4's LS-H (exact Hessian) is SOLVERS=ls-h (docs/replication/tasks/CP1.4.md).
 # Exit 0: every solver finished; 1: at least one failed (the others still ran).
 set -uo pipefail
 

@@ -7,9 +7,10 @@ initialisation per layer (D9); eq. 6's loss, eq. 7's metric; one solver per run,
 the seed's initialisation:
 
 - `ref`: Optax AdamW (weight decay 1e-4), batch 20, lr 1e-3 halved every 100 epochs;
-- `tr-gn`, `ls-gn`: SNES `newtontr` and `newtonls` on PETScML's Gauss-Newton product, and
-  `l-bfgs`: TAO `blmvm`, all full batch, with the paper's options (`demo/options/pasc.py` of
-  the pinned PETScML clone, loaded from it).
+- `tr-gn`, `ls-gn`: SNES `newtontr` and `newtonls` on PETScML's Gauss-Newton product,
+  `ls-h` (CP1.4): `newtonls` on the exact Hessian product, and `l-bfgs`: TAO `blmvm`, all
+  full batch, with the paper's options (`demo/options/pasc.py` of the pinned PETScML clone,
+  loaded from it).
 
 Every step is written in the shared run layout (`docs/replication/roadmap.md`): a run
 directory with `train_cfg.json`, `metrics.csv`, `steps.csv` and `costs.json`.
@@ -74,8 +75,23 @@ STEPS_COLUMNS = GN_STEPS_COLUMNS + [
     'gradient_evals',
     'gn_products',
 ]
-# PETScML's rule (§4): objective 1, gradient 2, Gauss-Newton product 2.
+# PETScML's rule (§4): objective 1, gradient 2, Hessian product as the solver's `Product`.
 ORACLE_WEIGHTS = {'o': 1, 'g': 2, 'h': 2}
+
+
+@dataclass(frozen=True)
+class Product:
+    """A Hessian-vector product's cost: oracle calls by PETScML's rule (§4) and its forward
+    and backward passes."""
+
+    name: str
+    oracle_calls: int
+    forward: int
+    backward: int
+
+
+GN_PRODUCT = Product('GN product', 2, 2, 1)  # FlaxModel's jvp, then vjp
+EXACT_PRODUCT = Product('exact Hessian product', 4, 2, 2)  # the jvp of the gradient
 
 
 # --- DM-Haiku 0.0.17's default initialisers -------------------------------------------------
@@ -255,19 +271,24 @@ def load_burgers(path, n_train=N_TRAIN, n_test=N_TEST, stride=STRIDE):
 # --- Oracle calls and the run layout ---------------------------------------------------------
 
 
-def oracle_calls(raw, fraction):
-    """PETScML's oracle calls for raw counts `{'o', 'g', 'h'}`, scaled by the batch
-    fraction B / N."""
-    return fraction * sum(ORACLE_WEIGHTS[k] * raw[k] for k in ORACLE_WEIGHTS)
+def oracle_calls(raw, fraction, product=GN_PRODUCT):
+    """PETScML's oracle calls for raw counts `{'o', 'g', 'h'}` (`'h'` the solver's
+    `product`), scaled by the batch fraction B / N."""
+    weights = {**ORACLE_WEIGHTS, 'h': product.oracle_calls}
+    return fraction * sum(w * raw[k] for k, w in weights.items())
 
 
-def passes(raw):
+def oracle_rule(product=GN_PRODUCT):
+    """`train_cfg.json`'s `oracle_rule`."""
+    return f'objective 1, gradient 2, {product.name} {product.oracle_calls}, x B/N'
+
+
+def passes(raw, product=GN_PRODUCT):
     """Forward and backward passes (minibatch evaluations) for raw oracle counts: an
-    objective 1 forward, a gradient 1 + 1, a Gauss-Newton product 2 + 1 (FlaxModel's
-    jvp, then vjp)."""
+    objective 1 forward, a gradient 1 + 1, a Hessian product as `product`."""
     return {
-        'forward_passes': raw['o'] + raw['g'] + 2 * raw['h'],
-        'backward_passes': raw['g'] + raw['h'],
+        'forward_passes': raw['o'] + raw['g'] + product.forward * raw['h'],
+        'backward_passes': raw['g'] + product.backward * raw['h'],
     }
 
 
@@ -340,11 +361,20 @@ class Monitor:
     (`phi_after`; the next row's `phi_before` and `grad_norm`, at the step's incoming
     parameters, as `gn_steps.csv`). `info` carries the solver's quantities for the step
     (layout columns, and `direction_norm`, the search direction's norm, which makes `alpha`
-    ‖Δθ‖ / ‖d‖)."""
+    ‖Δθ‖ / ‖d‖). `product`: the solver's Hessian product, for its cost."""
 
-    def __init__(self, writer, evaluate, fraction, steps_per_epoch, clock=time.perf_counter):
+    def __init__(
+        self,
+        writer,
+        evaluate,
+        fraction,
+        steps_per_epoch,
+        clock=time.perf_counter,
+        product=GN_PRODUCT,
+    ):
         self.writer, self.evaluate, self.clock = writer, evaluate, clock
         self.fraction, self.steps_per_epoch = fraction, steps_per_epoch
+        self.product = product
         self.counter = OracleCounter()
         self.totals = {'oracle_calls': 0.0, 'o': 0, 'g': 0, 'h': 0}
         self.step_times, self.epoch_times = [], []
@@ -363,7 +393,7 @@ class Monitor:
         step = it - 1
         epoch = step // self.steps_per_epoch
         raw = self.counter.since_last(log)
-        calls = oracle_calls(raw, self.fraction)
+        calls = oracle_calls(raw, self.fraction, self.product)
         step_norm = float(jnp.linalg.norm(flat - prev_flat))
         info = dict(info)
         direction_norm = info.pop('direction_norm', None)
@@ -380,7 +410,7 @@ class Monitor:
             'objective_evals': raw['o'],
             'gradient_evals': raw['g'],
             'gn_products': raw['h'],
-            **passes(raw),
+            **passes(raw, self.product),
             'wall_time_s': t_in - self._t_last,
             **info,
         }
@@ -420,7 +450,7 @@ class Monitor:
         costs = {
             'training_time_s': sum(self.epoch_times),
             'oracle_calls': t['oracle_calls'],
-            **passes(t),
+            **passes(t, self.product),
             'optimisation_steps': self.steps,
             # the timing probe (R3): the first step includes JIT compilation
             'seconds_per_step': sum(later) / len(later) if later else None,
@@ -437,7 +467,15 @@ class Monitor:
 
 # --- The PETScML run ---------------------------------------------------------------------------
 
-SOLVERS = ('ref', 'tr-gn', 'ls-gn', 'l-bfgs')
+# The full-batch solvers: `pasc.py`'s option set and the Hessian product (LS-H is LS-GN's
+# options on the exact product, as PETScML's demos run `ls`; L-BFGS books none).
+SECOND_ORDER = {
+    'tr-gn': ('tr', GN_PRODUCT),
+    'ls-gn': ('ls', GN_PRODUCT),
+    'ls-h': ('ls', EXACT_PRODUCT),
+    'l-bfgs': ('l-bfgs', GN_PRODUCT),
+}
+SOLVERS = ('ref', *SECOND_ORDER)
 
 
 def parse_args(argv):
@@ -490,6 +528,7 @@ class Run:
     expected_steps: int
     settings: dict
     step_info: Callable[[], dict]  # the solver's quantities for the step just closed
+    product: Product = GN_PRODUCT  # the Hessian product, for oracle calls and passes
 
 
 def build_ref(pl, args, model_def, xtr, ytr):
@@ -524,10 +563,11 @@ def build_ref(pl, args, model_def, xtr, ytr):
 
 
 def build_second_order(pl, args, model_def, xtr, ytr):
-    """TR-GN, LS-GN (SNES) or L-BFGS (TAO), full batch, with `pasc.py`'s options."""
+    """TR-GN, LS-GN, LS-H (SNES) or L-BFGS (TAO), full batch, as `SECOND_ORDER`."""
     full = pl.PreloadLoader([(xtr, ytr)], randomized=False, to_device='jax')
     model = pl.FlaxModel(model_def, loss_eq6, full, stochastic=False)
-    key = {'tr-gn': 'tr', 'ls-gn': 'ls', 'l-bfgs': 'l-bfgs'}[args.solver]
+    key, product = SECOND_ORDER[args.solver]
+    model.gauss_newton = product is GN_PRODUCT  # FlaxModel's default True
     opts = _pasc_options(pl.petscml)[key]
     option_db = pl.PETSc.Options()
     for k, v in opts.items():
@@ -550,10 +590,10 @@ def build_second_order(pl, args, model_def, xtr, ytr):
             _its, _f, _gnorm, _cnorm, step, _reason = solver.tao.getSolutionStatus()
             return {'alpha': step}
 
-        return Run(solver, 1, 1.0, args.steps, settings, lbfgs_info)
+        return Run(solver, 1, 1.0, args.steps, settings, lbfgs_info, product)
 
     snes = solver.snes
-    settings['gauss_newton'] = model.gauss_newton  # FlaxModel's default, True
+    settings['gauss_newton'] = model.gauss_newton
     if key == 'tr':
         names = ('eta1', 'eta2', 'eta3', 't1', 't2')
         settings['tr_update'] = dict(zip(names, snes.getTRUpdateParameters()))
@@ -586,7 +626,7 @@ def build_second_order(pl, args, model_def, xtr, ytr):
             info['direction_norm'] = direction.pop('norm')
         return info
 
-    return Run(solver, 1, 1.0, args.steps, settings, snes_info)
+    return Run(solver, 1, 1.0, args.steps, settings, snes_info, product)
 
 
 def main(argv=None):
@@ -668,7 +708,7 @@ def main(argv=None):
         'loss': "PETScML's eq. 6 (mean squared relative L2)",
         'metric': "PETScML's eq. 7 (mean relative L2)",
         'settings': run.settings,
-        'oracle_rule': 'objective 1, gradient 2, GN product 2, x B/N',
+        'oracle_rule': oracle_rule(run.product),
         'initial': evaluate(params),
         'device': str(device),
         'versions': _versions(petscml, PETSc),
@@ -676,7 +716,7 @@ def main(argv=None):
     init_tag = '' if args.init == 'haiku' else f'_{args.init}'
     name = f'burgers_petscml_{args.solver}{init_tag}_seed{args.seed}_{int(time.time())}'
     writer = RunWriter(args.runs / name, config)
-    monitor = Monitor(writer, evaluate, run.fraction, run.steps_per_epoch)
+    monitor = Monitor(writer, evaluate, run.fraction, run.steps_per_epoch, product=run.product)
 
     def hook(_solver, it, p, loss, grad_norm):
         info = run.step_info() if it > 0 else {}
