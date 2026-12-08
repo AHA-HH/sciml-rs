@@ -19,7 +19,7 @@ use burn::{
     Tensor,
     config::Config,
     module::{Module, Param},
-    tensor::{Device, Distribution, ops::PadMode},
+    tensor::{DType, Device, Distribution, ops::PadMode},
 };
 
 use std::ops::Range;
@@ -87,6 +87,23 @@ impl SpectralInit {
     }
 }
 
+/// The precision of a spectral layer's frequency path ([`SpectralConv::with_precision`]):
+/// `neuraloperator` 2.0.0's `fno_block_precision` other than `"full"` (library CM1.7g), in
+/// f16 only (bf16 is not a 2.0.0 block mode). The weights stay f32 (master weights; the
+/// gradients reach them through the casts) and so does the layer's output.
+///
+/// Burn's GPU FFTs take no half, so the transforms run in f32 around f16 rounding, which
+/// matches 2.0.0's arithmetic rather than cuFFT's half kernels (signed off 2026-12-07).
+#[derive(Config, Debug, PartialEq)]
+pub enum BlockPrecision {
+    /// 2.0.0's `"half"`: the input rounded to f16 before the forward transform, then as
+    /// [`BlockPrecision::Mixed`].
+    Half,
+    /// 2.0.0's `"mixed"`: the forward transform in f32, the spectrum rounded to f16, the
+    /// contraction in f16, the inverse's output rounded to f16.
+    Mixed,
+}
+
 /// `[a, b, rest..]` as a fixed-size array: the batch/channel prefix followed
 /// by one entry per spatial axis.
 ///
@@ -134,6 +151,9 @@ pub struct SpectralConv<const R: usize> {
     /// One weight per channel and mode (a diagonal channel map) instead of a
     /// full `in_channels × out_channels` map.
     separable: bool,
+    /// The frequency path's precision; `None` is f32 throughout. Not a parameter.
+    #[module(skip)]
+    precision: Option<BlockPrecision>,
 }
 
 impl<const R: usize> SpectralConv<R> {
@@ -293,7 +313,23 @@ impl<const R: usize> SpectralConv<R> {
             weights_im,
             modes,
             separable,
+            precision: None,
         }
+    }
+
+    /// The layer with its frequency path in `precision` (2.0.0's `fno_block_precision`,
+    /// library CM1.7g); `None` is f32 throughout, the layer as built.
+    ///
+    /// ```
+    /// use burn::tensor::Device;
+    /// use sciml_rs::neural_operators::layers::spectral_convolution::{BlockPrecision, SpectralConv};
+    ///
+    /// let device = Device::default();
+    /// let _conv = SpectralConv::<3>::new(&device, 4, 4, &[8]).with_precision(Some(BlockPrecision::Half));
+    /// ```
+    pub fn with_precision(mut self, precision: Option<BlockPrecision>) -> Self {
+        self.precision = precision;
+        self
     }
 
     /// The layer with `modes` retained per spatial axis, at most the stored
@@ -386,12 +422,16 @@ impl<const R: usize> SpectralConv<R> {
     /// plain batched matmul `[M, B, I] @ [M, I, O]`. This keeps every
     /// intermediate at literal rank 3 - the broadcast-and-sum alternative would
     /// need rank `R + 1`, which stable Rust cannot express as a type.
+    ///
+    /// In f16 the four products instead, `re = ac − bd`, `im = ad + bc`: 2.0.0's
+    /// `einsum_complexhalf` (library CM1.7g), where Gauss's `(a + b)(c + d) − ac − bd` cancels.
     fn complex_multiplication(
         x_re: Tensor<R>,
         x_im: Tensor<R>, // [B, I, modes..]
         w_re: Tensor<R>,
         w_im: Tensor<R>, // [I, O, modes..]
     ) -> (Tensor<R>, Tensor<R>) {
+        let direct = x_re.dtype() == DType::F16;
         let (b, i) = (x_re.dims()[0], x_re.dims()[1]);
         let o = w_re.dims()[1];
         let modes = &w_re.dims()[2..];
@@ -405,10 +445,13 @@ impl<const R: usize> SpectralConv<R> {
         let ac = x_re.clone().matmul(w_re.clone());
         let bd = x_im.clone().matmul(w_im.clone());
 
-        let ab_cd = (x_re + x_im).matmul(w_re + w_im);
-
-        let out_re = ac.clone() - bd.clone();
-        let out_im = ab_cd - ac - bd;
+        let (out_re, out_im) = if direct {
+            let ad_bc = x_re.matmul(w_im) + x_im.matmul(w_re);
+            (ac - bd, ad_bc)
+        } else {
+            let ab_cd = (x_re + x_im).matmul(w_re + w_im);
+            (ac.clone() - bd.clone(), ab_cd - ac - bd)
+        };
 
         let out_shape: [usize; R] = with_bc(b, o, modes);
 
@@ -475,7 +518,27 @@ impl<const R: usize> SpectralConv<R> {
         // Slice the weights only when truncated, so the default path is unchanged.
         let truncated = stored != self.modes;
 
-        let (x_ft_re, x_ft_im) = fft_ctensor(x);
+        // The frequency path's dtype: f16 under a `BlockPrecision` (2.0.0's half path, the
+        // FFTs in the input's dtype around f16 rounding), else the input's. A cast to a
+        // tensor's own dtype returns it unchanged, so the default path does no work below.
+        let x_dtype = x.dtype();
+        let spec_dtype = match self.precision {
+            Some(_) => DType::F16,
+            None => x_dtype,
+        };
+        let x = match self.precision {
+            Some(BlockPrecision::Half) => x.cast(DType::F16).cast(x_dtype),
+            _ => x,
+        };
+        let (mut x_ft_re, mut x_ft_im) = fft_ctensor(x);
+        // 2.0.0 rounds its spectrum after `fft_norm="forward"` (÷ N); CONVENTIONS §4's is
+        // unnormalised, N times larger, and its zero bin overflows f16 (max 65,504) from
+        // N = 2^16. So in f16 the spectrum is ÷ N here and × N before the inverse.
+        let n_in = orig_dims[2..].iter().product::<usize>() as f64;
+        if self.precision.is_some() {
+            (x_ft_re, x_ft_im) = (x_ft_re.div_scalar(n_in), x_ft_im.div_scalar(n_in));
+        }
+        let (x_ft_re, x_ft_im) = (x_ft_re.cast(spec_dtype), x_ft_im.cast(spec_dtype));
         // Post-transform extents - the last axis is now n/2 + 1.
         let spec_dims: Vec<usize> = x_ft_re.dims()[2..].to_vec();
 
@@ -483,8 +546,10 @@ impl<const R: usize> SpectralConv<R> {
 
         // Frequencies outside the retained modes stay zero - this is the
         // low-pass truncation that makes the operator resolution-independent.
-        let mut out_ft_re = Tensor::<R>::zeros(out_shape, &x_ft_re.device());
-        let mut out_ft_im = Tensor::<R>::zeros(out_shape, &x_ft_im.device());
+        // In the spectrum's dtype, not the device's default (f32: the same zeros).
+        let spec = (&x_ft_re.device(), spec_dtype);
+        let mut out_ft_re = Tensor::<R>::zeros(out_shape, spec);
+        let mut out_ft_im = Tensor::<R>::zeros(out_shape, spec);
 
         for corner in 0..num_corners {
             let ranges = Self::corner_ranges(corner, &self.modes, &spec_dims);
@@ -506,6 +571,7 @@ impl<const R: usize> SpectralConv<R> {
                 w_re = w_re.slice(w_ranges.clone());
                 w_im = w_im.slice(w_ranges);
             }
+            let (w_re, w_im) = (w_re.cast(spec_dtype), w_im.cast(spec_dtype));
             let (o_re, o_im) = if self.separable {
                 Self::separable_multiplication(x_re, x_im, w_re, w_im)
             } else {
@@ -518,16 +584,23 @@ impl<const R: usize> SpectralConv<R> {
             out_ft_im = out_ft_im.slice_assign(out_ranges, o_im);
         }
 
-        if out == &orig_dims[2..] {
-            return ifft_ctensor(out_ft_re, out_ft_im, &orig_dims);
+        let (mut out_ft_re, mut out_ft_im) = (out_ft_re.cast(x_dtype), out_ft_im.cast(x_dtype));
+        if self.precision.is_some() {
+            (out_ft_re, out_ft_im) = (out_ft_re.mul_scalar(n_in), out_ft_im.mul_scalar(n_in));
         }
-        let out_dims: [usize; R] = with_bc(batch, out_ch, out);
-        for (axis, &n) in out_dims.iter().enumerate().skip(2) {
-            let len = if axis == R - 1 { n / 2 + 1 } else { n };
-            out_ft_re = resize_end(out_ft_re, axis, len);
-            out_ft_im = resize_end(out_ft_im, axis, len);
-        }
-        ifft_ctensor_to(out_ft_re, out_ft_im, &orig_dims, &out_dims)
+        let y = if out == &orig_dims[2..] {
+            ifft_ctensor(out_ft_re, out_ft_im, &orig_dims)
+        } else {
+            let out_dims: [usize; R] = with_bc(batch, out_ch, out);
+            for (axis, &n) in out_dims.iter().enumerate().skip(2) {
+                let len = if axis == R - 1 { n / 2 + 1 } else { n };
+                out_ft_re = resize_end(out_ft_re, axis, len);
+                out_ft_im = resize_end(out_ft_im, axis, len);
+            }
+            ifft_ctensor_to(out_ft_re, out_ft_im, &orig_dims, &out_dims)
+        };
+        // 2.0.0's half inverse: its output in f16, promoted by the f32 bias after.
+        y.cast(spec_dtype).cast(x_dtype)
     }
 
     /// `(re, im)` weight values per mode corner: for tests outside this module, and for

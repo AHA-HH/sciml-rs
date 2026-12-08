@@ -29,7 +29,7 @@ use crate::neural_operators::layers::{
     pointwise::{conv1x1, linear_cf},
     resample::resample,
     skip::{Skip, SkipKind},
-    spectral_convolution::{SpectralConv, SpectralInit},
+    spectral_convolution::{BlockPrecision, SpectralConv, SpectralInit},
 };
 
 /// The channel MLP after each Fourier layer's convolution, as 2.0.0's `FNOBlocks` builds it
@@ -148,6 +148,10 @@ pub struct FNOConfig {
     /// [`FNOConfig::domain_padding`] works only in a one-layer FNO (as 2.0.0, whose crop fails
     /// otherwise; [`FNOConfig::init`] panics). `None` is every factor 1.
     pub resolution_scaling_factor: Option<Vec<Vec<f64>>>,
+    /// 2.0.0's `fno_block_precision` (library CM1.7g): each layer's spectral convolution
+    /// with its frequency path in f16 ([`SpectralConv::with_precision`]). `None` is 2.0.0's
+    /// `"full"`, f32 throughout, and an `Option` so that saved configs load as `None`.
+    pub fno_block_precision: Option<BlockPrecision>,
 }
 
 /// The FNO's coordinate channels other than CONVENTIONS §2's grid
@@ -375,6 +379,7 @@ impl FNOConfig {
                     } else {
                         SpectralConv::<R>::new_with_init(device, width, width, stored, init.clone())
                     };
+                    let conv = conv.with_precision(self.fno_block_precision.clone());
                     match self.max_modes {
                         Some(_) => conv.with_modes(&self.modes),
                         None => conv,

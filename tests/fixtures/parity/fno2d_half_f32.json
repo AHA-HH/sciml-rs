@@ -1,0 +1,38 @@
+{
+  "config": "fno2d_half",
+  "model": "FNO",
+  "kwargs": {
+    "n_modes": [
+      4,
+      4
+    ],
+    "in_channels": 1,
+    "out_channels": 1,
+    "hidden_channels": 8,
+    "fno_block_precision": "half"
+  },
+  "dtype": "f32",
+  "weight_seed": 0,
+  "input_seed": 1,
+  "input_shape": [
+    2,
+    1,
+    32,
+    32
+  ],
+  "n_params_real": 7129,
+  "param_prefix": "param.",
+  "complex_params": [
+    "fno_blocks.convs.0.weight.tensor",
+    "fno_blocks.convs.1.weight.tensor",
+    "fno_blocks.convs.2.weight.tensor",
+    "fno_blocks.convs.3.weight.tensor"
+  ],
+  "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
+  "mode": "eval, torch.no_grad, NVIDIA A100 80GB PCIe; output cast to f32",
+  "output_full": "the same model in fno_block_precision='full', on the same device",
+  "versions": {
+    "torch": "2.9.0+cu128",
+    "cuda": "12.8"
+  }
+}
