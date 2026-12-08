@@ -40,7 +40,7 @@ results file) waits for the author's go ("Pending runs"); the PR stays a draft u
   asserted: GPU reductions need not be deterministic).
 
 LS-H (CP1.4) does not join: CP1.4's run showed no plateau (6 steps against Fig. 1's 40–50;
-`docs/replication/results/CP1.4.md` on `replication/cp1-4`, PR #225, not yet on `main`).
+`docs/replication/results/CP1.4.md`, #225).
 
 ## Changes
 - `tools/petscml/burgers_fno.py`: `evaluate` adds `fc1_weight_norm` and `fc2_weight_norm`
