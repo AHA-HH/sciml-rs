@@ -3435,6 +3435,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "half-spike"
+version = "0.0.0"
+dependencies = [
+ "burn",
+ "sciml-rs",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1238,3 +1238,37 @@ template:
   (`1fced52`) passed. Cause not checked. Passed to this objective by the author's sign-off
   of replication's P0 gate (D10, Q3, 2026-12-07), for the next task that touches
   `training/incremental`.
+
+## 2026-12-07: CM1.7e Mixed precision: the spike (Mac 2026-12-07, cuda 2026-12-08)
+- Done: `spikes/half/` (a non-default workspace member): Burn 0.23.0-pre.2's f16 and bf16
+  against f32 on matmul, `rfft`/`irfft`/`cfft`, the crate's `SpectralConv` and `FNO`, 2.0.0's
+  spectral layer in 1D written out (`half`, `mixed`, FFTs in f32), the whole FNO in a child
+  process configured to half (forward, gradients per parameter, one SGD step in three arms);
+  `tools/parity/probe_precision.py`, 2.0.0's own `half`, `mixed` and autocast against its
+  f32; `spikes/half/vm.sh`, the cuda run of both. Report `spikes/half/REPORT.md`: half works
+  on Flex and Metal with the FFTs in f32 (Burn's GPU FFT kernels take f32/f64 only); the
+  crate's FNO needs its spectrum's zeros in the spectrum's dtype; f16 loses the spectral
+  weights' gradients without a loss scale; torch runs 2.0.0's `half` only on cuda and
+  `mixed` on cuda and MPS. The plan of the blocks and the trainer option is in the task's
+  plan ("After the spike").
+- Tests: none in the crate (a spike); the harness's f32 control rows (0, or explained
+  rounding), and an assert that the autocast arms' master weights equal f32's.
+- Checks: ran fmt, clippy (default, `--examples`, `--all-targets`), `cargo test` (755
+  passed, 26 ignored), `cargo doc`; the spike's clippy (flex and `--features metal`) and its
+  runs on Flex and Metal; the cuda run (`vm.sh` at `23e81f7`, 2026-12-08, by the
+  orchestrator; the first attempt failed to link, `ld.lld` not on `env -i`'s PATH, fixed):
+  cuda as Metal row for row (half FFTs panic, no device poisoning), 2.0.0's own half on
+  cuda 3–5e-5 (FNO) and 6–10e-4 (layer) from its f32. datagen and metal crate tests not
+  run (no crate code touched).
+- Decisions: signed off 2026-12-07 (the author, via the orchestrator), all as recommended:
+  D3 ≤ 2e-3 in f16 for the layer and the whole FNO (1); the split into CM1.7e, CM1.7g,
+  CM1.7h (2); an optional static loss scale, `None` by default (3); f16 now, bf16 later
+  (4); the crate's `half` as f16 rounding around an f32 FFT (5).
+- Review: plan review FAIL on the autocast arms' master weights (created in the child's
+  half default dtype) and on `vm.sh`'s PATH without `cargo`; both fixed, advisories taken.
+  Code quality round 1 BLOCKED on the same master-weight bug (B1): fixed and guarded, the
+  step scored with SGD (F1) and F2–F10 fixed; round 2 APPROVE with findings: N1 (the
+  all-half step from its own θ₀), N2 (per-parameter gradient evidence) and the nits fixed.
+- FNO: not touched.
+- Matrix: the mixed-precision row notes the spike (still missing).
+- Follow-ups: the roadmap's CM1.7g and CM1.7h (question 2).
