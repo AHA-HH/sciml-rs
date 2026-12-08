@@ -2,6 +2,7 @@
 //! epoch, every [`GnStep`] field in its declared order (the Ritz pair as two columns,
 //! `ritz_min` and `ritz_max`), then the step's wall time. A `None` is an empty field.
 
+use super::{GN_STEPS_CSV, RunDir};
 use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::path::Path;
@@ -162,6 +163,57 @@ pub(super) fn read_rows(path: impl AsRef<Path>) -> io::Result<Vec<GnStepRow>> {
             })
         })
         .collect()
+}
+
+impl RunDir {
+    /// Appends one Gauss–Newton step's row to `gn_steps.csv`, writing the header first if
+    /// the file is new: the file's only writer.
+    ///
+    /// # Errors
+    /// If the file can't be opened or written.
+    pub fn append_gn_step(&self, record: &GnStepRecord) -> io::Result<()> {
+        append_gn_step_row(self.path.join(GN_STEPS_CSV), record)
+    }
+
+    /// Drops the rows of `gn_steps.csv` for epochs `next_epoch` and later, as
+    /// [`truncate_metrics`](Self::truncate_metrics) does for `metrics.csv`; nothing to do
+    /// for a run without the file (an Adam run).
+    ///
+    /// # Errors
+    /// As [`truncate_metrics`](Self::truncate_metrics).
+    pub fn truncate_gn_steps(&self, next_epoch: usize) -> io::Result<()> {
+        self.truncate_steps(GN_STEPS_CSV, next_epoch)
+    }
+
+    /// The forward and backward passes summed over `gn_steps.csv`, and its row count (the
+    /// steps); `None` for a run without the file (an Adam run).
+    ///
+    /// # Errors
+    /// If the file can't be read, lacks the pass columns or has a field that doesn't
+    /// parse ([`io::ErrorKind::InvalidData`]).
+    pub fn gn_passes(&self) -> io::Result<Option<GnPasses>> {
+        self.step_passes(GN_STEPS_CSV)
+    }
+
+    /// Drops the rows of the step file `name` for epochs `next_epoch` and later; nothing to
+    /// do without the file.
+    pub(super) fn truncate_steps(&self, name: &str, next_epoch: usize) -> io::Result<()> {
+        let path = self.path.join(name);
+        if !path.exists() {
+            return Ok(());
+        }
+        // its first column is the epoch, as in metrics.csv
+        csv::truncate_metrics_csv(path, next_epoch)
+    }
+
+    /// The passes summed over the step file `name`, `None` without the file.
+    pub(super) fn step_passes(&self, name: &str) -> io::Result<Option<GnPasses>> {
+        let path = self.path.join(name);
+        if !path.exists() {
+            return Ok(None);
+        }
+        sum_passes(path).map(Some)
+    }
 }
 
 #[cfg(test)]

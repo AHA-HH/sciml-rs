@@ -6,6 +6,7 @@
 //! has no learning rate.
 
 use super::EpochMetrics;
+use super::{METRICS_CSV, RunDir};
 use std::fmt::Display;
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
@@ -164,6 +165,38 @@ pub(super) fn truncate_metrics_csv(path: impl AsRef<Path>, next_epoch: usize) ->
         kept.push('\n');
     }
     std::fs::write(path, kept)
+}
+
+impl RunDir {
+    /// Appends one epoch's row to `metrics.csv`, writing the header first if the file is
+    /// new: the file's only writer. Training calls this after every epoch (`train`), so
+    /// a run that stops early keeps the rows of its finished epochs.
+    ///
+    /// # Errors
+    /// If the file can't be opened or written.
+    pub fn append_metrics(&self, m: &EpochMetrics) -> io::Result<()> {
+        append_metrics_row(self.path.join(METRICS_CSV), m)
+    }
+
+    /// Drops the rows of `metrics.csv` for epochs `next_epoch` and later, keeping the
+    /// others byte for byte: a resumed run calls this before training on from its
+    /// checkpoint, so the epochs after it are not listed twice.
+    ///
+    /// # Errors
+    /// If the file can't be read or written, or a row's epoch doesn't parse
+    /// ([`io::ErrorKind::InvalidData`]).
+    pub fn truncate_metrics(&self, next_epoch: usize) -> io::Result<()> {
+        truncate_metrics_csv(self.path.join(METRICS_CSV), next_epoch)
+    }
+
+    /// Reads `metrics.csv`, one [`EpochMetrics`] per row.
+    ///
+    /// # Errors
+    /// I/O errors from opening or reading the file, and [`io::ErrorKind::InvalidData`]
+    /// naming the line for a row with missing or unparsable fields.
+    pub fn metrics(&self) -> io::Result<Vec<EpochMetrics>> {
+        read_metrics_csv(self.path.join(METRICS_CSV))
+    }
 }
 
 #[cfg(test)]
