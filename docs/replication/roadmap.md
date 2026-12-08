@@ -30,9 +30,9 @@ checked across languages by a writer-made fixture; no output change; the Metal c
 CP0.4b equal). CP1.4 done 2026-12-07 (`burgers_fno.py --solver ls-h`,
 PETScML's exact-Hessian line search; 650 steps from CP1.1's initialisation: best 1.32e-4
 against the legend's 1.2e-4, no plateau, a 4-epoch line-search stall; D3's verdict signed off
-2026-12-07 as the other four's). CP2.2's Mac part 2026-12-08 (TR-GN's δ from PETSc's
-`-info` trial log, CG values per accepted trial, `--set` ablations, the VM queue
-`vm_cp2_2.sh`; the runs wait for the author's go). Next: CP1.2.
+2026-12-07 as the other four's). CP2.2 done 2026-12-08 (TR-GN's δ from PETSc's
+`-info` trial log, CG values per accepted trial; 11 one-factor ablations, plateau 2–6 steps
+in every one: H1–H3 ruled out from CP1.1's start). Next: CP1.2.
 
 ## How to read this file
 
@@ -275,7 +275,7 @@ only P3 can answer, listed (or none, and P3 closes empty).
   and whether every plateau sits at ‖ŷ‖ / ‖y‖ near 0 (H7's evidence), in
   `docs/replication/results/CP2.1.md`. LS-H (CP1.4) joins the seeds if CP1.4, done by
   the time CP2.1 runs, shows a plateau. *Needs:* CP1.1, CP1.3. *Machines:* the VM.
-- [ ] **CP2.2 The globalisation ablations (H1–H3).** One factor at a time from the
+- [x] **CP2.2 The globalisation ablations (H1–H3).** One factor at a time from the
   published setting, at CP1.1's seed: TR-GN with δ₀ ∈ {0.2, 2, 10} and the radius cap 10
   against 10³; LS-GN with ν₀ ∈ {0.9, 0.1, 0.01}; L-BFGS with history 30 against 5 and the
   initial scaling varied. *Done when:* the plateau statistic per ablation, the per-step
@@ -287,7 +287,14 @@ only P3 can answer, listed (or none, and P3 closes empty).
   solved). LS-H's 4-epoch stall (CP1.4: one CG iteration under ν ≈ 0.7–0.8, the line
   search to α ≈ 9e-13 three times) is H2's evidence too: its ν₀ ablation, or a note on why
   that direction does not descend, if the stall matters from CP1.3's start. *Needs:* CP1.1,
-  CP1.3. *Machines:* the VM.
+  CP1.3. *Machines:* the VM. Done 2026-12-08: plan `docs/replication/tasks/CP2.2.md`, results
+  `docs/replication/results/CP2.2.md`. δ from PETSc's `-info` trial log, CG values per
+  accepted trial; 11 ablations at seed 42 (and LS-H from `he`): plateau 2–6 steps in every
+  one. H1 ruled out (contributes at most a step: δ₀ 2 or 10 leaves the zero level a step
+  sooner, the cap 10 never binds, δ ≤ 2.5); H2 ruled out (LS-GN leaves at step 1 at every ν₀;
+  LS-H's stall is independent of ν₀ and absent from `he`, so its ν₀ ablation's condition is
+  not met); H3 ruled out (3–4 steps at history 5 and every initial scaling; accuracy ×2–5
+  worse, plateau unchanged; curvature pairs not logged, petsc4py has no getter).
 - [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
   scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
   at a few steps, by Lanczos on PETScML's operator); TR-GN in f32. *Done when:* the

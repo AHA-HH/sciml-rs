@@ -394,3 +394,25 @@ template:
 - Follow-ups: the VM runs and `docs/replication/results/CP2.2.md` (this task); L-BFGS's
   curvature pairs per step need `MatLMVMGetUpdateCount` through ctypes if H3's verdict needs
   them (in the plan).
+
+## 2026-12-08: CP2.2 on the VM, results
+- Done: the smoke and the two queues at the author's go (the orchestrator; `e325e16`; queue a
+  GPU 0, queue b GPU 1, each after CP2.1's): 11 runs, all EXIT 0 at their caps.
+  `docs/replication/results/CP2.2.md`: `replication_plots`' table with the seed-42 baselines
+  (CP1.1, the L-BFGS rerun, CP1.4, CP2.1's reruns), the per-step evidence of proposal §5, and
+  the verdicts. Plateau (D5) 2–6 steps in every ablation. H1 ruled out (at most a step: δ₀ 2
+  or 10 leaves a step sooner; δ ≤ 2.5 everywhere, so the cap 10 never binds). H2 ruled out
+  (LS-GN leaves at step 1 at ν₀ 0.9, 0.1, 0.01; LS-H's stall at steps 1–3 is identical at ν₀
+  0.1, ν there being Eisenstat–Walker's 0.8, and absent from `he`). H3 ruled out (3–4 steps
+  at history 5 and diagonal, scalar or no scaling; best test ×2.1–4.6 worse).
+- Tests: none new (no code); the evidence is the run directories.
+- Checks: `replication_plots` (release, `CARGO_TARGET_DIR=~/sciml-rs-target/cp2-2`) over
+  18 runs; the per-step numbers recomputed from `steps.csv`; rerun noise measured: reruns at
+  identical settings agree to relative 1e-12 up to step 3 (TR-GN), 5 (LS-GN), 44 (L-BFGS),
+  so every plateau comparison is deterministic and best metrics carry about ±10% noise.
+- Decisions: none.
+- Review: docs-only update to the task's PR; numbers recomputed from the files.
+- Existing outputs: not touched.
+- Follow-ups: why LS-H's one-iteration directions do not reduce φ (left as a note in the
+  results: the stall does not occur from Fig. 1-like starts); L-BFGS's curvature pairs (a
+  ctypes call to `MatLMVMGetUpdateCount`, only if a later verdict needs them).

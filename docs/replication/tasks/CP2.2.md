@@ -150,6 +150,10 @@ the results; a ctypes call into libpetsc would be a follow-up if the verdict nee
   ablation can show a plateau appearing, not one disappearing; H1–H3's verdicts say which.
 
 ## Pending runs
+None. The queues ran 2026-12-08 after CP2.1's (queue a GPU 0, queue b GPU 1, `e325e16`):
+all 11 EXIT 0 to their caps; files in the main checkout's `runs/vm-cp2-2/`, the VM worktree
+removed. Results `docs/replication/results/CP2.2.md`. The smoke and the commands as run:
+
 **Smoke done 2026-12-08** (the orchestrator, at the author's go; `e325e16`, GPU 0): EXIT 0
 five times; smoke 1 `delta` 0.2 on row 0, `petsc_info.log.0` present; smoke 2 `cauchy` rows
 with `delta` = `step_norm` (1e-6 against 1.0000000000018e-6, 2e-6 against
