@@ -206,6 +206,33 @@ template:
 - Follow-ups: the L-BFGS rerun (CP1.1's roadmap line, the plan's "Pending runs"); CP1.3;
   CP1.4.
 
+## 2026-12-04: CP1.4 LS with the exact Hessian (Mac part)
+- Done: `tools/petscml/burgers_fno.py --solver ls-h`: `pasc.py`'s `ls` options (as `ls-gn`)
+  with `FlaxModel.gauss_newton = False`, PETScML's exact Hessian–vector product (`jax.jvp`
+  of `jax.grad`), as their demos run `ls` (read at `a253a8bf`). Oracle calls weight an exact
+  product 4 (the paper's §4; GN 2), passes 2 + 2; one `Product` record and one
+  `SECOND_ORDER` table carry it. Read from Fig. 1 (p. 12): LS's legend test 1.2e-4, loss
+  2.8e-10; plateau at about 1.0 from epoch ~3 to ~40–50; the curve ends at about 600–630
+  epochs, so D5's cap is 650 steps. Plan `docs/replication/tasks/CP1.4.md`.
+- Tests: `test_exact_hessian_products_cost_four_oracle_calls`, `test_oracle_rule_text` (the
+  existing solvers' `train_cfg.json` text pinned), `test_ls_h_is_a_solver`,
+  `test_monitor_books_exact_hessian_products_at_four`; the existing tests unchanged.
+- Checks: ran `ruff check`, `ruff format --check`, `bash -n`, `py_compile`; pytest
+  `test_burgers_fno.py` on the Mac in a throwaway `uv` environment (PyPI JAX, Flax,
+  DM-Haiku, SciPy; not the pixi lock, which is linux-aarch64 + CUDA): 19 passed, the Haiku
+  bit-identity tests included; the default path's `oracle_calls` and `passes` against
+  `main`'s on 20,000 random counts: identical. No Rust changed. Pending: the VM smoke (5
+  steps) and the 650-step seed-42 run (the plan's "Pending runs"), then
+  `docs/replication/results/CP1.4.md` with D3's verdict.
+- Decisions: none.
+- Review: plan review PASS (advisories: the cap 600 → 650, copying the run directories out
+  before the worktree is removed, a README line; all fixed); code quality APPROVE with
+  findings (F1–F6: the `exact_hessian` boolean replaced by the `Product` record, one solver
+  table, `oracle_rule` testable and pinned, the README paragraph; all fixed).
+- Existing outputs: unchanged (the existing solvers' options, `gauss_newton` and
+  `oracle_rule` text the same; the cost arithmetic identical, shown above). No Rust.
+- Follow-ups: CP1.4's run and results (its roadmap line).
+
 ## 2026-12-07: P0 gate
 - Done: gate report `docs/replication/gates/P0.md`: the gate met (PETScML on the VM's GPU in
   f64, no fallback; 549,569 parameters asserted; the shared layout for all four solvers;
@@ -314,3 +341,24 @@ template:
   rows as `[Option<T>; N]`, one line-numbered error helper, one `InvalidData` helper;
   `runs/mod.rs` at 937 lines), with the P0 review's findings 3 and 4 already in CP1.5's
   roadmap line.
+
+## 2026-12-07: CP1.4 LS-H on the VM, results
+- Done: the smoke (5 steps, EXIT 0, 2,178 MiB) and the 650-step seed-42 run from CP1.1's
+  initialisation, at the author's go (the orchestrator, GPU 0, `f55f134`): SNES −5 (the
+  cap), 1,812 s, 2.78 s a step, 166,171 oracle calls, 2,183 MiB. Best test 1.319e-4 at
+  step 620 (legend 1.2e-4: ×1.10), train loss 4.1e-11 (theirs 2.8e-10). Epochs 1–4 stall
+  at 0.819: CG stops after one iteration under Eisenstat–Walker's loose ν and the
+  backtracking line search shrinks the step to α ≈ 9e-13 three times; below 0.5 at epoch 6
+  (D5: 6 steps, LS-GN's 2, Fig. 1's ~40–50). `docs/replication/results/CP1.4.md` with
+  `replication_plots`' table beside CP1.1's four (L-BFGS: the rerun). `origin/main`
+  (`50c0ee0`) merged in (roadmap and progress conflicts, both sides kept).
+- Tests: none new (no code since the Mac part); the evidence is the run directories.
+- Checks: `replication_plots` (release) over the five runs; the numbers in the results
+  file recomputed from `steps.csv` and `metrics.csv`.
+- Decisions: D3's verdict for LS-H signed off 2026-12-07 (the author): "accuracy
+  reproduced; plateau not reproduced from our initialisation", as CP1.1's four.
+- Review: docs-only update to the task's PR.
+- Existing outputs: not touched.
+- Follow-ups: why the one-iteration CG direction does not descend (the LMVM preconditioner
+  after an indefinite first step a candidate): CP2.2's line (H2); our
+  oracle calls per epoch about 2× Fig. 1's (LS-H and LS-GN), recorded in the results.

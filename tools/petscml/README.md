@@ -80,6 +80,7 @@ loss and eq. 7's metric, one solver per process, f64:
 | `ref` | `OPTAX` (TAO python) | `optax.adamw`, weight decay 1e-4, batch 20, lr 1e-3 halved every 100 epochs |
 | `tr-gn` | SNES `newtontr`, Gauss–Newton | `demo/options/pasc.py`'s `tr` (δ₀ 0.2, δ ≤ 10; CG ≤ 100, LMVM(5) PC) |
 | `ls-gn` | SNES `newtonls`, Gauss–Newton | `pasc.py`'s `ls` (Eisenstat–Walker ν₀ 0.9, backtracking) |
+| `ls-h` | SNES `newtonls`, exact Hessian (CP1.4; FlaxModel's `gauss_newton = False`, as their demos' `ls`) | `pasc.py`'s `ls`, as `ls-gn` |
 | `l-bfgs` | TAO `blmvm` | `pasc.py`'s `l-bfgs` (history 30, Armijo) |
 
 The second-order settings are read from the pinned clone's `demo/options/pasc.py`, the
@@ -113,10 +114,12 @@ Each epoch's end (every step for the full-batch solvers) logs, beside `test_metr
 (Frobenius; H7's evidence), also in `train_cfg.json`'s `initial`.
 
 Seconds per step are `costs.json`'s `seconds_per_step` (the mean over steps after the first,
-which includes JIT compilation). For `tr-gn` and `ls-gn` a step's time also includes one
-full-batch objective evaluation that PETScML's SNES monitor wrapper makes for the monitor
-(not counted as an oracle call); `l-bfgs` and `ref` get theirs from the solver.
-Oracle calls, and the passes in `costs.json`, follow PETScML's own log: the first row also
+which includes JIT compilation). For `tr-gn`, `ls-gn` and `ls-h` a step's time also
+includes one full-batch objective evaluation that PETScML's SNES monitor wrapper makes for
+the monitor (not counted as an oracle call); `l-bfgs` and `ref` get theirs from the solver.
+Oracle calls, and the passes in `costs.json`, follow PETScML's own log, weighted by the
+paper's §4 (a Gauss–Newton product 2 oracle calls, 2 forward + 1 backward passes; an exact
+Hessian product, `ls-h`, 4 calls, 2 + 2 passes): the first row also
 holds the evaluation at the initial parameters, and REF's count leaves out the gradient the
 Optax wrapper recomputes after each batch change, which their log does not book (so REF's
 real gradient work is about twice its booked count).

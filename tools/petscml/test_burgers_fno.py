@@ -238,12 +238,48 @@ def test_oracle_calls_by_petscmls_rule():
     assert bf.oracle_calls({'o': 1, 'g': 1, 'h': 0}, 20 / 1000) == pytest.approx(3 * 0.02)
 
 
+def test_exact_hessian_products_cost_four_oracle_calls():
+    raw = {'o': 2, 'g': 1, 'h': 7}
+    assert bf.oracle_calls(raw, 1.0) == 2 + 2 + 7 * 2
+    assert bf.oracle_calls(raw, 1.0, bf.EXACT_PRODUCT) == 2 + 2 + 7 * 4
+    assert bf.passes(raw) == {'forward_passes': 2 + 1 + 14, 'backward_passes': 1 + 7}
+    assert bf.passes(raw, bf.EXACT_PRODUCT) == {
+        'forward_passes': 2 + 1 + 14,
+        'backward_passes': 1 + 14,
+    }
+
+
+def test_oracle_rule_text():
+    # the existing solvers' train_cfg.json text, unchanged since CP0.2
+    assert bf.oracle_rule() == 'objective 1, gradient 2, GN product 2, x B/N'
+    assert bf.oracle_rule(bf.EXACT_PRODUCT) == (
+        'objective 1, gradient 2, exact Hessian product 4, x B/N'
+    )
+    assert bf.SECOND_ORDER['ls-h'] == ('ls', bf.EXACT_PRODUCT)
+    assert all(bf.SECOND_ORDER[s][1] is bf.GN_PRODUCT for s in ('tr-gn', 'ls-gn', 'l-bfgs'))
+
+
+def test_ls_h_is_a_solver():
+    assert bf.parse_args(['--solver', 'ls-h', '--data', 'd', '--runs', 'r']).solver == 'ls-h'
+    with pytest.raises(SystemExit):
+        bf.parse_args(['--solver', 'ls', '--data', 'd', '--runs', 'r'])
+
+
 def _read_csv(path):
     with open(path) as f:
         return list(csv.DictReader(f))
 
 
-def _fake_run(root, fraction, steps_per_epoch, n_steps, config=None, name='fake', stopped=False):
+def _fake_run(
+    root,
+    fraction,
+    steps_per_epoch,
+    n_steps,
+    config=None,
+    name='fake',
+    stopped=False,
+    product=bf.GN_PRODUCT,
+):
     """A run through `Monitor` with made-up solver values: what the PETSc monitor feeds it;
     `stopped`, killed after its last step (no `finish`)."""
     writer = bf.RunWriter(root / name, config or {'solver': 'fake'})
@@ -265,6 +301,7 @@ def _fake_run(root, fraction, steps_per_epoch, n_steps, config=None, name='fake'
         fraction=fraction,
         steps_per_epoch=steps_per_epoch,
         clock=lambda: next(t),
+        product=product,
     )
     log = {'o': {}, 'g': {}, 'h': {}}
     for it in range(n_steps + 1):
@@ -366,6 +403,15 @@ def test_projection_norms():
     for name in ('fc1', 'fc2'):
         expected = np.linalg.norm(np.asarray(params[name]['kernel']))
         assert float(norms[f'{name}_weight_norm']) == pytest.approx(expected, rel=1e-12)
+
+
+def test_monitor_books_exact_hessian_products_at_four(tmp_path):
+    path = _fake_run(tmp_path, fraction=1.0, steps_per_epoch=1, n_steps=3, product=bf.EXACT_PRODUCT)
+    steps = _read_csv(path / 'steps.csv')
+    assert [float(r['oracle_calls']) for r in steps] == [2 + 2 + 20] * 3
+    costs = json.loads((path / 'costs.json').read_text())
+    assert costs['oracle_calls'] == 3 * 24
+    assert costs['forward_passes'] == 3 * (2 + 1 + 10) and costs['backward_passes'] == 3 * 11
 
 
 def test_stochastic_rows_close_an_epoch_every_steps_per_epoch(tmp_path):

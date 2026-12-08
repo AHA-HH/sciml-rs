@@ -27,7 +27,10 @@ epoch of a full-batch solver is one iteration, so not H4; H6 the lead; L-BFGS ca
 not supported by this draw; the outputs never near zero, so H7 not tested). CP1.5 done
 2026-12-07 (one CSV-by-column reader in `runs/`, a run stopped mid-epoch reads, the layout
 checked across languages by a writer-made fixture; no output change; the Metal check of
-CP0.4b equal). Next: CP1.4, then CP1.2.
+CP0.4b equal). CP1.4 done 2026-12-07 (`burgers_fno.py --solver ls-h`,
+PETScML's exact-Hessian line search; 650 steps from CP1.1's initialisation: best 1.32e-4
+against the legend's 1.2e-4, no plateau, a 4-epoch line-search stall; D3's verdict signed off
+2026-12-07 as the other four's). Next: CP1.2.
 
 ## How to read this file
 
@@ -100,7 +103,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D0 | This proposal as the plan of record | draft 0.1 | – | every task | signed off 2026-12-03: as recommended |
 | D1 | Objective name and IDs | "replication", P0–P4, `CP<m>.<n>`, `docs/replication/` | – | every task | signed off 2026-12-03: as recommended |
 | D2 | Their environment | their latest commit; newest JAX and PETSc that install on the VM's aarch64 with CUDA, locked; CPU for Burgers if the GPU stack fails | – | CP0.1 | signed off 2026-12-03: as recommended |
-| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP1.4, CP4.2 | signed off 2026-12-03: as recommended. Amended 2026-12-04 (the author): D3's acceptance also covers LS with the exact Hessian (LS-H, Fig. 1's cyan curve; CP1.4); TR with the exact Hessian is not added |
+| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP1.4, CP4.2 | signed off 2026-12-03: as recommended. Amended 2026-12-04 (the author): D3's acceptance also covers LS with the exact Hessian (LS-H, Fig. 1's cyan curve; CP1.4); TR with the exact Hessian is not added. Verdicts (the author): REF, TR-GN, LS-GN 2026-12-04, L-BFGS (rerun) and LS-H 2026-12-07, each "accuracy reproduced; plateau not reproduced from our initialisation" (REF: met) |
 | D4 | Seeds | P1 one shared initialisation; P2's ablations at that seed; the published setting at seeds 42–44 | – | CP1.1, CP2.1 | signed off 2026-12-03: as recommended |
 | D5 | Plateau thresholds and run caps | from the first step with test metric ≤ 1.1 to the first below 0.5; each run capped where its curve ends in their figure, or 24 h | – | CP0.3, CP1.1 | signed off 2026-12-03: as recommended |
 | D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended. P0's gate, 2026-12-07 (the author): the email not sent yet, no reply; it also reports PETScML's packaging bug (CP0.1's subpackages without `__init__.py`), from the author's account |
@@ -220,13 +223,18 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   zero-output saddle. *Done when:* `docs/replication/results/CP1.2.md`: best test metric
   and plateau per (solver, k) against Fig. 2. *Needs:* CP1.1, CP1.3 (the hybrid needs a
   plateau to avoid; the author, 2026-12-04). *Machines:* the VM.
-- [ ] **CP1.4 LS with the exact Hessian (LS-H; added on CP1.1's PR, the author,
+- [x] **CP1.4 LS with the exact Hessian (LS-H; added on CP1.1's PR, the author,
   2026-12-04).** Fig. 1's cyan curve, the one with the long plateau (about 40–50 epochs).
   A driver option in `tools/petscml/burgers_fno.py` for PETScML's exact-Hessian line
   search (default runs unchanged), a short check on the Mac and the VM, then one run on
   the VM from CP1.1's initialisation at seed 42, capped where its curve ends in Fig. 1
   (D5); the legend value and the cap are read in the task's plan. Independent of CP1.3;
-  CP1.2 and P2 do not wait for it. *Done when:* `docs/replication/results/CP1.4.md`: D3's
+  CP1.2 and P2 do not wait for it. Plan `docs/replication/tasks/CP1.4.md`; the Mac part
+  (the `ls-h` option) done 2026-12-04, the VM smoke and the 650-step run 2026-12-07
+  (Fig. 1's LS legend: test 1.2e-4, loss 2.8e-10; the curve ends at about 600–630 epochs).
+  Done 2026-12-07: `docs/replication/results/CP1.4.md`, best 1.32e-4 (×1.10), no plateau
+  (a 4-epoch line-search stall at 0.82, D5's statistic 6 steps); D3's verdict signed off
+  2026-12-07 (the author), as CP1.1's: accuracy reproduced, plateau not reproduced. *Done when:* `docs/replication/results/CP1.4.md`: D3's
   verdict (best test metric within a factor 2 of the legend; the plateau statistic) beside
   CP1.1's four solvers. *Needs:* CP1.1. *Machines:* the Mac, then the VM.
 
@@ -272,7 +280,10 @@ only P3 can answer, listed (or none, and P3 closes empty).
   in `steps.csv`'s `delta` (CP0.2 leaves it empty: petsc4py 3.25.6 has no getter for SNES
   `newtontr`'s radius; CG's stop at the radius and ‖s‖ show boundary steps meanwhile), and
   CG's per-step values made reliable on a TR step taken at the Cauchy point (KSP not
-  solved). *Needs:* CP1.1, CP1.3. *Machines:* the VM.
+  solved). LS-H's 4-epoch stall (CP1.4: one CG iteration under ν ≈ 0.7–0.8, the line
+  search to α ≈ 9e-13 three times) is H2's evidence too: its ν₀ ablation, or a note on why
+  that direction does not descend, if the stall matters from CP1.3's start. *Needs:* CP1.1,
+  CP1.3. *Machines:* the VM.
 - [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
   scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
   at a few steps, by Lanczos on PETScML's operator); TR-GN in f32. *Done when:* the
