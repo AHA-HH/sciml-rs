@@ -61,28 +61,19 @@ fn complex_multiplication_matches_python_einsum() {
         &device,
     );
 
-    // Gauss's three products (`false`), and since library CM1.7g the direct four (`true`).
-    for direct in [false, true] {
-        let (out_re, out_im) = SpectralConv::<3>::complex_multiplication(
-            x_re.clone(),
-            x_im.clone(),
-            w_re.clone(),
-            w_im.clone(),
-            direct,
-        );
+    let (out_re, out_im) = SpectralConv::<3>::complex_multiplication(x_re, x_im, w_re, w_im);
 
-        let re_vec = out_re.into_data().try_to_vec::<f32>().unwrap();
-        let im_vec = out_im.into_data().try_to_vec::<f32>().unwrap();
+    let re_vec = out_re.into_data().try_to_vec::<f32>().unwrap();
+    let im_vec = out_im.into_data().try_to_vec::<f32>().unwrap();
 
-        let expected_re = [1.2f32, 4.6, 3.1, 0.6];
-        let expected_im = [3.35f32, 8.8, 6.4, 7.25];
+    let expected_re = [1.2f32, 4.6, 3.1, 0.6];
+    let expected_im = [3.35f32, 8.8, 6.4, 7.25];
 
-        for (i, (r, e)) in re_vec.iter().zip(expected_re.iter()).enumerate() {
-            assert!((r - e).abs() < 1e-4, "re[{i}]: got {r}, expected {e}");
-        }
-        for (i, (r, e)) in im_vec.iter().zip(expected_im.iter()).enumerate() {
-            assert!((r - e).abs() < 1e-4, "im[{i}]: got {r}, expected {e}");
-        }
+    for (i, (r, e)) in re_vec.iter().zip(expected_re.iter()).enumerate() {
+        assert!((r - e).abs() < 1e-4, "re[{i}]: got {r}, expected {e}");
+    }
+    for (i, (r, e)) in im_vec.iter().zip(expected_im.iter()).enumerate() {
+        assert!((r - e).abs() < 1e-4, "im[{i}]: got {r}, expected {e}");
     }
 }
 

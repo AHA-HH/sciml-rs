@@ -16,7 +16,7 @@ mod fno_map;
 mod parity_common;
 
 use burn::prelude::*;
-use parity_common::{Fixture, Precision::F32, assert_parity, centred_to_corners};
+use parity_common::{Fixture, Precision::F32, assert_parity, centred_to_corners, rel_max_error};
 use sciml_rs::neural_operators::layers::spectral_convolution::{
     BlockPrecision, SpectralConv, SpectralInit,
 };
@@ -50,11 +50,9 @@ const FNO2D_MIXED: fno::Case = fno::Case {
 /// Asserts `y` within [`D3_F16`] of the fixture's output and prints the error beside
 /// 2.0.0's own (its half against its f32, both on cuda); returns it.
 fn check<const R: usize>(y: Tensor<R>, mut fixture: Fixture, name: &str) -> f64 {
-    let (out, full) = (fixture.output(), fixture.array("output_full"));
-    let max = |v: &mut dyn Iterator<Item = f64>| v.fold(0.0_f64, f64::max);
-    let own = max(&mut out.iter().zip(&full).map(|(a, e)| (a - e).abs()))
-        / max(&mut full.iter().map(|e| e.abs()));
-    let err = assert_parity(y, &out, D3_F16, name);
+    let full = fixture.array("output_full");
+    let own = rel_max_error(fixture.tensor::<R>("output", &y.device()), &full);
+    let err = assert_parity(y, &fixture.output(), D3_F16, name);
     println!("{name}: relative max error {err:.3e} (2.0.0's own from its f32: {own:.3e})");
     err
 }
@@ -65,8 +63,14 @@ fn conv1d(mode: &str, precision: BlockPrecision) {
     let name = format!("{}_{mode}", CONV1D.stem);
     let mut fixture = Fixture::open_as(&name, F32);
     let converted = centred_conv::convert(&mut fixture, &CONV1D, |a| centred_to_corners(a, 1));
-    let conv = SpectralConv::<3>::new_with_init(&device, 4, 4, CONV1D.stored, SpectralInit::Normal)
-        .with_precision(Some(precision));
+    let conv = SpectralConv::<3>::new_with_init(
+        &device,
+        CONV1D.in_channels,
+        CONV1D.out_channels,
+        CONV1D.stored,
+        SpectralInit::Normal,
+    )
+    .with_precision(Some(precision));
     let layer = biased_conv::BiasedConv::new(conv, CONV1D.out_channels, &device);
     let (y, fixture) = biased_conv::run(fixture, layer, &centred_conv::map(1), &converted, &device);
     check(y, fixture, &name);

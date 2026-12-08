@@ -19,7 +19,7 @@ use burn::{
     Tensor,
     config::Config,
     module::{Module, Param},
-    tensor::{DType, Device, Distribution, FloatDType, ops::PadMode},
+    tensor::{DType, Device, Distribution, ops::PadMode},
 };
 
 use std::ops::Range;
@@ -423,15 +423,15 @@ impl<const R: usize> SpectralConv<R> {
     /// intermediate at literal rank 3 - the broadcast-and-sum alternative would
     /// need rank `R + 1`, which stable Rust cannot express as a type.
     ///
-    /// With `direct`, the four products instead, `re = ac − bd`, `im = ad + bc`: 2.0.0's
-    /// `einsum_complexhalf`, used in f16, where Gauss's `(a + b)(c + d) − ac − bd` cancels.
+    /// In f16 the four products instead, `re = ac − bd`, `im = ad + bc`: 2.0.0's
+    /// `einsum_complexhalf` (library CM1.7g), where Gauss's `(a + b)(c + d) − ac − bd` cancels.
     fn complex_multiplication(
         x_re: Tensor<R>,
         x_im: Tensor<R>, // [B, I, modes..]
         w_re: Tensor<R>,
         w_im: Tensor<R>, // [I, O, modes..]
-        direct: bool,
     ) -> (Tensor<R>, Tensor<R>) {
+        let direct = x_re.dtype() == DType::F16;
         let (b, i) = (x_re.dims()[0], x_re.dims()[1]);
         let o = w_re.dims()[1];
         let modes = &w_re.dims()[2..];
@@ -518,18 +518,20 @@ impl<const R: usize> SpectralConv<R> {
         // Slice the weights only when truncated, so the default path is unchanged.
         let truncated = stored != self.modes;
 
-        // 2.0.0's half path, the FFTs in the input's dtype (f32) around f16 rounding
-        // (`BlockPrecision`): `half` rounds the input, both modes the spectrum.
+        // The frequency path's dtype: f16 under a `BlockPrecision` (2.0.0's half path, the
+        // FFTs in the input's dtype around f16 rounding), else the input's. A cast to a
+        // tensor's own dtype returns it unchanged, so the default path does no work below.
         let x_dtype = x.dtype();
-        let f16 = |t: Tensor<R>| t.cast(FloatDType::F16);
+        let spec_dtype = match self.precision {
+            Some(_) => DType::F16,
+            None => x_dtype,
+        };
         let x = match self.precision {
-            Some(BlockPrecision::Half) => f16(x).cast(x_dtype),
+            Some(BlockPrecision::Half) => x.cast(DType::F16).cast(x_dtype),
             _ => x,
         };
-        let (mut x_ft_re, mut x_ft_im) = fft_ctensor(x);
-        if self.precision.is_some() {
-            (x_ft_re, x_ft_im) = (f16(x_ft_re), f16(x_ft_im));
-        }
+        let (x_ft_re, x_ft_im) = fft_ctensor(x);
+        let (x_ft_re, x_ft_im) = (x_ft_re.cast(spec_dtype), x_ft_im.cast(spec_dtype));
         // Post-transform extents - the last axis is now n/2 + 1.
         let spec_dims: Vec<usize> = x_ft_re.dims()[2..].to_vec();
 
@@ -538,7 +540,7 @@ impl<const R: usize> SpectralConv<R> {
         // Frequencies outside the retained modes stay zero - this is the
         // low-pass truncation that makes the operator resolution-independent.
         // In the spectrum's dtype, not the device's default (f32: the same zeros).
-        let spec: (&Device, DType) = (&x_ft_re.device(), x_ft_re.dtype());
+        let spec = (&x_ft_re.device(), spec_dtype);
         let mut out_ft_re = Tensor::<R>::zeros(out_shape, spec);
         let mut out_ft_im = Tensor::<R>::zeros(out_shape, spec);
 
@@ -562,13 +564,11 @@ impl<const R: usize> SpectralConv<R> {
                 w_re = w_re.slice(w_ranges.clone());
                 w_im = w_im.slice(w_ranges);
             }
-            if self.precision.is_some() {
-                (w_re, w_im) = (f16(w_re), f16(w_im));
-            }
+            let (w_re, w_im) = (w_re.cast(spec_dtype), w_im.cast(spec_dtype));
             let (o_re, o_im) = if self.separable {
                 Self::separable_multiplication(x_re, x_im, w_re, w_im)
             } else {
-                Self::complex_multiplication(x_re, x_im, w_re, w_im, self.precision.is_some())
+                Self::complex_multiplication(x_re, x_im, w_re, w_im)
             };
 
             let out_ranges: [Range<usize>; R] = with_bc(0..batch, 0..out_ch, &ranges);
@@ -577,9 +577,7 @@ impl<const R: usize> SpectralConv<R> {
             out_ft_im = out_ft_im.slice_assign(out_ranges, o_im);
         }
 
-        if self.precision.is_some() {
-            (out_ft_re, out_ft_im) = (out_ft_re.cast(x_dtype), out_ft_im.cast(x_dtype));
-        }
+        let (mut out_ft_re, mut out_ft_im) = (out_ft_re.cast(x_dtype), out_ft_im.cast(x_dtype));
         let y = if out == &orig_dims[2..] {
             ifft_ctensor(out_ft_re, out_ft_im, &orig_dims)
         } else {
@@ -592,10 +590,7 @@ impl<const R: usize> SpectralConv<R> {
             ifft_ctensor_to(out_ft_re, out_ft_im, &orig_dims, &out_dims)
         };
         // 2.0.0's half inverse: its output in f16, promoted by the f32 bias after.
-        match self.precision {
-            Some(_) => f16(y).cast(x_dtype),
-            None => y,
-        }
+        y.cast(spec_dtype).cast(x_dtype)
     }
 
     /// `(re, im)` weight values per mode corner: for tests outside this module, and for
