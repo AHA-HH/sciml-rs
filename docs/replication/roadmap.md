@@ -402,7 +402,9 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   6,558,537 (a gap is a sign-off question, not accepted silently); a
   `train_navier_stokes` example with AdamW at their setting. *Done when:* loader and
   parameter-count tests; a 2-epoch smoke run on the Mac; constraint 1 shown by the
-  bit-identity dumps. *Needs:* CP4.1. *Machines:* the Mac. *Sign-off:* any parameter-count
+  bit-identity dumps. *Needs:* CP4.1 (waived 2026-12-08 by the author for the Rust code
+  only, the loader, the model and the example; CP4.1's download, their driver and the VM
+  probe stay behind P2's gate). *Machines:* the Mac. *Sign-off:* any parameter-count
   gap.
 - [ ] **CP4.4 Our Navier–Stokes runs.** A memory probe of our Gauss–Newton step (D7's
   batch proposed from it), then our AdamW and Gauss–Newton at seeds 42–44, set beside
