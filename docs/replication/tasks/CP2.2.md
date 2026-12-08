@@ -150,6 +150,16 @@ the results; a ctypes call into libpetsc would be a follow-up if the verdict nee
   ablation can show a plateau appearing, not one disappearing; H1–H3's verdicts say which.
 
 ## Pending runs
+**Smoke done 2026-12-08** (the orchestrator, at the author's go; `e325e16`, GPU 0): EXIT 0
+five times; smoke 1 `delta` 0.2 on row 0, `petsc_info.log.0` present; smoke 2 `cauchy` rows
+with `delta` = `step_norm` (1e-6 against 1.0000000000018e-6, 2e-6 against
+1.9999999999995e-6). `-options_left`: none unused in smokes 1, 3, 4, 5; smoke 2 left
+`pc_lmvm_mat_lmvm_hist_size`, as the source says it must: `PCSetFromOptions_LMVM` defers the
+matrix's options to `PCSetUp_LMVM` (`lmvmpc.c` lines 264, 239), which runs at the first KSP
+setup, and every step of smoke 2 took the Cauchy point. The queues wait for CP2.1's to end
+(queue b on GPU 1 after `cp2-1-he`, queue a on GPU 0 after `cp2-1-haiku`), so CP2.1's timings
+stay clean.
+
 At the author's go (run by the orchestrator; never from this session). Python only, no cargo
 on the VM. One worktree; the smoke first, then the two queues in tmux:
 
