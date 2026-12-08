@@ -5,8 +5,10 @@
 
 #[path = "parity_common/biased_conv.rs"]
 mod biased_conv;
+#[allow(dead_code, reason = "shared harness; this binary uses part of it")]
 #[path = "parity_common/centred_conv.rs"]
 mod centred_conv;
+#[allow(dead_code, reason = "shared harness; this binary uses part of it")]
 #[path = "parity_common/fno.rs"]
 mod fno;
 #[path = "parity_common/fno_map.rs"]

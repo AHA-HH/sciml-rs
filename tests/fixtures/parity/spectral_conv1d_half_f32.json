@@ -1,0 +1,32 @@
+{
+  "config": "spectral_conv1d_half",
+  "model": "SpectralConv",
+  "kwargs": {
+    "in_channels": 4,
+    "out_channels": 4,
+    "n_modes": [
+      16
+    ],
+    "fno_block_precision": "half"
+  },
+  "dtype": "f32",
+  "weight_seed": 0,
+  "input_seed": 1,
+  "input_shape": [
+    2,
+    4,
+    64
+  ],
+  "n_params_real": 292,
+  "param_prefix": "param.",
+  "complex_params": [
+    "weight.tensor"
+  ],
+  "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
+  "mode": "eval, torch.no_grad, NVIDIA A100 80GB PCIe; output cast to f32",
+  "output_full": "the same model in fno_block_precision='full', on the same device",
+  "versions": {
+    "torch": "2.9.0+cu128",
+    "cuda": "12.8"
+  }
+}
