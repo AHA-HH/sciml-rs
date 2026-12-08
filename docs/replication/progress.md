@@ -402,4 +402,4 @@ template:
   run names unchanged; seed 42's `init_sha256` and `initial` equal CP1.1's and CP1.3's.
 - Follow-ups: none new; CP2.5 reads its result against CP2.1's `haiku` baseline (in its
   results' H7 section). The rerun nondeterminism bears on CP2.2's one-seed ablations: a
-  difference smaller than a rerun's is not an effect (noted in the results).
+  difference smaller than a rerun's is not an effect (a sentence in CP2.2's roadmap line).

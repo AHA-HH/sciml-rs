@@ -295,7 +295,9 @@ only P3 can answer, listed (or none, and P3 closes empty).
   CG's per-step values made reliable on a TR step taken at the Cauchy point (KSP not
   solved). LS-H's 4-epoch stall (CP1.4: one CG iteration under ν ≈ 0.7–0.8, the line
   search to α ≈ 9e-13 three times) is H2's evidence too: its ν₀ ablation, or a note on why
-  that direction does not descend, if the stall matters from CP1.3's start. *Needs:* CP1.1,
+  that direction does not descend, if the stall matters from CP1.3's start. The A100 runs are
+  not deterministic (CP2.1: a rerun of seed 42 differs from steps 1–8 on), so a difference
+  between ablations smaller than a rerun's is not read as an effect. *Needs:* CP1.1,
   CP1.3. *Machines:* the VM.
 - [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
   scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
