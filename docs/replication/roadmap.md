@@ -30,8 +30,12 @@ checked across languages by a writer-made fixture; no output change; the Metal c
 CP0.4b equal). CP1.4 done 2026-12-07 (`burgers_fno.py --solver ls-h`,
 PETScML's exact-Hessian line search; 650 steps from CP1.1's initialisation: best 1.32e-4
 against the legend's 1.2e-4, no plateau, a 4-epoch line-search stall; D3's verdict signed off
-2026-12-07 as the other four's). CP2.1's VM runs started 2026-12-08; CP2.5 (the
-zero-output start, D11) added 2026-12-08. Next: CP2.5's Mac part, then CP1.2.
+2026-12-07 as the other four's). CP2.5 (the zero-output start, D11) added 2026-12-08.
+CP2.1 done 2026-12-08 (seeds 42–44 from `haiku` and `he`, 18 runs: plateau 2–5 steps from
+`haiku`, 0–4 from `he`, the same at every seed and shorter than Fig. 1's in the same order;
+the `haiku` start sits at ‖ŷ‖ / ‖y‖ 0.03–0.09 with ‖fc2‖ at its drawn size, so H7's small
+projection never occurs; H6's seed part not supported; GPU reruns not bit for bit; D6
+deferred). Next: CP2.5's Mac part, then CP1.2.
 
 ## How to read this file
 
@@ -267,12 +271,19 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
 each from its ablation; our Gauss–Newton set beside theirs on the four axes; the questions
 only P3 can answer, listed (or none, and P3 closes empty).
 
-- [ ] **CP2.1 Seeds and the zero-output level.** The published setting of TR-GN, LS-GN and
+- [x] **CP2.1 Seeds and the zero-output level.** The published setting of TR-GN, LS-GN and
   L-BFGS at seeds 42–44 (D4), with the output norm ratio and the projection layer's weight
   norm per step. *Done when:* the plateau's spread across seeds (H6's initialisation part)
   and whether every plateau sits at ‖ŷ‖ / ‖y‖ near 0 (H7's evidence), in
   `docs/replication/results/CP2.1.md`. LS-H (CP1.4) joins the seeds if CP1.4, done by
-  the time CP2.1 runs, shows a plateau. *Needs:* CP1.1, CP1.3. *Machines:* the VM.
+  the time CP2.1 runs, shows a plateau. *Needs:* CP1.1, CP1.3. *Machines:* the VM. Done
+  2026-12-08: `docs/replication/results/CP2.1.md` (plan `docs/replication/tasks/CP2.1.md`;
+  both starts at seeds 42–44, LS-H not joined: CP1.4 no plateau). Plateau (D5) from `haiku`
+  TR-GN 3, 3, 3, LS-GN 2, 2, 2, L-BFGS 4, 5, 4 steps; from `he` 0–4; best test metric from
+  `haiku` within a factor 1.25 of the legend at every seed. H7 not tested: the outputs start
+  near zero (0.03–0.09) with ‖fc2‖ unshrunk (0.81–0.94) and leave in 2–5 steps; CP2.5's
+  scaled `fc2` is the state H7 needs. H6's seed part not supported. A100 reruns of seed 42
+  differ from step 1–8 on (not deterministic); the plateau statistic repeats.
 - [ ] **CP2.2 The globalisation ablations (H1–H3).** One factor at a time from the
   published setting, at CP1.1's seed: TR-GN with δ₀ ∈ {0.2, 2, 10} and the radius cap 10
   against 10³; LS-GN with ν₀ ∈ {0.9, 0.1, 0.01}; L-BFGS with history 30 against 5 and the

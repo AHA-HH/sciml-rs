@@ -362,3 +362,44 @@ template:
 - Follow-ups: why the one-iteration CG direction does not descend (the LMVM preconditioner
   after an indefinite first step a candidate): CP2.2's line (H2); our
   oracle calls per epoch about 2× Fig. 1's (LS-H and LS-GN), recorded in the results.
+
+## 2026-12-08: CP2.1 Seeds and the zero-output level
+- Done: `burgers_fno.py` logs the projection's kernel norms (`fc1_weight_norm`,
+  `fc2_weight_norm`) per step and in `initial` (a layout addition, recorded in the
+  roadmap; the writer fixture regenerated); `vm_burgers_probe.sh` takes `SEEDS`. The VM
+  runs (2026-12-08, the orchestrator, GPUs 0 and 1): TR-GN, LS-GN and L-BFGS at the
+  published setting at seeds 42–44 from `haiku` and from `he`, 18 runs. Results
+  `docs/replication/results/CP2.1.md`. Plateau (D5) from `haiku` 3, 3, 3 (TR-GN), 2, 2, 2
+  (LS-GN), 4, 5, 4 (L-BFGS) steps; from `he` 0–4. Fig. 1's order, LS-GN < TR-GN < L-BFGS,
+  at a quarter to two fifths of its length. Best test metric from `haiku` within a factor
+  1.25 of the legend at every seed; from `he` 2.9–4.8 times worse (four of six GN runs stop
+  at SNES's relative gradient stop). H6's seed part: not supported. H7: the `haiku` start is
+  at ‖ŷ‖ / ‖y‖ 0.03–0.09 with ‖fc2‖ 0.81–0.94, its drawn size, so the near-zero output is
+  not H7's small projection; the solvers leave in 2–5 steps; not tested, not refuted, and
+  CP2.5's scaled `fc2` is the test. Found: A100 reruns of seed 42 (same draw) differ from
+  steps 1–8 on, while the plateau statistic repeats; one rerun's spread is as large as the
+  seeds'.
+- Tests: `test_projection_norms` (against NumPy), `test_run_writer_columns_and_rows`
+  extended (the norms on every full-batch step), `test_writer_fixture_is_current` on the
+  regenerated fixture, Rust `reads_the_writers_fixture` unchanged.
+- Checks: ran pytest (24 passed, the lock's versions, CPU; after both merges of
+  `origin/main`), `cargo test --lib neural_operators::runs` (34 passed), ruff format (clean),
+  ruff check (18 findings, the same as `main`'s), `bash -n`; `replication_plots` (release) over
+  the 18 runs; an independent check of the results' numbers against the run files.
+- Decisions: D6 deferred 2026-12-08 (the author): "D6 deferred: the email is not sent until
+  CP2.1 and CP2.5 report. We have the model (Li et al.'s FNO; counts 549,569 and 6,558,537
+  match), Haiku's initialisation and pasc.py's settings unchanged; their unpublished driver
+  is asked for only if neither CP2.1's seeds nor CP2.5's zero-output start shows the stall.
+  Found 2026-12-08: no FNO driver in any commit of gitlab.com/stefanozampini/petscml (main or
+  develop); develop fixes the packaging and petsc4py 3.26 issues; the paper predates the
+  first public commit (80717a49, 2024-05-30)." CP2.1's start (both `haiku` and `he`) chosen
+  in the plan, accepted by the orchestrator.
+- Review: plan review PASS (advisories fixed or noted: long lines, CP1.4's citation, the
+  `initial` norms confirmed by the runs, the weak evidence of three seeds stated); code
+  quality APPROVE with findings, all four fixed (one source for the column names,
+  `STEP_EVAL_COLUMNS`, two rewrapped lines).
+- Existing outputs: unchanged: the default draw's hash test passes; existing columns and
+  run names unchanged; seed 42's `init_sha256` and `initial` equal CP1.1's and CP1.3's.
+- Follow-ups: none new; CP2.5 reads its result against CP2.1's `haiku` baseline (in its
+  results' H7 section). The rerun nondeterminism bears on CP2.2's one-seed ablations: a
+  difference smaller than a rerun's is not an effect (noted in the results).

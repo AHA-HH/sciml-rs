@@ -99,6 +99,11 @@ tmux new -d -s cp2-1-haiku 'env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin
 tmux new -d -s cp2-1-he 'env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin CUDA_VISIBLE_DEVICES=1 bash -c "cd ~/sciml-rs-wt/cp2-1 && { INIT=he SEEDS=\"42 43 44\" SOLVERS=\"tr-gn ls-gn\" STEPS=500 bash tools/petscml/vm_burgers_probe.sh ~/sciml-rs/datasets/burgers_data_R10.mat runs; INIT=he SEEDS=\"42 43 44\" SOLVERS=l-bfgs STEPS=10000 bash tools/petscml/vm_burgers_probe.sh ~/sciml-rs/datasets/burgers_data_R10.mat runs; echo ALL DONE; } 2>&1 | tee ~/sciml-rs/logs/cp2-1-he.log"'
 ```
 
+**Ran 2026-12-08** at the author's go, by the orchestrator, as above (GPU 0 `haiku`, GPU 1
+`he`); both queues `ALL DONE`, every call `EXIT 0`; the network dropped 13:15–15:15, the VM
+and the runs did not. Seed 42's `initial` 1.0258 and 2.9735 as expected. The worktree is
+removed; results in `docs/replication/results/CP2.1.md`. As planned:
+
 Returns: the two logs and 18 run directories
 `runs/burgers_petscml_{tr-gn,ls-gn,l-bfgs}{,_he}_seed{42,43,44}_*/` (copied to the main
 checkout's `runs/vm-cp2-1/`); then the worktree is removed. Check first: every log ends
