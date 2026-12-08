@@ -27,7 +27,7 @@ PETScML run.
 | TR-GN-43 | cap | 3 (2.5) | 3.38e-5 | 3.44e-5 | 500 | 86,555 | 1,163 | 1,299 MiB |
 | TR-GN-44 | cap | 3 (2.3) | 3.79e-5 | 3.80e-5 | 500 | 88,581 | 1,185 | 1,299 MiB |
 | LS-GN-42 | cap (SNES −5) | 2 (2.1) | 4.52e-5 | 4.60e-5 | 500 | 80,657 | 1,069 | 1,299 MiB |
-| LS-GN-43 | cap | 2 (2.2) | 5.17e-5 | 5.38e-5 | 500 | 77,480 | 1,072 | 1,299 MiB |
+| LS-GN-43 | cap | 2 (2.2) | 5.17e-5 | 5.37e-5 | 500 | 77,480 | 1,072 | 1,299 MiB |
 | LS-GN-44 | cap | 2 (2.2) | 4.28e-5 | 4.30e-5 | 500 | 79,928 | 1,076 | 1,295 MiB |
 | L-BFGS-42 | cap (TAO −2) | 4 (1.3) | 7.28e-5 | 7.31e-5 | 10,000 | 40,384 | 623 | 1,127 MiB |
 | L-BFGS-43 | cap | 5 (1.4) | 8.12e-5 | 8.12e-5 | 10,000 | 40,427 | 648 | 1,127 MiB |
@@ -39,7 +39,7 @@ PETScML run.
 | LS-GN-he-43 | SNES 3 | 1 (0.2) | 2.33e-4 | 2.33e-4 | 313 | 43,823 | 593 | 1,299 MiB |
 | LS-GN-he-44 | cap (SNES −5) | 2 (0.4) | 1.35e-4 | 1.38e-4 | 500 | 80,877 | 1,078 | 1,299 MiB |
 | L-BFGS-he-42 | cap (TAO −2) | 3 (0.2) | 2.35e-4 | 2.35e-4 | 10,000 | 40,370 | 641 | 1,126 MiB |
-| L-BFGS-he-43 | cap | 2 (0.1) | 3.24e-4 | 3.24e-4 | 10,000 | 40,318 | 634 | 1,126 MiB |
+| L-BFGS-he-43 | cap | 2 (0.1) | 3.24e-4 | 3.24e-4 | 10,000 | 40,318 | 633 | 1,126 MiB |
 | L-BFGS-he-44 | cap | 4 (0.2) | 3.20e-4 | 3.20e-4 | 10,000 | 40,418 | 622 | 1,126 MiB |
 
 Best test metric across seeds, from `haiku`, against Fig. 1's legend (proposal §2.2):
@@ -69,7 +69,7 @@ plateau above. "Ratio" is ‖ŷ‖ / ‖y‖. The norms are Frobenius norms.
 | TR-GN-44 | 1.026 | 0.033 | 9.95 | 0.935 | 0–3 | 0.033–0.62 | 0.929 | 1.28 | 0.930 0.518 0.430 0.197 0.076 |
 | LS-GN-42 | 1.026 | 0.030 | 9.93 | 0.875 | 0–2 | 0.030–0.56 | 0.875 | 1.14 | 0.653 0.478 0.419 0.241 0.129 |
 | LS-GN-43 | 1.025 | 0.089 | 10.02 | 0.809 | 0–2 | 0.089–0.87 | 0.809 | 1.13 | 0.746 0.315 0.224 0.113 0.079 |
-| LS-GN-44 | 1.026 | 0.033 | 9.95 | 0.935 | 0–2 | 0.033–0.72 | 0.935 | 1.19 | 0.529 0.474 0.334 0.197 0.110 |
+| LS-GN-44 | 1.026 | 0.033 | 9.95 | 0.935 | 0–2 | 0.033–0.71 | 0.935 | 1.19 | 0.529 0.474 0.334 0.197 0.110 |
 | L-BFGS-42 | 1.026 | 0.030 | 9.93 | 0.875 | 0–4 | 0.030–1.43 | 0.875 | 1.10 | 0.771 0.653 0.588 0.471 0.356 |
 | L-BFGS-43 | 1.025 | 0.089 | 10.02 | 0.809 | 0–5 | 0.089–0.86 | 0.803 | 1.04 | 0.982 0.784 0.593 0.508 0.410 |
 | L-BFGS-44 | 1.026 | 0.033 | 9.95 | 0.935 | 0–4 | 0.033–1.18 | 0.935 | 0.93 | 0.786 0.518 0.562 0.431 0.352 |
@@ -78,7 +78,7 @@ plateau above. "Ratio" is ‖ŷ‖ / ‖y‖. The norms are Frobenius norms.
 | TR-GN-he-44 | 1.415 | 0.62 | 16.00 | 1.503 | none | – | – | 1.34 | 0.248 0.086 0.060 0.054 0.030 |
 | LS-GN-he-42 | 2.973 | 2.51 | 15.96 | 1.407 | 2–3 | 1.31 | 1.400 | 1.29 | 1.63 0.979 0.476 0.191 0.099 |
 | LS-GN-he-43 | 4.469 | 3.97 | 16.11 | 1.301 | 2–3 | 1.13 | 1.290 | 1.19 | 1.64 0.913 0.385 0.151 0.070 |
-| LS-GN-he-44 | 1.415 | 0.62 | 16.00 | 1.503 | 1–3 | 0.74–0.92 | 1.503 | 1.36 | 0.901 0.636 0.204 0.098 0.056 |
+| LS-GN-he-44 | 1.415 | 0.62 | 16.00 | 1.503 | 1–3 | 0.73–0.92 | 1.503 | 1.36 | 0.901 0.636 0.204 0.098 0.056 |
 | L-BFGS-he-42 | 2.973 | 2.51 | 15.96 | 1.407 | 2–5 | 1.10–1.21 | 1.395 | 1.27 | 1.51 0.993 0.869 0.651 0.487 |
 | L-BFGS-he-43 | 4.469 | 3.97 | 16.11 | 1.301 | 3–5 | 0.99–1.00 | 1.288 | 1.18 | 1.57 1.26 0.766 0.624 0.447 |
 | L-BFGS-he-44 | 1.415 | 0.62 | 16.00 | 1.503 | 2–6 | 0.87–0.92 | 1.500 | 1.36 | 1.11 0.669 0.630 0.605 0.535 |
@@ -92,17 +92,18 @@ ratio is 0.79–0.92 (the starting 0.62 at seed 44), so no `he` run comes near �
 for TR-GN, 2, 2 and 2 for LS-GN, and 4, 5 and 4 for L-BFGS. From `he` it is 1, 1, 0; 1, 1,
 2; and 3, 2, 4. The `he` start spreads widely, from test metric 1.42 to 4.47, and still
 gives at most 4 steps. Fig. 1's plateaus are about 10 (TR-GN), 5 (LS-GN) and 20 (L-BFGS)
-epochs (proposal §2.2). Ours are 2.5 to 5 times shorter at every seed, but in the same order,
-LS-GN < TR-GN < L-BFGS. Three seeds per start are few, so this is weak evidence. It still
+epochs (proposal §2.2). From `haiku` ours are 2.5 to 5 times shorter at every seed, but in
+the same order, LS-GN < TR-GN < L-BFGS. From `he` they are shorter still (TR-GN 10 times or
+more), and the order does not hold. Three seeds per start are few, so this is weak evidence. It still
 says that neither the seed nor these two schemes produces Fig. 1's length: H6's
 initialisation part is not supported by seeds 42–44 of either start. The scale of PETScML's
 own draw stays open (D6, deferred 2026-12-08).
 
 **How far reruns repeat.** Seed 42 repeats CP1.1's and CP1.3's runs from the same draw
 (equal `init_sha256` and `initial`). The test metrics are equal bit for bit for the first
-steps only. GN differs from step 4 (`haiku`) or steps 1–2 (`he`), at first by about 1e-11
+steps only. GN differs from step 4 (`haiku`) or steps 1–2 (`he`), at first by 2e-16 to 7e-11
 relative. By step 10 the difference is 0.1–12 %, and by step 50 2–37 %. L-BFGS differs from
-step 8 (`haiku`) or step 3 (`he`), still at 1e-12 relative or less at step 50. So the A100
+step 8 (`haiku`) or step 3 (`he`), and is still within 3.1e-12 relative at step 50. So the A100
 runs are not deterministic: the reductions in the GN product are the likely source. The
 plateau statistic is the same in the rerun (TR-GN 3, LS-GN 2, L-BFGS 4; `he` 1, 1, 3). The
 end of a run is not: TR-GN-42's best is 3.22e-5 here against CP1.1's 3.58e-5, and TR-GN-he
@@ -117,14 +118,15 @@ same start, 0.03 and 1.026.) So the `haiku` runs start on the level where Fig. 1
 stall. Their plateau is the 2–5 steps they take to leave it. Through those steps the ratio
 climbs from about 0.03 to 0.5–1.4, and the test metric falls below 0.5. The plateau is
 nowhere near Fig. 1's 5–20 epochs at a test metric of 1. From `he` the few flat steps sit
-at a ratio of 0.74–1.31, at the target's scale, and the outputs never shrink towards zero.
+at a ratio of 0.73–1.31, at the target's scale, and the outputs never shrink towards zero.
 
 **The projection's weights are not small.** H7's mechanism (proposal §5) is that ŷ ≈ 0
 because the projection's weights are small. Then the residual's Jacobian with respect to
 the inner layers is small too, and the Gauss–Newton matrix is nearly singular. That is not
 how these starts reach ŷ ≈ 0. At the `haiku` start ‖fc2‖ is 0.81–0.94, the size Haiku's
-draw gives a 128 × 1 kernel (about 0.88 expected). Through the plateau it stays within 1 %
-of that, and it ends at 0.93–1.28. ‖fc1‖ is about 10. The output is small because of what
+draw gives a 128 × 1 kernel (about 0.88 expected). Through the plateau it never falls more than 0.7 %
+below that. It grows instead: by the window's last step it is 5–19 % above its start (TR-GN
+5–7 %, LS-GN 13–17 %, L-BFGS 6–19 %), and it ends at 0.93–1.28. ‖fc1‖ is about 10. The output is small because of what
 the layers before `fc2` feed it, not because `fc2` is small. So the inner layers' gradients
 are not suppressed, and the solvers leave the zero level in a few steps.
 

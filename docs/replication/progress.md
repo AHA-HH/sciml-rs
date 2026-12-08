@@ -370,8 +370,8 @@ template:
   runs (2026-12-08, the orchestrator, GPUs 0 and 1): TR-GN, LS-GN and L-BFGS at the
   published setting at seeds 42–44 from `haiku` and from `he`, 18 runs. Results
   `docs/replication/results/CP2.1.md`. Plateau (D5) from `haiku` 3, 3, 3 (TR-GN), 2, 2, 2
-  (LS-GN), 4, 5, 4 (L-BFGS) steps; from `he` 0–4. Fig. 1's order, LS-GN < TR-GN < L-BFGS,
-  at a quarter to two fifths of its length. Best test metric from `haiku` within a factor
+  (LS-GN), 4, 5, 4 (L-BFGS) steps; from `he` 0–4. From `haiku` Fig. 1's order, LS-GN < TR-GN < L-BFGS,
+  at a fifth to two fifths of its length; from `he` shorter, the order lost. Best test metric from `haiku` within a factor
   1.25 of the legend at every seed; from `he` 2.9–4.8 times worse (four of six GN runs stop
   at SNES's relative gradient stop). H6's seed part: not supported. H7: the `haiku` start is
   at ‖ŷ‖ / ‖y‖ 0.03–0.09 with ‖fc2‖ 0.81–0.94, its drawn size, so the near-zero output is

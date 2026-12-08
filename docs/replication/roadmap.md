@@ -32,7 +32,7 @@ PETScML's exact-Hessian line search; 650 steps from CP1.1's initialisation: best
 against the legend's 1.2e-4, no plateau, a 4-epoch line-search stall; D3's verdict signed off
 2026-12-07 as the other four's). CP2.5 (the zero-output start, D11) added 2026-12-08.
 CP2.1 done 2026-12-08 (seeds 42–44 from `haiku` and `he`, 18 runs: plateau 2–5 steps from
-`haiku`, 0–4 from `he`, the same at every seed and shorter than Fig. 1's in the same order;
+`haiku`, 0–4 from `he`, the same at every seed and shorter than Fig. 1's (from `haiku` in its order);
 the `haiku` start sits at ‖ŷ‖ / ‖y‖ 0.03–0.09 with ‖fc2‖ at its drawn size, so H7's small
 projection never occurs; H6's seed part not supported; GPU reruns not bit for bit; D6
 deferred). Next: CP2.5's Mac part, then CP1.2.
