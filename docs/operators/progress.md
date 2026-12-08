@@ -1330,3 +1330,35 @@ template:
   (separate target dirs), after the review's refactor and after the fix.
 - Matrix: `FNO`, `SpectralConv`, `einsum_complexhalf`, `FNOBlocks`, mixed precision.
 - Follow-ups: CM1.7h's sentence (findings 3–4).
+
+## 2026-12-08: CM2.1a The factorised layer
+- Done: 2.0.0's factorised spectral weights in `SpectralConv`: `FactorizedWeight` (Tucker,
+  CP, TT; complex parts as real parameters; mode-factor rows in corner order, 2.0.0's centred
+  rows rolled at load, D5), tensorly 0.9.0's rank rules for a float `rank`, tltorch's draw,
+  `reconstruct`; `SpectralConv::new_factorized` (2.0.0's `init_std="auto"`) and
+  `from_factorized` (given factors, checked by `FactorizedWeight::validate`); the forward
+  reconstructs, then runs the dense corner contraction unchanged. The task split into
+  CM2.1a–b; its *Needs: M1* waived by the author.
+- Tests: `tests/parity_factorized.rs` against 2.0.0 fixtures (Mac CPU,
+  `tools/parity/generate_factorized.py`): 2D Tucker, CP, TT under both `implementation`s,
+  an odd count, `n_modes` below `max_n_modes`, 3D Tucker; outputs ≤ 6.6e-7 and every
+  parameter's gradient ≤ 1.1e-6 (D3 1e-5); tensorly's ranks on 36 shapes and fractions; the
+  f64 binary `#[ignore]`d (2.0e-7, CM1.2's causes). Unit: each reconstruction against a direct
+  sum (relative 1e-6), Tucker with identity factors is its core bit for bit, the draw's scale
+  per factorisation, `validate`, the corners as the reconstruction's halves, the panics.
+- Checks: see the PR (fmt, clippy default/`--examples`/`--all-targets`/datagen, `cargo
+  test`, `cargo test --features datagen`, `cargo doc`; `--features metal`: `gpu_parity`,
+  `parity_spectral_conv`, `parity_fno`, `parity_factorized`, the layer's unit tests).
+- Decisions: one contraction for both `implementation`s, and no second registry kind for
+  TFNO (`FNOConfig::with_tfno_defaults` under `"fno"`, for CM2.1b), both signed off
+  2026-12-08 by the author via the orchestrator.
+- Review: plan review FAIL on the plan's test list (the reconstruction bound, the identity
+  Tucker test, integer ranks unrecorded): fixed (a relative 1e-6, the test added, the plan's
+  "As built"). Code quality APPROVE with findings: F1 (one corner rule), F3 (`Option` field),
+  F4 (`validate`), F5 (panics docs), F7 (plan drift), F8 fixed; F2 (one complex tensor type)
+  and F6 (the parity helper through the shared harness) a sentence in CM2.1b.
+- FNO: unchanged bit for bit: `fno_bit_identity`'s four dumps `cmp` equal to `main`'s
+  (separate target dirs), before and after the review's changes.
+- Matrix: `SpectralConv` (factorised weights).
+- Found: tltorch's TT draw gives a reconstructed std `σ / √(Π r_k)`, not `σ`; kept as 2.0.0's.
+- Follow-ups: CM2.1b (and its F2/F6 sentence).

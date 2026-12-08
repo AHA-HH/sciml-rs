@@ -63,7 +63,11 @@ CM1.8b done 2026-12-08 (the
 CM1.7g done 2026-12-08 (`fno_block_precision`: `BlockPrecision` on the spectral layer,
 2.0.0's cuda `half` and `mixed`, layer ≤ 9.6e-4 within 2e-3, FNO ≤ 5.7e-5 within 2e-4 (tightened
 2026-12-08); FNO outputs
-unchanged bit for bit). Next CM1.7h (`Trainer(mixed_precision=True)`, a VM timing).
+unchanged bit for bit). Next CM1.7h (`Trainer(mixed_precision=True)`, a VM timing). CM2.1's *Needs: M1* waived by the author 2026-12-08;
+CM2.1 split into CM2.1a–b; CM2.1a done 2026-12-08 (Tucker, CP and TT weights in
+`SpectralConv`, output and gradients within D3 of 2.0.0; FNO outputs unchanged bit for bit;
+one contraction and no second registry kind, both signed off 2026-12-08). Next CM2.1b (TFNO
+in the FNO).
 
 ## How to read this file
 
@@ -502,13 +506,18 @@ The order of M2 and M3 is set at the M1 gate (D6).
   registered kind: its `ModelConfig` and `Model` variants, the MLflow export's arm
   (`tracking/builder`), and, if a run must load by name, `Model<R>` as a Burn `Module`
   (CM0.4 review F4). Split 2026-12-08 (plan `docs/operators/tasks/CM2.1.md`):
-  - [ ] **CM2.1a The factorised layer.** Tucker, CP and TT weights in `SpectralConv`
+  - [x] **CM2.1a The factorised layer.** Tucker, CP and TT weights in `SpectralConv`
     (`layers/spectral_convolution/factorized.rs`): tensorly's rank rule, tltorch's
     initialisation, the reconstruction in corner order (D5). *Done when:* the layer against
     2.0.0 fixtures (2D Tucker, CP, TT; 3D Tucker; `n_modes` below `max_n_modes`), output and
     the gradient of every factor, within D3 in f32 (f64 `#[ignore]`d, Flex's f32 twiddles);
     the ranks equal tensorly's on a table of shapes; `fno_bit_identity`'s dumps equal
     `main`'s. *Needs:* CM1.2, CM0.5, M1 waived as above.
+    Done 2026-12-08: plan `docs/operators/tasks/CM2.1.md`;
+    `layers/spectral_convolution/factorized.rs` (`Factorization`, `FactorizedWeight`,
+    `tucker_ranks`, `cp_rank`, `tt_ranks`), `SpectralConv::new_factorized` /
+    `from_factorized`; parity `tests/parity_factorized{,_f64}.rs` (f32 outputs ≤ 6.6e-7,
+    gradients ≤ 1.1e-6; f64 `#[ignore]`d, 2.0e-7); fixtures `tools/parity/generate_factorized.py`.
   - [ ] **CM2.1b TFNO in the FNO.** `FNOConfig::factorization` and `rank` (`None`: today's
     FNO), 2.0.0's `TFNO` defaults as `FNOConfig::with_tfno_defaults` under kind `"fno"`:
     no second registered kind, the author's decision of 2026-12-08 (the plan's question 2),
