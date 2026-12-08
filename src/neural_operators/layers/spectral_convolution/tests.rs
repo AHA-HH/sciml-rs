@@ -61,19 +61,28 @@ fn complex_multiplication_matches_python_einsum() {
         &device,
     );
 
-    let (out_re, out_im) = SpectralConv::<3>::complex_multiplication(x_re, x_im, w_re, w_im);
+    // Gauss's three products (`false`), and since library CM1.7g the direct four (`true`).
+    for direct in [false, true] {
+        let (out_re, out_im) = SpectralConv::<3>::complex_multiplication(
+            x_re.clone(),
+            x_im.clone(),
+            w_re.clone(),
+            w_im.clone(),
+            direct,
+        );
 
-    let re_vec = out_re.into_data().try_to_vec::<f32>().unwrap();
-    let im_vec = out_im.into_data().try_to_vec::<f32>().unwrap();
+        let re_vec = out_re.into_data().try_to_vec::<f32>().unwrap();
+        let im_vec = out_im.into_data().try_to_vec::<f32>().unwrap();
 
-    let expected_re = [1.2f32, 4.6, 3.1, 0.6];
-    let expected_im = [3.35f32, 8.8, 6.4, 7.25];
+        let expected_re = [1.2f32, 4.6, 3.1, 0.6];
+        let expected_im = [3.35f32, 8.8, 6.4, 7.25];
 
-    for (i, (r, e)) in re_vec.iter().zip(expected_re.iter()).enumerate() {
-        assert!((r - e).abs() < 1e-4, "re[{i}]: got {r}, expected {e}");
-    }
-    for (i, (r, e)) in im_vec.iter().zip(expected_im.iter()).enumerate() {
-        assert!((r - e).abs() < 1e-4, "im[{i}]: got {r}, expected {e}");
+        for (i, (r, e)) in re_vec.iter().zip(expected_re.iter()).enumerate() {
+            assert!((r - e).abs() < 1e-4, "re[{i}]: got {r}, expected {e}");
+        }
+        for (i, (r, e)) in im_vec.iter().zip(expected_im.iter()).enumerate() {
+            assert!((r - e).abs() < 1e-4, "im[{i}]: got {r}, expected {e}");
+        }
     }
 }
 
@@ -452,4 +461,84 @@ fn separable_equals_dense_with_diagonal_weights() {
         err <= 1e-6 * scale,
         "separable vs dense: {err:e} of {scale:e}"
     );
+}
+
+// --- block precision, 2.0.0's `fno_block_precision` (library CM1.7g) ---
+
+/// D3's metric: max |a − e| / max |e|.
+fn rel_max_error<const R: usize>(a: Tensor<R>, e: Tensor<R>) -> f64 {
+    let scale = e.clone().abs().max().into_scalar::<f64>();
+    (a - e).abs().max().into_scalar::<f64>() / scale
+}
+
+/// A `precision` layer against the same weights in f32: an f32 output, not equal to f32's
+/// (the option reaches the layer) and within the signed-off 2e-3 (the spike: 4–9e-4).
+fn precision_close_to_f32<const R: usize>(
+    precision: BlockPrecision,
+    modes: &[usize],
+    x_shape: [usize; R],
+    separable: bool,
+) {
+    let device = Device::default();
+    let c = x_shape[1];
+    let full = if separable {
+        SpectralConv::<R>::new_separable(&device, c, modes, SpectralInit::Normal)
+    } else {
+        SpectralConv::<R>::new_with_init(&device, c, c, modes, SpectralInit::Normal)
+    };
+    let low = full.clone().with_precision(Some(precision.clone()));
+    let x = Tensor::<R>::random(x_shape, Distribution::Normal(0.0, 1.0), &device);
+    let a = low.forward(x.clone());
+    assert_eq!(a.dtype(), DType::F32, "{precision:?}: output dtype");
+    let err = rel_max_error(a, full.forward(x));
+    println!("{precision:?} {modes:?} separable {separable}: {err:.2e} from f32");
+    assert!(err > 0.0, "{precision:?}: the option changed nothing");
+    assert!(err <= 2e-3, "{precision:?}: {err:.2e} from f32");
+}
+
+#[test]
+fn half_1d_is_close_to_f32() {
+    precision_close_to_f32::<3>(BlockPrecision::Half, &[16], [2, 8, 64], false);
+}
+
+#[test]
+fn mixed_1d_is_close_to_f32() {
+    precision_close_to_f32::<3>(BlockPrecision::Mixed, &[16], [2, 8, 64], false);
+}
+
+#[test]
+fn half_2d_is_close_to_f32() {
+    precision_close_to_f32::<4>(BlockPrecision::Half, &[4, 5], [2, 4, 16, 16], false);
+}
+
+#[test]
+fn mixed_2d_separable_is_close_to_f32() {
+    precision_close_to_f32::<4>(BlockPrecision::Mixed, &[4, 5], [2, 4, 16, 16], true);
+}
+
+/// A backward through a `half` layer reaches every f32 master weight with a finite,
+/// nonzero f32 gradient.
+#[test]
+fn half_gradients_reach_f32_weights() {
+    let device = Device::default().autodiff();
+    let conv = SpectralConv::<4>::new_with_init(&device, 3, 3, &[3, 3], SpectralInit::Normal)
+        .with_precision(Some(BlockPrecision::Half));
+    let x =
+        Tensor::<4>::random([2, 3, 8, 8], Distribution::Normal(0.0, 1.0), &device).require_grad();
+    let grads = conv.forward(x.clone()).powf_scalar(2.0).sum().backward();
+    assert!(x.grad(&grads).is_some(), "no input gradient");
+    for (k, (re, im)) in conv.corner_weights().into_iter().enumerate() {
+        for (part, w) in [("re", re), ("im", im)] {
+            let g = w
+                .grad(&grads)
+                .unwrap_or_else(|| panic!("corner {k} {part}: no gradient"));
+            assert_eq!(g.dtype(), DType::F32, "corner {k} {part}: dtype");
+            let v = g.into_data().try_to_vec::<f32>().unwrap();
+            assert!(
+                v.iter().all(|g| g.is_finite()),
+                "corner {k} {part}: not finite"
+            );
+            assert!(v.iter().any(|&g| g != 0.0), "corner {k} {part}: all zero");
+        }
+    }
 }

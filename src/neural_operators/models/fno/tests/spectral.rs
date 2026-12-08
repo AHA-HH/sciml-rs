@@ -86,3 +86,24 @@ fn max_modes_of_the_wrong_rank_panics() {
         .with_max_modes(Some(vec![5, 4, 4]))
         .init::<4>(&Device::default());
 }
+
+/// `fno_block_precision` (library CM1.7g) reaches the layers: on the same weights the output
+/// moves from `None`'s, within the 2e-3 signed off for 2.0.0's half blocks.
+#[test]
+fn block_precision_reaches_the_layers() {
+    let device = Device::default();
+    let full = config().init::<4>(&device);
+    for precision in [BlockPrecision::Half, BlockPrecision::Mixed] {
+        let low = config()
+            .with_fno_block_precision(Some(precision.clone()))
+            .init::<4>(&device);
+        let low = copy_weights(&full, low);
+        let x = random_input::<4>(&[12, 10], 1, &device);
+        let (a, e) = (flat(low.forward(x.clone())), flat(full.forward(x)));
+        let err = rel_err(a, e);
+        assert!(
+            err > 0.0 && err <= 2e-3,
+            "{precision:?}: {err:.2e} from None"
+        );
+    }
+}

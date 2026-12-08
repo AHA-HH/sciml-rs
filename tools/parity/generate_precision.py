@@ -1,0 +1,109 @@
+"""Write the half-precision parity fixtures from neuraloperator 2.0.0 (library CM1.7g).
+
+2.0.0's `fno_block_precision` `"half"` and `"mixed"`, which torch runs only on cuda: the
+centred `SpectralConv` in 1D and the `FNO` in 2D. Each model is built and its input drawn on
+the CPU with generate.py's seeds (f32 weights, as `"full"`), then run on cuda in eval under
+`torch.no_grad`; the output is cast to f32. `output_full` is the same model in `"full"` on
+cuda, for the record (2.0.0's own half error). The format is generate.py's (README.md).
+Run on the VM with tools/parity/train's cuda environment (docs/operators/tasks/CM1.7g.md):
+
+    uv run --no-sync --project tools/parity/train python tools/parity/generate_precision.py
+"""
+
+import os
+
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")  # deterministic cuBLAS
+
+import copy  # noqa: E402
+
+import numpy as np  # noqa: E402
+import torch  # noqa: E402
+from generate import (  # noqa: E402  (this directory is on sys.path when run as a script)
+    INPUT_SEED,
+    MAX_BYTES,
+    MAX_PARAMS,
+    OUT,
+    PREFIX,
+    WEIGHT_SEED,
+    json_text,
+)
+from neuralop.layers.spectral_convolution import SpectralConv  # noqa: E402
+from neuralop.models import FNO  # noqa: E402
+
+# name -> (model class, kwargs, input shape). Power-of-two grids: cuFFT runs half only there.
+MODELS = {
+    "spectral_conv1d": (SpectralConv, dict(in_channels=4, out_channels=4, n_modes=(16,)), (2, 4, 64)),
+    "fno2d": (FNO, dict(n_modes=(4, 4), in_channels=1, out_channels=1, hidden_channels=8), (2, 1, 32, 32)),
+}
+PRECISIONS = ("half", "mixed")
+
+
+def build(cls, kwargs, shape, precision):
+    """The seeded model in `precision` and the input, on the CPU (generate.py's draws)."""
+    torch.manual_seed(WEIGHT_SEED)
+    model = cls(**kwargs, fno_block_precision=precision).eval()
+    x = torch.randn(shape, generator=torch.Generator().manual_seed(INPUT_SEED))
+    return model, x
+
+
+def forward(model, x, dev):
+    with torch.no_grad():
+        return copy.deepcopy(model).to(dev)(x.to(dev)).float().cpu()
+
+
+def main():
+    dev = torch.device(os.environ.get("DEVICE", "cuda"))  # DEVICE=mps: a local smoke of `mixed`
+    # Warn only: a cuFFT op without a flagged deterministic version must not stop the run; the
+    # rerun below asserts the bits.
+    torch.use_deterministic_algorithms(True, warn_only=True)
+    for stem, (cls, kwargs, shape) in MODELS.items():
+        full, _ = build(cls, kwargs, shape, "full")
+        for precision in PRECISIONS:
+            model, x = build(cls, kwargs, shape, precision)
+            # The same draws: the precision changes no weight.
+            for (k, a), b in zip(full.state_dict().items(), model.state_dict().values()):
+                assert not torch.is_tensor(a) or torch.equal(a, b), k
+            y = forward(model, x, dev)
+            assert torch.equal(y, forward(model, x, dev)), "cuda rerun differs"
+            data = {"input": x.numpy(), "output": y.numpy(), "output_full": forward(full, x, dev).numpy()}
+            complex_names = []
+            for k, v in model.state_dict().items():
+                if not torch.is_tensor(v):
+                    continue  # `_metadata`
+                if v.is_complex():
+                    complex_names.append(k)
+                    v = torch.view_as_real(v)
+                data[PREFIX + k] = v.detach().numpy()
+            bad = {k: a.dtype for k, a in data.items() if a.dtype != np.float32}
+            assert not bad, f"arrays not f32: {bad}"
+            n_params = sum(p.numel() * (2 if p.is_complex() else 1) for p in model.parameters())
+            assert n_params <= MAX_PARAMS, n_params
+            name = f"{stem}_{precision}"
+            path = OUT / f"{name}_f32.npz"
+            np.savez(path, **data)
+            meta = {
+                "config": name,
+                "model": cls.__name__,
+                "kwargs": {**kwargs, "fno_block_precision": precision},
+                "dtype": "f32",
+                "weight_seed": WEIGHT_SEED,
+                "input_seed": INPUT_SEED,
+                "input_shape": list(shape),
+                "n_params_real": n_params,
+                "param_prefix": PREFIX,
+                "complex_params": complex_names,
+                "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
+                "mode": f"eval, torch.no_grad, {torch.cuda.get_device_name(dev) if dev.type == "cuda" else dev}; output cast to f32",
+                "output_full": "the same model in fno_block_precision='full', on the same device",
+                "versions": {"torch": torch.__version__, "cuda": torch.version.cuda},
+            }
+            path.with_suffix(".json").write_text(json_text(meta))
+            size = path.stat().st_size
+            assert size <= MAX_BYTES, f"{path.name}: {size} bytes"
+            e = data["output_full"]
+            err = np.abs(data["output"] - e).max() / np.abs(e).max()
+            print(f"{path.name}: P = {n_params}, {size} bytes; 2.0.0's {precision} {err:.2e} from its f32")
+
+
+if __name__ == "__main__":
+    main()
