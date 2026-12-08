@@ -119,6 +119,30 @@ None. Fixtures are generated on the Mac (CPU), `tools/parity/`'s lock.
 - The reconstruction runs every forward: for TFNO's usual sizes this costs about one dense
   weight, as 2.0.0's `"reconstructed"` does.
 
+## Results (CM2.1a, 2026-12-08, Flex on the M2 Pro)
+`tests/parity_factorized.rs`, f32 (D3 1e-5), output / largest gradient error:
+
+| Fixture | Output | Gradients |
+| --- | --- | --- |
+| `factorized_tucker2d` | 3.4e-7 | 4.6e-7 |
+| `factorized_tucker2d_reconstructed` | 3.8e-7 | 4.6e-7 |
+| `factorized_cp2d` | 3.8e-7 | 8.0e-7 |
+| `factorized_cp2d_reconstructed` | 4.4e-7 | 8.0e-7 |
+| `factorized_tt2d` | 9.3e-8 | 1.1e-6 |
+| `factorized_tt2d_reconstructed` | 1.9e-7 | 7.9e-7 |
+| `factorized_tucker2d_odd` | 6.6e-7 | 8.9e-7 |
+| `factorized_cp2d_max_modes` | 3.3e-7 | 5.8e-7 |
+| `factorized_tucker3d` | 4.8e-7 | 7.2e-7 |
+
+f64 (`tests/parity_factorized_f64.rs`, `#[ignore]`d): `factorized_tucker2d_f64` output
+2.0e-7, above D3's 1e-12 for CM1.2's two causes (2.0.0's `cfloat` spectrum, Flex's f32
+twiddles). Ranks: tensorly's on all 36 entries (Tucker and TT exactly; CP where tensorly's
+rank is not 0: 9 entries, three shapes at 0.01 and `(1, 1, 2, 1)` at every fraction, an empty weight in 2.0.0, a panic here).
+
+Found on the way: tltorch's TT draw scales by `Π r_k` where its Tucker draw scales by
+`Π √r_k`, so a TT weight's reconstructed std is `σ / √(Π r_k)`, not `σ`; kept as 2.0.0's
+distribution, documented on `FactorizedWeight::new` and tested on the drawn scale.
+
 ## Pending runs
 None.
 
