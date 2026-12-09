@@ -306,6 +306,21 @@ def test_ls_h_is_a_solver():
         bf.parse_args(['--solver', 'ls', '--data', 'd', '--runs', 'r'])
 
 
+def test_tr_h_is_tr_gn_with_the_exact_product():
+    # CP2.7: pasc.py's `tr` on FlaxModel's exact product (PETScML's demos' `tr`)
+    assert bf.parse_args(['--solver', 'tr-h', '--data', 'd', '--runs', 'r']).solver == 'tr-h'
+    with pytest.raises(SystemExit):
+        bf.parse_args(['--solver', 'tr', '--data', 'd', '--runs', 'r'])
+    assert bf.SECOND_ORDER == {
+        'tr-gn': ('tr', bf.GN_PRODUCT),
+        'ls-gn': ('ls', bf.GN_PRODUCT),
+        'ls-h': ('ls', bf.EXACT_PRODUCT),
+        'tr-h': ('tr', bf.EXACT_PRODUCT),
+        'l-bfgs': ('l-bfgs', bf.GN_PRODUCT),
+    }
+    assert [s for s in bf.SOLVERS if bf.uses_trial_log(s)] == ['tr-gn', 'tr-h']
+
+
 # Replication CP2.2: TR-GN's trials from PETSc 3.25.6's `-info` lines, in the formats of
 # src/snes/impls/tr/tr.c (lines 67, 689–702, 715, 782, 805) and verboseinfo.c's prefix. A
 # rejected Cauchy trial, then an accepted KSP trial scaled back to the radius.

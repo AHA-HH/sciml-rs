@@ -81,6 +81,7 @@ loss and eq. 7's metric, one solver per process, f64:
 | `tr-gn` | SNES `newtontr`, Gauss–Newton | `demo/options/pasc.py`'s `tr` (δ₀ 0.2, δ ≤ 10; CG ≤ 100, LMVM(5) PC) |
 | `ls-gn` | SNES `newtonls`, Gauss–Newton | `pasc.py`'s `ls` (Eisenstat–Walker ν₀ 0.9, backtracking) |
 | `ls-h` | SNES `newtonls`, exact Hessian (CP1.4; FlaxModel's `gauss_newton = False`, as their demos' `ls`) | `pasc.py`'s `ls`, as `ls-gn` |
+| `tr-h` | SNES `newtontr`, exact Hessian (CP2.7; `gauss_newton = False`, as their demos' `tr`) | `pasc.py`'s `tr`, as `tr-gn` (δ and ρ from the same trial log) |
 | `l-bfgs` | TAO `blmvm` | `pasc.py`'s `l-bfgs` (history 30, Armijo) |
 
 The second-order settings are read from the pinned clone's `demo/options/pasc.py`, the

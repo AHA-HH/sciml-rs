@@ -8,9 +8,9 @@ the seed's initialisation:
 
 - `ref`: Optax AdamW (weight decay 1e-4), batch 20, lr 1e-3 halved every 100 epochs;
 - `tr-gn`, `ls-gn`: SNES `newtontr` and `newtonls` on PETScML's Gauss-Newton product,
-  `ls-h` (CP1.4): `newtonls` on the exact Hessian product, and `l-bfgs`: TAO `blmvm`, all
-  full batch, with the paper's options (`demo/options/pasc.py` of the pinned PETScML clone,
-  loaded from it).
+  `ls-h` (CP1.4) and `tr-h` (CP2.7): `newtonls` and `newtontr` on the exact Hessian product,
+  and `l-bfgs`: TAO `blmvm`, all full batch, with the paper's options (`demo/options/pasc.py`
+  of the pinned PETScML clone, loaded from it).
 
 Every step is written in the shared run layout (`docs/replication/roadmap.md`): a run
 directory with `train_cfg.json`, `metrics.csv`, `steps.csv` and `costs.json`.
@@ -574,14 +574,21 @@ class Monitor:
 # --- The PETScML run ---------------------------------------------------------------------------
 
 # The full-batch solvers: `pasc.py`'s option set and the Hessian product (LS-H is LS-GN's
-# options on the exact product, as PETScML's demos run `ls`; L-BFGS books none).
+# options on the exact product, as PETScML's demos run `ls`, TR-H TR-GN's as their `tr`;
+# L-BFGS books none).
 SECOND_ORDER = {
     'tr-gn': ('tr', GN_PRODUCT),
     'ls-gn': ('ls', GN_PRODUCT),
     'ls-h': ('ls', EXACT_PRODUCT),
+    'tr-h': ('tr', EXACT_PRODUCT),
     'l-bfgs': ('l-bfgs', GN_PRODUCT),
 }
 SOLVERS = ('ref', *SECOND_ORDER)
+
+
+def uses_trial_log(solver):
+    """Whether `solver` is a trust region (TR-GN, TR-H): its δ and ρ come from `TrialLog`."""
+    return SECOND_ORDER.get(solver, ('',))[0] == 'tr'
 
 
 def parse_args(argv):
@@ -722,8 +729,8 @@ def build_ref(pl, args, model_def, xtr, ytr):
 
 
 def build_second_order(pl, args, model_def, xtr, ytr, trial_log=None):
-    """TR-GN, LS-GN, LS-H (SNES) or L-BFGS (TAO), full batch, as `SECOND_ORDER`, with the
-    `--set` overrides; `trial_log`: TR-GN's `TrialLog`."""
+    """TR-GN, LS-GN, LS-H, TR-H (SNES) or L-BFGS (TAO), full batch, as `SECOND_ORDER`, with
+    the `--set` overrides; `trial_log`: a trust region's `TrialLog`."""
     full = pl.PreloadLoader([(xtr, ytr)], randomized=False, to_device='jax')
     model = pl.FlaxModel(model_def, loss_eq6, full, stochastic=False)
     key, product = SECOND_ORDER[args.solver]
@@ -803,7 +810,7 @@ def main(argv=None):
     # made now: TR-GN's trial log opens in it when PETSc starts
     run_dir = args.runs / run_name(args, int(time.time()))
     run_dir.mkdir(parents=True)
-    trial_log = TrialLog(run_dir) if args.solver == 'tr-gn' else None
+    trial_log = TrialLog(run_dir) if uses_trial_log(args.solver) else None
     if trial_log is not None:
         rc.petsc_args += trial_log.petsc_args
 
