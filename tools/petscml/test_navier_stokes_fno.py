@@ -319,6 +319,7 @@ def test_load_refuses_bad_files():
 def test_parse_args_and_run_name():
     args = ns.parse_args(['--solver', 'tr-gn', '--data', 'd', '--runs', 'r', '--set', 'a=1'])
     assert (args.steps, args.chunk, args.n_train, args.n_test) == (5, 50, 1000, 200)
+    assert args.save_epochs == []  # burgers_fno.ref_run reads it; not offered here
     assert ns.run_name(args, 7) == 'navier_stokes_petscml_tr-gn_a-1_seed42_7'
     args = ns.parse_args(['--solver', 'ls-gn', '--data', 'd', '--runs', 'r', '--chunk', '25'])
     assert ns.run_name(args, 7) == 'navier_stokes_petscml_ls-gn_chunk25_seed42_7'
