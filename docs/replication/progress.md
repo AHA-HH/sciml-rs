@@ -642,3 +642,46 @@ template:
   inputs at 1,000 samples (CP4.4's line); CP4.2's 160 null directions (CP4.2's line); F2,
   `common::create_run` / `finish_run` for the five training examples' shared tail (a
   library-side follow-up, not replication's).
+
+## 2026-12-09: CP2.3 The saddle and precision (H5–H7), Mac part
+- Done: `tools/petscml/curvature.py`: k Lanczos steps with full reorthogonalisation (f64,
+  host) on the Gauss–Newton matrix G and the exact Hessian H of eq. 6's loss on the full
+  batch, from the gradient (CG's space) and a seeded random vector; every Ritz value, the
+  smallest, largest, smallest positive, the negative count and the start's Rayleigh
+  quotient, as JSON lines. File mode (no PETSc; `jax_products`, PETScML's `flax.py`
+  products in JAX) at `init:<seed>[:<init>[:<c>]]` or a `.npz` of #245's format; solver mode
+  (VM) runs the driver's TR-GN or LS-GN and measures at iterations 0..n through PETScML's own
+  Hessian `Mat` (`petscml_products`, any PETScML model, so Navier–Stokes' too), exiting 1 if
+  iteration 0's Ritz values differ from `jax_products`' by more than 1e-8. `vm_cp2_3.sh`
+  (smoke, a, b, ref, scale). Plan `docs/replication/tasks/CP2.3.md`.
+- Tests: `test_curvature.py`, 11: Lanczos against `eigvalsh` (full space, interlacing, an
+  invariant subspace), both products against explicit `jacfwd`/`jax.hessian` matrices
+  (1e-12), G PSD and H's λ_min found (1e-8), the summary, the records, the ordering-free
+  check, points, the `.npz` round trip, the CLI.
+- Checks: pytest 45 passed (`test_burgers_fno.py`'s 34 unchanged, and the 11; uv
+  environment at the lock's pins, CPU; `CARGO_TARGET_DIR=~/sciml-rs-target/cp2-3`);
+  `ruff format --check` and `ruff check` clean on the new files (the folder's same 18
+  findings as `main`); `bash -n` and a dry run of every queue on a fake interpreter. **The
+  Mac check** (M2 Pro CPU, JAX f64, k = 100, seed 42; `runs/mac-cp2-3/` in the main
+  checkout; about 1 s a G product, 2.5 s an H product):
+
+  | Start | loss | test | ‖g‖ | G max | G min (grad) | gᵀGg/gᵀg | H max | H min | H negative / 100 | gᵀHg/gᵀg |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | `haiku` | 1.053 | 1.026 | 1.22 | 31.1 | 6.1e-7 | 1.12 | 31.1 | −5.03 | 49 | 2.44 |
+  | `he` | 9.226 | 2.974 | 169 | 3,541 | 2.5e-3 | 2,398 | 3,660 | −809 | 48 | 2,798 |
+
+  G: no negative Ritz value; its smallest positive from a random start 1e-6 at both (G is
+  singular). H: the same λ_min from both starts; about half the Ritz values negative, the
+  most negative 16 % (`haiku`) and 22 % (`he`) of the largest. Along the gradient G and H
+  agree to a factor 2 (`haiku`) and 1.2 (`he`). Pending: the VM queues (the PR).
+- Decisions: none; question 1 (TR-GN in f32) for sign-off, in the plan and the PR.
+- Review: plan review PASS (the Mac check recorded here; advisories fixed: PETSc objects
+  freed, PETSc's dtype asserted, the PyTorch path called unverified, CUDA's padded vector
+  noted for the random start). Code quality APPROVE with findings, no blockers: F3
+  (`--max-diff`), F4 (`Point(label, load)`), F5 (small items) fixed; F1 (the PETScML start-up
+  copied from `main`) and F2 (`dm._petscml_f`, `args.set = []`) are the plan's follow-up after
+  #245. Report `docs/code-quality/thermo-nuclear-review-2026-12-09-replication-cp2-3.md`
+  (git-ignored).
+- Existing outputs: not touched (new files; `burgers_fno.py` unchanged, its tests pass).
+- Follow-ups: the VM queues and `docs/replication/results/CP2.3.md` (this task); the
+  post-#245 refactor (the plan's "Follow-ups"); the Navier–Stokes hook after #247 merges.
