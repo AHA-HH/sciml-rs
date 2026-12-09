@@ -546,6 +546,15 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   training step's mask statistics). *Done when:* the dumps (CM1.9a's included) equal
   `main`'s and the parity tests pass unedited. *Needs:* CM1.9a, CM2.1b. Split by module if
   over 1,000 lines.
+- [ ] **CM1.9d `grid_controls_1d` made deterministic.** The author's addition, 2026-12-09, a
+  follow-up beside CM1.9a and CM1.9c (#259): `models::fno::tests::grid::grid_controls_1d`
+  asserts that wrong grids move the output by ≥ 1e-3, with weights and input drawn from
+  Flex's process-wide RNG after `device.seed(13)`, and fails occasionally (CM1.9c's 50-run
+  loop: 2 of 50). Independent of #259: weights seeded in the test itself. *Done when:* the
+  root cause recorded (seed, tolerance or a genuine near-indistinguishable draw) before any
+  threshold changes; the test passes in 50 consecutive runs of the lib test binary under
+  parallel load (default threads), printing the same errors in every run; and
+  `fno_bit_identity`'s dumps unchanged. *Needs:* M1. Test code only.
 
 - [ ] **CM0.8 Connect the registry to the stack.** The M0 gate's code-quality review
   (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M0-gate.md`, local): CM0.3's
