@@ -759,3 +759,30 @@ template:
 - Existing outputs: not touched (new files; `burgers_fno.py` unchanged, its tests pass).
 - Follow-ups: the VM queues and `docs/replication/results/CP2.3.md` (this task); the
   post-#245 refactor (the plan's "Follow-ups"); the Navier–Stokes hook after #247 merges.
+
+## 2026-12-09: CP2.3 on the VM, results
+- Done: the smoke and queues a (TR-GN) and b (LS-GN) at the author's go, by the orchestrator
+  (A100, GPU 0, `0f3ba6d`, done 16:11): iterations 0–8 from `init:42` and `init:42:he`,
+  k = 100; all `ALL DONE (status 0)`, no unused PETSc option; data in the main checkout's
+  `runs/vm-cp2-3/`. `docs/replication/results/CP2.3.md`: the per-step tables, the REF
+  checkpoints, and the verdicts. PETScML's products equal ours (`ritz_diff_rel` 2.6e-16 to
+  5.9e-16 at iteration 0; the GPU's iteration-0 values equal the Mac's). The measurement does
+  not perturb the solvers (losses equal CP2.1's to 1e-9 or better through the plateau, then
+  the reruns' known drift). H5 supported as the mechanism of our 1–3-step plateau: near the
+  `haiku` start the gradient lies in G's flat directions ((gᵀGg/gᵀg) / λ_max 3.6 %, 15 % after
+  TR-GN's first step) and G misjudges the curvature along it (H/G 2.18, then 0.25); both end
+  within the plateau (TR-GN step 2: 79 %, H/G 0.88; LS-GN step 1: 39 %, 0.90); `he` starts at
+  68 % with H/G 1.17 and a 1-step plateau; one REF epoch gives 84 % and 1.00 (CP1.2's hybrid
+  has no plateau). Negative curvature (16 % `haiku`, 22 % `he`) and small Ritz values (6e-7 in
+  g's space at `haiku`, 5e-6 to 3e-5 after) are everywhere and do not mark the plateau. H6:
+  the start sets the short plateau through H5; seeds do not (CP2.1); f32 dropped. H7 not
+  supported on Burgers (with CP2.1 and CP2.5; G at the start no nearer singular than at REF's
+  checkpoints). The `.npz` points now read through `bf.load_params` (#245 merged).
+- Tests: `test_curvature.py` 10 (the `.npz` round trip is `bf.load_params`' own test now).
+- Checks: pytest 48 passed (`test_burgers_fno.py` 38 at `main`, `test_curvature.py` 10); ruff: the folder's 18 findings, none new; the per-step numbers from the JSON lines; the trajectories
+  against `runs/vm-cp2-1/`'s `steps.csv`.
+- Decisions: the larger-projection runs skipped, signed off 2026-12-09 by the author (CP2.5
+  already weakened H7). Navier–Stokes' curvature moved to CP4.2's line (with F1–F2), a
+  proposal in the PR.
+- Existing outputs: not touched.
+- Follow-ups: CP4.2's line (Navier–Stokes' curvature, F1–F2).
