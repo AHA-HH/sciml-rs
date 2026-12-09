@@ -161,7 +161,12 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `SpectralInit::NeuralopAuto`, 2.0.0's `init_std="auto"`, set by `with_neuralop_defaults`;
   since CM1.7g `BlockPrecision` (`Half`, `Mixed`, f16), `with_precision`, set by `FNOConfig`'s
   `fno_block_precision`: 2.0.0's half blocks, the FFTs in f32 around f16 rounding, parity
-  `tests/parity_precision.rs` on cuda fixtures from `tools/parity/generate_precision.py`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
+  `tests/parity_precision.rs` on cuda fixtures from `tools/parity/generate_precision.py`; since
+  CM2.1a `factorized.rs`: `Factorization` (Tucker, CP, TT), `FactorizedWeight` (an enum
+  `Module`, mode rows in corner order, `reconstruct`), tensorly's `tucker_ranks`, `cp_rank`,
+  `tt_ranks`, and `SpectralConv::new_factorized` / `from_factorized`, the forward reconstructing
+  then contracting as the dense layer; parity `tests/parity_factorized*.rs` on fixtures from
+  `tools/parity/generate_factorized.py`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
   2.0.0's `ChannelMlp`, `SkipKind`/`Skip<R>`, `AdaIn`; `layers/pointwise.rs`, the shared
   `conv1x1`; activations are Burn's `ActivationConfig`, instance and group norm Burn's;
   parity in `tests/parity_block_parts*.rs`; since CM1.3b `norm::{NormKind, Norm}`, the

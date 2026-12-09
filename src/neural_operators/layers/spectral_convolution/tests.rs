@@ -604,3 +604,40 @@ fn f16_input_is_close_to_f32() {
         assert!(err > 0.0 && err <= 1e-2, "{n}²: {err:.2e} from f32");
     }
 }
+
+/// Library CM2.1a: a factorised layer's corners are its reconstruction's halves along each
+/// non-last mode axis, and its forward maps the shapes as the dense layer's.
+#[test]
+fn factorized_layer_corners_are_the_reconstructions_halves() {
+    let device = Device::default();
+    for f in [Factorization::Tucker, Factorization::Cp, Factorization::Tt] {
+        let conv = SpectralConv::<4>::new_factorized(&device, 3, 5, &[4, 3], f, 0.5);
+        assert_eq!(conv.stored_modes(), vec![4, 3]);
+        let (re, im) = conv.factorized.as_ref().unwrap().reconstruct();
+        assert_eq!(re.dims(), [3, 5, 8, 3]);
+        let corners = conv.corner_weights();
+        assert_eq!(corners.len(), 2);
+        let half = |t: Tensor<4>, rows: Range<usize>| t.slice([0..3, 0..5, rows, 0..3]);
+        for (c, rows) in [(0, 0..4), (1, 4..8)] {
+            let (cr, ci) = corners[c].clone();
+            cr.into_data()
+                .assert_eq(&half(re.clone(), rows.clone()).into_data(), true);
+            ci.into_data()
+                .assert_eq(&half(im.clone(), rows).into_data(), true);
+        }
+        let y = conv.with_modes(&[2, 2]).forward(Tensor::random(
+            [2, 3, 16, 12],
+            Distribution::Default,
+            &device,
+        ));
+        assert_eq!(y.dims(), [2, 5, 16, 12]);
+    }
+}
+
+#[test]
+#[should_panic(expected = "odd non-last mode extent")]
+fn a_factorized_weight_with_an_odd_mode_extent_panics() {
+    let device = Device::default();
+    let weight = FactorizedWeight::<4>::new(&device, Factorization::Cp, [2, 2, 5, 3], 1.0, 0.1);
+    let _ = SpectralConv::from_factorized(weight);
+}
