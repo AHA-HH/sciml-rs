@@ -287,18 +287,19 @@ tmux new -d -s cp4-1-gn "CUDA_VISIBLE_DEVICES=1 SOLVERS='tr-gn ls-gn' CHUNK=20 S
 
 ### The rerun at chunk 20, 2026-12-09 (ca6bd40, GPU 1, TR-GN then LS-GN; log and runs on the Mac in `~/Code/sciml-rs/runs/vm-cp4-1/`, `…_chunk20_seed42_…`)
 
-Both ran their 5 steps (PETSc reason −5, the step cap). Peak memory: 32.1 GiB by torch's
-allocator (`costs.json`), 70.7 GB (TR-GN) and 69.9 GB (LS-GN) by `nvidia-smi`, inside the
-80 GB, as the estimate (1.6 GiB a sample in the double backward, × 20).
+Both ran their 5 steps (PETSc reason −5, the step cap). Peak memory: 31.4 GiB by torch's
+allocator (`costs.json`, 32,138 and 32,087 MiB), 69.1 GiB (TR-GN, 70,709 MiB) and 68.3 GiB
+(LS-GN, 69,941 MiB) by `nvidia-smi`, inside the 80 GB (74.5 GiB), as the estimate (1.6 GiB a
+sample in the double backward, × 20).
 
 | Step | TR-GN test | δ | ρ | CG | oracle calls | s | LS-GN test | α | CG | oracle calls | s |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 0.5656 | 0.2 | 0.96 | 2 | 15 | 1,122 | 0.5661 | 1 | 1 | 10 | 815 |
-| 2 | 0.5651 | 0.4 | 1.01 | 2 | 12 | 1,132 | 0.5627 | 0.5 | 2 | 11 | 860 |
+| 1 | 0.5657 | 0.2 | 0.96 | 2 | 15 | 1,122 | 0.5661 | 1 | 1 | 10 | 815 |
+| 2 | 0.5652 | 0.4 | 1.01 | 2 | 12 | 1,132 | 0.5628 | 0.5 | 2 | 11 | 860 |
 | 3 | 0.5627 | 0.8 | 1.87 | 1 | 10 | 858 | 0.5615 | 1 | 2 | 10 | 858 |
 | 4 | 0.5362 | 1.6 | 1.71 | 3 | 14 | 2,694 | 0.5602 | 0.25 | 3 | 14 | 1,137 |
-| 5 | 0.5180 | 0.8 | 1.33 | 3 + 3 | 27 | 5,696 | 0.5334 | 1 | 4 | 14 | 1,402 |
-| all | | | | | 78 | 11,534 (2,595 a step) | | | | 59 | 5,095 (1,064 a step) |
+| 5 | 0.5181 | 0.8 | 1.33 | 3 + 3 | 27 | 5,696 | 0.5334 | 1 | 4 | 14 | 1,402 |
+| all | | | | | 78 | 11,502 (2,300 a step) | | | | 59 | 5,072 (1,014 a step) |
 
 The initial test metric is 0.5661 (L-BFGS's first row, the same start), so in 5 steps
 TR-GN is at 0.518 and LS-GN at 0.533: both still at Fig. 3's top edge (0.56) or just under
@@ -311,7 +312,7 @@ the oracle calls around CG, not yet by CG.
    φ 0.288 → 1.895 (ρ = −35.5, gradient norm 14.8), so NEWTONTR rejected it ("Trying again
    in smaller region"), cut δ to 0.8, solved again (3 CG iterations) and accepted (ρ = 1.33).
    So step 5 did two steps' work: 27 oracle calls, 25 forward and 12 backward passes, and 10
-   GN products, against 13–15 calls and 4–5 products in the other steps.
+   GN products, against 10–15 calls and 3–5 products in the other steps.
 2. **Slower oracle calls, from step 4 on.** A call took 75–94 s in TR-GN's steps 1–3 and
    78–100 s in each of LS-GN's steps, but 192 s in TR-GN's step 4 and 211 s in step 5. From
    these files the cause cannot be settled. GPU 0 was idle when CP4.2's runs started (144 MiB
@@ -320,11 +321,12 @@ the oracle calls around CG, not yet by CG.
    overlapped step 4 (1796832469–1796835163) for only its last 100 s, and LS-GN, which ran
    alone afterwards, kept the steps 1–3 rate. Candidates: other load on the host's CPU (the
    step is host-bound in part: PETSc's vectors and the chunk loop), or the allocator near the
-   device's limit (70.7 GB used). CP4.2's overnight TR-GN, alone on its GPU, settles it: if
+   device's limit (69.1 GiB used). CP4.2's overnight TR-GN, alone on its GPU, settles it: if
    its calls stay near 80 s, the probe's 192–211 s were contention.
 
-So a TR-GN step costs about 15 calls when accepted and 27 with one rejection; the
-projection below uses the calls measured alone (about 80 s each).
+So a TR-GN step costs 10–15 calls (12.75 on average) when its first trial is accepted and 27
+with one rejection; the projection below uses the five steps' mean, 15.6 calls (one rejection
+in five), at the rate measured alone (about 80 s a call).
 
 ### Full-run cost (C2)
 

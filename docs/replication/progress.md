@@ -878,9 +878,9 @@ template:
 - Done: the probe (ca6bd40/b781dc6, GPU 1): REF one epoch, 0.36 s a step, test 0.2296; L-BFGS
   5 steps at chunk 50, 37.7 s a step, 7.2 s an oracle call, 0.5661 → 0.5620; TR-GN and LS-GN
   out of memory at chunk 50 (one chunk's double backward, 1.6 GiB a sample), rerun at chunk 20:
-  TR-GN 0.5656, 0.5651, 0.5627, 0.5362, 0.5180 (δ 0.2, 0.4, 0.8, 1.6, 0.8; ρ 0.96, 1.01, 1.87,
-  1.71, 1.33), LS-GN 0.5661, 0.5627, 0.5615, 0.5602, 0.5334 (α 1, 0.5, 1, 0.25, 1), CG 1–4
-  iterations a step, 32 GiB torch and about 70 GB by `nvidia-smi`, 815–5,696 s a step. TR-GN's
+  TR-GN 0.5657, 0.5652, 0.5627, 0.5362, 0.5181 (δ 0.2, 0.4, 0.8, 1.6, 0.8; ρ 0.96, 1.01, 1.87,
+  1.71, 1.33), LS-GN 0.5661, 0.5628, 0.5615, 0.5602, 0.5334 (α 1, 0.5, 1, 0.25, 1), CG 1–4
+  iterations a step, 31.4 GiB torch and about 69 GiB by `nvidia-smi`, 815–5,696 s a step. TR-GN's
   step 5 (5,696 s): a trial at δ 3.2 rejected (ρ −35.5) and solved again at 0.8 (`petsc_info`),
   so twice the calls (27), and from step 4 on its calls took 192–211 s against about 80 s
   (cause not settled from the files; CP4.2's overnight TR-GN shows whether it was contention).
