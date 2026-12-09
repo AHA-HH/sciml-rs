@@ -1,6 +1,7 @@
 use super::*;
 use crate::neural_operators::models::fno::FNO;
 use crate::neural_operators::models::fno::FNOConfig;
+use crate::neural_operators::training::trainer::tests::deterministic_weights;
 
 fn cfg(max: Option<Vec<usize>>, modes: Vec<usize>) -> FNOConfig {
     FNOConfig::new(modes, 1, 1)
@@ -38,7 +39,9 @@ fn with_layer_modes_equals_building_with_them() {
 #[test]
 fn step_changes_layer_0_only() {
     let device = Device::default();
-    let model: FNO<4> = cfg(Some(vec![4, 5]), vec![2, 3]).init(&device);
+    // CM1.9c: a fixed init; some of Flex's random ones made `other` equal `model`
+    let model: FNO<4> =
+        deterministic_weights(cfg(Some(vec![4, 5]), vec![2, 3]).init(&device), &device);
     // 2.0.0's n_modes (4, 4), max (8, 5): stored [4, 3], ours [2, 3]
     let mut schedule = IncrementalModes::new(IncrementalAlgorithm::loss_gap(), &[4, 4], &[8, 5]);
     assert_eq!(schedule.max_modes(), vec![4, 5]);

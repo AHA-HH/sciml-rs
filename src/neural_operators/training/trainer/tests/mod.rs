@@ -189,8 +189,12 @@ impl PoissonFixture {
 /// `tiny_fno`. Optimisers CO2.3: Burn initialises parameters lazily, at the first forward,
 /// from Flex's process-wide RNG, which tests running in parallel reseed and draw from; so
 /// `build_components`' seed does not fix the model, and a test asserting that training
-/// makes progress fails for some of the inits it then gets.
-fn deterministic_weights<const R: usize>(model: FNO<R>, device: &Device) -> FNO<R> {
+/// makes progress fails for some of the inits it then gets. Library CM1.9c: also used by
+/// `incremental::tests`.
+pub(in crate::neural_operators::training) fn deterministic_weights<const R: usize>(
+    model: FNO<R>,
+    device: &Device,
+) -> FNO<R> {
     use crate::neural_operators::optim::gauss_newton::{params, with_params};
     let p = params(&model);
     let values: Vec<f32> = (0..p.numel())
