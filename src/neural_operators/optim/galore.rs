@@ -110,34 +110,7 @@ impl GaLoreRank {
     }
 }
 
-/// A complex tensor by its real and imaginary parts, of the same shape: a complex gradient
-/// for the projector (2.0.0's `cfloat` spectral weight), or a complex factor.
-#[derive(Clone, Debug)]
-pub struct ComplexTensor<const D: usize> {
-    /// The real part.
-    pub re: Tensor<D>,
-    /// The imaginary part.
-    pub im: Tensor<D>,
-}
-
-impl<const D: usize> ComplexTensor<D> {
-    /// `re` + i `im`.
-    ///
-    /// # Panics
-    /// If the shapes differ.
-    pub fn new(re: Tensor<D>, im: Tensor<D>) -> Self {
-        assert_eq!(re.dims(), im.dims(), "real and imaginary parts' shapes");
-        Self { re, im }
-    }
-}
-
-impl<const D: usize> std::ops::Sub for ComplexTensor<D> {
-    type Output = Self;
-
-    fn sub(self, other: Self) -> Self {
-        Self::new(self.re - other.re, self.im - other.im)
-    }
-}
+pub use crate::neural_operators::utils::complex::ComplexTensor;
 
 mod sealed {
     pub trait Sealed {}
@@ -177,15 +150,11 @@ impl GaLoreMatrix for Tensor<2> {
 
 impl GaLoreMatrix for ComplexTensor<2> {
     fn matmul(self, other: Self) -> Self {
-        let (a, b, f, g) = (self.re, self.im, other.re, other.im);
-        Self::new(
-            a.clone().matmul(f.clone()) - b.clone().matmul(g.clone()),
-            a.matmul(g) + b.matmul(f),
-        )
+        ComplexTensor::matmul(self, other)
     }
 
     fn transpose(self) -> Self {
-        Self::new(self.re.transpose(), self.im.transpose())
+        ComplexTensor::transpose(self)
     }
 
     fn conj(self) -> Self {

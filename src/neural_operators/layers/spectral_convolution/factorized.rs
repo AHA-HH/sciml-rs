@@ -21,6 +21,8 @@ use burn::{
     tensor::{Device, Distribution},
 };
 
+use crate::neural_operators::utils::complex::ComplexTensor;
+
 /// The decomposition of a factorised spectral weight (2.0.0's `factorization`).
 #[derive(Config, Debug, PartialEq, Copy)]
 pub enum Factorization {
@@ -52,30 +54,9 @@ impl<const D: usize> ComplexParam<D> {
         }
     }
 
-    fn val(&self) -> Complex<D> {
-        (self.re.val(), self.im.val())
+    fn val(&self) -> ComplexTensor<D> {
+        ComplexTensor::new(self.re.val(), self.im.val())
     }
-}
-
-/// A complex tensor's `(real, imaginary)` parts.
-type Complex<const D: usize> = (Tensor<D>, Tensor<D>);
-
-/// `(a + bi)(c + di)`, elementwise with broadcasting.
-fn mul<const D: usize>((a, b): Complex<D>, (c, d): Complex<D>) -> Complex<D> {
-    (a.clone() * c.clone() - b.clone() * d.clone(), a * d + b * c)
-}
-
-/// The complex matrix product, by the four real products.
-fn matmul<const D: usize>((a, b): Complex<D>, (c, d): Complex<D>) -> Complex<D> {
-    (
-        a.clone().matmul(c.clone()) - b.clone().matmul(d.clone()),
-        a.matmul(d) + b.matmul(c),
-    )
-}
-
-/// Both parts reshaped.
-fn reshape<const D: usize, const E: usize>((a, b): Complex<D>, shape: [usize; E]) -> Complex<E> {
-    (a.reshape(shape), b.reshape(shape))
 }
 
 /// A factorised complex weight of rank `R` (`in`, `out`, then the mode axes).
@@ -218,53 +199,48 @@ impl<const R: usize> FactorizedWeight<R> {
         }
     }
 
-    /// The dense complex weight, `(re, im)`, each of [`shape`](Self::shape).
-    pub fn reconstruct(&self) -> (Tensor<R>, Tensor<R>) {
+    /// The dense complex weight, of [`shape`](Self::shape).
+    pub fn reconstruct(&self) -> ComplexTensor<R> {
         let shape = self.shape();
         match self {
             Self::Tucker { core, factors } => {
                 // One mode product per axis: axis k to the end, times U_kᵀ, back.
                 let mut w = core.val();
                 for (k, factor) in factors.iter().enumerate() {
-                    let (re, im) = w;
-                    let (re, im) = (re.swap_dims(k, R - 1), im.swap_dims(k, R - 1));
-                    let dims = re.dims();
+                    let moved = w.swap_dims(k, R - 1);
+                    let dims = moved.dims();
                     let rest: usize = dims[..R - 1].iter().product();
-                    let flat: Complex<2> = reshape((re, im), [rest, dims[R - 1]]);
-                    let (u_re, u_im) = factor.val();
-                    let prod = matmul(flat, (u_re.transpose(), u_im.transpose()));
+                    let flat = moved.reshape([rest, dims[R - 1]]);
+                    let prod = flat.matmul(factor.val().transpose());
                     let mut out = dims;
                     out[R - 1] = shape[k];
-                    let (re, im) = reshape(prod, out);
-                    w = (re.swap_dims(k, R - 1), im.swap_dims(k, R - 1));
+                    w = prod.reshape(out).swap_dims(k, R - 1);
                 }
                 w
             }
             Self::Cp { weights, factors } => {
                 // Khatri–Rao: rows of every index combination so far, one column per rank.
                 let r = weights.re.dims()[0];
-                let (l_re, l_im) = weights.val();
-                let lambda: Complex<2> = (l_re.reshape([1, r]), l_im.reshape([1, r]));
-                let mut t = mul(factors[0].val(), lambda);
+                let lambda = weights.val().reshape([1, r]);
+                let mut t = factors[0].val() * lambda;
                 for factor in &factors[1..] {
-                    let (p, n) = (t.0.dims()[0], factor.re.dims()[0]);
-                    let left: Complex<3> = reshape(t, [p, 1, r]);
-                    let right: Complex<3> = reshape(factor.val(), [1, n, r]);
-                    t = reshape(mul(left, right), [p * n, r]);
+                    let (p, n) = (t.dims()[0], factor.re.dims()[0]);
+                    let left = t.reshape([p, 1, r]);
+                    let right = factor.val().reshape([1, n, r]);
+                    t = (left * right).reshape([p * n, r]);
                 }
-                let (re, im) = t;
-                reshape((re.sum_dim(1), im.sum_dim(1)), shape)
+                ComplexTensor::new(t.re.sum_dim(1), t.im.sum_dim(1)).reshape(shape)
             }
             Self::Tt { cores } => {
                 let first = &cores[0];
-                let mut t: Complex<2> = reshape(first.val(), [shape[0], first.re.dims()[2]]);
+                let mut t = first.val().reshape([shape[0], first.re.dims()[2]]);
                 for core in &cores[1..] {
                     let [r0, n, r1] = core.re.dims();
-                    let p = t.0.dims()[0];
-                    let g: Complex<2> = reshape(core.val(), [r0, n * r1]);
-                    t = reshape(matmul(t, g), [p * n, r1]);
+                    let p = t.dims()[0];
+                    let g = core.val().reshape([r0, n * r1]);
+                    t = t.matmul(g).reshape([p * n, r1]);
                 }
-                reshape(t, shape)
+                t.reshape(shape)
             }
         }
     }
@@ -377,7 +353,7 @@ mod tests {
         direct: impl Fn(usize, usize, usize) -> (f64, f64),
     ) {
         let shape = w.shape();
-        let (re, im) = w.reconstruct();
+        let ComplexTensor { re, im } = w.reconstruct();
         assert_eq!(re.dims(), shape);
         let (re, im) = (host(re), host(im));
         let (mut err, mut scale, mut flat) = (0.0_f64, 0.0_f64, 0);
@@ -404,12 +380,15 @@ mod tests {
             re: Param::from_tensor(Tensor::eye(n[k], &device)),
             im: Param::from_tensor(Tensor::zeros([n[k], n[k]], &device)),
         };
-        let (want_re, want_im) = core.val();
+        let ComplexTensor {
+            re: want_re,
+            im: want_im,
+        } = core.val();
         let w = FactorizedWeight::Tucker {
             core,
             factors: (0..3).map(identity).collect(),
         };
-        let (re, im) = w.reconstruct();
+        let ComplexTensor { re, im } = w.reconstruct();
         re.into_data().assert_eq(&want_re.into_data(), true);
         im.into_data().assert_eq(&want_im.into_data(), true);
     }
@@ -509,14 +488,14 @@ mod tests {
         for f in [Factorization::Tucker, Factorization::Cp, Factorization::Tt] {
             let w = FactorizedWeight::<4>::new(&device, f, shape, 0.5, std);
             let mut drawn: Vec<f64> = Vec::new();
-            let mut push = |c: Complex<2>| {
-                drawn.extend(host(c.0));
-                drawn.extend(host(c.1));
+            let mut push = |c: ComplexTensor<2>| {
+                drawn.extend(host(c.re));
+                drawn.extend(host(c.im));
             };
             let s = match &w {
                 FactorizedWeight::Tucker { core, factors } => {
                     let n = core.re.dims().iter().product();
-                    push(reshape(core.val(), [n, 1]));
+                    push(core.val().reshape([n, 1]));
                     factors.iter().for_each(|u| push(u.val()));
                     let r: f64 = tucker_ranks(&shape, 0.5)
                         .iter()
@@ -531,7 +510,7 @@ mod tests {
                 FactorizedWeight::Tt { cores } => {
                     for g in cores {
                         let [a, n, b] = g.re.dims();
-                        push(reshape(g.val(), [a, n * b]));
+                        push(g.val().reshape([a, n * b]));
                     }
                     let p: usize = tt_ranks(&shape, 0.5).iter().product();
                     (std / p as f64).powf(1.0 / d)

@@ -613,7 +613,7 @@ fn factorized_layer_corners_are_the_reconstructions_halves() {
     for f in [Factorization::Tucker, Factorization::Cp, Factorization::Tt] {
         let conv = SpectralConv::<4>::new_factorized(&device, 3, 5, &[4, 3], f, 0.5);
         assert_eq!(conv.stored_modes(), vec![4, 3]);
-        let (re, im) = conv.factorized.as_ref().unwrap().reconstruct();
+        let ComplexTensor { re, im } = conv.factorized.as_ref().unwrap().reconstruct();
         assert_eq!(re.dims(), [3, 5, 8, 3]);
         let corners = conv.corner_weights();
         assert_eq!(corners.len(), 2);
