@@ -150,3 +150,5 @@ runs and CP1.4's LS-H run (`CARGO_TARGET_DIR=~/sciml-rs-target/cp2-7`), then
    orchestrator): "D3's measures apply to TR-H as to LS-H (factor-2 band around 5.3e-5, the
    plateau reported separately); D3's 2026-12-04 line 'TR with the exact Hessian is not
    added' recorded as superseded."
+2. D3's verdict for TR-H. Signed off 2026-12-09 (the author, through the orchestrator):
+   "Haiku start, accuracy reproduced (4.09e-5, 0.77x of 5.3e-5), plateau not reproduced from our initialisation (4 steps against about 6, no long stall); He start, accuracy not reproduced (2.60e-4, 4.9x; a generalisation miss, the training loss as TR-GN-he's), plateau 1 step".

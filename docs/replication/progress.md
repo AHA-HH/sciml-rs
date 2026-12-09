@@ -741,7 +741,8 @@ template:
 - Checks: `replication_plots` (`CARGO_TARGET_DIR=~/sciml-rs-target/cp2-7`); the report's
   numbers checked against the run files by an independent agent. After merging `origin/main`
   (CP1.2's `tools/petscml/` changes): pytest and ruff on `tools/petscml/` (the PR lists them).
-- Decisions: D3's verdict for TR-H, for the author (the PR's question).
+- Decisions: D3's verdict for TR-H, signed off 2026-12-09 (the author, through the
+  orchestrator): "Haiku start, accuracy reproduced (4.09e-5, 0.77x of 5.3e-5), plateau not reproduced from our initialisation (4 steps against about 6, no long stall); He start, accuracy not reproduced (2.60e-4, 4.9x; a generalisation miss, the training loss as TR-GN-he's), plateau 1 step".
 - Existing outputs: not touched.
 - Follow-ups: none. The He start's generalisation gap is recorded, not pursued (as CP1.3's
   for TR-GN-he).

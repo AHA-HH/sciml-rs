@@ -49,6 +49,8 @@ Fig. 1's (no stall: 1.026 → 0.922 → 0.655 → 0.535 → 0.362, below 0.5 at 
 theirs at about 10). From the He start the same solver ends 4.9× above the legend. Neither
 start shows the long exact-Hessian stall the paper describes for TR and LS.
 
+**D3, signed off 2026-12-09 (the author):** "Haiku start, accuracy reproduced (4.09e-5, 0.77x of 5.3e-5), plateau not reproduced from our initialisation (4 steps against about 6, no long stall); He start, accuracy not reproduced (2.60e-4, 4.9x; a generalisation miss, the training loss as TR-GN-he's), plateau 1 step".
+
 ## The curve
 
 Test metric after each epoch (an epoch is one SNES iteration, CP1.1), beside TR-GN's from the
