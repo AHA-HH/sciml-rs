@@ -2,6 +2,7 @@
 //! limits, `with_modes` and separable weights (the FFTs' own are in `utils/fft.rs`).
 
 use super::*;
+use crate::neural_operators::training::mixed_precision::half_forward_model;
 use burn::tensor::Distribution;
 
 #[test]
@@ -579,6 +580,28 @@ fn gradients_reach_f32_weights(precision: BlockPrecision) {
             );
             assert!(v.iter().any(|&g| g != 0.0), "corner {k} {part}: all zero");
         }
+    }
+}
+
+/// An f16 input through f16 weights (mixed-precision training, library CM1.7h): the FFTs
+/// in f32 (Burn's GPU FFTs take no f16), the output f16, finite on a 256² grid (the
+/// spectrum ÷ N before its f16 rounding), and within 1e-2 of the f32 layer (the spike's
+/// whole FNO in f16: 4.3e-3).
+#[test]
+fn f16_input_is_close_to_f32() {
+    let device = Device::default().autodiff();
+    let full = SpectralConv::<4>::new_with_init(&device, 4, 4, &[8, 8], SpectralInit::Normal);
+    let half = half_forward_model(&full);
+    for n in [16, 256] {
+        let x = Tensor::<4>::random([1, 4, n, n], Distribution::Normal(1.0, 0.5), &device);
+        let a = half.forward(x.clone().cast(DType::F16));
+        assert_eq!(a.dtype(), DType::F16, "{n}²: output dtype");
+        let a = a.cast(DType::F32);
+        let v = a.clone().into_data().try_to_vec::<f32>().unwrap();
+        assert!(v.iter().all(|v| v.is_finite()), "{n}²: not finite");
+        let err = rel_max_error(a, full.forward(x));
+        println!("f16 input, {n}²: {err:.2e} from f32");
+        assert!(err > 0.0 && err <= 1e-2, "{n}²: {err:.2e} from f32");
     }
 }
 

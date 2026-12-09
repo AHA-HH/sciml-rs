@@ -224,7 +224,14 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   resolution on training batches with the decoder's points (`FlatDecoder::select_points`),
   the state in `checkpoint.bin`; the examples' `INCREMENTAL*` variables), `lbfgs` (optimisers CO2.1:
   `train_epoch_lbfgs`, one Burn `LBFGS::step` per epoch on the full batch, its closure Φ +
-  ½μ‖θ‖², for `OptimizerConfig::Lbfgs(LbfgsArm)`), `learner` (Burn `Learner` impls).
+  ½μ‖θ‖², for `OptimizerConfig::Lbfgs(LbfgsArm)`), `mixed_precision` (library CM1.7h:
+  2.0.0's `Trainer(mixed_precision=True)` as `TrainingConfig::mixed_precision`, a
+  `MixedPrecisionConfig` with an optional static `loss_scale`: each training forward in f16
+  through `half_forward_model` (the parameters cast inside the graph, so the backward reaches
+  the f32 master weights), the loss and the optimiser in f32, `unscale`; plain optimiser path,
+  one device; buffers (batch norm) rejected; the spectral layer runs an f16 input's FFTs in
+  f32; the examples' `MIXED_PRECISION=1`, `LOSS_SCALE`, run name `_mixed`), `learner` (Burn
+  `Learner` impls).
 - `optim/gauss_newton/` (Phase 10 T1, generic over any Burn `Module`; imports nothing from
   `models/` or `training/`): `ParamVec` (a model's float parameters as one vector, on
   the model's device without autodiff), `params` / `with_params`, `LeastSquares`
@@ -505,7 +512,10 @@ than trusting prose when checking how an API behaves.
   `TIME_BUDGET_S`; one device; run name `_lbfgs`; writes `lbfgs_steps.csv`).
   `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP on Adam's batch and cosine (the
   `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`,
-  `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`)
+  `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`. `MIXED_PRECISION=1` (library CM1.7h, every training
+  example) runs each training forward in f16 on f32 master weights, `LOSS_SCALE` its static
+  loss scale (e.g. `1024`; none by default); plain optimiser path, one device; run name
+  `_mixed`)
 - Training parity with 2.0.0 (library CM1.8): `train_poisson` takes `FNO_PRESET=neuralop`
   (`FNOConfig::with_neuralop_defaults`, run name `_neuralop`) and `OPTIMIZER=neuralop-adamw`
   (`_nadamw`); `cargo run --release --example poisson_parity -- export <out.npz> | predict

@@ -63,14 +63,17 @@ CM1.8b done 2026-12-08 (the
 CM1.7g done 2026-12-08 (`fno_block_precision`: `BlockPrecision` on the spectral layer,
 2.0.0's cuda `half` and `mixed`, layer ≤ 9.6e-4 within 2e-3, FNO ≤ 5.7e-5 within 2e-4 (tightened
 2026-12-08); FNO outputs
-unchanged bit for bit). Next CM1.7h (`Trainer(mixed_precision=True)`, a VM timing). CM2.1's *Needs: M1* waived by the author 2026-12-08;
+unchanged bit for bit). CM2.1's *Needs: M1* waived by the author 2026-12-08;
 CM2.1 split into CM2.1a–b; CM2.1a done 2026-12-08 (Tucker, CP and TT weights in
 `SpectralConv`, output and gradients within D3 of 2.0.0; FNO outputs unchanged bit for bit;
 one contraction and no second registry kind, both signed off 2026-12-08). M0's
 gate closed 2026-12-09 (`gates/M0.md`; the author's answers to its four questions: proposal
 draft 0.2, CM0.8 and the optional CM0.9 added, M0's F5, F10 and F3/F11 to the M1 gate's
-tidy). Next CM2.1b (TFNO
-in the FNO; no second kind, so CM0.8 need not come first).
+tidy). CM1.7h done 2026-12-09 (`TrainingConfig::mixed_precision`: per-epoch losses within
+6e-3 of f32's, 4.4e-3 on cuda; no speed-up at s = 64 on cuda or Metal; FNO outputs
+unchanged bit for bit); with it CM1.7 and every task of M1. Next: M1's gate
+(`/milestone-gate M1`, with M0's F5, F10 and F3/F11 as its tidy), and CM2.1b (TFNO in the
+FNO; no second kind, so CM0.8 need not come first).
 
 ## How to read this file
 
@@ -370,7 +373,7 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     `tests/parity_losses_f64.rs` (`non_uniform_fd` ≤ 1.2e-15; Fourier `#[ignore]`d at 4.0e-7,
     Flex's f32 twiddles; the ridge case within 1e-9, signed off 2026-11-26); fixtures
     `derivatives_{f32,f64}` from `tools/parity/generate_losses.py`.
-- [ ] **CM1.7 Training features.** Incremental modes and resolution, AdamW as 2.0.0's,
+- [x] **CM1.7 Training features.** Incremental modes and resolution, AdamW as 2.0.0's,
   mixed precision, multigrid patching. *Needs:* CM0.3, CM1.5. AdamW's GaLore options take
   CM3.6's projector, and its refresh (CM3.6c's `with_refresh`) moves into the config the
   optimiser holds (CM3.6c code-quality review, F4). Split 2026-12-02 into CM1.7a–e:
@@ -456,7 +459,7 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     (`half` / `mixed`), 2.0.0's own from its f32 8.3e-4 and 4.5–4.8e-5. The whole FNO's
     bound tightened to 2e-4 on these fixtures, the layer's kept at 2e-3 (signed off
     2026-12-08, the PR's question 1).
-  - [ ] **CM1.7h `Trainer(mixed_precision=True)`**. `TrainingConfig`'s option:
+  - [x] **CM1.7h `Trainer(mixed_precision=True)`**. `TrainingConfig`'s option:
     the forward in f16 on f32 master weights (Burn has no autocast), loss and optimiser in
     f32, an optional static loss scale, `None` by default (signed off 2026-12-07; a dynamic
     scaler later if needed). Its VM step also reruns CM1.7g's `tools/parity/generate_precision.py`
@@ -464,7 +467,12 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     `fno2d`'s kwargs from `generate.py`'s `CONFIGS` (CM1.7g's code-quality findings 3–4). *Done when:* a run trains, its
     per-epoch losses within a measured tolerance of f32's, the default unchanged bit for
     bit; one Poisson epoch timed on cuda, f32 against mixed. *Needs:* CM1.7g. *Machines:*
-    the VM.
+    the VM. Done 2026-12-09: plan and results `docs/operators/tasks/CM1.7h.md`;
+    `training/mixed_precision.rs`; tests `trainer/tests/mixed_precision.rs` (Flex ≤ 1.9e-3
+    within 6e-3); Poisson, 5 epochs: Metal ≤ 3.6e-3, cuda ≤ 4.4e-3, s/epoch on cuda 38.96
+    (f32), 41.17 (mixed), 38.81 (mixed, 2^10): no speed-up at s = 64. Not offered, follow-ups
+    if needed: batch norm under mixed precision (rejected: its running statistics are buffers
+    the f16 copy cannot cast), a dynamic loss scaler (signed off for later), bf16.
 - [x] **CM1.8 Training parity on the 2D Poisson baseline.** The protocol of proposal §5,
   2.0.0 configured to this crate's FNO and at its own defaults. *Needs:* CM1.5, D7.
   2.0.0's AdamW here keeps a complex weight's second moment per part (CM1.7a, signed off

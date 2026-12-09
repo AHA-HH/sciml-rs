@@ -580,7 +580,9 @@ impl<const R: usize> SpectralConv<R> {
 
     /// `[B, in_channels, spatial..] -> [B, out_channels, spatial..]`.
     ///
-    /// Spatial extents are preserved; the channel count changes.
+    /// Spatial extents are preserved; the channel count changes. An f16 input, with the
+    /// weights cast to f16 (mixed-precision training, library CM1.7h), runs the FFTs in f32
+    /// around the f16 spectrum, as a [`BlockPrecision`], and returns f16.
     ///
     /// # Panics
     ///
@@ -622,9 +624,15 @@ impl<const R: usize> SpectralConv<R> {
         let truncated = stored != self.modes;
 
         // The frequency path's dtype: f16 under a `BlockPrecision` (2.0.0's half path, the
-        // FFTs in the input's dtype around f16 rounding), else the input's. A cast to a
+        // FFTs in the input's dtype around f16 rounding), else the input's. The FFTs' dtype:
+        // the input's, but f32 for a half input (the whole model in f16, mixed-precision
+        // training, library CM1.7h: Burn's GPU FFTs take f32 and f64 only). A cast to a
         // tensor's own dtype returns it unchanged, so the default path does no work below.
         let x_dtype = x.dtype();
+        let fft_dtype = match x_dtype {
+            DType::F16 | DType::BF16 => DType::F32,
+            other => other,
+        };
         let spec_dtype = match self.precision {
             Some(_) => DType::F16,
             None => x_dtype,
@@ -633,12 +641,14 @@ impl<const R: usize> SpectralConv<R> {
             Some(BlockPrecision::Half) => x.cast(DType::F16).cast(x_dtype),
             _ => x,
         };
-        let (mut x_ft_re, mut x_ft_im) = fft_ctensor(x);
+        let (mut x_ft_re, mut x_ft_im) = fft_ctensor(x.cast(fft_dtype));
         // 2.0.0 rounds its spectrum after `fft_norm="forward"` (÷ N); CONVENTIONS §4's is
         // unnormalised, N times larger, and its zero bin overflows f16 (max 65,504) from
-        // N = 2^16. So in f16 the spectrum is ÷ N here and × N before the inverse.
+        // N = 2^16. So when it is rounded to f16 the spectrum is ÷ N here and × N before
+        // the inverse.
         let n_in = orig_dims[2..].iter().product::<usize>() as f64;
-        if self.precision.is_some() {
+        let rounded = spec_dtype != fft_dtype;
+        if rounded {
             (x_ft_re, x_ft_im) = (x_ft_re.div_scalar(n_in), x_ft_im.div_scalar(n_in));
         }
         let (x_ft_re, x_ft_im) = (x_ft_re.cast(spec_dtype), x_ft_im.cast(spec_dtype));
@@ -685,8 +695,8 @@ impl<const R: usize> SpectralConv<R> {
             out_ft_im = out_ft_im.slice_assign(out_ranges, o_im);
         }
 
-        let (mut out_ft_re, mut out_ft_im) = (out_ft_re.cast(x_dtype), out_ft_im.cast(x_dtype));
-        if self.precision.is_some() {
+        let (mut out_ft_re, mut out_ft_im) = (out_ft_re.cast(fft_dtype), out_ft_im.cast(fft_dtype));
+        if rounded {
             (out_ft_re, out_ft_im) = (out_ft_re.mul_scalar(n_in), out_ft_im.mul_scalar(n_in));
         }
         let y = if out == &orig_dims[2..] {
