@@ -35,6 +35,10 @@ name = "train_poisson3d"
 path = "examples/train/poisson3d.rs"
 
 [[example]]
+name = "train_navier_stokes"
+path = "examples/train/navier_stokes.rs"
+
+[[example]]
 name = "predict_burgers"
 path = "examples/predict/burgers.rs"
 

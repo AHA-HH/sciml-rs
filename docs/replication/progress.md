@@ -608,3 +608,37 @@ template:
   by the author (sign-off question 1): the seeds step is not run.
 - Existing outputs: not touched.
 - Follow-ups: CP2.3 takes H7's verdict with CP2.1's and this evidence.
+
+## 2026-12-08: CP4.3 Navier–Stokes in Rust: data and model
+- Done: `NavierStokesConfig` and `load_navier_stokes` (`data/loaders/navier_stokes.rs`),
+  Li et al.'s `fourier_3d.py` split of `u` `[N, 64, 64, 50]` (train from the start, test
+  from the end, the inputs encoded and repeated over the 40 output times, targets physical);
+  `NavierStokesFiles` (N1200, N5000) in the catalogue; `fourier_3d.py` (commit
+  `fd7b0ded5370`, 2021-08-16, found through forks of zongyi-li/fourier_neural_operator, sha256
+  `d780ef1a…aa27`) as an `FNO<5>` config in `examples/train/fourier_3d.rs`, shared by
+  `train_navier_stokes` (AdamW at PETScML's reference) and `tests/navier_stokes_fno.rs`. Its
+  time-only end padding of 6 is `domain_padding` [0, 0, 0.075], 3 at each end. CP4.1's
+  *Needs* waived by the author for the Rust code only.
+- Tests: the loader's four unit tests on a synthetic index-encoded field, its `#[ignore]`d
+  `reads_the_n1200_file` against scipy's values (run, release, passed); the parameter count
+  6,558,377 = 6,558,537 − 4 · 2 · 20 and the space-time shape.
+- Checks: `/verify` (`CARGO_TARGET_DIR=~/sciml-rs-target/cp4-3`): fmt, clippy (lib,
+  examples, all targets, datagen all targets), `cargo test`, `cargo test --features datagen`,
+  `cargo doc`. Smoke on the Mac (M2 Pro): Metal failed in the first epoch (macOS's GPU
+  watchdog, "Impacting Interactivity"); Flex passed, 5 epochs on 100 / 20 in 4,737 s, peak
+  12.5 GB, test relative L² 0.5654 → 0.5454.
+- Decisions: the parameter count, signed off 2026-12-08 (the author, through the
+  orchestrator): "Q1 accepted as recommended: the test asserts 6,558,377, written as
+  6,558,537 - 4*2*20" (the four `BatchNorm3d(20)` built but never called). Pending: question
+  2, the N5000 file's MAT version (in the plan).
+- Review: plan review FAIL on one blocker (a clippy `excessive_precision` literal, fixed);
+  N5000 format and test-grid advisories fixed in the docs. Code quality APPROVE with findings
+  (F1, the config written twice, fixed by `examples/train/fourier_3d.rs`; F2 a follow-up;
+  F3 left). Report `docs/code-quality/thermo-nuclear-review-2026-12-08-replication-cp4-3.md`
+  (git-ignored).
+- Existing outputs: bit for bit (`fno_bit_identity`'s four dumps `cmp` equal, `main`
+  1e9afd4 and this branch in separate target dirs); the change is additive.
+- Follow-ups: the N5000 download, hash and MAT version (CP4.1's line); the 6.6 GB of repeated
+  inputs at 1,000 samples (CP4.4's line); CP4.2's 160 null directions (CP4.2's line); F2,
+  `common::create_run` / `finish_run` for the five training examples' shared tail (a
+  library-side follow-up, not replication's).
