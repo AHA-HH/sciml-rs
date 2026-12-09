@@ -96,21 +96,44 @@ fn grid_2d_order_is_pinned() {
 /// The `[0, 1)` grid (`i / n`) is off from `i / (n - 1)` by at most
 /// `1 / n`, so its control needs a coarse axis to clear 1e-3 reliably;
 /// hence the small 1D grid below.
+///
+/// The weights and the input are fixed waves, not draws (CM1.9d): Flex's
+/// RNG is process-wide and Burn initialises parameters lazily, so under
+/// parallel tests `device.seed` fixed neither, and some draws fell within
+/// 1e-3 of a wrong grid's output.
 fn check_grid_controls<const R: usize>(
     modes: Vec<usize>,
     data_channels: usize,
     spatial: &[usize],
     padding: Option<usize>,
 ) {
+    use crate::neural_operators::optim::gauss_newton::{params, with_params};
     let device = Device::default();
-    device.seed(13);
-    let model = with_unit_lift_bias(
-        test_config(modes, data_channels, 6)
-            .with_spectral_init(Some(SpectralInit::SymmetricUniform))
-            .with_padding(padding)
-            .init::<R>(&device),
+    // `amp sin(freq i + phase)`, i over the flattened tensor.
+    let wave = |n: usize, amp: f64, freq: f64, phase: f64| -> Vec<f32> {
+        (0..n)
+            .map(|i| (amp * (freq * i as f64 + phase).sin()) as f32)
+            .collect()
+    };
+    let model = test_config(modes, data_channels, 6)
+        .with_padding(padding)
+        .init::<R>(&device);
+    // As #259's `training::fixtures::deterministic_weights` (optimisers CO2.3).
+    let p = params(&model);
+    let values = wave(p.numel(), 0.3, 0.37, 0.2);
+    let model = with_unit_lift_bias(with_params(
+        model,
+        &p.from_flat_like(Tensor::from_floats(values.as_slice(), &device)),
+    ));
+    let mut shape = vec![2];
+    shape.extend_from_slice(spatial);
+    shape.push(data_channels);
+    let n = shape.iter().product();
+    // Another frequency than the weights', so the input is not their copy.
+    let x = Tensor::<R>::from_data(
+        burn::tensor::TensorData::new(wave(n, 1.0, 1.3, 0.5), shape),
+        &device,
     );
-    let x = random_input::<R>(spatial, data_channels, &device);
     let out = flat(model.forward(x.clone()));
     let reference = |grids: &[ArrayD<f64>]| {
         let x = with_grid(x.clone(), grids);
