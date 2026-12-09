@@ -50,15 +50,21 @@ no other mutable global). Not proven; the fix removes the dependency either way.
 - `lbfgs.rs`'s `run` gives its model those weights and drops `device.seed(7)`.
 - The helper takes a `scale`: CO2.3's callers pass 0.3 (their weights unchanged, bit for
   bit), the strong-Wolfe test 1.0, since from 0.3 it reaches the floor (above) and fails
-  every time. Burn's Kaiming bounds for this model's layers are 0.5 to 1, so 1.0 is an
-  ordinary init. No assertion changed.
+  every time. Burn's default `Linear` init is uniform within 1/√fan_in (`burn-nn`
+  `linear.rs`, Kaiming, gain 1/√3), at least 0.5 here (fan-in at most 4), so 1.0 is the
+  same order as an ordinary init. No assertion changed.
 - `tests/gauss_newton_common/` stays: it is compiled into separate test binaries, which see
   only the crate's public API, and the helper is `#[cfg(test)]`-only (making it public would
   add API for tests). So the two in-crate copies become one; the out-of-crate one is left,
   as the roadmap's "where the test binaries allow".
+- Two more in-crate copies, outside `training/` and not counted by the gate (the
+  code-quality review's 2.1): `optim/gauss_newton/step/tests.rs::deterministic` (scale and
+  phase as arguments) and the inline weights in `optim/gauss_newton/products.rs`'s tests.
+  `optim/` may not import from `training/`, so the one helper belongs beside `params` /
+  `with_params` with `training/fixtures` using it; left to CO2.5 (its roadmap line).
 
 ## Tests that prove it
-- Forced inits (`device.seed(s)` between `init` and the first forward, s = 0..39), on the
+- Forced inits (`device.seed(s)` between `init` and the first forward, s = 0..199), on the
   unchanged test: how many fail, and at which assertion (the cause). The fixed test's
   weights do not depend on the RNG, so the same loop cannot change it.
 - 50 consecutive full `cargo test` runs: the acceptance.

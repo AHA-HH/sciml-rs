@@ -36,7 +36,7 @@ pub(crate) fn tiny_dataset_2d(n: usize) -> OperatorDataset<f64> {
     OperatorDataset::new(inputs, targets)
 }
 
-/// `model` with the weights `scale · sin(0.37 i + 0.2)`; at `scale` 0.3 those of
+/// `model` with the weights `scale · sin(0.37 i + 0.2)`; at `scale` 0.3 the formula of
 /// `tests/gauss_newton_common`'s `tiny_fno` (that test crate cannot see this module).
 /// Optimisers CO2.3, CO2.4: Burn initialises parameters lazily, at the first forward, from
 /// Flex's process-wide RNG, which tests running in parallel reseed and draw from; so a seed

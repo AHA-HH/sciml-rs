@@ -336,7 +336,11 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   in `training/step.rs`. (4) F2: the pass counting named for both arms, its rule documented
   once. (5) F3: the two resume tests sharing one driver. (6) F5: D4's full-batch assert in
   `build_components`, before any run file; `train_components`' and `training_loop`'s docs
-  name L-BFGS rows; `Literals::lbfgs` a named struct. Outside O2's gate. *Done when:* the six
+  name L-BFGS rows; `Literals::lbfgs` a named struct. (7) From CO2.4's review (2.1): the
+  deterministic-weights helper's two `optim/` copies (`gauss_newton/step/tests.rs::deterministic`,
+  the inline weights in `gauss_newton/products.rs`'s tests) and `training/fixtures`'
+  `deterministic_weights` as one `#[cfg(test)]` helper beside `params` / `with_params`, its
+  0.3 named. Outside O2's gate. *Done when:* the seven
   items; constraint 1 shown (`tests/fno_bit_identity.rs`'s four dumps equal, `lbfgs_epoch`
   included). *Needs:* CO2.4; no other `training/` task open beside it. *Machines:* the Mac.
 
