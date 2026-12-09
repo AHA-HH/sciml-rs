@@ -628,6 +628,10 @@ def parse_args(argv):
         p.error('--set is for the full-batch solvers')
     if args.start and args.solver == 'ref':
         p.error('--start is for the full-batch solvers')
+    if args.start and not args.start.is_file():
+        p.error(f'--start: no file {args.start}')
+    if args.start and args.init != 'haiku':
+        p.error("--init with --start: the start file is the parameters (REF's are from haiku)")
     if args.save_epochs and args.solver != 'ref':
         p.error('--save-epochs is for ref')
     if any(k > args.epochs for k in args.save_epochs):
@@ -642,10 +646,10 @@ def positive_int(s):
     return k
 
 
-def saves_after(it, steps_per_epoch, epochs):
-    """The epoch whose parameters the monitor call at iteration `it` saves, or None."""
-    epoch, rest = divmod(it, steps_per_epoch)
-    return epoch if it and not rest and epoch in epochs else None
+def save_files(epochs, steps_per_epoch):
+    """REF's `--save-epochs` as {monitor iteration: file name}: the call at iteration
+    K × `steps_per_epoch` holds the parameters after epoch K."""
+    return {k * steps_per_epoch: f'ref-epoch{k}.npz' for k in epochs}
 
 
 def petsc_option(kv):
@@ -743,7 +747,7 @@ def build_ref(pl, args, model_def, xtr, ytr):
         'loader': 'petscml DataLoader(shuffle, seed) in a PreloadLoader',
     }
     if args.save_epochs:
-        settings['saved'] = [f'ref-epoch{k}.npz' for k in args.save_epochs]
+        settings['saved'] = list(save_files(args.save_epochs, steps_per_epoch).values())
     return Run(solver, steps_per_epoch, REF_BATCH / N_TRAIN, steps, settings, dict)
 
 
@@ -904,7 +908,7 @@ def main(argv=None):
             'library': 'flax.linen through petscml.jax.flax.FlaxModel (D9)',
             'gelu_approximate': GELU_APPROXIMATE,
             'param_count': PARAM_COUNT,
-            'init': INIT_DESCRIPTIONS[args.init],
+            'init': f'from {args.start}' if args.start else INIT_DESCRIPTIONS[args.init],
             'init_sha256': params_sha256(params),
             **({'start': str(args.start)} if args.start else {}),
         },
@@ -922,10 +926,10 @@ def main(argv=None):
     def hook(_solver, it, p, loss, grad_norm):
         info = run.step_info() if it > 0 else {}
         monitor(it, p, loss, grad_norm, info, run.solver.dm.oracle_log)
-        epoch = saves_after(it, run.steps_per_epoch, args.save_epochs)
-        if epoch is not None:
-            save_params(run_dir / f'ref-epoch{epoch}.npz', p)
+        if it in saves:
+            save_params(run_dir / saves[it], p)
 
+    saves = save_files(args.save_epochs, run.steps_per_epoch)
     run.solver.set_monitor(hook, with_solver=True, with_params=True, with_loss=True)
     run.solver.train(x0=params)
 

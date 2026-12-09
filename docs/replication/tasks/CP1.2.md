@@ -67,7 +67,9 @@ reused):
 - the figure's shape: whether k = 1 improves on k = 0 for LS-GN (and LS-H, Q2) and k = 80 is
   the worst for TR-GN and LS-GN, read against the rerun noise of CP2.2 (best metrics ±10 %);
 - the axes: `replication_plots`' four-axis plots; on the epoch axis a hybrid run is shifted by
-  k (stated in the results, the files keep solver steps from 0).
+  k (stated in the results, the files keep solver steps from 0). `ref-epoch<K>.npz` counts
+  epochs from 1 (after K epochs); `metrics.csv`'s `epoch` counts from 0, so `ref-epoch1.npz`
+  is the REF row with `epoch` 0.
 
 ## Read first
 `tools/petscml/burgers_fno.py` (`main`'s hook, `init_params`, `run_name`, `parse_args`),
@@ -81,8 +83,9 @@ curve, the caps), `results/CP2.2.md` (rerun noise), #239's `results/CP2.5.md`.
     f64); the files are listed in `train_cfg.json`'s settings.
   - `--start PATH` (full-batch solvers only): the solver starts from the parameters of such a
     file instead of the seed's draw (`load_params`: the names and shapes must be the draw's,
-    else an error); `train_cfg.json` records `model.start` (the file and its `params_sha256`)
-    and `init_sha256` is the start's hash; the run directory is tagged
+    else an error; a missing file, or `--init` other than `haiku`, refused before the run
+    starts); `train_cfg.json` records `model.start` (the file), `model.init` as "from
+    <file>", and `init_sha256` is the start's hash; the run directory is tagged
     `from-<file stem>` (`burgers_petscml_tr-gn_from-ref-epoch10_seed42_…`).
   - Without either option nothing changes: same draw, name, config and options.
 - `tools/petscml/vm_burgers_probe.sh`: `START` (passed as `--start`), `SAVE_EPOCHS` (as
@@ -97,11 +100,12 @@ curve, the caps), `results/CP2.2.md` (rerun noise), #239's `results/CP2.5.md`.
 - `test_load_params_refuses_another_model`: a file with a missing, extra or reshaped leaf is
   refused.
 - `test_start_and_save_epochs_names_and_refusals`: `--start` tags the run name, `--save-epochs`
-  does not; `--start` with `ref` and `--save-epochs` with a full-batch solver are refused;
+  does not; `--start` with `ref`, a missing file or `--init he`, and `--save-epochs` with a
+  full-batch solver or past `--epochs`, are refused;
   non-positive epochs refused; without them `run_name` is today's
   (`test_set_overrides_pascs_options`, unchanged).
-- `test_ref_saves_the_epochs_asked` (the hook's save rule, `saves_after`): the steps at
-  which a file is written for 50 steps per epoch.
+- `test_ref_saves_the_epochs_asked` (the hook's save rule, `save_files`): the monitor
+  iterations at which a file is written for 50 steps per epoch.
 - The existing tests unchanged (the default draw's hash, the writer fixture byte for byte).
 
 ## Checks

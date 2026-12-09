@@ -388,11 +388,11 @@ def test_load_params_refuses_another_model(tmp_path):
             bf.load_params(path, like)
 
 
-def test_start_and_save_epochs_names_and_refusals():
-    start = bf.parse_args(
-        ['--solver', 'tr-gn', '--start', 'x/ref-epoch10.npz', '--data', 'd', '--runs', 'r']
-    )
-    assert start.start == Path('x/ref-epoch10.npz')
+def test_start_and_save_epochs_names_and_refusals(tmp_path):
+    npz = tmp_path / 'ref-epoch10.npz'
+    npz.touch()
+    start = bf.parse_args(['--solver', 'tr-gn', '--start', str(npz), '--data', 'd', '--runs', 'r'])
+    assert start.start == npz
     assert bf.run_name(start, 7) == 'burgers_petscml_tr-gn_from-ref-epoch10_seed42_7'
     ref = bf.parse_args(
         [
@@ -418,6 +418,8 @@ def test_start_and_save_epochs_names_and_refusals():
         ['--solver', 'ls-gn', '--save-epochs', '1'],
         ['--solver', 'ref', '--save-epochs', '0'],
         ['--solver', 'ref', '--epochs', '2', '--save-epochs', '3'],
+        ['--solver', 'tr-gn', '--init', 'he', '--start', str(npz)],
+        ['--solver', 'tr-gn', '--start', str(tmp_path / 'missing.npz')],
     )
     for argv in bad:
         with pytest.raises(SystemExit):
@@ -425,8 +427,8 @@ def test_start_and_save_epochs_names_and_refusals():
 
 
 def test_ref_saves_the_epochs_asked():
-    saved = [bf.saves_after(it, 50, [1, 10]) for it in range(501)]
-    assert [(it, e) for it, e in enumerate(saved) if e is not None] == [(50, 1), (500, 10)]
+    assert bf.save_files([1, 10], 50) == {50: 'ref-epoch1.npz', 500: 'ref-epoch10.npz'}
+    assert bf.save_files([], 50) == {}
 
 
 def _read_csv(path):

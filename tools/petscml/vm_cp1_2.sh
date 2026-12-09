@@ -38,6 +38,7 @@ hybrid() {
 case $QUEUE in
   smoke)
     ref 2 1 2
+    [ $status -eq 0 ] || { echo "ALL DONE (status 1): REF failed, no hybrids"; exit 1; }
     dir=$(ls -dt "$RUNS"/burgers_petscml_ref_seed42_* | head -n 1)
     for solver in tr-gn ls-gn l-bfgs ls-h; do hybrid "$dir" $solver 3 1; done
     ;;

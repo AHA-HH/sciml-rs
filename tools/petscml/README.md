@@ -121,8 +121,9 @@ name (`burgers_petscml_tr-gn_snes_tr_delta0-2_seed42_…`). `vm_cp2_2.sh` holds 
 The hybrid of Fig. 2 (CP1.2): `ref --save-epochs K ...` (`SAVE_EPOCHS="K ..."` in the
 script) writes REF's parameters after each epoch K to `ref-epoch<K>.npz` in its run directory
 (every leaf by name, f64); a full-batch solver with `--start <that file>` (`START=`) starts
-from them instead of the seed's draw. The file must hold this model's names and shapes;
-`train_cfg.json` records it as `model.start`, with its hash as `init_sha256`, and the run
+from them instead of the seed's draw. The file must exist and hold this model's names and shapes
+(`--init` stays `haiku`, REF's draw); `train_cfg.json` records it as `model.start`, with its
+hash as `init_sha256`, and the run
 directory is named `burgers_petscml_<solver>_from-ref-epoch<K>_seed<seed>_…`. `vm_cp1_2.sh`
 holds CP1.2's queues.
 
