@@ -134,6 +134,21 @@ tmux new -d -s cm1-7h "env -i HOME=$HOME USER=$USER PATH=/usr/local/bin:/usr/bin
 and the four sidecars (`tests/fixtures/parity/*_{half,mixed}_f32.json`) into this branch,
 then `git -C ~/sciml-rs worktree remove --force ~/sciml-rs-wt/cm1-7h`.
 
+**Rerun (2026-12-09).** The first run (2026-12-09, 10:26) stopped after the f32 arm: the
+script's run lookup, an `ls` of a glob that matched nothing yet under `pipefail`, exited
+silently. f32 arm: 83.6 s epoch 1, then 38.7–39.2 s; test L² 0.0918 (copied to the Mac's
+`runs/vm-cm1-7h/poisson_fno_p4_1796812266`). The script now finds the newest run directory
+by a glob loop and takes `ARMS` (default all three), so the rerun does only the mixed arms
+and the fixtures, in the same worktree:
+
+```sh
+cd ~/sciml-rs && git fetch origin
+git -C ~/sciml-rs-wt/cm1-7h switch --detach origin/operators/cm1-7h
+tmux new -d -s cm1-7h "env -i HOME=$HOME USER=$USER PATH=/usr/local/bin:/usr/bin:/bin \
+  CUDA_VISIBLE_DEVICES=N ARMS='mixed mixed-1024' bash ~/sciml-rs-wt/cm1-7h/tools/parity/vm_cm1_7h.sh \
+  2>&1 | tee ~/sciml-rs/logs/cm1-7h-rerun.log"
+```
+
 ## Constraints and risks
 - Constraint 1: on today's path the trainer's new branch is not taken; `forward_loss`'s
   cast and the spectral layer's FFT-dtype casts are to the tensor's own dtype (no-ops);
