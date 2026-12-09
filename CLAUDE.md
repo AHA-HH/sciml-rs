@@ -161,7 +161,12 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `SpectralInit::NeuralopAuto`, 2.0.0's `init_std="auto"`, set by `with_neuralop_defaults`;
   since CM1.7g `BlockPrecision` (`Half`, `Mixed`, f16), `with_precision`, set by `FNOConfig`'s
   `fno_block_precision`: 2.0.0's half blocks, the FFTs in f32 around f16 rounding, parity
-  `tests/parity_precision.rs` on cuda fixtures from `tools/parity/generate_precision.py`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
+  `tests/parity_precision.rs` on cuda fixtures from `tools/parity/generate_precision.py`; since
+  CM2.1a `factorized.rs`: `Factorization` (Tucker, CP, TT), `FactorizedWeight` (an enum
+  `Module`, mode rows in corner order, `reconstruct`), tensorly's `tucker_ranks`, `cp_rank`,
+  `tt_ranks`, and `SpectralConv::new_factorized` / `from_factorized`, the forward reconstructing
+  then contracting as the dense layer; parity `tests/parity_factorized*.rs` on fixtures from
+  `tools/parity/generate_factorized.py`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
   2.0.0's `ChannelMlp`, `SkipKind`/`Skip<R>`, `AdaIn`; `layers/pointwise.rs`, the shared
   `conv1x1`; activations are Burn's `ActivationConfig`, instance and group norm Burn's;
   parity in `tests/parity_block_parts*.rs`; since CM1.3b `norm::{NormKind, Norm}`, the
@@ -219,7 +224,14 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   resolution on training batches with the decoder's points (`FlatDecoder::select_points`),
   the state in `checkpoint.bin`; the examples' `INCREMENTAL*` variables), `lbfgs` (optimisers CO2.1:
   `train_epoch_lbfgs`, one Burn `LBFGS::step` per epoch on the full batch, its closure Φ +
-  ½μ‖θ‖², for `OptimizerConfig::Lbfgs(LbfgsArm)`), `learner` (Burn `Learner` impls).
+  ½μ‖θ‖², for `OptimizerConfig::Lbfgs(LbfgsArm)`), `mixed_precision` (library CM1.7h:
+  2.0.0's `Trainer(mixed_precision=True)` as `TrainingConfig::mixed_precision`, a
+  `MixedPrecisionConfig` with an optional static `loss_scale`: each training forward in f16
+  through `half_forward_model` (the parameters cast inside the graph, so the backward reaches
+  the f32 master weights), the loss and the optimiser in f32, `unscale`; plain optimiser path,
+  one device; buffers (batch norm) rejected; the spectral layer runs an f16 input's FFTs in
+  f32; the examples' `MIXED_PRECISION=1`, `LOSS_SCALE`, run name `_mixed`), `learner` (Burn
+  `Learner` impls).
 - `optim/gauss_newton/` (Phase 10 T1, generic over any Burn `Module`; imports nothing from
   `models/` or `training/`): `ParamVec` (a model's float parameters as one vector, on
   the model's device without autodiff), `params` / `with_params`, `LeastSquares`
@@ -509,7 +521,10 @@ than trusting prose when checking how an API behaves.
   `TIME_BUDGET_S`; one device; run name `_lbfgs`; writes `lbfgs_steps.csv`).
   `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP on Adam's batch and cosine (the
   `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`,
-  `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`)
+  `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`. `MIXED_PRECISION=1` (library CM1.7h, every training
+  example) runs each training forward in f16 on f32 master weights, `LOSS_SCALE` its static
+  loss scale (e.g. `1024`; none by default); plain optimiser path, one device; run name
+  `_mixed`)
 - Train on Navier–Stokes (replication CP4.3; `fourier_3d.py` at PETScML's reference):
   `OPTIMIZER=adamw cargo run --release --example train_navier_stokes`
   (`NS_FILE`, `N_TRAIN`, `N_TEST`, `EPOCHS`, `SEED`; needs the file in `datasets/`; on

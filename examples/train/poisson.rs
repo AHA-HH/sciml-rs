@@ -417,9 +417,10 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         (false, None) => "",
     };
     let preset_tag = if neuralop { "_neuralop" } else { "" };
-    let incr_tag = common::incremental_tag(&train_cfg);
-    let name =
-        format!("poisson_fno{grid}_p{padding}{subset_tag}{seed_tag}{preset_tag}{gn_tag}{incr_tag}");
+    let option_tags = common::option_tags(&train_cfg);
+    let name = format!(
+        "poisson_fno{grid}_p{padding}{subset_tag}{seed_tag}{preset_tag}{gn_tag}{option_tags}"
+    );
     // Writes configs, metrics, checkpoints, normalizers and weights to
     // runs/<name>_<timestamp>/. Created before training: train_components appends each
     // epoch's row of metrics.csv to it

@@ -19,6 +19,7 @@ import copy  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from generate import (  # noqa: E402  (this directory is on sys.path when run as a script)
+    CONFIGS,
     INPUT_SEED,
     MAX_BYTES,
     MAX_PARAMS,
@@ -26,14 +27,15 @@ from generate import (  # noqa: E402  (this directory is on sys.path when run as
     PREFIX,
     WEIGHT_SEED,
     json_text,
+    platform_name,
+    versions,
 )
 from neuralop.layers.spectral_convolution import SpectralConv  # noqa: E402
-from neuralop.models import FNO  # noqa: E402
 
 # name -> (model class, kwargs, input shape). Power-of-two grids: cuFFT runs half only there.
 MODELS = {
     "spectral_conv1d": (SpectralConv, dict(in_channels=4, out_channels=4, n_modes=(16,)), (2, 4, 64)),
-    "fno2d": (FNO, dict(n_modes=(4, 4), in_channels=1, out_channels=1, hidden_channels=8), (2, 1, 32, 32)),
+    "fno2d": CONFIGS["fno2d"],
 }
 PRECISIONS = ("half", "mixed")
 
@@ -95,7 +97,8 @@ def main():
                 "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
                 "mode": f"eval, torch.no_grad, {torch.cuda.get_device_name(dev) if dev.type == "cuda" else dev}; output cast to f32",
                 "output_full": "the same model in fno_block_precision='full', on the same device",
-                "versions": {"torch": torch.__version__, "cuda": torch.version.cuda},
+                "versions": {**versions(), "cuda": torch.version.cuda},
+                "platform": platform_name(),
             }
             path.with_suffix(".json").write_text(json_text(meta))
             size = path.stat().st_size

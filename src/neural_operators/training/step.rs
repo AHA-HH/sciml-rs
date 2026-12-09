@@ -87,7 +87,8 @@ pub(crate) struct StepLoss {
 /// Runs `model` on `batch.inputs` (`[b, ...spatial, data_channels]`), collapses output
 /// and `batch.targets` (`[b, ...spatial]`) with [`flatten_pair`], decodes the output with
 /// `decoder` if given (targets are physical, CONVENTIONS §10), then takes the loss
-/// (`LpLoss::new(2, Reduction::Sum)`).
+/// (`LpLoss::new(2, Reduction::Sum)`). The output is cast to the targets' dtype first, so a
+/// half forward (mixed precision) has its loss in f32.
 ///
 /// # Panics
 ///
@@ -97,7 +98,9 @@ pub(crate) fn forward_loss<const R: usize, const RM1: usize>(
     batch: Batch<R, RM1>,
     decoder: Option<&FlatDecoder>,
 ) -> StepLoss {
-    let out = model.forward(batch.inputs);
+    // In the targets' dtype: an f16 forward (mixed precision, library CM1.7h) has its loss
+    // in f32; on an f32 forward the cast is to its own dtype, a no-op.
+    let out = model.forward(batch.inputs).cast(batch.targets.dtype());
     let (out, target) = flatten_pair::<R, RM1>(out, batch.targets);
     let out = match decoder {
         Some(d) => d.decode(out),
