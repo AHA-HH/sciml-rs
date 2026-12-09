@@ -50,7 +50,10 @@ band (1.05e-3, ratio 0.75); PETScML's gap A1 → G0 is 4.9× at equal time and 5
 none of it the weight decay (A0 equals A1) and all of it the optimiser; G1 and C1 trapped by
 their coupled decay; G0-200 equals G0 at a fifth of the oracle calls. Next in O1 CO1.4 (the
 Darcy 2 × 2, the VM). CO1.6 done 2026-12-04: `trainer/tests.rs` split by subject into
-`trainer/tests/`, the same 36 tests; `training/` free again.
+`trainer/tests/`, the same 36 tests; `training/` free again. O1 gate closed 2026-12-09 (`docs/optimisers/gates/O1.md`): met on
+Burgers; CO1.4 (Darcy) moved outside the gate; the verdict worded "the optimiser's, about
+5×, not an order of magnitude"; D14 signed off (Burgers in O4, weight decay 0 only); CO1.7
+and CO1.8 (the tidies) added.
 
 ## How to read this file
 
@@ -94,7 +97,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D11 | O1's Adam arms | AdamW, lr 1e-3 halved every 100 epochs, batch 20, 500 epochs, ε 1e-8, weight decay 1e-4 (A1) and 0 (A0); our Adam (coupled L2) at 0 and 1e-4 as two more cells | – | CO1.1 | signed off 2026-11-25: as recommended, the coupled-Adam cells included |
 | D12 | O1's Gauss–Newton arm | full batch, CG cap 100, Phase 10's damping, the Hutchinson diagonal (fixed, not D1's), μ = 0 (G0) and 1e-4 (G1); G0-200, G0 at batch 200 | – | CO1.2 | signed off 2026-11-25: as recommended, G0-200 included |
 | D13 | Weight decay as a factor in O4 | every arm at weight decay 0 and 1e-4 (D3 and D6 widened); doubles O4's cost | – | CO2.1, CO3.3, CO4.1 | signed off 2026-11-25: every arm at weight decay 0 and 1e-4 |
-| D14 | Burgers in O4 | the four arms on O1's Burgers setting, equal time, seeds 42–46 | – | CO4.1 | open |
+| D14 | Burgers in O4 | the four arms on O1's Burgers setting, equal time, seeds 42–46 | – | CO4.1 | signed off 2026-12-09 (the O1 gate, Q4): the four arms on O1's Burgers setting at equal time, seeds 42–46, weight decay 0 only (D13 not applied to the Burgers cells; O1 settled the decay there), about 6.7 GPU-h |
 
 ## O0: Re-baseline on Burn 0.23
 
@@ -148,10 +151,11 @@ set; D1 put to the author; where a Gauss–Newton step's time goes.
 
 ## O1: The Burgers replication and the Darcy extension
 
-**Gate:** PETScML's Burgers reference reproduced (D10's band) or the gap explained; the
+**Gate (closed 2026-12-09):** PETScML's Burgers reference reproduced (D10's band) or the gap explained; the
 2 × 2 {AdamW, Gauss–Newton} × {weight decay 0, 1e-4} on Burgers over five seeds at equal time and
-three at the long budget (D2); the same on Darcy at equal time; the verdict on how much of PETScML's gap the
-weight decay accounts for.
+three at the long budget (D2); the verdict on how much of PETScML's gap the
+weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the author,
+2026-12-09, O1 gate Q1).
 
 - [x] **CO1.1 The reference recipe.** `OptimizerConfig::AdamW` (Burn's `AdamWConfig`, ε
   1e-8), `TrainingConfig.lr_schedule` (`None` = today's cosine; a step variant halving every
@@ -191,7 +195,9 @@ weight decay accounts for.
   budgets"): both sit on the plateau of their penalised minimiser from half the equal-time
   budget on (G1 1.03e-2 at 0.5T, 1.02e-2 at T). Done 2026-12-03: plan `docs/optimisers/tasks/CO1.3.md`, results
   `docs/optimisers/results/CO1.3.md` (50 runs at `9290193`; T = 1,198.9 s).
-- [ ] **CO1.4 The Darcy 2 × 2.** The same four cells on Darcy at `train_darcy`'s setting,
+- [ ] **CO1.4 The Darcy 2 × 2.** Outside O1's gate (moved 2026-12-09, the O1 gate's Q1):
+  runs when the VM is free of the replication objective, at the author's go, stage 0 (the
+  memory probe) first; draft #195 holds its plan. The same four cells on Darcy at `train_darcy`'s setting,
   seeds 42–46, equal time only. *Done when:* `docs/optimisers/results/CO1.4.md` and whether
   the Burgers verdict carries over. *Needs:* CO1.3. *Machines:* the VM. From CO1.2: G0 and G1
   at D12's full batch (1,000 samples at 85², padded to 94²) need the whole batch's autodiff
@@ -222,6 +228,33 @@ weight decay accounts for.
   beside it. Optional: nothing waits for it.
   Done 2026-12-04: `docs/optimisers/tasks/CO1.6.md`; the tests in `trainer/tests/` (`mod.rs`
   and nine modules beside `incremental`), the same 36.
+- [ ] **CO1.7 The examples' run lifecycle.** From the O1 gate's code-quality review (Q5 (a)
+  and (b), the author, 2026-12-09; report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O1-gate.md`, git-ignored).
+  (1) B1: the run lifecycle the five training examples copy (seed tag, `RunDir::create`,
+  `save_configs`; the prior time, resumes, timed `build_components` + `train_components`,
+  `Measured`; the save tail) into `common` (e.g. `create_run`, `train_and_save`). (2) B2:
+  the optimiser parsed once in `common`, `run_costs`, `reopen` and the run-name tag derived
+  from it, the counts from the library's `gn_passes`, `lbfgs_passes`, `training_passes`;
+  every new run name tagged by its optimiser (`_adamw`, `_lbfgs`, `_soap`, `_gn`, the same
+  set in every example, `poisson3d` included; existing directories keep their names). (3)
+  F1: `Literals::gn` an `Option`, the allowed optimisers derived from `Literals`. (4) F8:
+  `gn.rs`'s rank-3 test and `assert_same_weights`'s copy shared. (5) F9: the run scripts
+  clear every training variable, not a hand-kept list. Outside O1's gate. *Done when:* the
+  five items; constraint 1 shown (configs byte for byte with no variable set,
+  `tests/fno_bit_identity.rs`'s dumps equal); run names unchanged but for the new tag.
+  *Needs:* CO0.6; no open PR of laplace3d or replication on `examples/train/poisson3d.rs` or
+  `examples/train/navier_stokes.rs`. *Machines:* the Mac.
+- [ ] **CO1.8 The training config tidy.** From the same review (Q5 (c)). (1) F2:
+  `TrainLoss::objective`, retiring `TrainingConfig::squared_loss()`'s `bool` into
+  `BatchObjective`. (2) F3: the squared-loss path's per-sample relative L² computed once,
+  kept only if `tests/fno_bit_identity.rs`'s dumps stay equal, else dropped. (3) F4: one
+  owner for the weight decay across `OptimizerConfig`'s variants. (4) F5: `loss` and
+  `lr_schedule` documented as the Adam path's, and cleared (not asserted) on the other
+  paths, so `train_navier_stokes`'s Gauss–Newton runs keep working. `OPTIMIZER=adamw`'s
+  step schedule stays (the PETScML preset, Q5 (d)). Outside O1's gate. *Done when:* the
+  four items; constraint 1 shown. *Needs:* no other `training/` task open beside it.
+  *Machines:* the Mac.
 
 ## O2: L-BFGS
 
