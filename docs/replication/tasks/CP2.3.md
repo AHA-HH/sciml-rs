@@ -120,7 +120,7 @@ known agreement (the measurement does not perturb the run).
    2026-12-09 (the orchestrator's word): the table in `progress.md`.
 4. H7's other test (roadmap): TR-GN and LS-GN from a larger projection, `--fc2-scale 10`
    (the driver accepts any c > 0 since CP2.5), CP1.1's caps, seed 42, through
-   `vm_burgers_probe.sh`; about 1 h on one GPU.
+   `vm_burgers_probe.sh`; about 1 h on one GPU. Skipped, signed off 2026-12-09 by the author: the larger-projection runs skipped, CP2.5 already weakened H7.
 5. Navier–Stokes (after CP4.1, #247, merges and its runs show the stall of Fig. 3): solver
    mode on its driver through `petscml_products` (a follow-up on this branch: the driver
    hook, a few lines, once `navier_stokes_fno.py` is on `main`).

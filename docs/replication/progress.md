@@ -653,7 +653,7 @@ template:
   (VM) runs the driver's TR-GN or LS-GN and measures at iterations 0..n through PETScML's own
   Hessian `Mat` (`petscml_products`, any PETScML model, so Navier–Stokes' too), exiting 1 if
   iteration 0's Ritz values differ from `jax_products`' by more than 1e-8. `vm_cp2_3.sh`
-  (smoke, a, b, ref, scale). Plan `docs/replication/tasks/CP2.3.md`.
+  (smoke, a, b, ref). Plan `docs/replication/tasks/CP2.3.md`.
 - Tests: `test_curvature.py`, 11: Lanczos against `eigvalsh` (full space, interlacing, an
   invariant subspace), both products against explicit `jacfwd`/`jax.hessian` matrices
   (1e-12), G PSD and H's λ_min found (1e-8), the summary, the records, the ordering-free
@@ -692,7 +692,7 @@ template:
   rather than the flat ones (1.1 of 31). The spectra's extremes barely move. Pending: the VM
   queues a and b (the solvers' own first steps; the PR).
 - Decisions: question 1 signed off 2026-12-09 by the author: "TR-GN in f32 is dropped from
-  CP2.3 (f64 is the paper's setting; no stall for precision to explain)"; in the roadmap line.
+  CP2.3 (f64 is the paper's setting; no stall for precision to explain)"; in the roadmap line. The larger-projection runs (H7's other test) skipped, signed off 2026-12-09 by the author: the larger-projection runs skipped, CP2.5 already weakened H7 (roadmap line, plan). The author's go for the smoke and queues a and b, 2026-12-09.
 - Review: plan review PASS (the Mac check recorded here; advisories fixed: PETSc objects
   freed, PETSc's dtype asserted, the PyTorch path called unverified, CUDA's padded vector
   noted for the random start). Code quality APPROVE with findings, no blockers: F3
