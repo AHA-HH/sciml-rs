@@ -47,7 +47,9 @@ beside the step; no output change). CP2.5 done 2026-12-08 (`--fc2-scale`; 16 run
 weakened). CP4.3 done 2026-12-08 (CP4.1 waived for the Rust code: the
 Navier–Stokes loader, `fourier_3d.py` as `FNO<5>`, 6,558,377 parameters, its four unused
 batch norms signed off; `train_navier_stokes`, a 5-epoch smoke on Flex, Metal's watchdog
-killed it; the N5000 file's MAT format left to CP4.1). Next: CP1.2.
+killed it; the N5000 file's MAT format left to CP4.1). CP2.7 (TR-H, Fig. 1's pink curve)
+added 2026-12-09 by the author; its Mac part done 2026-12-09 (`--solver tr-h`, a CPU smoke on
+the Mac), its two VM runs pending. Next: CP1.2.
 
 ## How to read this file
 

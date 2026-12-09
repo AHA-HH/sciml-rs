@@ -642,3 +642,29 @@ template:
   inputs at 1,000 samples (CP4.4's line); CP4.2's 160 null directions (CP4.2's line); F2,
   `common::create_run` / `finish_run` for the five training examples' shared tail (a
   library-side follow-up, not replication's).
+
+## 2026-12-09: CP2.7 TR with the exact Hessian (TR-H), Mac part
+- Done: the task added to P2 at the author's request (the only solver in Fig. 1 not yet
+  run; the paper says the exact-Hessian variants of TR and LS stall longest).
+  `burgers_fno.py --solver tr-h`: `SECOND_ORDER['tr-h'] = ('tr', EXACT_PRODUCT)`, pasc.py's
+  `tr` with FlaxModel's exact product as PETScML's demos run `tr`; `uses_trial_log` opens
+  CP2.2's trial log for both trust regions, so TR-H's `steps.csv` has δ and ρ. Fig. 1 read
+  from the PDF's vector paths: TR's legend 5.3e-5 (curve minimum 5.2e-5), the curve ends at
+  599 epochs (about 1.9e5 oracle calls), D5's plateau about 6 epochs (4 → 10); cap 650
+  steps. Plan `docs/replication/tasks/CP2.7.md`.
+- Tests: `test_tr_h_is_tr_gn_with_the_exact_product` (the CLI value, the whole
+  `SECOND_ORDER` table, the trial log for `tr-gn` and `tr-h` only).
+- Checks: pytest 35 passed (uv environment at the lock's pins, CPU); `ruff format --check`
+  clean, `ruff check` the same 18 findings as `main`; `bash -n`. The first PETSc run on the
+  Mac: PETSc 3.25.6 and petsc4py built from PyPI's sources (host, MPICH), a 3-step CPU smoke
+  of `tr-h` and `tr-gn` at seed 42, both EXIT 0, TR-H with `gauss_newton: false`, the trial
+  log read on every step (one rejected trial), loss 1.053 → 0.310. Pending: the VM smoke
+  and the two 650-step runs (`haiku`, `he`), after CP4.1's probe at the author's go.
+- Decisions: pending, D3 for TR-H (sign-off question 1 in the plan).
+- Review: plan review PASS; code quality APPROVE with findings (F1, F3, F4 fixed: the
+  sentinel lookup, the trust-region wording; F2, an assert tying `uses_trial_log` to
+  `build_second_order`'s `key == 'tr'`, left: the test pins the pair). Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-replication-cp2-7.md` (git-ignored).
+- Existing outputs: none changed (the old table entries byte for byte, by the test; TR-GN's
+  smoke beside TR-H's).
+- Follow-ups: the VM runs and `docs/replication/results/CP2.7.md` (this task).

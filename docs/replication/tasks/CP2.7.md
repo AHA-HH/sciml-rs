@@ -63,6 +63,7 @@ In `test_burgers_fno.py`, without PETSc:
 - `SECOND_ORDER['tr-h'] == ('tr', EXACT_PRODUCT)`, and the four existing entries exactly as
   before (constraint 1 for the default runs: same option key, same product).
 - the trial log is opened for `tr-gn` and `tr-h` only (`uses_trial_log`).
+(All three in `test_tr_h_is_tr_gn_with_the_exact_product`.)
 The product itself is PETScML's code; the smoke checks that it runs.
 
 ## Checks
@@ -96,8 +97,46 @@ exact-Hessian TR stalls where TR-GN does not. Commands in "Pending runs".
 - From our initialisation TR-GN had no plateau (CP1.1); TR-H may not either. That is a
   result, as for LS-H.
 
+## Done on the Mac (2026-12-09)
+- pytest 35 passed (uv environment at the lock's pins, CPU: jax/jaxlib 0.12.1, flax 0.12.12,
+  optax 0.2.9, dm-haiku 0.0.17, torch 2.14.1, numpy 2.5.5, scipy 1.18.1, Python 3.12.12);
+  `ruff format --check` clean; `ruff check` the same 18 findings as `main` (none on changed
+  lines); `bash -n` on the script.
+- **CPU smoke** (M2 Pro; PETSc 3.25.6 and petsc4py 3.25.6 built from PyPI's sources with
+  `--with-fc=0 --with-debugging=0` against Homebrew's MPICH, mpi4py 4.1.2; PETScML
+  `a253a8bf` on `PYTHONPATH`): `--solver tr-h --steps 3` and `--solver tr-gn --steps 3`,
+  seed 42, `haiku` (CPU `init_sha256` `582cad03…`, the test's). Both exit 0 (PETSc's one
+  unused option, `-device_enable eager`, is a host build's). TR-H: `gauss_newton: false`,
+  `petsc_type` `newtontr`, `trial_log` read every step (δ 0.2, 0.4, 0.2; ρ 1.03, 0.85, 0.43;
+  step 2 one rejected trial, `backtracks` 1, then a 2-iteration CG solve stopped on the
+  radius), the oracle rule "exact Hessian product 4", loss 1.053 → 0.853 → 0.517 → 0.310,
+  test 0.922 → 0.655 → 0.535, 20 s a step on the CPU. TR-GN beside it: `gauss_newton:
+  true`, the GN rule, loss → 0.237, 8 s a step. The first step is the same Cauchy step in
+  both (same Φ after; ρ differs, the model's curvature does), as it should be. Run
+  directories in the session scratchpad, not kept (a smoke, not a result).
+
 ## Pending runs
-(filled at step 6)
+At the author's go, by the orchestrator, after CP4.1's probe. GPU 0 and GPU 1, worktree
+`~/sciml-rs-wt/cp2-7` on `origin/replication/cp2-7`, from `env -i` as CP1.4:
+
+```sh
+cd ~/sciml-rs && git fetch origin
+git worktree add --detach ~/sciml-rs-wt/cp2-7 origin/replication/cp2-7
+# (1) smoke, about 1 min
+env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin CUDA_VISIBLE_DEVICES=0 bash -c "cd ~/sciml-rs-wt/cp2-7 && SOLVERS=tr-h STEPS=5 bash tools/petscml/vm_burgers_probe.sh ~/sciml-rs/datasets/burgers_data_R10.mat runs-smoke 2>&1 | tee ~/sciml-rs/logs/cp2-7-smoke.log"
+# (2) the two runs, 650 steps (D5's cap), in parallel, about 30-90 min each
+tmux new -d -s cp2-7-haiku 'env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin CUDA_VISIBLE_DEVICES=0 bash -c "cd ~/sciml-rs-wt/cp2-7 && { SOLVERS=tr-h STEPS=650 SEED=42 bash tools/petscml/vm_burgers_probe.sh ~/sciml-rs/datasets/burgers_data_R10.mat runs; echo ALL DONE; } 2>&1 | tee ~/sciml-rs/logs/cp2-7-haiku.log"'
+tmux new -d -s cp2-7-he 'env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin CUDA_VISIBLE_DEVICES=1 bash -c "cd ~/sciml-rs-wt/cp2-7 && { SOLVERS=tr-h STEPS=650 SEED=42 INIT=he bash tools/petscml/vm_burgers_probe.sh ~/sciml-rs/datasets/burgers_data_R10.mat runs; echo ALL DONE; } 2>&1 | tee ~/sciml-rs/logs/cp2-7-he.log"'
+```
+Pass for the smoke: EXIT 0, `gauss_newton: false`, δ and ρ per step, peak memory. Returns:
+the three logs, `runs-smoke/burgers_petscml_tr-h_seed42_*/`,
+`runs/burgers_petscml_tr-h_seed42_*/` and `runs/burgers_petscml_tr-h_he_seed42_*/`, copied to
+`~/sciml-rs/runs/vm-cp2-7/` (and from there to the Mac) before the worktree is removed
+(`runs-smoke/` is not git-ignored, so `git worktree remove` refuses until it is moved). On
+the Mac: `cargo run --release --example replication_plots --
+docs/replication/results/CP2.7-table.md` over the two TR-H runs, CP1.1's and CP1.3's TR-GN
+runs and CP1.4's LS-H run (`CARGO_TARGET_DIR=~/sciml-rs-target/cp2-7`), then
+`docs/replication/results/CP2.7.md` with D3's verdict per start.
 
 ## Open questions
 1. D3 for TR-H: the band (factor 2 of 5.3e-5) and the plateau reported separately, as for
