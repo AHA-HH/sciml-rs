@@ -118,6 +118,14 @@ Each epoch's end (every step for the full-batch solvers) logs, beside `test_metr
 merged options and the overrides go in `train_cfg.json`, the overrides in the run directory's
 name (`burgers_petscml_tr-gn_snes_tr_delta0-2_seed42_…`). `vm_cp2_2.sh` holds CP2.2's queues.
 
+The hybrid of Fig. 2 (CP1.2): `ref --save-epochs K ...` (`SAVE_EPOCHS="K ..."` in the
+script) writes REF's parameters after each epoch K to `ref-epoch<K>.npz` in its run directory
+(every leaf by name, f64); a full-batch solver with `--start <that file>` (`START=`) starts
+from them instead of the seed's draw. The file must hold this model's names and shapes;
+`train_cfg.json` records it as `model.start`, with its hash as `init_sha256`, and the run
+directory is named `burgers_petscml_<solver>_from-ref-epoch<K>_seed<seed>_…`. `vm_cp1_2.sh`
+holds CP1.2's queues.
+
 TR-GN's radius has no getter in PETSc 3.25.6, so `tr-gn` runs with `-info <run dir>/petsc_info.log:snes`
 and keeps PETSc's trial log, `petsc_info.log.0`, in its run directory: every trial, accepted or
 rejected, prints its ρ and radius δ (`tr.c`). Each `steps.csv` row then has the accepted trial's

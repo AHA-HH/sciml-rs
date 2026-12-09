@@ -10,6 +10,8 @@
 # (docs/replication/tasks/CP2.1.md): every solver at each seed, seed by seed.
 # CP1.4's LS-H (exact Hessian) is SOLVERS=ls-h (docs/replication/tasks/CP1.4.md).
 # SET ("KEY=VALUE ...", none) overrides pasc.py's PETSc options (CP2.2's ablations).
+# START (none: a full-batch solver starts from REF's ref-epoch<K>.npz) and SAVE_EPOCHS
+# ("K ...", none: REF saves after those epochs) are CP1.2's hybrid.
 # Exit 0: every solver finished; 1: at least one failed (the others still ran).
 set -uo pipefail
 
@@ -30,6 +32,9 @@ nvidia-smi --query-gpu=name,driver_version,memory.used --format=csv,noheader
 sets=()
 read -ra kvs <<< "${SET:-}"  # split on spaces, no globbing
 for kv in ${kvs[@]+"${kvs[@]}"}; do sets+=(--set "$kv"); done
+[ -n "${START:-}" ] && sets+=(--start "$START")
+read -ra saves <<< "${SAVE_EPOCHS:-}"
+[ ${#saves[@]} -gt 0 ] && sets+=(--save-epochs "${saves[@]}")
 status=0
 for seed in ${SEEDS:-${SEED:-42}}; do
   for solver in ${SOLVERS:-tr-gn ls-gn l-bfgs ref}; do
