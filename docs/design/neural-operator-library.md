@@ -1,6 +1,7 @@
 # A neural operator library in Rust: design proposal
 
-Draft 0.1, 2026-11-11. A proposal for review, not a plan: nothing here is signed off, and no
+Draft 0.2, 2026-12-09 (draft 0.1, 2026-11-11, the plan of record since D0, 2026-11-24; the
+M0 gate's corrections, Appendix A). Draft 0.1 was a proposal for review, not a plan: no
 convention changes. It turns the discussion of 2026-11-11 (parity with the PyTorch
 `neuraloperator` toolbox, release 2.0.0, and operators from the author's reading) into an
 architecture, a development wireframe, a validation rule and a phased plan with gates.
@@ -85,16 +86,20 @@ Fourier continuation and Sobolev losses.
 | --- | --- | --- |
 | Models | `models/`: `fno` (FNO, TFNO), `uno`, `local_no`, `uqno`, `sfno`, `gino`, `fnogno`, `codano`, `base_model` (`get_model`) | FNO |
 | Spectral layers | `spectral_convolution` (centred weights after `fftshift`, `fft_norm="forward"`, dense or Tucker / CP / TT, separable, `max_n_modes`), `legacy_spectral_convolution` (corner weights, `fft_norm="backward"`), `spherical_convolution` | `SpectralConv` (corner weights, `backward`) |
-| Block parts | `fno_block`, `channel_mlp`, `skip_connections`, `normalization_layers`, `embeddings` (`GridEmbedding2D`, `GridEmbeddingND`, `SinusoidalEmbedding`, `RotaryEmbedding2D`), `padding`, `resample`, `complex` | grid channels, domain padding |
+| Block parts | `fno_block`, `channel_mlp`, `skip_connections`, `normalization_layers` (instance, group, batch, AdaIN), `embeddings` (`GridEmbedding2D`, `GridEmbeddingND`, `SinusoidalEmbedding`, `RotaryEmbedding2D`), `padding`, `resample`, `complex` | grid channels, domain padding |
 | Other layers | `fourier_continuation` (`FCLegendre`, `FCGram`), `differential_conv`, `discrete_continuous_convolution`, `local_no_block`, `gno_block`, `neighbor_search`, `segment_csr`, `integral_transform`, `attention_kernel_integral`, `coda_layer`, `spectral_projection` | – |
 | Losses | `data_losses` (LpLoss, H1Loss, HdivLoss, PointwiseQuantileLoss, MSELoss), `meta_losses` (FieldwiseAggregatorLoss, WeightedSumLoss, SoftAdapt, Relobralo), `equation_losses`, `differentiation` | LpLoss |
-| Training | `trainer`, `training_state`, `incremental`, `patching`, `adamw`, `tensor_galore_projector` | trainer, checkpoint and resume, multi-GPU, MLflow, Gauss–Newton |
-| Data | `datasets/`: Burgers, Darcy, Navier–Stokes, nonlinear Poisson, spherical SWE, car CFD, The Well; HDF5, Zarr, `.pt` readers | Burgers, Darcy, Chebyshev Poisson (`.mat`, `.npz`) |
+| Training | `trainer`, `training_state`, `incremental`, `patching`, `adamw`, `tensor_galore_projector`; `torch_setup` | trainer, checkpoint and resume, multi-GPU, MLflow, Gauss–Newton |
+| Data transforms | `data/transforms/`: normalisers, data processors (`DefaultDataProcessor`, `MGPatchingDataProcessor`), base transforms | normalisers at load (CONVENTIONS §10) |
+| Model parallelism | `mpu/` | – (not planned, §1.3) |
+| Utilities | `utils.py`: parameter counts, `spectrum_2d`, rank utilities, W&B helpers | – |
+| Data | `datasets/`: Burgers (`Burgers1dTimeDataset`, space-time: not the crate's Burgers task), Darcy, Navier–Stokes, nonlinear Poisson, spherical SWE, car CFD, The Well; HDF5, Zarr, `.pt` readers | Burgers, Darcy, Chebyshev Poisson (`.mat`, `.npz`) |
 
 The FNO defaults differ from this crate's (Li et al.'s) architecture: lifting and
 projection are channel MLPs of ratio 2; each block has a channel MLP (expansion 0.5,
 soft-gating skip) beside the linear skip; weights are complex normal, std
-√(2 / (in + out)). SFNO and LocalNO import only when `torch_harmonics` is installed.
+√(2 / (in + out)). SFNO and LocalNO import only when `torch_harmonics` is installed. `get_model` builds only
+`BaseModel`'s subclasses: `UNO` and `CODANO` are not in it.
 Every row is to be verified and completed by CM0.1 (`docs/operators/feature-matrix.md`).
 
 ## 4. Development wireframe
@@ -226,7 +231,9 @@ tests/fixtures/parity/   small .npz fixtures, one per operator and configuration
 ### 6.1 The operator trait (M0)
 
 A trait over Burn modules with an associated config type: build from config, forward on
-the input type, a name for the registry, and the run directory's save and load. The
+the input type. The registry name is the config's (`OperatorConfig::KIND`, CM0.7), and the
+run directory saves and loads any operator through Burn's `Module` record, so the trait
+carries neither. The
 trainer, `evaluate`, `predict_host`, checkpoints, the epoch observer and the Gauss–Newton
 residual become generic over it. `FNO<R>` implements it first, unchanged.
 
@@ -255,7 +262,8 @@ A dataset loader is added with the first operator that needs it.
 The 2.0.0 tree has 9 model files, 30 layer files, 4 loss files and 7 training files. M0
 and M1 are of the order of 2D Phases 9 and 10 together; each M2 operator about one task to
 three; SFNO and GINO each a milestone's worth of their own. Estimates only, revised at
-each gate.
+each gate. Measured at the M0 gate: M0 took 7 tasks in 4 days (2026-11-24 to 11-27), about
+5,000 lines added, 2,300 of them the feature matrix and `tools/parity/`.
 
 ## 8. Risks
 
@@ -266,7 +274,9 @@ each gate.
 - **R3:** 2.0.0's defaults or code move after 2.0.0; the pin is the tag, and a later
   release is a new decision.
 - **R4:** GINO's point-cloud inputs strain the grid-typed trait; CM3.3 may extend the trait
-  with an input type parameter.
+  with an input type parameter. Met by D4 (M0 gate): `Input` and `Output` are associated
+  types and only `GridOperator<R>` is grid-typed; GINO needs a stack path for non-grid
+  inputs, not a trait change.
 - **R5:** Python environment drift (torch, tensorly, tltorch, torch_harmonics versions);
   pinned in `tools/parity/` with a lock file.
 
@@ -323,3 +333,8 @@ arXiv:2312.05225.
 - **Draft 0.1 (2026-11-11).** First draft: scope (every 2.0.0 operator and operators
   beyond it, the author's choice of 2026-11-11), the wireframes of Section 4, milestones
   M0–M4, decisions D0–D8.
+- **Draft 0.2 (2026-12-09).** The M0 gate's corrections, signed off by the author
+  2026-12-09 (`docs/operators/gates/M0.md`, Q3): §3's table (batch norm; `data/transforms`,
+  `mpu`, `utils.py`; 2.0.0's Burgers is space-time; `UNO` and `CODANO` not in `get_model`);
+  §6.1 (no name and no save or load on the trait); §7 (M0 measured); §8 R4 (met by D4).
+  The plan is unchanged.

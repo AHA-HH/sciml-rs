@@ -1330,3 +1330,24 @@ template:
   (separate target dirs), after the review's refactor and after the fix.
 - Matrix: `FNO`, `SpectralConv`, `einsum_complexhalf`, `FNOBlocks`, mixed precision.
 - Follow-ups: CM1.7h's sentence (findings 3–4).
+
+## 2026-12-09: M0 gate
+- Done: `docs/operators/gates/M0.md`. The three gate conditions met: the stack generic over
+  `Operator` (a second, test-only operator through it), the FNO unchanged (the CM0.3
+  bit-identity dumps in every M0 task that changed `src/`); the CM0.2 → CM0.5 fixture round
+  trip (`parity_fno1d`, 3.5e-7 ≤ 1e-5); the feature matrix checked twice by an independent
+  agent. Every M0 merge and `main`'s latest five CI runs green; no pending runs.
+- Tests: none (docs).
+- Checks: none ran (docs only; CI's `changes` filter skips its jobs).
+- Decisions: the author's answers of 2026-12-09, all four recommendations: Q1 the "not
+  planned" rows stay so; Q2 datasets with the first operator that needs each, the base
+  transforms, `spectrum_2d` and the rank utilities not planned (the matrix says so); Q3
+  proposal draft 0.2 (§3, §6.1, §7, §8 R4; Appendix A); Q4 CM0.8 and the optional CM0.9
+  added, M0's F5, F10 and F3/F11 to the M1 gate's tidy.
+- Review: thermo-nuclear review of M0's whole diff, APPROVE with findings, grade B, no
+  blockers (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M0-gate.md`,
+  local): the registry and the generic stack never meet (F1, F2).
+- FNO: not touched.
+- Matrix: the "–" rows' answers (Q2) and the legend.
+- Follow-ups: CM0.8 before the first second-kind task; CM0.9 (optional); the M1 gate's tidy
+  (F5, F10, F3/F11).
