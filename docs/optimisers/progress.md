@@ -584,3 +584,24 @@ template:
 - Review: thermo-nuclear BLOCKED → questions for sign-off (no code in a gate PR).
 - Adam and Gauss–Newton: not touched.
 - Follow-ups: CO0.6.
+
+## 2026-12-09: O1 gate
+- Done: gate report `docs/optimisers/gates/O1.md`, from existing results (no new runs):
+  met on Burgers (D10 reproduced, A1 1.05e-3; the 2 × 2 at both budgets, G1 and C1 not at
+  6T; the weight decay none of PETScML's 4.9–5.0× gap), not on Darcy (CO1.4 not run).
+  Thermo-nuclear review of O1's PRs: BLOCKED on the run lifecycle copied in the five
+  training examples (B1) and the optimiser decided in each place (B2), and findings F1–F9;
+  report `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O1-gate.md`
+  (git-ignored).
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: signed off by the author 2026-12-09, all five as recommended: Q1 O1 closed,
+  CO1.4 outside the gate (runs when the VM is free, stage 0 first); Q2 the verdict "the gap
+  is the optimiser's, about 5×, not an order of magnitude", in §3.1; Q3 the four
+  corrections, draft 0.2 with an Appendix A line; Q4 D14 at equal time, seeds 42–46,
+  weight decay 0 only; Q5 CO1.7 after CO0.6, an optimiser tag on new run names, CO1.8 with
+  the ignored settings cleared, not asserted, AdamW's step schedule kept, the duplicate
+  activation enums (F7) passed to the library objective.
+- Review: thermo-nuclear BLOCKED → questions for sign-off (no code in a gate PR).
+- Adam and Gauss–Newton: not touched.
+- Follow-ups: CO1.4, CO1.7, CO1.8; F7 for the library objective's next tidy.

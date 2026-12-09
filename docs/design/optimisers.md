@@ -172,6 +172,10 @@ solvers for training regression problems in Scientific Machine Learning", arXiv 
 The question the cells answer: PETScML's gap is A1 against G0. If A0 closes most of it, the
 gap was the weight decay; if G0 still wins by an order of magnitude over A0, Gauss–Newton's
 advantage on Burgers is real. G1 against G0 tests Phase 10's trap on a second problem.
+*Outcome (CO1.3; the author, 2026-12-09, at the O1 gate):* between the two cases. A0
+closes none of the gap, and G0 wins by about 5× (4.9× at equal time, 5.0× at 6T on the final
+error; 3.4× on the best so far), not an order of magnitude: the gap is the optimiser's, not
+the weight decay's, about 5×.
 A fifth cell, **G0-200** (D12): G0 at batch 200 instead of the full batch, the batch behind
 Phase 10's best results (batch 200; its best, 3.03e-3, had CG cap 150); there full batch
 lost to batch 200 at μ = 0 (2.12e-2 against 5.58e-3 at 5,400 s, seed 42 only,
@@ -190,12 +194,17 @@ comparable either way.
 
 **Budgets.** Every cell at A1's mean training time (equal time, seeds 42–46) and at 6 × that
 (long, seeds 42–44), as Poisson's D2; AdamW's step schedule spans its epochs, so at the long budget AdamW runs
-6 × the epochs with the halving every 6 × 100 (D11).
+6 × the epochs with the halving every 6 × 100 (D11). G1 and C1 were not run at the long
+budget (the author, 2026-12-02): both sat on their penalised minimiser's plateau from half
+the equal-time budget on.
 
 **Darcy (extension, not a replication).** PETScML has no Darcy case. The same 2 × 2 on Li et
 al.'s 2D Darcy data at `train_darcy`'s resolution and model, seeds 42–46, at equal time
 only. Its role: a second elliptic problem whose solution depends nonlinearly on the input,
-to see whether the Burgers and Poisson findings carry over.
+to see whether the Burgers and Poisson findings carry over. Gauss–Newton runs at batch 200 (`g0b200`, `g1b200`) if
+D12's full batch does not fit one A100 (the author, 2026-12-02, #195). Since the O1 gate
+(2026-12-09) the Darcy 2 × 2 (CO1.4) is outside O1's gate: it runs when the VM is free, its
+memory probe first.
 
 **Machines.** Code and smoke runs on the Mac; the cells on one A100 each on the VM, as
 Poisson's, so that times compare.
@@ -333,10 +342,10 @@ built; nothing else in the Adam path changes. `OPTIMIZER=soap` and the `_soap` r
   (D2): about 16 h and 18 h of A100 time, half that on the VM's two A100s. With weight decay
   as a factor (D13), twice that: about 33 h and 36 h, about 69 GPU-h in all, about 1.5×
   the 46 h estimated at Phase 10's 900 s (amended at the O0 gate, 2026-12-09).
-- **O1 (Burgers):** not estimated. The model has 549,569 parameters (a quarter of the 2D
-  FNO's) on 128 points; A1's 500 epochs set the equal-time budget, measured in CO1.3. Five
-  cells (A0, A1, G0, G1, G0-200) × (five seeds at equal time + three at the long budget) = 40 runs, 56 with the two
-  coupled-Adam cells; Darcy adds 20 at equal time.
+- **O1 (Burgers):** measured in CO1.3: T = 1,198.9 s (A1's 500 epochs); 50 runs (seven
+  cells at equal time on five seeds, five cells at 6T on three), about 40.5 GPU-h. The model
+  has 549,569 parameters (a quarter of the 2D FNO's) on 128 points. Darcy (CO1.4): 25 runs,
+  21–104 GPU-h until its memory probe gives T (amended at the O1 gate, 2026-12-09).
 
 ## 8. Risks
 
@@ -500,3 +509,8 @@ one after the other, never at once: CO1.1 first, then CO2.1; CO3.3, which adds t
   CO0.1's B = 2,952 s (about 69 GPU-h with D13, was 46 h); Adam's passes per second on Burn
   0.23 (about 17, Phase 10's 58 on the fork); R5, same-seed Gauss–Newton runs on cuda as
   independent draws.
+- **Draft 0.2, O1 gate corrections (2026-12-09).** Outcomes and estimates, the plan
+  unchanged (`docs/optimisers/gates/O1.md`, Q2–Q3, signed off by the author): Section 3.1's
+  outcome (the gap the optimiser's, about 5×, not an order of magnitude); its budgets
+  (G1 and C1 not run at 6T, 2026-12-02); its Darcy paragraph (batch 200 if the full batch
+  does not fit; CO1.4 outside O1's gate); Section 7's O1 line (about 40.5 GPU-h measured).
