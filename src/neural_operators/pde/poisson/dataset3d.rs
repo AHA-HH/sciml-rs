@@ -21,23 +21,28 @@
 //! [`LABEL_CHECK_MIN_N`]: super::dataset::LABEL_CHECK_MIN_N
 //! [`LABEL_CHECK_TOL`]: super::dataset::LABEL_CHECK_TOL
 
-use ndarray::{Array, ArrayView1, ArrayView3, Ix3};
+use ndarray::{ArrayView1, ArrayView3, Ix3};
 use std::io;
 use std::path::{Path, PathBuf};
 
 use super::collocation::CollocationSolver3d;
 use super::dataset::{
-    LabelCheckError, PoissonDim, PoissonSplit, SplitSpec, check_label, generate_split,
-    write_split_files,
+    LABEL_CHECK_TOL, LabelCheckError, PoissonDim, PoissonSplit, Sample, SplitSpec, check_label,
+    generate_split, write_split_files,
 };
 use super::grf3d::{ALPHA, RNG, draw_xi, eps_k, evaluate, forcing_coeffs, solution_coeffs};
+use crate::neural_operators::chebyshev::cc_rel_l2_error;
 use crate::neural_operators::data::catalogue::Poisson3dSet;
+use crate::neural_operators::data::loaders::poisson::PoissonField;
 
 impl PoissonDim for Ix3 {
+    type Dim = Ix3;
+    type Solver = CollocationSolver3d;
     const ALPHA: f64 = ALPHA;
     const RNG: &'static str = RNG;
     const AXES: &'static [&'static str] = &["x", "y", "z"];
-    type Solver = CollocationSolver3d;
+    const INPUT: PoissonField = PoissonField::F;
+    const LABEL_CHECK_TOL: f64 = LABEL_CHECK_TOL;
 
     fn eps_k(k: usize) -> f64 {
         eps_k(k)
@@ -45,17 +50,21 @@ impl PoissonDim for Ix3 {
     fn solver(n: usize) -> CollocationSolver3d {
         CollocationSolver3d::new(n, n, n)
     }
-    fn forcing_coeffs(seed: u64, k: usize) -> Array<f64, Ix3> {
-        forcing_coeffs(draw_xi(seed).view(), k)
-    }
-    fn evaluate(c: ArrayView3<f64>, x: ArrayView1<f64>) -> Array<f64, Ix3> {
-        evaluate(c, x, x, x)
-    }
-    fn solution_coeffs(c: ArrayView3<f64>) -> Array<f64, Ix3> {
-        solution_coeffs(c)
-    }
-    fn solve(solver: &CollocationSolver3d, f: ArrayView3<f64>) -> Array<f64, Ix3> {
-        solver.solve_full(f)
+    fn sample(
+        solver: &CollocationSolver3d,
+        seed: u64,
+        k: usize,
+        x: ArrayView1<f64>,
+    ) -> Sample<Ix3> {
+        let c = forcing_coeffs(draw_xi(seed).view(), k);
+        let f = evaluate(c.view(), x, x, x);
+        let u = solver.solve_full(f.view());
+        let u_series = evaluate(solution_coeffs(c.view()).view(), x, x, x);
+        Sample {
+            check: cc_rel_l2_error(u.view(), u_series.view()),
+            input: f,
+            label: u,
+        }
     }
     fn stem(n: usize, k: usize, split: &str) -> String {
         Poisson3dSet { n, k }.stem(split)
@@ -88,7 +97,7 @@ pub fn label_check_3d(
     sample: usize,
     seed: u64,
 ) -> Result<f64, LabelCheckError> {
-    check_label(u_a, u_series, sample, seed)
+    check_label(u_a, u_series, sample, seed, LABEL_CHECK_TOL)
 }
 
 /// Generates one 3D split: f, u_A3, the label check and error 2, as

@@ -45,7 +45,13 @@ pub fn load_poisson_uniform<T: HostFloat>(
     test_path: impl AsRef<Path>,
     config: &PoissonConfig,
 ) -> Result<(OperatorDataset<T>, OperatorDataset<T>, Normalizers), LoadError> {
-    load_uniform(train_path.as_ref(), test_path.as_ref(), config, &AXES_2D)
+    load_uniform(
+        train_path.as_ref(),
+        test_path.as_ref(),
+        config,
+        PoissonField::F,
+        &AXES_2D,
+    )
 }
 
 /// Builds the Poisson test split only, on the uniform grid, encoded with `normalizers` (a
@@ -69,15 +75,23 @@ pub fn load_poisson_uniform_test<T: HostFloat>(
     config: &PoissonConfig,
     normalizers: &Normalizers,
 ) -> Result<OperatorDataset<T>, LoadError> {
-    load_uniform_test(test_path.as_ref(), config, normalizers, &AXES_2D)
+    load_uniform_test(
+        test_path.as_ref(),
+        config,
+        normalizers,
+        PoissonField::F,
+        &AXES_2D,
+    )
 }
 
-/// [`load_poisson_uniform`] for the node fields `axes`, one per spatial axis: 2D with
-/// [`AXES_2D`], 3D with `AXES_3D` (`load_poisson_uniform_3d`).
+/// [`load_poisson_uniform`] for the input field `input` (`F`, or `G` for Laplace) and the
+/// node fields `axes`, one per spatial axis: 2D with [`AXES_2D`], 3D with `AXES_3D`
+/// (`load_poisson_uniform_3d`, `load_laplace_uniform_3d`).
 pub(super) fn load_uniform<T: HostFloat>(
     train_path: &Path,
     test_path: &Path,
     config: &PoissonConfig,
+    input: PoissonField,
     axes: &[&str],
 ) -> Result<(OperatorDataset<T>, OperatorDataset<T>, Normalizers), LoadError> {
     check_n_train(config.base.n_train)?;
@@ -87,22 +101,25 @@ pub(super) fn load_uniform<T: HostFloat>(
     // Chebyshev fields are freed before the next file is parsed.
     let transfers = transfers(config)?;
     let (f_train, u_train) =
-        read_uniform_split(train_path, "train", &train_rows, &transfers, axes)?;
+        read_uniform_split(train_path, "train", &train_rows, &transfers, input, axes)?;
     let test_rows = Rows::Prefix(config.base.n_test);
-    let (f_test, u_test) = read_uniform_split(test_path, "test", &test_rows, &transfers, axes)?;
+    let (f_test, u_test) =
+        read_uniform_split(test_path, "test", &test_rows, &transfers, input, axes)?;
     Ok(normalize_split_pair(f_train, u_train, f_test, u_test))
 }
 
-/// [`load_poisson_uniform_test`] for the node fields `axes`, one per spatial axis.
+/// [`load_poisson_uniform_test`] for the input field `input` and the node fields `axes`,
+/// one per spatial axis.
 pub(super) fn load_uniform_test<T: HostFloat>(
     test_path: &Path,
     config: &PoissonConfig,
     normalizers: &Normalizers,
+    input: PoissonField,
     axes: &[&str],
 ) -> Result<OperatorDataset<T>, LoadError> {
     let transfers = transfers(config)?;
     let rows = Rows::Prefix(config.base.n_test);
-    let (f_test, u_test) = read_uniform_split(test_path, "test", &rows, &transfers, axes)?;
+    let (f_test, u_test) = read_uniform_split(test_path, "test", &rows, &transfers, input, axes)?;
     normalize_test_split(f_test, u_test, normalizers)
 }
 
@@ -168,7 +185,8 @@ impl Rows {
     }
 }
 
-/// Reads one split's `f` and `u` with the node fields `axes` (one per spatial axis),
+/// Reads one split's `input` (`f` or `g`) and `u` with the node fields `axes` (one per
+/// spatial axis),
 /// validated (at least [`Rows::required`] samples), and transfers the `rows` of each to the
 /// uniform grid with T_cu along every axis ([`Transfers::to_uniform_all`]):
 /// `([k, s, …, s], [k, s, …, s])` for k samples. `split` only labels the error messages.
@@ -177,6 +195,7 @@ fn read_uniform_split(
     split: &str,
     rows: &Rows,
     transfers: &Transfers,
+    input: PoissonField,
     axes: &[&str],
 ) -> Result<(ArrayD<f64>, ArrayD<f64>), LoadError> {
     let n = transfers.n();
@@ -186,7 +205,7 @@ fn read_uniform_split(
         let values = read_samples(&mut reader, split, field, n, axes.len(), rows.required())?;
         Ok(transfers.to_uniform_all(rows.take(values).view()))
     };
-    let f = read(PoissonField::F)?;
+    let f = read(input)?;
     let u = read(PoissonField::U)?;
     Ok((f, u))
 }

@@ -56,7 +56,9 @@ Adam slowdown before O4; `gn_profile` and `adam_profile` frozen as CO0.2's and C
 measurement tools; CO0.6 (the tidy) added. O1 gate closed 2026-12-09 (`docs/optimisers/gates/O1.md`): met on
 Burgers; CO1.4 (Darcy) moved outside the gate; the verdict worded "the optimiser's, about
 5×, not an order of magnitude"; D14 signed off (Burgers in O4, weight decay 0 only); CO1.7
-and CO1.8 (the tidies) added.
+and CO1.8 (the tidies) added. O2 gate closed 2026-12-09 (`docs/optimisers/gates/O2.md`): met;
+the proposal's O2 corrections applied; CO2.4 (the flaky strong-Wolfe test) and CO2.5 (the
+second-order arms tidy) added; CO4.1 to set D5's literals explicitly.
 
 ## How to read this file
 
@@ -276,7 +278,7 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
 
 ## O2: L-BFGS
 
-**Gate:** an L-BFGS arm trains, resumes exactly and counts its passes; its settings piloted.
+**Gate (closed 2026-12-09):** an L-BFGS arm trains, resumes exactly and counts its passes; its settings piloted.
 
 - [x] **CO2.1 The L-BFGS arm.** `OptimizerConfig::Lbfgs`, `train_epoch_lbfgs` with the
   closure over Φ on the full batch, passes into `costs.json`, the checkpoint section,
@@ -315,6 +317,28 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   `models::fno::tests::grid::grid_controls_1d` (seen failing once) seeds the same RNG before
   a lazy init and checks the init's effect, so it likely shares the cause; it is the FNO's,
   left to the library objective.
+- [ ] **CO2.4 A deterministic strong-Wolfe test.** From the O2 gate (Q3, the author,
+  2026-12-09; review `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O2-gate.md`,
+  F1, git-ignored). `training::lbfgs::tests::strong_wolfe_converges_on_a_small_problem`
+  (CO2.1) failed once under parallel load (2026-12-04; passed here by replication's P0 gate,
+  D10, Q3). Read as CO2.3's cause: `device.seed(7)`, then lazily initialised parameters
+  drawn from Flex's process-wide RNG, which parallel tests reseed. Fix as CO2.3: deterministic
+  weights from one shared test helper (the two copies, `trainer/tests/mod.rs` and
+  `tests/gauss_newton_common/`, merged where the test binaries allow), no `device.seed`, no
+  assertion weakened. Confirm the cause first if it reproduces (forced inits, as CO2.3).
+  First among the `training/` tidies. *Done when:* the cause stated; 50 consecutive full
+  `cargo test` runs pass. *Needs:* `training/` free. *Machines:* the Mac.
+- [ ] **CO2.5 The second-order arms tidy.** From the same review (Q4 (a)). (1) B1: one enum
+  for the second-order arm in `TrainingComponents` and the checkpoint (e.g.
+  `SecondOrder::{GaussNewton, Lbfgs}`), in place of two `Option`s in three places; the
+  checkpoint bytes unchanged, shown. (2) B2: one `run_loop` over one step sink, retiring the
+  pass-through. (3) B3: the per-epoch metrics forward of `gn.rs` and `lbfgs.rs` as one helper
+  in `training/step.rs`. (4) F2: the pass counting named for both arms, its rule documented
+  once. (5) F3: the two resume tests sharing one driver. (6) F5: D4's full-batch assert in
+  `build_components`, before any run file; `train_components`' and `training_loop`'s docs
+  name L-BFGS rows; `Literals::lbfgs` a named struct. Outside O2's gate. *Done when:* the six
+  items; constraint 1 shown (`tests/fno_bit_identity.rs`'s four dumps equal, `lbfgs_epoch`
+  included). *Needs:* CO2.4; no other `training/` task open beside it. *Machines:* the Mac.
 
 ## O3: SOAP
 
@@ -378,7 +402,9 @@ results written.
   stability table as CO0.1's: NaN and inf (non-finite trial losses) reported separately,
   and a step counted wild at |ρ| > 1e3, non-finite ρ included (the author, 2026-11-27,
   CO0.1 audit #179). SOAP's `EPOCHS` set so its cosine completes at the budget (the author,
-  2026-12-02, CO3.3's question 2). *Needs:* CO0.1, CO2.2, CO3.3, D1, D5, D6, D13, D14
+  2026-12-02, CO3.3's question 2). `train_poisson`'s L-BFGS literals set to D5 explicitly,
+  `LBFGS_HISTORY` 10 and `LBFGS_MAX_EVAL` 25, the stale "until CO2.2's pilot" comment
+  removed (the O2 gate, Q4 (b)). *Needs:* CO0.1, CO2.2, CO3.3, D1, D5, D6, D13, D14
   (CO1.3 if D14 is taken). *Machines:* the VM.
 
 ## O5: The 3D arms

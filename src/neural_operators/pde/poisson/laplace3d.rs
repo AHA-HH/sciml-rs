@@ -116,6 +116,46 @@ pub fn extension(
     u
 }
 
+/// D6's input: the linear blend of the six faces' data along their normals (3D proposal
+/// §3.4), b = Σ_f g_f(p, q) w_f(r), with w_f(r) = (1 − r)/2 on a face at −1 and (1 + r)/2 at
+/// +1, r the face's normal coordinate.
+///
+/// `g: [n_x, n_y, n_z]` on the tensor grid `xs × ys × zs`, stored 'ijk' (CONVENTIONS §12),
+/// whose endpoints are −1 and +1 (normally the CGL nodes); only its six faces are read.
+/// Returns `[n_x, n_y, n_z]`. b equals g on ∂Ω when g vanishes on every edge, as the face
+/// data of [`extension`] do (up to sin(kπ)).
+///
+/// # Panics
+/// If `g`'s shape is not `[xs.len(), ys.len(), zs.len()]`.
+pub fn blend(
+    g: ArrayView3<f64>,
+    xs: ArrayView1<f64>,
+    ys: ArrayView1<f64>,
+    zs: ArrayView1<f64>,
+) -> Array3<f64> {
+    let axes = [xs, ys, zs];
+    assert_eq!(
+        g.dim(),
+        (xs.len(), ys.len(), zs.len()),
+        "blend: g must be [xs.len(), ys.len(), zs.len()]"
+    );
+    let mut b = Array3::zeros(g.raw_dim());
+    for f in 0..FACES {
+        let (normal, at_plus, _) = face(f);
+        let nodes = axes[normal];
+        let gf = g.index_axis(Axis(normal), if at_plus { nodes.len() - 1 } else { 0 });
+        for (r, &rv) in nodes.iter().enumerate() {
+            let w = if at_plus {
+                (1.0 + rv) / 2.0
+            } else {
+                (1.0 - rv) / 2.0
+            };
+            b.index_axis_mut(Axis(normal), r).scaled_add(w, &gf);
+        }
+    }
+    b
+}
+
 /// Face f's normal axis, whether it lies at +1, and its two coordinates in ascending order
 /// (the layout of [`FACES`]).
 fn face(f: usize) -> (usize, bool, [usize; 2]) {
@@ -205,6 +245,73 @@ mod tests {
             }
         }
         acc
+    }
+
+    /// A field on the CGL grid of n nodes that is `v(i, j, k)` everywhere.
+    fn grid_field(n: usize, v: impl Fn(usize, usize, usize) -> f64) -> Array3<f64> {
+        Array3::from_shape_fn((n, n, n), |(i, j, k)| v(i, j, k))
+    }
+
+    #[test]
+    fn blend_equals_g_on_the_faces() {
+        let (n, k) = (33, 16);
+        let x = nodes(n);
+        let g = extension(
+            face_coeffs(draw_xi(3).view(), k).view(),
+            x.view(),
+            x.view(),
+            x.view(),
+        );
+        let b = blend(g.view(), x.view(), x.view(), x.view());
+        let scale = max_abs(&g);
+        for f in 0..FACES {
+            let (normal, at_plus, _) = face(f);
+            let r = if at_plus { n - 1 } else { 0 };
+            let (bf, gf) = (b.index_axis(Axis(normal), r), g.index_axis(Axis(normal), r));
+            let err = max_abs(&(&bf - &gf)) / scale;
+            println!("face {f}: max |b − g| / max |g| = {err:.1e}");
+            assert!(err <= 1e-15, "face {f}: {err:e}");
+        }
+    }
+
+    #[test]
+    fn blend_is_linear_along_the_normal() {
+        let n = 9;
+        let x = nodes(n);
+        for f in 0..FACES {
+            let (normal, at_plus, [p, q]) = face(f);
+            let r_face = if at_plus { n - 1 } else { 0 };
+            let on_face_interior = |idx: [usize; 3]| {
+                idx[normal] == r_face
+                    && (1..n - 1).contains(&idx[p])
+                    && (1..n - 1).contains(&idx[q])
+            };
+            // g on face f vanishes on its edges, zero on the other faces; the interior holds
+            // values the blend must ignore
+            let value = |i, j, k| ((7 * i + 3 * j + 5 * k) % 11) as f64 - 4.5;
+            let interior = |idx: [usize; 3]| idx.iter().all(|&a| (1..n - 1).contains(&a));
+            let g = grid_field(n, |i, j, k| {
+                let idx = [i, j, k];
+                if on_face_interior(idx) || interior(idx) {
+                    value(i, j, k)
+                } else {
+                    0.0
+                }
+            });
+            let b = blend(g.view(), x.view(), x.view(), x.view());
+            let expected = grid_field(n, |i, j, k| {
+                let mut idx = [i, j, k];
+                let rv = x[idx[normal]];
+                let w = if at_plus {
+                    (1.0 + rv) / 2.0
+                } else {
+                    (1.0 - rv) / 2.0
+                };
+                idx[normal] = r_face;
+                w * g[idx]
+            });
+            assert_eq!(b, expected, "face {f}");
+        }
     }
 
     #[test]
