@@ -586,8 +586,9 @@ template:
   PETSc on the Mac): one AdamW epoch at REF's settings in plain Optax on the Burgers data
   (test metric 1.026 → 0.0617, CP1.1's REF 0.060), saved and loaded into a fresh draw: same
   hash and test metric. Pending: the VM smoke and queues (the PETSc path runs only there).
-- Decisions: none yet; on the PR: the *Needs* clause on a plateau (recommended: drop it) and
-  LS-H (recommended: add it).
+- Decisions: the author, 2026-12-09: the *Needs* clause "the hybrid needs a plateau to
+  avoid" dropped (CP1.2 runs as Fig. 2's replication and CP2.3's input, not H7's test); LS-H
+  added as queue c. Both as recommended.
 - Review: plan review PASS (advisories fixed: a missing `--start` file refused in
   `parse_args`, the plan's `model.start` wording, the epoch numbering of `ref-epoch<K>` against
   `metrics.csv` stated; the GPU per queue is in the PR's commands); code quality APPROVE with

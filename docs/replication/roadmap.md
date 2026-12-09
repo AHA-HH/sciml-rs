@@ -43,7 +43,7 @@ part not supported; GPU reruns not bit for bit; D6 deferred). CP2.2 done 2026-12
 accepted trial; 11 one-factor ablations, plateau 2–6 steps in every one: H1–H3 ruled
 out from CP1.1's start). CP2.6 added and done 2026-12-08 (`runs/` tidied, the pass rule
 beside the step; no output change). CP1.2's Mac part done 2026-12-09 (the hybrid's driver
-options and queue; the VM runs pending). Next: CP1.2's VM runs, then CP2.3.
+options and queue; the author signed off its role and LS-H; the VM runs started). Next: CP1.2's VM runs, then CP2.3.
 
 ## How to read this file
 
@@ -238,19 +238,19 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   H6 not supported by this draw; H7 not tested (the outputs shrink to the target's scale,
   never near zero).
 - [ ] **CP1.2 The hybrid.** REF for k epochs, then TR-GN, LS-GN and L-BFGS from REF's
-  weights, at the k values of Fig. 2 (read from the figure in the task's plan). Also the
-  first test of H7: a plateau that disappears after a few REF epochs points to the
-  zero-output saddle. *Done when:* `docs/replication/results/CP1.2.md`: best test metric
-  and plateau per (solver, k) against Fig. 2. *Needs:* CP1.1, CP1.3 (the hybrid needs a
-  plateau to avoid; the author, 2026-12-04). *Machines:* the VM. Mac part done 2026-12-09 (plan
+  weights, at the k values of Fig. 2 (read from the figure in the task's plan); LS-H added
+  (Fig. 2's LS panel; the author, 2026-12-09). H7 cannot be tested by the hybrid from our
+  starts (no plateau at k = 0); it runs as Fig. 2's replication and CP2.3's input (the
+  author, 2026-12-09). *Done when:* `docs/replication/results/CP1.2.md`: best test metric
+  and plateau per (solver, k) against Fig. 2. *Needs:* CP1.1, CP1.3 (the clause "the hybrid needs a plateau to avoid", the author's of
+  2026-12-04, dropped by the author 2026-12-09). *Machines:* the VM. Mac part done 2026-12-09 (plan
   `docs/replication/tasks/CP1.2.md`): Fig. 2 read, k ∈ {0, 1, 10, 20, 80} (k = 0 is CP1.1's,
   the L-BFGS rerun's and CP1.4's run); `burgers_fno.py --save-epochs` (REF writes
   `ref-epoch<K>.npz`) and `--start` (a full-batch solver from such a file), the queue
   `vm_cp1_2.sh`. Its role since CP2.1, CP2.2 and CP2.5 (no plateau from any start of ours):
   Fig. 2's replication (does a short REF warm start help, a long one hurt) and CP2.3's input;
-  the hybrid cannot test H7 here, as there is no plateau at k = 0 to remove (open for
-  sign-off on the PR: drop the *Needs* clause "needs a plateau to avoid"; add LS-H, Fig. 2's
-  LS panel).
+  the hybrid cannot test H7 here, as there is no plateau at k = 0 to remove (signed off by
+  the author 2026-12-09, with LS-H added). VM runs started 2026-12-09.
 - [x] **CP1.4 LS with the exact Hessian (LS-H; added on CP1.1's PR, the author,
   2026-12-04).** Fig. 1's cyan curve, the one with the long plateau (about 40–50 epochs).
   A driver option in `tools/petscml/burgers_fno.py` for PETScML's exact-Hessian line

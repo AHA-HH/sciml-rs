@@ -38,7 +38,9 @@ hybrid to remove, and CP1.2 cannot test H7 the way the line says. What it still 
   CP1.1), so it shows how each solver behaves from a start that is past the saddle by
   construction.
 
-This is recorded in the roadmap line (Q1 below asks for the sign-off).
+Signed off by the author 2026-12-09 (Q1 below): the *Needs* clause "the hybrid needs a
+plateau to avoid" is dropped, and CP1.2 runs as Fig. 2's replication and CP2.3's input, not
+as H7's test. The roadmap line says so.
 
 ## Fig. 2, read (2026-12-09, from the paper's PDF at 400 dpi)
 Five panels: L-BFGS, LS (exact Hessian, our LS-H), LS-GN, TR (exact Hessian, not added:
@@ -64,7 +66,7 @@ reused):
 - best test metric against the table above, D3's rule: within a factor 2;
 - the plateau statistic (D5); at k ≥ 1 the start is below 0.5, so it is 0 by definition and
   the table says so rather than reporting it as a finding;
-- the figure's shape: whether k = 1 improves on k = 0 for LS-GN (and LS-H, Q2) and k = 80 is
+- the figure's shape: whether k = 1 improves on k = 0 for LS-GN and LS-H and k = 80 is
   the worst for TR-GN and LS-GN, read against the rerun noise of CP2.2 (best metrics ±10 %);
 - the axes: `replication_plots`' four-axis plots; on the epoch axis a hybrid run is shifted by
   k (stated in the results, the files keep solver steps from 0). `ref-epoch<K>.npz` counts
@@ -128,7 +130,7 @@ results report the best metric over the run and over Fig. 2's span.
 | ref | 0 | REF 80 epochs, saving 1, 10, 20, 80 | 3 min |
 | a | 0 | TR-GN from k = 1, 10, 20, 80; L-BFGS from k = 1, 10, 20, 80 | 2.4 h |
 | b | 1 | LS-GN from k = 1, 10, 20, 80 | 1.7 h |
-| c | 1, after b | LS-H from k = 1, 10, 20, 80 (if Q2 is yes) | 2 h |
+| c | 1, after b | LS-H from k = 1, 10, 20, 80 | 2 h |
 
 REF is rerun rather than CP1.1's reused: CP1.1 saved no weights. Its curve repeats CP1.1's to
 three digits through epoch 100 on the same GPU (CP1.1), so the k = 0 runs stay comparable.
@@ -144,16 +146,20 @@ Decides Fig. 2's replication (best metric per (solver, k)) and gives CP2.3 its i
 - A100 reruns are not deterministic (CP2.1): differences under CP2.2's ±10 % are not effects.
 
 ## Pending runs
-The smoke, `ref`, then `a` and `b` (and `c` if Q2 is yes) on the VM at the author's go,
-by the orchestrator (commands in the PR).
+The author's go 2026-12-09; the orchestrator runs them in the VM worktree
+`~/sciml-rs-wt/cp1-2`: the smoke, then `ref`, on GPU 1 (tmux `cp1-2-pre`); then `b` and `c`
+on GPU 1, and `a` on GPU 0 once CM1.7h's rerun ends. The run directories come back to the
+Mac's `runs/vm-cp1-2/`.
 
 ## Open questions
-1. *Needs* says "the hybrid needs a plateau to avoid". No start has shown one (CP1.1, CP1.3,
+1. **Answered by the author 2026-12-09: drop the clause (as recommended).** *Needs* said
+   "the hybrid needs a plateau to avoid". No start has shown one (CP1.1, CP1.3,
    CP2.1, CP2.2, CP2.5). Recommendation: drop that clause and run CP1.2 as Fig. 2's
    replication and CP2.3's input (above); the "first test of H7" sentence becomes "H7 cannot
    be tested by the hybrid from our starts (no plateau at k = 0)". Alternative: hold CP1.2
    until CP2.3 or a D6 reply yields a plateau, which may never come; P1's gate names the
    hybrid, so it would block P1.
-2. LS-H (Fig. 2's LS panel, the one their text singles out with LS-GN) is not in the
+2. **Answered by the author 2026-12-09: add LS-H as queue c (as recommended).** LS-H
+   (Fig. 2's LS panel, the one their text singles out with LS-GN) is not in the
    roadmap's list. Recommendation: add it (queue c, about 2 h on GPU 1 after b), since D3 was
    amended to cover LS-H and the panel carries the largest k = 1 gain in the figure.
