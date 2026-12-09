@@ -49,7 +49,11 @@ Navier–Stokes loader, `fourier_3d.py` as `FNO<5>`, 6,558,377 parameters, its f
 batch norms signed off; `train_navier_stokes`, a 5-epoch smoke on Flex, Metal's watchdog
 killed it; the N5000 file's MAT format left to CP4.1). CP1.2 done 2026-12-09 (the hybrid of Fig. 2: best metric
 within a factor 2 or better at every (solver, k); the short warm start's gain for LS-GN and
-LS-H reproduced, the long one's loss not; D3's verdict signed off). Next: CP2.3.
+LS-H reproduced, the long one's loss not; D3's verdict signed off). CP2.3 done 2026-12-09
+on Burgers (`results/CP2.3.md`: H5 supported as the mechanism of the 1–3-step plateau, the
+gradient in G's flat directions with G misjudging its curvature, ended by the solvers' first
+steps or one REF epoch; H6 through H5, f32 dropped; H7 not supported; Navier–Stokes' curvature
+moved to CP4.2). Next: CP2.7 (#251), then P2's gate; CP4.1 (#247).
 
 ## How to read this file
 
@@ -341,11 +345,21 @@ only P3 can answer, listed (or none, and P3 closes empty).
   LS-H's stall is independent of ν₀ and absent from `he`, so its ν₀ ablation's condition is
   not met); H3 ruled out (3–4 steps at history 5 and every initial scaling; accuracy ×2–5
   worse, plateau unchanged; curvature pairs not logged, petsc4py has no getter).
-- [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
-  scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
-  at a few steps, by Lanczos on PETScML's operator); TR-GN in f32. *Done when:* the
+- [x] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
+  scale (skipped, signed off 2026-12-09 by the author: the larger-projection runs skipped, CP2.5 already weakened H7); the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
+  at a few steps, by Lanczos on PETScML's operator); TR-GN in f32 (dropped, signed off
+  2026-12-09 by the author: "TR-GN in f32 is dropped from CP2.3 (f64 is the paper's setting;
+  no stall for precision to explain)"). *Done when:* the
   verdicts H5–H7 with CP1.2's, CP2.1's and CP2.5's evidence, in
   `docs/replication/results/CP2.3.md`. *Needs:* CP1.2, CP2.1, CP2.5. *Machines:* the VM.
+  Done 2026-12-09 on Burgers: `docs/replication/results/CP2.3.md` (plan
+  `docs/replication/tasks/CP2.3.md`; `tools/petscml/curvature.py`, Lanczos on G and H through
+  PETScML's own operator). H5 supported as the mechanism of our 1–3-step plateau: near the
+  `haiku` start the gradient lies in G's flat directions (3.6 % of λ_max) and G misjudges
+  the curvature along it (H/G 2.18, then 0.25); both end with the plateau, one REF epoch ends
+  them (CP1.2), `he` starts without them; negative curvature (16–22 % of λ_max) and small Ritz
+  values do not mark the plateau. H6: the start sets the short plateau through H5, f32
+  dropped. H7 not supported on Burgers. Navier–Stokes' curvature is CP4.2's (signed off 2026-12-09 by the author: CP2.3's Done-when is met on Burgers; Navier–Stokes' curvature (and F1–F2, the shared PETScML start-up) moved to CP4.2's roadmap line).
 - **CP2.4 Ours beside theirs (H4).** Split 2026-12-08 (counting first, then the
   comparison):
   - [x] **CP2.4a Our oracle calls by PETScML's whole rule.** Done 2026-12-08:
@@ -447,7 +461,11 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   `fourier_3d.py`'s four unused `BatchNorm3d(20)` (160 parameters, zero gradient) stay in
   PETScML's model, so their Gauss–Newton matrix has 160 null directions there (damping or
   the trust region handles them; a note for CP4.2's plan, from CP4.3's sign-off).
-  *Needs:* CP4.1. *Machines:* the VM. *Sign-off:* D3's verdict where a solver misses.
+  Also H5's evidence on Navier–Stokes (CP2.3's follow-up): `curvature.py`'s solver mode on
+  their driver through PETScML's `Mat` (the PyTorch path unverified until then), at
+  iterations 0–8 of TR-GN and LS-GN; with it the code-quality review's F1–F2 of CP2.3 (the
+  PETScML start-up and evaluator shared from `burgers_fno.py` rather than copied, `Run.model`,
+  explicit `build_second_order` parameters), as the hook needs them. *Needs:* CP4.1. *Machines:* the VM. *Sign-off:* D3's verdict where a solver misses.
 - [x] **CP4.3 Navier–Stokes in Rust: data and model.** Done 2026-12-08:
   `docs/replication/tasks/CP4.3.md`. A loader for the Navier–Stokes
   `.mat` (`data/loaders/`, a catalogue entry), normalised as `fourier_3d.py`; the
