@@ -131,6 +131,9 @@ def test_the_default_initialisation_is_unchanged():
     want = INIT_SHA256_SEED42[jax.default_backend()]
     assert bf.params_sha256(bf.init_params(42)) == want
     assert bf.params_sha256(bf.init_params(42, 'haiku')) == want
+    assert bf.parse_args(['--solver', 'tr-gn', '--data', 'd', '--runs', 'r']).fc2_scale == 1
+    assert bf.params_sha256(bf.init_params(42, 'haiku', 1.0)) == want
+    assert bf.init_description('haiku', 1.0) == bf.INIT_DESCRIPTIONS['haiku']
     assert bf.INIT_DESCRIPTIONS['haiku'] == (
         'dense: Haiku Linear default, TruncatedNormal(1/sqrt(fan_in)) cut at '
         '±2, zero bias; spectral: Haiku RandomUniform(0, 1/(c_in c_out)) per part; '
@@ -158,6 +161,43 @@ def test_he_changes_only_the_dense_kernels():
             assert abs(p.std() / np.sqrt(2 / p.shape[0]) - 1) < (0.3 if p.size < 200 else 0.05)
         else:
             np.testing.assert_array_equal(p, q, err_msg=name)
+
+
+@pytest.mark.parametrize('init', ['haiku', 'he'])
+def test_fc2_scale_scales_only_fc2(init):
+    c = 1e-3
+    scaled = dict(bf.flat_params(bf.init_params(42, init, c)))
+    plain = dict(bf.flat_params(bf.init_params(42, init)))
+    assert scaled.keys() == plain.keys()
+    for name, p in scaled.items():
+        q = np.asarray(plain[name])
+        want = c * q if name.startswith('fc2/') else q
+        np.testing.assert_array_equal(np.asarray(p), want, err_msg=name)
+    assert bf.init_description(init, c) == bf.INIT_DESCRIPTIONS[init] + (
+        '; fc2 kernel and bias x 0.001 (CP2.5)'
+    )
+
+
+def test_fc2_scale_shrinks_the_output():
+    c = 1e-3
+    x = jnp.asarray(bf.with_grid(np.random.default_rng(2).standard_normal((3, 128))))
+    plain = bf.FNO1d().apply({'params': bf.init_params(42)}, x)
+    scaled = bf.FNO1d().apply({'params': bf.init_params(42, 'haiku', c)}, x)
+    np.testing.assert_allclose(np.asarray(scaled), c * np.asarray(plain), rtol=1e-12, atol=0)
+
+
+def test_fc2_scale_name_and_refusals():
+    def args(*extra):
+        return bf.parse_args(['--solver', 'ref', *extra, '--data', 'd', '--runs', 'r'])
+
+    assert bf.run_name(args(), 7) == 'burgers_petscml_ref_seed42_7'
+    assert bf.run_name(args('--fc2-scale', '1e-3'), 7) == 'burgers_petscml_ref_fc2-0.001_seed42_7'
+    assert bf.run_name(args('--init', 'he', '--fc2-scale', '1e-4'), 7) == (
+        'burgers_petscml_ref_he_fc2-0.0001_seed42_7'
+    )
+    for bad in ('0', '-1e-3', 'nan', 'inf', 'x'):
+        with pytest.raises(SystemExit):
+            args('--fc2-scale', bad)
 
 
 def _li_forward(flat, x):
