@@ -323,17 +323,19 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   profile in a stable form) and `eps_k_u` with `T_INF` (ε_K of u; ε_K of g is `grf::eps_k`);
   since CL5.1c `blend`, D6's input (the faces' data blended linearly along their normals).
 - `pde/poisson/laplace_dataset3d` (3D laplace3d CL5.1c): `Laplace3d`, the third kind of the
-  one generic split (`dataset::PoissonDim`: `type Dim`, `sample` → a `Sample` (input,
+  one generic split (`dataset::SplitKind`: `type Dim`, `sample` → a `Sample` (input,
   label, check), `INPUT` a `PoissonField`, `LABEL_CHECK_TOL`), `LaplaceSplit3d`, `generate_laplace_3d`,
   `write_laplace_split_3d`: `g` (the blend) and `u` (the closed form, the author's answer to
   CL5.1b Q1), the label check A3's `solve_laplace` against it at `LAPLACE_LABEL_CHECK_TOL`
   (1e-7) from n = 65; named by `catalogue::Laplace3dSet` (`laplace3d_n{n}_K{K}_{split}`,
   `GENERATED_LAPLACE_3D`), driven by `examples/generate/laplace3d.rs` (`generate_laplace3d
-  [-- <n> ...]`), loaded by `load_laplace_uniform_3d` / `load_laplace_uniform_test_3d`
+  [-- <n> ...]`; since CL5.1d it and `generate_poisson3d` share the driver
+  `examples/generate/split3d.rs`, `#[path]`-included, over `dataset::generate_split` and
+  `write_split_files`), loaded by `load_laplace_uniform_3d` / `load_laplace_uniform_test_3d`
   (`uniform3d`, input field `PoissonField::G`).
 - `pde/poisson/dataset3d` (laplace3d CL3.2): `generate_3d` / `write_split_3d`, the 3D splits
   (`Split3d`, A3 labels, the 2D `SplitSpec` and `SidecarRecord`); since CL3.6a only the
-  `Ix3` `PoissonDim` and the 3D names, wrappers of `dataset`'s generic `PoissonSplit<D>`,
+  `Ix3` `SplitKind` and the 3D names, wrappers of `dataset`'s generic `PoissonSplit<D>`,
   generator, label check and writer; named by
   `catalogue::Poisson3dSet` (`poisson3d_n{n}_K{K}_{split}`, `GENERATED_3D`), driven by
   `examples/generate/poisson3d.rs` (`generate_poisson3d [-- <n> ...]`).
@@ -381,7 +383,10 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `poisson_errors` and `poisson_errors_nd` (the old 2D body frozen in its tests as the D2
   oracle), and `evaluate_3d` (the 2D record, error 1 quoted from 3D CL2.1) is driven by
   `examples/predict/poisson3d.rs` (`predict_poisson3d`) on runs of
-  `examples/train/poisson3d.rs` (`train_poisson3d`, `FNO<5>`, D4).
+  `examples/train/poisson3d.rs` (`train_poisson3d`, `FNO<5>`, D4). Since 3D CL5.1d
+  `laplace_errors_nd` (error 5 against g = u on ∂Ω, relative to g) and `evaluate_laplace_3d`
+  for Laplace runs (`PROBLEM=laplace train_poisson3d`; `predict_poisson3d` takes the problem
+  from the run's split files, `PoissonConfig::set_3d`, `catalogue::Dataset3d`).
 - `training/trainer` (`train`, one trainer for every PDE: `Some(y)` decodes with the
   target normaliser, `None` trains in physical units), driven on those datasets by
   `examples/train/poisson.rs` (`train_poisson`), which writes `runs/poisson_fno_p{p}_*/`.
@@ -564,7 +569,8 @@ than trusting prose when checking how an API behaves.
 - Evaluate a Poisson run (the five errors, the boundary verdict, the worst sample):
   `cargo run --release --example predict_poisson [--features metal] -- runs/<run_dir>`
 - Train and evaluate on 3D Poisson (3D CL4.1; n ∈ {33, 65}, default 65, s default n − 1;
-  `EPOCHS` overrides 500; `--resume runs/<run_dir>` as in 2D):
+  `EPOCHS` overrides 500; `--resume runs/<run_dir>` as in 2D; `PROBLEM=laplace` the 3D
+  Laplace splits, 3D CL5.1d, run name `laplace3d_fno_…`):
   `cargo run --release --example train_poisson3d [--features metal] [-- [<padding>] [<n>] [<s>] [<seed>]]`,
   then `cargo run --release --example predict_poisson3d [--features metal] -- runs/<run_dir>`
 - Plateau table and four-axis plots (replication CP0.3) over run directories from both code

@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 use super::collocation::CollocationSolver3d;
 use super::dataset::{
-    LabelCheckError, PoissonDim, PoissonSplit, Sample, SplitSpec, generate_split, write_split_files,
+    LabelCheckError, PoissonSplit, Sample, SplitKind, SplitSpec, generate_split, write_split_files,
 };
 use super::grf::{ALPHA, eps_k};
 use super::laplace3d::{RNG, blend, draw_xi, extension, face_coeffs};
@@ -40,7 +40,7 @@ pub const LAPLACE_LABEL_CHECK_TOL: f64 = 1e-7;
 #[derive(Clone, Copy, Debug)]
 pub struct Laplace3d;
 
-impl PoissonDim for Laplace3d {
+impl SplitKind for Laplace3d {
     type Dim = Ix3;
     type Solver = CollocationSolver3d;
     const ALPHA: f64 = ALPHA;
@@ -75,7 +75,7 @@ impl PoissonDim for Laplace3d {
     }
 }
 
-/// One generated 3D Laplace split: `f` holds D6's input `[N, n, n, n]`, `u` the exact
+/// One generated 3D Laplace split: `input` holds D6's input `[N, n, n, n]`, `u` the exact
 /// solution, both 'ijk'.
 pub type LaplaceSplit3d = PoissonSplit<Laplace3d>;
 
@@ -143,7 +143,7 @@ mod tests {
     fn generate_laplace_3d_matches_its_parts() {
         let split = generate_laplace_3d(&spec(17, 7, 2)).unwrap();
         assert_eq!(split.k, 8);
-        assert_eq!(split.f.shape(), [2, 17, 17, 17]);
+        assert_eq!(split.input.shape(), [2, 17, 17, 17]);
         assert!(!split.label_check_enforced);
         let x = nodes(17);
         let solver = CollocationSolver3d::new(17, 17, 17);
@@ -152,7 +152,7 @@ mod tests {
             let c = face_coeffs(draw_xi(7 + i as u64).view(), 8);
             let u = extension(c.view(), x.view(), x.view(), x.view());
             let input = blend(u.view(), x.view(), x.view(), x.view());
-            assert_eq!(split.f.index_axis(Axis(0), i), input, "g of sample {i}");
+            assert_eq!(split.input.index_axis(Axis(0), i), input, "g of sample {i}");
             assert_eq!(split.u.index_axis(Axis(0), i), u, "u of sample {i}");
             let lifted = solver.solve_laplace(u.view());
             checks.push(cc_rel_l2_error(lifted.view(), u.view()));
@@ -205,7 +205,7 @@ mod tests {
 
         // The stored fields, read back raw on the CGL grid.
         let raw = |field| load_poisson_cheb_field_3d(&train_path, field, 9, 3).unwrap();
-        assert_eq!(raw(PoissonField::G), train.f);
+        assert_eq!(raw(PoissonField::G), train.input);
         assert_eq!(raw(PoissonField::U), train.u);
 
         // The loader's targets: the generated u through T_cu, in physical units.

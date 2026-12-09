@@ -15,7 +15,7 @@
 //! [`write_split_3d`] writes the split as one `.npz` and one JSON sidecar named by
 //! [`Poisson3dSet`]. Split, generator, label check and writer are the 2D ones of
 //! [`dataset`](super::dataset), in dimension `Ix3`: this module holds the 3D
-//! [`PoissonDim`] and the 3D names.
+//! [`SplitKind`] and the 3D names.
 //!
 //! [`TRANSFER_DEGREE`]: crate::neural_operators::chebyshev::TRANSFER_DEGREE
 //! [`LABEL_CHECK_MIN_N`]: super::dataset::LABEL_CHECK_MIN_N
@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 
 use super::collocation::CollocationSolver3d;
 use super::dataset::{
-    LABEL_CHECK_TOL, LabelCheckError, PoissonDim, PoissonSplit, Sample, SplitSpec, check_label,
+    LABEL_CHECK_TOL, LabelCheckError, PoissonSplit, Sample, SplitKind, SplitSpec, check_label,
     generate_split, write_split_files,
 };
 use super::grf3d::{ALPHA, RNG, draw_xi, eps_k, evaluate, forcing_coeffs, solution_coeffs};
@@ -35,7 +35,7 @@ use crate::neural_operators::chebyshev::cc_rel_l2_error;
 use crate::neural_operators::data::catalogue::Poisson3dSet;
 use crate::neural_operators::data::loaders::poisson::PoissonField;
 
-impl PoissonDim for Ix3 {
+impl SplitKind for Ix3 {
     type Dim = Ix3;
     type Solver = CollocationSolver3d;
     const ALPHA: f64 = ALPHA;
@@ -185,14 +185,14 @@ mod tests {
     fn generate_3d_matches_its_parts() {
         let split = generate_3d(&spec(17, 7, 2)).unwrap();
         assert_eq!(split.k, 8);
-        assert_eq!(split.f.shape(), [2, 17, 17, 17]);
+        assert_eq!(split.input.shape(), [2, 17, 17, 17]);
         assert!(!split.label_check_enforced);
         let x = nodes(17);
         let solver = CollocationSolver3d::new(17, 17, 17);
         for i in 0..2 {
             let c = forcing_coeffs(draw_xi(7 + i as u64).view(), 8);
             let f = evaluate(c.view(), x.view(), x.view(), x.view());
-            assert_eq!(split.f.index_axis(Axis(0), i), f, "f of sample {i}");
+            assert_eq!(split.input.index_axis(Axis(0), i), f, "f of sample {i}");
             let u = split.u.index_axis(Axis(0), i);
             assert_eq!(u, solver.solve_full(f.view()), "u of sample {i}");
             for face in [
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(json_path, dir.join("poisson3d_n9_K4_train.json"));
 
         let mut reader = NpzFileReader::new(&npz_path).unwrap();
-        for (field, written) in [("f", &split.f), ("u", &split.u)] {
+        for (field, written) in [("f", &split.input), ("u", &split.u)] {
             assert_eq!(
                 reader.read_field(field).unwrap(),
                 written.clone().into_dyn(),
