@@ -1,0 +1,105 @@
+# CM2.1b TFNO in the FNO
+
+Started 2026-12-09 on `operators/cm2-1b`. Roadmap: CM2.1b (M2), under CM2.1. Proposal: §10
+(CM2.1); §1.4 and §2 (constraints); D3, D5. The split and CM2.1a's record:
+`docs/operators/tasks/CM2.1.md`.
+
+*Needs:* CM2.1a (merged 2026-12-09, #241). CM2.1's *Needs: M1* waived by the author
+2026-12-08. No second model kind (the author's decision of 2026-12-08, CM2.1's question 2),
+so CM0.8 does not come first (the author's go of 2026-12-09).
+
+## Goal
+2.0.0's `TFNO` (its `FNO` with `factorization="Tucker"`, `rank=0.1`) built, run and trained
+by the crate's `FNO`: `FNOConfig::factorization` and `rank`, and the preset
+`FNOConfig::with_tfno_defaults`, saved under kind `"fno"`.
+
+## Acceptance (roadmap *Done when*, verbatim)
+2.0.0's 2D `TFNO` against a fixture, output and gradients, within D3 in f32; FNO outputs
+unchanged bit for bit.
+
+"Gradients" is read as every parameter of the model: the gradient of `Σ probe · output`
+with respect to each 2.0.0 parameter (lifting, every layer's Tucker core and factors, bias,
+skips, channel MLPs, projection), compared through the load map.
+
+## Read first
+- 2.0.0 `models/fno.py`: `FNO(factorization=None, rank=1.0, fixed_rank_modes=False,
+  implementation="factorized", decomposition_kwargs={})` passed through `FNOBlocks` to one
+  `SpectralConv` per layer; `class TFNO(FNO)` sets `factorization="Tucker"` and
+  `rank=0.1` by `setdefault`, nothing else.
+- `models/fno/mod.rs` (`FNOConfig`, `with_neuralop_defaults`, `init`'s `conv`),
+  `layers/spectral_convolution/{mod,factorized}.rs` (CM2.1a), `optim/galore.rs`
+  (`ComplexTensor`, `GaLoreMatrix`), `tests/parity_common/{mod,fno,factorized}.rs`,
+  `tools/parity/generate_factorized.py`, `examples/train/poisson.rs` (`FNO_PRESET`).
+
+## Changes
+1. **F2 first, its own commit** (CM2.1a's code-quality finding): `utils/complex.rs` (new),
+   `ComplexTensor<D>` moved from `optim/galore.rs` (re-exported there, so its users and
+   tests are unchanged), with `mul` (elementwise), `matmul` and `reshape`;
+   `GaLoreMatrix::matmul` for `ComplexTensor<2>` and `factorized.rs` use them, the tuple
+   `Complex<D>` and its helpers removed; `FactorizedWeight::reconstruct` returns a
+   `ComplexTensor<R>`. The products keep their operation order, so GaLore and the factorised
+   layer give the same bits.
+2. **F6** (tests only): `tests/parity_common/factorized.rs`'s `tensor`, `rel_max` and
+   `to_corners` through the shared harness: `Fixture::data`, a host-array core of
+   `rel_max_error` (`rel_max_error_host`), and `to_corners` / `to_centred` in
+   `parity_common/mod.rs`, `centred_to_corners` slicing `to_corners`' result per axis.
+3. **The FNO**: `FNOConfig::factorization: Option<Factorization>` and `rank: Option<f64>`
+   (`None`: the dense FNO, and rank 1.0, 2.0.0's `FNO` default); `init` builds each layer
+   with `SpectralConv::new_factorized(width, width, stored, f, rank)` (2.0.0's
+   `init_std="auto"`, tltorch's draw: `spectral_init` applies to dense weights only), then
+   `with_precision` and `with_modes` as today; it panics for `separable` with a
+   factorisation (2.0.0's separable factorised weight is not in CM2.1a).
+   `FNOConfig::with_tfno_defaults()`: `with_neuralop_defaults()` with Tucker and rank 0.1.
+   `SpectralConv::factorized()` (the weight, for gradients and inspection).
+4. **The example**: `train_poisson`'s `FNO_PRESET=tfno` (the TFNO preset, run name
+   `_tfno`), beside `neuralop`.
+5. **The fixture**: `generate_factorized.py` writes `tfno2d_{f32,f64}`: 2.0.0's
+   `TFNO(n_modes=(8, 8), in=1, out=1, hidden=8, n_layers=2)` on (2, 1, 32, 32), the
+   output and the gradient of every parameter (`grad.<name>`, complex by `view_as_real`),
+   as the CM2.1a fixtures; the f64 fixture for the `#[ignore]`d binary.
+6. Docs: `CLAUDE.md`'s Layout, `feature-matrix.md` (`TFNO`, `FNO`'s factorisation options),
+   `tools/parity/README.md`, the roadmap and progress.
+
+## Tests that prove it
+- `tests/parity_tfno.rs` (new): the fixture loaded into `FNOConfig::with_tfno_defaults()`'s
+  `FNO` through `parity_common/fno.rs`'s map (each layer's Tucker core and factors, the
+  factors' mode rows in corner order, D5), on the autodiff device: the output and every
+  parameter's gradient within D3 (1e-5, f32). `tests/parity_tfno_f64.rs` `#[ignore]`d (Flex's
+  f32 twiddles, as every f64 parity binary), its error recorded.
+- Unit (`models/fno/tests/`): `with_tfno_defaults` is the neuralop preset plus Tucker and
+  0.1; a factorised FNO's layers hold Tucker weights of tensorly's ranks for the stored
+  modes (`tucker_ranks`); a saved TFNO config loads back with its factorisation (kind
+  `"fno"`); `separable` with a factorisation panics; a config without the fields (today's
+  saved files) loads as `None`.
+- Unit (`layers/spectral_convolution/tests.rs`): f16 through the factorised layer, Tucker,
+  CP and TT with `BlockPrecision::Half` against the same weights in f32, within CM1.7g's
+  2e-3 (CM1.7h's probe: 1.5e-3, 8.1e-4, 1.2e-3).
+- F2: `parity_galore*` and every GaLore unit test unchanged and passing; `parity_factorized`
+  unchanged. F6: the factorised parity unchanged in its errors.
+- Constraint 1: `fno_bit_identity`'s four dumps `cmp` equal to `main`'s (separate target
+  dirs); the existing FNO tests unedited.
+
+## Checks
+`/verify` (fmt, clippy default / `--examples` / `--all-targets` / datagen, `cargo test`,
+`cargo test --features datagen`, `cargo doc`), `fno_bit_identity` against `main`. The
+spectral layer's forward is unchanged in behaviour but `factorized.rs`'s reconstruction is
+rewritten on `ComplexTensor`: `--features metal` `gpu_parity`, `parity_factorized`,
+`parity_tfno` and the layer's unit tests.
+
+## VM runs
+None.
+
+## Constraints and risks
+- Constraint 1: the dense FNO's `init` path is unchanged when `factorization` is `None`
+  (the new fields default to `None`, read only in the factorised branch); the bit-identity
+  dumps show it.
+- GaLore's outputs: `ComplexTensor` moved, not changed; its parity and unit tests run.
+- Not in scope: `fixed_rank_modes`, `decomposition_kwargs`, an integer or tuple `rank`,
+  separable factorised weights (2.0.0 options; the matrix says "missing"); a direct
+  factorised contraction (CM2.1's decision).
+
+## Pending runs
+None.
+
+## Open questions
+None.
