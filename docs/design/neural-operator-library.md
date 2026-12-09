@@ -222,7 +222,8 @@ tests/fixtures/parity/   small .npz fixtures, one per operator and configuration
 - **Training parity** (after each model, on its benchmark): the same data, architecture,
   optimiser, schedule, epochs and seeds, on the A100; both libraries' predictions scored
   by this crate's evaluator (for Poisson, `poisson_errors`); compared: error, seconds per
-  epoch, peak memory, time to a target error, spread over seeds.
+  epoch, peak memory, time to a target error, spread over seeds. (CM1.8b, the first such
+  run, has no comparable peak-memory figure: another user's job shared the GPU; M1 gate.)
 - **Constraint 1:** every existing FNO test, plus bit-identity tests on a fixed FNO
   forward and on one Phase 5 training epoch with the default options.
 
@@ -263,7 +264,11 @@ The 2.0.0 tree has 9 model files, 30 layer files, 4 loss files and 7 training fi
 and M1 are of the order of 2D Phases 9 and 10 together; each M2 operator about one task to
 three; SFNO and GINO each a milestone's worth of their own. Estimates only, revised at
 each gate. Measured at the M0 gate: M0 took 7 tasks in 4 days (2026-11-24 to 11-27), about
-5,000 lines added, 2,300 of them the feature matrix and `tools/parity/`.
+5,000 lines added, 2,300 of them the feature matrix and `tools/parity/`. Measured at the
+M1 gate: M1 took 25 tasks (8 roadmap lines, 5 of them split) in 15 days (2026-11-25 to
+12-09), about 27,800 lines added (`src/` 9,600, `tests/` 8,600, `tools/parity/` 3,000,
+`docs/` 4,900); M0 and M1 together 32 tasks against 2D Phases 9 and 10's 10, so the
+estimate was low by about the splits. M2 is estimated in tasks after splitting.
 
 ## 8. Risks
 
@@ -338,3 +343,6 @@ arXiv:2312.05225.
   `mpu`, `utils.py`; 2.0.0's Burgers is space-time; `UNO` and `CODANO` not in `get_model`);
   §6.1 (no name and no save or load on the trait); §7 (M0 measured); §8 R4 (met by D4).
   The plan is unchanged.
+- **Draft 0.2, amended 2026-12-09.** The M1 gate's corrections, signed off by the author
+  2026-12-09 (`docs/operators/gates/M1.md`, Q3): §5 (CM1.8b without a comparable peak-memory
+  figure); §7 (M1 measured). D6 signed off: M2 before M3. The plan is unchanged.
