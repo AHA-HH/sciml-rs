@@ -1431,7 +1431,9 @@ template:
   `with_neuralop_defaults` FNO), `sweep_forward` (1D with group norm, pre-activation, the
   soft-gating skip, a linear channel-MLP skip, no lifting MLP, no grid, SiLU, the tanh
   stabiliser, domain padding; 2D separable under `max_modes`, instance norm, half precision;
-  2D with the identity skip, per-layer resolution scaling, mixed precision; 3D) and
+  2D with the identity skip, per-layer resolution scaling, mixed precision; 3D; batch norm,
+  no FNO skip, the MLP without its skip, projection 1.5; no channel MLP; 2D domain padding
+  with scaling; `forward_with_output_shape`; each of M1's other activations) and
   `neuralop_epoch` (one epoch of the preset with `NeuralopAdamW`, saved, reloaded,
   checkpointed, predicted). The M1 gate's F1, before CM2.1b (the author's order, Q4).
 - Tests: the file's own (each case runs, deterministic in the process).
@@ -1439,4 +1441,7 @@ template:
   on the branch and, the same file, on a `main` worktree: seven dumps `cmp` equal.
 - FNO: no source change.
 - Matrix: none.
+- Review: plan review PASS (its option gaps closed in the sweep); code quality APPROVE with
+  findings, A− (1–4 fixed; 5, the `/verify` skill's wording of the guard, left for a docs
+  change).
 - Follow-ups: none; CM2.1b (#249) resumes on these dumps.

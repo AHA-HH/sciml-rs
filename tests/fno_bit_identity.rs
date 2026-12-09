@@ -104,16 +104,29 @@ fn fixed_forward() -> Vec<u8> {
 
 /// `config`'s `FNO<R>` (seed 42) on a deterministic input of `shape`, channels last.
 fn forward_bytes<const R: usize>(config: &FNOConfig, shape: [usize; R]) -> Vec<u8> {
+    forward_to_bytes(config, shape, None)
+}
+
+/// As [`forward_bytes`], to `output_shape` if given (`FNO::forward_with_output_shape`).
+fn forward_to_bytes<const R: usize>(
+    config: &FNOConfig,
+    shape: [usize; R],
+    output_shape: Option<&[usize]>,
+) -> Vec<u8> {
     let device = Device::default();
     device.seed(42);
     let model: FNO<R> = config.init::<R>(&device);
     let n: usize = shape.iter().product();
     let x: Vec<f32> = (0..n).map(|i| (i as f32 * 0.013).sin()).collect();
-    tensor_bytes(model.forward(Tensor::<R>::from_data(TensorData::new(x, shape), &device)))
+    let x = Tensor::<R>::from_data(TensorData::new(x, shape), &device);
+    tensor_bytes(match output_shape {
+        Some(out) => model.forward_with_output_shape(x, out),
+        None => model.forward(x),
+    })
 }
 
 /// 2.0.0's defaults (`with_neuralop_defaults`, library CM1.8a/c) at the Phase 5 sizes but
-/// two layers: GELU, the channel MLP, the linear skip, the lifting and projection ratios,
+/// two layers and no padding: GELU, the channel MLP, the linear skip, the lifting and projection ratios,
 /// the unit grid, the conv bias, `SpectralInit::NeuralopAuto` (library CM1.9a).
 fn neuralop_model() -> FNOConfig {
     FNOConfig::new(vec![12, 12], 1, 1)
@@ -172,7 +185,50 @@ fn sweep_forward() -> Vec<u8> {
             forward_bytes(&scaled, [2, 16, 16, 2]),
             // 3D at 2.0.0's defaults.
             forward_bytes(&small(vec![4, 4, 3]), [2, 8, 8, 6, 2]),
-        ],
+            // 2D: batch norm (fresh running statistics), no FNO skip, the channel MLP
+            // without its skip, projection ratio 1.5.
+            forward_bytes(
+                &small(vec![4, 4])
+                    .with_norm(Some(NormKind::Batch))
+                    .with_fno_skip(Some(SkipKind::Disabled))
+                    .with_channel_mlp(Some(BlockMlpConfig::new().with_skip(None)))
+                    .with_projection_channel_ratio(Some(1.5)),
+                [2, 12, 12, 2],
+            ),
+            // 1D: no channel MLP with pre-activation.
+            forward_bytes(
+                &small(vec![8])
+                    .with_channel_mlp(None)
+                    .with_preactivation(Some(true)),
+                [2, 32, 2],
+            ),
+            // 2D one-layer: domain padding with resolution scaling.
+            forward_bytes(
+                &small(vec![4, 4])
+                    .with_n_layers(1)
+                    .with_domain_padding(Some(vec![0.2, 0.25]))
+                    .with_resolution_scaling_factor(Some(vec![vec![2.0, 1.0]])),
+                [2, 10, 12, 2],
+            ),
+            // 2D to a given output shape.
+            forward_to_bytes(&small(vec![4, 4]), [2, 16, 12, 2], Some(&[20, 18])),
+        ]
+        .into_iter()
+        // Every activation M1 added, in 1D.
+        .chain(
+            [
+                Activation::Tanh,
+                Activation::Sigmoid,
+                Activation::LeakyRelu,
+                Activation::Selu,
+                Activation::Mish,
+                Activation::HardSwish,
+                Activation::Softsign,
+            ]
+            .into_iter()
+            .map(|a| forward_bytes(&small(vec![4]).with_activation(Some(a)), [2, 16, 2])),
+        )
+        .collect(),
     )
 }
 

@@ -34,9 +34,15 @@ Test only, `tests/fno_bit_identity.rs`, three cases beside the four:
   save, reload, checkpoint, predict) with `NeuralopAdamW` (decay 1e-4) at Phase 5's batch,
   cosine and seed, 30 samples at s = 32: M1's gradients through the preset's blocks.
 
-Not dumped: AdaIN and batch norm (both need state beyond a config: an embedding, running
-statistics), incremental training and the trainer's mixed precision (training features,
-not FNO options; parity covers them).
+Since the plan review: the sweep also dumps batch norm (fresh running statistics), no FNO
+skip, the channel MLP without its skip, projection ratio 1.5, no channel MLP with
+pre-activation, 2D domain padding with resolution scaling in a one-layer FNO,
+`FNO::forward_with_output_shape`, and each of M1's other activations in 1D (tanh, sigmoid,
+leaky ReLU, SELU, Mish, hard swish, softsign).
+
+Not dumped: AdaIN (it needs an embedding), the optimiser's GaLore option (CM1.7b), incremental
+training and the trainer's mixed precision (training features, not FNO options; parity
+covers them).
 
 ## Tests that prove it
 The file itself: every case runs and is deterministic within the process. The `main`
@@ -55,16 +61,21 @@ Test only: no output can change. The file uses only names on `main`, so `/verify
 running it on a `main` worktree. The release run takes 28 s alone, 122 s beside another build (was about 25 s).
 
 ## Results (2026-12-09, Flex on the M2 Pro)
-`cargo test --release --test fno_bit_identity -- --ignored`: 1 passed (27.9 s). Dumps:
-`neuralop_forward` 64 kB, `sweep_forward` 7.2 kB (1,808 values: 80 + 384 + 576 + 768),
-`neuralop_epoch` 14.3 MB. On `main` (`daae7e2`, detached worktree,
-`~/sciml-rs-target/cm2-1-main`) the same file: all seven dumps `cmp`-equal.
+`cargo test --release --test fno_bit_identity -- --ignored`: 1 passed (52 s; 28 s before the
+sweep's additions). Dumps: `neuralop_forward` 64 kB, `sweep_forward` 14.3 kB (3,584 values:
+80 + 384 + 576 + 768 for the first four configs, 288 + 64 + 480 + 720 for the next four, 7 ×
+32 for the activations), `neuralop_epoch` 14.3 MB. On `main` (`daae7e2`, detached worktree,
+`~/sciml-rs-target/cm2-1-main`) the same file: all seven dumps `cmp`-equal, before and after
+the reviews' changes.
 
 ## Reviews
 Code quality: APPROVE with findings, A−. Fixed: 1 (`fixed_forward` through `forward_bytes`),
 2 (the module doc: names already on `main`), 3 (the stale debug timing dropped), 4 (the
 sweep's options as one comment per config, not a list repeated in prose). Left: 5, the
-`/verify` skill's description of the guard (a later docs change).
+`/verify` skill's description of the guard (a later docs change). Plan review: PASS; its
+findings 1–2 (options neither dumped nor named; batch norm dumpable) fixed by the sweep's
+additions above, 3 (GaLore) named, 4 (the preset's missing padding) in the doc, 5 (the debug
+timing) as the code-quality review's 3.
 
 ## Pending runs
 None.
