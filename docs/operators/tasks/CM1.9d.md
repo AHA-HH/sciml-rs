@@ -31,9 +31,10 @@ share its helper) independent of Flex's process-wide RNG, after finding why it f
 ## Root cause (measured 2026-12-09, Flex, M2 Pro, debug)
 
 1. **Seed.** `device.seed(13)` sets the one process-wide RNG; the lib binary's other tests
-   draw from it and reseed it (nine `seed` calls in `src/`) on other threads, and the FNO's
-   weights are drawn later still, at the first forward (lazy init). So under `cargo test`
-   the test gets whatever draws the interleaving gives it. Alone it is deterministic:
+   draw from it and reseed it (seven `device.seed` calls in `src/` at the base, six after
+   this task) on other threads, and the FNO's weights are drawn later still, at the first
+   forward (lazy init). So under `cargo test` the test gets whatever draws the interleaving
+   gives it. Alone it is deterministic:
    `--exact` ten times, the six printed errors identical every time.
 2. **Tolerance.** The bound 1e-3 is not the problem in itself: over 400 seeds, each honoured
    (serial, `--test-threads=1`), the tightest control (`[0, 1)` grid) has min 1.28e-3, 1st
@@ -82,6 +83,30 @@ None.
 Constraint 1: no `src/` code outside a `#[cfg(test)]` module changes. Other margin tests
 that init from Flex's RNG (`padding.rs` controls, `checkpoint.rs`, `activation.rs`,
 `blocks.rs`): checked in the same 50-run loops; outcome under "Results".
+
+## Results (2026-12-09, Flex, M2 Pro, debug lib test binary, default threads)
+
+Command: the lib test binary (`cargo test --lib --no-run`'s `sciml_rs-*`) run 50 times in
+a row with `--nocapture`, each run's output kept; the `FNO<…> [...] pad …` lines (the
+controls' 22 printed errors) sorted and hashed per run.
+
+- **Before** (the old helper, the binary of `bfa8c8b`): `grid_controls_1d` passed 50 of 50
+  this time, but its six lines took **47 distinct sets in 50 runs**, and the `[0, 1)`
+  margin came as low as **1.19e-3** (bound 1e-3). CM1.9c's loop saw it fail 2 of 50.
+- **After** (`46687a9`): all four `grid_controls_*` passed 50 of 50; the 22 lines hashed
+  **identically in all 50 runs** (`4b781451…`). Smallest margin 1.16e-2 (1D, `[0, 1)`);
+  right grids 1.6e-7 to 3.1e-7 against `TOL` 1e-5.
+- Other failures in the two loops (none in `models/fno/tests/`): before,
+  `mixed_losses_track_f32` 3, `strong_wolfe_converges_on_a_small_problem` 1 (fixed on `main`
+  by #260, after that binary was built), `precision_spectrum_is_normalised_on_large_grids`
+  1 (new, a follow-up); after, `mixed_losses_track_f32` 3, `step_changes_layer_0_only` 1
+  (both #259's).
+- The other margin tests (`padding.rs:85`, `:200`, `checkpoint.rs:157`, `activation.rs:57`,
+  `blocks.rs:76`) passed in all 100 runs; they still draw from Flex's RNG and are left as
+  they are (outside this task; a follow-up if one fails).
+- `fno_bit_identity` (release, `--ignored`) on the branch and on a worktree of
+  `origin/main` (`e40fddc`): `forward`, `phase5_epoch`, `gauss_newton_epoch`,
+  `lbfgs_epoch` identical (`cmp`).
 
 ## Pending runs
 
