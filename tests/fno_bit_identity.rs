@@ -26,11 +26,15 @@ use sciml_rs::neural_operators::{
         loaders::{base_dataset::DatasetConfig, darcy::DarcyConfig},
         transforms::normalizers::UnitGaussianNormalizer,
     },
+    layers::{norm::NormKind, skip::SkipKind, spectral_convolution::BlockPrecision},
     models::{
-        fno::{FNO, FNOConfig},
+        fno::{Activation, BlockMlpConfig, FNO, FNOConfig, PositionalEmbedding},
         predict::predict_host,
     },
-    optim::gauss_newton::{GaussNewtonConfig, params},
+    optim::{
+        adamw::NeuralopAdamWConfig,
+        gauss_newton::{GaussNewtonConfig, params},
+    },
     runs::{EpochMetrics, RunDir},
     training::{
         config::{LbfgsArm, OptimizerConfig, TrainingConfig},
@@ -98,6 +102,80 @@ fn fixed_forward() -> Vec<u8> {
     let x: Vec<f32> = (0..4 * 64 * 64).map(|i| (i as f32 * 0.013).sin()).collect();
     let x = Tensor::<4>::from_data(TensorData::new(x, [4, 64, 64, 1]), &device);
     dump("forward", vec![tensor_bytes(model.forward(x))])
+}
+
+/// `config`'s `FNO<R>` (seed 42) on a deterministic input of `shape`, channels last.
+fn forward_bytes<const R: usize>(config: &FNOConfig, shape: [usize; R]) -> Vec<u8> {
+    let device = Device::default();
+    device.seed(42);
+    let model: FNO<R> = config.init::<R>(&device);
+    let n: usize = shape.iter().product();
+    let x: Vec<f32> = (0..n).map(|i| (i as f32 * 0.013).sin()).collect();
+    tensor_bytes(model.forward(Tensor::<R>::from_data(TensorData::new(x, shape), &device)))
+}
+
+/// 2.0.0's defaults (`with_neuralop_defaults`, library CM1.8a/c) at the Phase 5 sizes but
+/// two layers: GELU, the channel MLP, the linear skip, the lifting and projection ratios,
+/// the unit grid, the conv bias, `SpectralInit::NeuralopAuto` (library CM1.9a).
+fn neuralop_model() -> FNOConfig {
+    FNOConfig::new(vec![12, 12], 1, 1)
+        .with_hidden_channels(32)
+        .with_n_layers(2)
+        .with_neuralop_defaults()
+}
+
+/// A fixed forward of [`neuralop_model`] on `[4, 64, 64, 1]`.
+fn neuralop_forward() -> Vec<u8> {
+    dump(
+        "neuralop_forward",
+        vec![forward_bytes(&neuralop_model(), [4, 64, 64, 1])],
+    )
+}
+
+/// M1's other FNO options, one forward each (library CM1.9a): 1D with group norm,
+/// pre-activation, the soft-gating FNO skip, a linear channel-MLP skip, no lifting MLP,
+/// no grid, SiLU, the tanh stabiliser and domain padding; 2D separable under `max_modes`
+/// with instance norm and half-precision blocks; 2D with the identity
+/// FNO skip, per-layer resolution scaling and mixed precision; 3D at 2.0.0's defaults.
+fn sweep_forward() -> Vec<u8> {
+    let small = |modes: Vec<usize>| {
+        FNOConfig::new(modes, 2, 1)
+            .with_hidden_channels(8)
+            .with_n_layers(2)
+            .with_neuralop_defaults()
+    };
+    let one_d = small(vec![10])
+        .with_norm(Some(NormKind::Group))
+        .with_preactivation(Some(true))
+        .with_fno_skip(Some(SkipKind::SoftGating))
+        .with_channel_mlp(Some(
+            BlockMlpConfig::new()
+                .with_expansion(1.0)
+                .with_skip(Some(SkipKind::Linear)),
+        ))
+        .with_lifting_channel_ratio(Some(0.0))
+        .with_positional_embedding(Some(PositionalEmbedding::Disabled))
+        .with_activation(Some(Activation::Silu))
+        .with_tanh_stabilizer(Some(true))
+        .with_domain_padding(Some(vec![0.25]));
+    let separable = small(vec![6, 4])
+        .with_separable(Some(true))
+        .with_max_modes(Some(vec![8, 5]))
+        .with_norm(Some(NormKind::Instance))
+        .with_fno_block_precision(Some(BlockPrecision::Half));
+    let scaled = small(vec![4, 4])
+        .with_fno_skip(Some(SkipKind::Identity))
+        .with_resolution_scaling_factor(Some(vec![vec![1.5, 1.5], vec![1.0, 0.5]]))
+        .with_fno_block_precision(Some(BlockPrecision::Mixed));
+    dump(
+        "sweep_forward",
+        vec![
+            forward_bytes(&one_d, [2, 40, 2]),
+            forward_bytes(&separable, [2, 16, 12, 2]),
+            forward_bytes(&scaled, [2, 16, 16, 2]),
+            forward_bytes(&small(vec![4, 4, 3]), [2, 8, 8, 6, 2]),
+        ],
+    )
 }
 
 /// One training epoch through `build_components` and `train_components` (the path
@@ -222,6 +300,22 @@ fn lbfgs_epoch() -> Vec<u8> {
     one_epoch("lbfgs_epoch", &model_cfg, &train_cfg, 8, (4, 2))
 }
 
+/// One epoch of [`neuralop_model`] with 2.0.0's AdamW (library CM1.7a) on 30 samples at
+/// s = 32, Phase 5's batch, cosine and seed: M1's gradients through every block option of
+/// the preset (library CM1.9a).
+fn neuralop_epoch() -> Vec<u8> {
+    let train_cfg = TrainingConfig::new()
+        .with_epochs(1)
+        .with_batch_size(20)
+        .with_learning_rate(1e-3)
+        .with_min_lr(1e-5)
+        .with_seed(42)
+        .with_optimizer(Some(OptimizerConfig::NeuralopAdamW(
+            NeuralopAdamWConfig::new().with_weight_decay(1e-4),
+        )));
+    one_epoch("neuralop_epoch", &neuralop_model(), &train_cfg, 32, (30, 4))
+}
+
 #[test]
 #[ignore = "the bit-identity dump /verify compares against main (CM0.3); run in release"]
 fn fno_outputs_dumped_and_deterministic() {
@@ -230,6 +324,9 @@ fn fno_outputs_dumped_and_deterministic() {
         ("phase5_epoch", phase5_epoch),
         ("gauss_newton_epoch", gauss_newton_epoch),
         ("lbfgs_epoch", lbfgs_epoch),
+        ("neuralop_forward", neuralop_forward),
+        ("sweep_forward", sweep_forward),
+        ("neuralop_epoch", neuralop_epoch),
     ] {
         let first = f();
         assert!(!first.is_empty(), "{case}: nothing dumped");
