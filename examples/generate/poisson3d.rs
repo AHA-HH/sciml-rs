@@ -15,9 +15,8 @@
 #[path = "split3d.rs"]
 mod split3d;
 
-use ndarray::Ix3;
-use sciml_rs::neural_operators::data::catalogue::GENERATED_3D;
+use sciml_rs::neural_operators::data::catalogue::Problem3d;
 
 fn main() {
-    split3d::generate::<Ix3, false>(&GENERATED_3D, "3D Poisson");
+    split3d::generate(Problem3d::Poisson);
 }

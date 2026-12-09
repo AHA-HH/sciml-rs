@@ -324,19 +324,18 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   since CL5.1c `blend`, D6's input (the faces' data blended linearly along their normals).
 - `pde/poisson/laplace_dataset3d` (3D laplace3d CL5.1c): `Laplace3d`, the third kind of the
   one generic split (`dataset::SplitKind`: `type Dim`, `sample` → a `Sample` (input,
-  label, check), `INPUT` a `PoissonField`, `LABEL_CHECK_TOL`), `LaplaceSplit3d`, `generate_laplace_3d`,
-  `write_laplace_split_3d`: `g` (the blend) and `u` (the closed form, the author's answer to
+  label, check), `INPUT` a `PoissonField`, `LABEL_CHECK_TOL`), `LaplaceSplit3d` (generated and written by
+  `dataset::generate_split` / `write_split_files` since CL5.1d): `g` (the blend) and `u` (the closed form, the author's answer to
   CL5.1b Q1), the label check A3's `solve_laplace` against it at `LAPLACE_LABEL_CHECK_TOL`
   (1e-7) from n = 65; named by `catalogue::Laplace3dSet` (`laplace3d_n{n}_K{K}_{split}`,
   `GENERATED_LAPLACE_3D`), driven by `examples/generate/laplace3d.rs` (`generate_laplace3d
   [-- <n> ...]`; since CL5.1d it and `generate_poisson3d` share the driver
-  `examples/generate/split3d.rs`, `#[path]`-included, over `dataset::generate_split` and
-  `write_split_files`), loaded by `load_laplace_uniform_3d` / `load_laplace_uniform_test_3d`
+  `examples/generate/split3d.rs`, `#[path]`-included, `generate(Problem3d)`), loaded by `load_laplace_uniform_3d` / `load_laplace_uniform_test_3d`
   (`uniform3d`, input field `PoissonField::G`).
-- `pde/poisson/dataset3d` (laplace3d CL3.2): `generate_3d` / `write_split_3d`, the 3D splits
-  (`Split3d`, A3 labels, the 2D `SplitSpec` and `SidecarRecord`); since CL3.6a only the
-  `Ix3` `SplitKind` and the 3D names, wrappers of `dataset`'s generic `PoissonSplit<D>`,
-  generator, label check and writer; named by
+- `pde/poisson/dataset3d` (laplace3d CL3.2): the 3D splits (`Split3d`, A3 labels, the 2D
+  `SplitSpec` and `SidecarRecord`); since CL3.6a only the `Ix3` `SplitKind` and the 3D
+  names over `dataset`'s generic `PoissonSplit<D>`, `generate_split`, label check and
+  `write_split_files` (the wrappers `generate_3d` / `write_split_3d` retired in CL5.1d); named by
   `catalogue::Poisson3dSet` (`poisson3d_n{n}_K{K}_{split}`, `GENERATED_3D`), driven by
   `examples/generate/poisson3d.rs` (`generate_poisson3d [-- <n> ...]`).
 - `pde/poisson/grf` (GRF forcings, ChaCha8 draws, exact sine series) and `pde/poisson/dataset`
@@ -372,7 +371,7 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   axis, the same `PoissonConfig`) and `load_poisson_cheb_field_3d` in `cheb`.
   3D naming (laplace3d CL3.6b, the author's rule A, 2026-12-02): a 3D type or module takes
   the suffix `3d` (`Split3d`, `Poisson3dSet`, `CollocationSolver3d`, `grf3d`, `uniform3d`),
-  a 3D function or constant `_3d` (`generate_3d`, `load_poisson_uniform_3d`,
+  a 3D function or constant `_3d` (`set_3d`, `load_poisson_uniform_3d`,
   `GENERATED_3D`); data-format names (`poisson3d_` files, the `*_poisson3d` examples) stay.
 - `metrics/poisson` is ungated (ndarray, f64): `poisson_errors` gives design §7's errors 2–5
   on the Chebyshev grid with the run's `Transfers` (any s since Phase 5 T6: error 2 is the
@@ -386,7 +385,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `examples/train/poisson3d.rs` (`train_poisson3d`, `FNO<5>`, D4). Since 3D CL5.1d
   `laplace_errors_nd` (error 5 against g = u on ∂Ω, relative to g) and `evaluate_laplace_3d`
   for Laplace runs (`PROBLEM=laplace train_poisson3d`; `predict_poisson3d` takes the problem
-  from the run's split files, `PoissonConfig::set_3d`, `catalogue::Dataset3d`).
+  from the run's split files, `PoissonConfig::set_3d`; `catalogue::Problem3d` (`PROBLEM`'s
+  values) and `Dataset3d`, a generated 3D set of either problem).
 - `training/trainer` (`train`, one trainer for every PDE: `Some(y)` decodes with the
   target normaliser, `None` trains in physical units), driven on those datasets by
   `examples/train/poisson.rs` (`train_poisson`), which writes `runs/poisson_fno_p{p}_*/`.

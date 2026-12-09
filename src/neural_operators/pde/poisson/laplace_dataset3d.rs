@@ -1,7 +1,7 @@
 //! 3D Laplace datasets on the CGL grid (3D proposal §3.4; D6, D7; 3D CL5.1c): the splits of
 //! [`dataset`](super::dataset) for Δu = 0 on [−1, 1]³, u = g on ∂Ω.
 //!
-//! [`generate_laplace_3d`] builds one split: for sample i it draws the six faces' data of
+//! [`generate_split::<Laplace3d>`](super::dataset::generate_split) builds one split: for sample i it draws the six faces' data of
 //! seed `base_seed + i` ([`laplace3d`](super::laplace3d), ChaCha8 stream 4), and stores
 //! - the input, D6's blend of g along the face normals ([`blend`]), under `g`;
 //! - the label, the exact harmonic extension u ([`extension`]), the closed form (the
@@ -12,18 +12,16 @@
 //!   ([`LABEL_CHECK_MIN_N`](super::dataset::LABEL_CHECK_MIN_N)), recorded below;
 //! - **error 2**, the transfer round trip of u, recorded only.
 //!
-//! [`write_laplace_split_3d`] writes the split as one `.npz` and one JSON sidecar named by
-//! [`Laplace3dSet`]. Split, generator, label check and writer are the Poisson ones of
-//! [`dataset`](super::dataset), of kind [`Laplace3d`].
+//! [`write_split_files`](super::dataset::write_split_files) writes it as one `.npz` and one JSON sidecar named by
+//! [`Laplace3dSet`]: `g` (D6's input) and `u` (`[N, n, n, n]`, f64, 'ijk') and the CGL nodes,
+//! uncompressed as the 3D Poisson files, and a sidecar with the face draws' α, RNG, ε_K of g
+//! and the bound [`LAPLACE_LABEL_CHECK_TOL`]. Split, generator, label check and writer are
+//! the Poisson ones of [`dataset`](super::dataset), of kind [`Laplace3d`].
 
 use ndarray::{ArrayView1, Ix3};
-use std::io;
-use std::path::{Path, PathBuf};
 
 use super::collocation::CollocationSolver3d;
-use super::dataset::{
-    LabelCheckError, PoissonSplit, Sample, SplitKind, SplitSpec, generate_split, write_split_files,
-};
+use super::dataset::{PoissonSplit, Sample, SplitKind};
 use super::grf::{ALPHA, eps_k};
 use super::laplace3d::{RNG, blend, draw_xi, extension, face_coeffs};
 use crate::neural_operators::chebyshev::cc_rel_l2_error;
@@ -79,45 +77,9 @@ impl SplitKind for Laplace3d {
 /// solution, both 'ijk'.
 pub type LaplaceSplit3d = PoissonSplit<Laplace3d>;
 
-/// Generates one 3D Laplace split: the input, the closed-form label, the label check against
-/// A3's lifting and error 2.
-///
-/// # Errors
-/// [`LabelCheckError`] for the first sample whose label check exceeds
-/// [`LAPLACE_LABEL_CHECK_TOL`], when n ≥ [`LABEL_CHECK_MIN_N`].
-///
-/// # Panics
-/// If `count` is 0, `n < 3`, K is 0 or above [`K_MAX`], or `base_seed + i` overflows.
-///
-/// [`LABEL_CHECK_MIN_N`]: super::dataset::LABEL_CHECK_MIN_N
-/// [`K_MAX`]: super::grf::K_MAX
-pub fn generate_laplace_3d(spec: &SplitSpec) -> Result<LaplaceSplit3d, LabelCheckError> {
-    generate_split(spec)
-}
-
-/// Writes a 3D Laplace split to `dir` as `{stem}.npz` and `{stem}.json`, the stem
-/// [`Laplace3dSet::stem`] of the split's n and K. Creates `dir` if needed and overwrites
-/// existing files.
-///
-/// The `.npz` holds `g` (D6's input) and `u` (`[N, n, n, n]`, f64, 'ijk') and the CGL nodes
-/// `x`, `y` and `z`, uncompressed, as the 3D Poisson files. The sidecar is a
-/// [`SidecarRecord`](crate::neural_operators::data::loaders::poisson::SidecarRecord) with the
-/// face draws' α ([`ALPHA`]), RNG ([`RNG`]) and ε_K of g ([`eps_k`]), and the bound
-/// [`LAPLACE_LABEL_CHECK_TOL`]. `name` is the split's name. Returns the two paths.
-///
-/// # Errors
-/// Any I/O error from creating `dir` or writing either file.
-pub fn write_laplace_split_3d(
-    dir: &Path,
-    name: &str,
-    split: &LaplaceSplit3d,
-    git_commit: &str,
-) -> io::Result<(PathBuf, PathBuf)> {
-    write_split_files(dir, name, split, git_commit)
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::dataset::{SplitSpec, generate_split, write_split_files};
     use super::*;
     use crate::neural_operators::chebyshev::nodes;
     use crate::neural_operators::data::loaders::base_dataset::DatasetConfig;
@@ -140,8 +102,8 @@ mod tests {
     }
 
     #[test]
-    fn generate_laplace_3d_matches_its_parts() {
-        let split = generate_laplace_3d(&spec(17, 7, 2)).unwrap();
+    fn generate_matches_its_parts() {
+        let split = generate_split::<Laplace3d>(&spec(17, 7, 2)).unwrap();
         assert_eq!(split.k, 8);
         assert_eq!(split.input.shape(), [2, 17, 17, 17]);
         assert!(!split.label_check_enforced);
@@ -180,7 +142,7 @@ mod tests {
     #[test]
     #[ignore = "an n = 65 A3 solve; run in release"]
     fn label_check_passes_at_n65() {
-        let split = generate_laplace_3d(&spec(65, 0, 1)).unwrap();
+        let split = generate_split::<Laplace3d>(&spec(65, 0, 1)).unwrap();
         assert!(split.label_check_enforced);
         println!("n = 65, K = 32: label check {:.2e}", split.label_check.max);
     }
@@ -189,10 +151,10 @@ mod tests {
     fn write_and_load_round_trip() {
         let dir = std::env::temp_dir().join(format!("sciml_rs_laplace3d_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        let train = generate_laplace_3d(&spec(9, 50, 3)).unwrap();
-        let test = generate_laplace_3d(&spec(9, 60, 2)).unwrap();
-        let (train_path, json) = write_laplace_split_3d(&dir, "train", &train, "abc123").unwrap();
-        let (test_path, _) = write_laplace_split_3d(&dir, "test", &test, "abc123").unwrap();
+        let train = generate_split::<Laplace3d>(&spec(9, 50, 3)).unwrap();
+        let test = generate_split::<Laplace3d>(&spec(9, 60, 2)).unwrap();
+        let (train_path, json) = write_split_files(&dir, "train", &train, "abc123").unwrap();
+        let (test_path, _) = write_split_files(&dir, "test", &test, "abc123").unwrap();
         assert!(train_path.ends_with("laplace3d_n9_K4_train.npz"));
 
         let sidecar = SidecarRecord::load(&json).unwrap();

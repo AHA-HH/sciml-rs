@@ -16,9 +16,8 @@
 #[path = "split3d.rs"]
 mod split3d;
 
-use sciml_rs::neural_operators::data::catalogue::GENERATED_LAPLACE_3D;
-use sciml_rs::neural_operators::pde::poisson::laplace_dataset3d::Laplace3d;
+use sciml_rs::neural_operators::data::catalogue::Problem3d;
 
 fn main() {
-    split3d::generate::<Laplace3d, true>(&GENERATED_LAPLACE_3D, "3D Laplace");
+    split3d::generate(Problem3d::Laplace);
 }

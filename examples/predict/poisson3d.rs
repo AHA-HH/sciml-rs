@@ -29,19 +29,31 @@ use burn::{config::Config, tensor::Device};
 use ndarray::{Axis, Ix4};
 use sciml_rs::neural_operators::{
     chebyshev::Transfers,
+    data::catalogue::Problem3d,
     data::loaders::poisson::{
         PoissonConfig, PoissonField, SidecarRecord, load_laplace_uniform_test_3d,
         load_poisson_cheb_field_3d, load_poisson_uniform_test_3d,
     },
     metrics::poisson::{
-        ERRORS_JSON, evaluate_3d, evaluate_laplace_3d, laplace_errors_nd, poisson_errors_nd,
+        ERRORS_JSON, PoissonErrors, PoissonEvaluation, evaluate_3d, evaluate_laplace_3d,
+        laplace_errors_nd, poisson_errors_nd,
     },
     models::{fno::FNO, predict::predict_host},
-    runs::RunDir,
+    runs::{EpochMetrics, RunDir},
     utils::backend::backend_features,
 };
 
 const BATCH_SIZE: usize = 20;
+
+/// `evaluate_3d` or `evaluate_laplace_3d`, as the run's problem picks.
+type Evaluate = fn(
+    &PoissonErrors,
+    &Transfers,
+    &SidecarRecord,
+    &EpochMetrics,
+    String,
+    Vec<String>,
+) -> PoissonEvaluation;
 
 fn main() {
     let run = RunDir::open(
@@ -70,10 +82,13 @@ fn main() {
         .unwrap_or_else(|| panic!("{}/y_normalizer.json not found", dir.display()));
     let datasets = Path::new(env!("CARGO_MANIFEST_DIR")).join("datasets/poisson");
     let test_path = datasets.join(set.npz("test"));
-    let test_data = if set.is_laplace() {
-        load_laplace_uniform_test_3d::<f32>(&test_path, &dataset_cfg, &normalizers)
-    } else {
-        load_poisson_uniform_test_3d::<f32>(&test_path, &dataset_cfg, &normalizers)
+    let test_data = match set.problem {
+        Problem3d::Poisson => {
+            load_poisson_uniform_test_3d::<f32>(&test_path, &dataset_cfg, &normalizers)
+        }
+        Problem3d::Laplace => {
+            load_laplace_uniform_test_3d::<f32>(&test_path, &dataset_cfg, &normalizers)
+        }
     }
     .unwrap_or_else(|e| panic!("could not load the 3D data: {e}"));
     let u = load_poisson_cheb_field_3d(&test_path, PoissonField::U, n, n_test)
@@ -99,17 +114,25 @@ fn main() {
         SidecarRecord::load(datasets.join(set.json("test"))).expect("load the test sidecar");
     let metrics = run.metrics().expect("read metrics.csv");
     let last = metrics.last().expect("metrics.csv has epochs");
-    let (device_name, features) = (
-        format!("{device:?}"),
-        backend_features().into_iter().map(String::from).collect(),
-    );
-    let eval = if set.is_laplace() {
-        let errors = laplace_errors_nd(pred.view(), u.view(), &transfers);
-        evaluate_laplace_3d(&errors, &transfers, &sidecar, last, device_name, features)
-    } else {
-        let errors = poisson_errors_nd(pred.view(), u.view(), &transfers);
-        evaluate_3d(&errors, &transfers, &sidecar, last, device_name, features)
+    let (errors, evaluate) = match set.problem {
+        Problem3d::Poisson => (
+            poisson_errors_nd(pred.view(), u.view(), &transfers),
+            evaluate_3d as Evaluate,
+        ),
+        Problem3d::Laplace => (
+            laplace_errors_nd(pred.view(), u.view(), &transfers),
+            evaluate_laplace_3d as Evaluate,
+        ),
     };
+    let features = backend_features().into_iter().map(String::from).collect();
+    let eval = evaluate(
+        &errors,
+        &transfers,
+        &sidecar,
+        last,
+        format!("{device:?}"),
+        features,
+    );
     println!("\n{eval}");
 
     let out = dir.join(ERRORS_JSON);

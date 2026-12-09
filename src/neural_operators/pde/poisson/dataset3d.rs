@@ -1,7 +1,7 @@
 //! 3D Poisson datasets on the CGL grid (3D proposal §3.3, §5, §6; D3, D5): the 2D
 //! [`dataset`](super::dataset) with a third axis.
 //!
-//! [`generate_3d`] builds one split: for sample i it draws the 3D forcing f of seed
+//! [`generate_split::<Ix3>`](super::dataset::generate_split) builds one split: for sample i it draws the 3D forcing f of seed
 //! `base_seed + i` ([`grf3d`](super::grf3d)), solves −Δu = f with
 //! [`CollocationSolver3d::solve_full`] (A3), and records two relative Clenshaw–Curtis L²
 //! errors on the CGL grid (CONVENTIONS §12):
@@ -12,23 +12,22 @@
 //! - **error 2**: the transfer round trip T_uc(T_cu u) − u with d = [`TRANSFER_DEGREE`] and
 //!   s = n − 1 along every axis, recorded only.
 //!
-//! [`write_split_3d`] writes the split as one `.npz` and one JSON sidecar named by
-//! [`Poisson3dSet`]. Split, generator, label check and writer are the 2D ones of
-//! [`dataset`](super::dataset), in dimension `Ix3`: this module holds the 3D
-//! [`SplitKind`] and the 3D names.
+//! [`write_split_files`](super::dataset::write_split_files) writes it as one `.npz` and one JSON sidecar named by
+//! [`Poisson3dSet`]: `f` and `u` (`[N, n, n, n]`, f64, 'ijk') and the CGL nodes `x`, `y`, `z`,
+//! uncompressed (zip64 lets the archive pass 4 GiB, but each array must stay below it: at
+//! n = 65, N ≤ 1954), and a sidecar with the 3D α, RNG and ε_K. Split, generator, label check
+//! and writer are the 2D ones of [`dataset`](super::dataset), in dimension `Ix3`: this
+//! module holds the 3D [`SplitKind`] and the 3D names.
 //!
 //! [`TRANSFER_DEGREE`]: crate::neural_operators::chebyshev::TRANSFER_DEGREE
 //! [`LABEL_CHECK_MIN_N`]: super::dataset::LABEL_CHECK_MIN_N
 //! [`LABEL_CHECK_TOL`]: super::dataset::LABEL_CHECK_TOL
 
 use ndarray::{ArrayView1, ArrayView3, Ix3};
-use std::io;
-use std::path::{Path, PathBuf};
 
 use super::collocation::CollocationSolver3d;
 use super::dataset::{
-    LABEL_CHECK_TOL, LabelCheckError, PoissonSplit, Sample, SplitKind, SplitSpec, check_label,
-    generate_split, write_split_files,
+    LABEL_CHECK_TOL, LabelCheckError, PoissonSplit, Sample, SplitKind, check_label,
 };
 use super::grf3d::{ALPHA, RNG, draw_xi, eps_k, evaluate, forcing_coeffs, solution_coeffs};
 use crate::neural_operators::chebyshev::cc_rel_l2_error;
@@ -100,47 +99,10 @@ pub fn label_check_3d(
     check_label(u_a, u_series, sample, seed, LABEL_CHECK_TOL)
 }
 
-/// Generates one 3D split: f, u_A3, the label check and error 2, as
-/// [`generate`](super::dataset::generate) does in 2D.
-///
-/// # Errors
-/// [`LabelCheckError`] for the first sample whose label check fails, when
-/// n ≥ [`LABEL_CHECK_MIN_N`](super::dataset::LABEL_CHECK_MIN_N).
-///
-/// # Panics
-/// If `count` is 0, `n < 3`, K is 0 or above [`K_MAX`], or `base_seed + i` overflows.
-///
-/// [`K_MAX`]: super::grf::K_MAX
-pub fn generate_3d(spec: &SplitSpec) -> Result<Split3d, LabelCheckError> {
-    generate_split(spec)
-}
-
-/// Writes a 3D split to `dir` as `{stem}.npz` and `{stem}.json`, the stem
-/// [`Poisson3dSet::stem`] of the split's n and K in effect. Creates `dir` if needed and
-/// overwrites existing files.
-///
-/// The `.npz` holds `f` and `u` (`[N, n, n, n]`, f64, 'ijk') and the CGL nodes `x`, `y` and
-/// `z` (`[n]`, each [`PoissonSplit::x`]), uncompressed: zip64 lets the archive pass 4 GiB,
-/// but each array must stay below 4 GiB (the `zip` writer refuses a larger member; at
-/// n = 65 that is N ≤ 1954, well above D5's 1000). The sidecar is a
-/// [`SidecarRecord`](crate::neural_operators::data::loaders::poisson::SidecarRecord) as in
-/// 2D, with the 3D α ([`ALPHA`]), RNG ([`RNG`]) and ε_K ([`eps_k`]). `name` is the split's
-/// name, e.g. `"train"`. Returns the two paths.
-///
-/// # Errors
-/// Any I/O error from creating `dir` or writing either file.
-pub fn write_split_3d(
-    dir: &Path,
-    name: &str,
-    split: &Split3d,
-    git_commit: &str,
-) -> io::Result<(PathBuf, PathBuf)> {
-    write_split_files(dir, name, split, git_commit)
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::dataset::LABEL_CHECK_TOL;
+    use super::super::dataset::{SplitSpec, generate_split, write_split_files};
     use super::*;
     use crate::CONVENTION_VERSION;
     use crate::neural_operators::chebyshev::TRANSFER_DEGREE;
@@ -183,7 +145,7 @@ mod tests {
 
     #[test]
     fn generate_3d_matches_its_parts() {
-        let split = generate_3d(&spec(17, 7, 2)).unwrap();
+        let split = generate_split::<Ix3>(&spec(17, 7, 2)).unwrap();
         assert_eq!(split.k, 8);
         assert_eq!(split.input.shape(), [2, 17, 17, 17]);
         assert!(!split.label_check_enforced);
@@ -211,10 +173,14 @@ mod tests {
 
     #[test]
     fn label_check_3d_at_n65() {
-        let split = generate_3d(&spec(65, 0, 2)).unwrap();
+        let split = generate_split::<Ix3>(&spec(65, 0, 2)).unwrap();
         assert_eq!(split.k, 32);
         assert!(split.label_check_enforced);
-        assert!(!generate_3d(&spec(33, 0, 1)).unwrap().label_check_enforced);
+        assert!(
+            !generate_split::<Ix3>(&spec(33, 0, 1))
+                .unwrap()
+                .label_check_enforced
+        );
         println!(
             "3D label check, n = 65, K = 32: max {:.1e}; error 2 max {:.1e}",
             split.label_check.max, split.error2.max
@@ -243,13 +209,13 @@ mod tests {
 
     #[test]
     fn files_round_trip_3d() {
-        let split = generate_3d(&spec(9, 40, 2)).unwrap();
+        let split = generate_split::<Ix3>(&spec(9, 40, 2)).unwrap();
         let dir = std::env::temp_dir().join(format!(
             "sciml_rs_files_round_trip_3d_{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&dir);
-        let (npz_path, json_path) = write_split_3d(&dir, "train", &split, "abc123").unwrap();
+        let (npz_path, json_path) = write_split_files(&dir, "train", &split, "abc123").unwrap();
         assert_eq!(npz_path, dir.join("poisson3d_n9_K4_train.npz"));
         assert_eq!(json_path, dir.join("poisson3d_n9_K4_train.json"));
 
@@ -306,10 +272,10 @@ mod tests {
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&dir);
-        let train = generate_3d(&spec(9, 50, 3)).unwrap();
-        let test = generate_3d(&spec(9, 60, 2)).unwrap();
-        let (train_path, _) = write_split_3d(&dir, "train", &train, "abc123").unwrap();
-        let (test_path, _) = write_split_3d(&dir, "test", &test, "abc123").unwrap();
+        let train = generate_split::<Ix3>(&spec(9, 50, 3)).unwrap();
+        let test = generate_split::<Ix3>(&spec(9, 60, 2)).unwrap();
+        let (train_path, _) = write_split_files(&dir, "train", &train, "abc123").unwrap();
+        let (test_path, _) = write_split_files(&dir, "test", &test, "abc123").unwrap();
 
         for (path, split) in [(&train_path, &train), (&test_path, &test)] {
             let u = load_poisson_cheb_field_3d(path, PoissonField::U, 9, split.spec.count).unwrap();

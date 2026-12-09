@@ -143,33 +143,36 @@ pub fn poisson_errors_nd<D: RemoveAxis>(
     u: ArrayView<f64, D>,
     transfers: &Transfers,
 ) -> PoissonErrors {
-    check_nd(&pred, &u, transfers);
+    check_nd("poisson_errors_nd", &pred, &u, transfers);
     per_sample(pred, u, transfers, Boundary::Zero)
 }
 
 /// The checks of [`poisson_errors_nd`] and [`laplace_errors_nd`], whose panics they are.
-fn check_nd<D: RemoveAxis>(pred: &ArrayView<f64, D>, u: &ArrayView<f64, D>, transfers: &Transfers) {
+/// `caller` names the function in the messages.
+fn check_nd<D: RemoveAxis>(
+    caller: &str,
+    pred: &ArrayView<f64, D>,
+    u: &ArrayView<f64, D>,
+    transfers: &Transfers,
+) {
     assert!(
         matches!(u.ndim(), 3 | 4),
-        "poisson_errors_nd: u must be [N, n, n] or [N, n, n, n] (two or three spatial axes), got {:?}",
+        "{caller}: u must be [N, n, n] or [N, n, n, n] (two or three spatial axes), got {:?}",
         u.shape()
     );
     assert_eq!(
         pred.ndim(),
         u.ndim(),
-        "poisson_errors_nd: pred has rank {} but u has rank {}",
+        "{caller}: pred has rank {} but u has rank {}",
         pred.ndim(),
         u.ndim()
     );
     let (np, nu) = (pred.len_of(Axis(0)), u.len_of(Axis(0)));
-    assert_eq!(
-        np, nu,
-        "poisson_errors_nd: pred has {np} samples but u has {nu}"
-    );
+    assert_eq!(np, nu, "{caller}: pred has {np} samples but u has {nu}");
     let (s, n) = (transfers.s(), transfers.n());
     assert!(
         pred.shape()[1..].iter().all(|&a| a == s) && u.shape()[1..].iter().all(|&a| a == n),
-        "poisson_errors_nd: pred {:?} and u {:?} must be on the transfers' grids (s, n) = ({s}, {n})",
+        "{caller}: pred {:?} and u {:?} must be on the transfers' grids (s, n) = ({s}, {n})",
         pred.shape(),
         u.shape()
     );
@@ -190,7 +193,7 @@ pub fn laplace_errors_nd<D: RemoveAxis>(
     u: ArrayView<f64, D>,
     transfers: &Transfers,
 ) -> PoissonErrors {
-    check_nd(&pred, &u, transfers);
+    check_nd("laplace_errors_nd", &pred, &u, transfers);
     per_sample(pred, u, transfers, Boundary::Data)
 }
 
@@ -717,15 +720,11 @@ fn boundary_errors_nd(
     max_u: f64,
 ) -> (f64, f64) {
     let r = u_hat.ndim();
-    let last = u_hat.len_of(Axis(0)) - 1;
     let face_ws = vec![w.view(); r - 1];
     let (mut surface, mut max_face) = (0.0, 0.0_f64);
-    for axis in 0..r {
-        for index in [0, last] {
-            let face = u_hat.index_axis(Axis(axis), index);
-            max_face = face.iter().fold(max_face, |m, v| m.max(v.abs()));
-            surface += cc_norm_sq(face, &face_ws);
-        }
+    for face in faces(&u_hat) {
+        max_face = face.iter().fold(max_face, |m, v| m.max(v.abs()));
+        surface += cc_norm_sq(face, &face_ws);
     }
     // 2r faces of area 2^(r − 1) each, against the volume 2^r: 8 and 4 in 2D, 24 and 8 in 3D
     let cube = 2.0_f64.powi(r as i32);
@@ -736,23 +735,25 @@ fn boundary_errors_nd(
     )
 }
 
+/// The 2r faces of `a: [n, …, n]`, axis by axis, at index 0 then n − 1: a node on an edge or
+/// corner is on every face that holds it.
+fn faces<'a>(a: &'a ArrayViewD<'_, f64>) -> impl Iterator<Item = ArrayViewD<'a, f64>> {
+    let last = a.len_of(Axis(0)) - 1;
+    (0..a.ndim()).flat_map(move |axis| [0, last].map(|index| a.index_axis(Axis(axis), index)))
+}
+
 /// Error 5 of a Laplace sample (see [`laplace_errors_nd`]): `(max ratio, relative boundary
 /// RMS)` of `u_hat` against the boundary data, `u`'s values on the faces, both `[n, …, n]` on
 /// the CGL grid, with Clenshaw–Curtis weights `w: [n]` on every axis.
 fn boundary_data_errors(u_hat: ArrayViewD<f64>, u: ArrayViewD<f64>, w: &Array1<f64>) -> (f64, f64) {
-    let r = u.ndim();
-    let last = u.len_of(Axis(0)) - 1;
-    let face_ws = vec![w.view(); r - 1];
+    let face_ws = vec![w.view(); u.ndim() - 1];
     let (mut diff_sq, mut g_sq, mut max_diff, mut max_g) = (0.0, 0.0, 0.0_f64, 0.0_f64);
-    for axis in 0..r {
-        for index in [0, last] {
-            let g = u.index_axis(Axis(axis), index);
-            let diff = &u_hat.index_axis(Axis(axis), index) - &g;
-            max_diff = diff.iter().fold(max_diff, |m, v| m.max(v.abs()));
-            max_g = g.iter().fold(max_g, |m, v| m.max(v.abs()));
-            diff_sq += cc_norm_sq(diff.view(), &face_ws);
-            g_sq += cc_norm_sq(g, &face_ws);
-        }
+    for (face, g) in faces(&u_hat).zip(faces(&u)) {
+        let diff = &face - &g;
+        max_diff = diff.iter().fold(max_diff, |m, v| m.max(v.abs()));
+        max_g = g.iter().fold(max_g, |m, v| m.max(v.abs()));
+        diff_sq += cc_norm_sq(diff.view(), &face_ws);
+        g_sq += cc_norm_sq(g, &face_ws);
     }
     (max_diff / max_g, (diff_sq / g_sq).sqrt())
 }

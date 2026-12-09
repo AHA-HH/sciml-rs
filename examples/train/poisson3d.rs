@@ -36,7 +36,7 @@ use common::{CHECKPOINT_EVERY, GnLiterals, Literals, Measured};
 use sciml_rs::neural_operators::{
     chebyshev::TRANSFER_DEGREE,
     data::{
-        catalogue::Dataset3d,
+        catalogue::{Dataset3d, Problem3d},
         dataset::OperatorDataset,
         loaders::{
             base_dataset::DatasetConfig,
@@ -97,18 +97,6 @@ fn datasets() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("datasets/poisson")
 }
 
-/// Whether `PROBLEM` asks for Laplace: `laplace`, or `poisson` (the default when unset).
-///
-/// # Panics
-/// On any other value.
-fn laplace_from_env() -> bool {
-    match std::env::var("PROBLEM").as_deref() {
-        Err(_) | Ok("poisson") => false,
-        Ok("laplace") => true,
-        Ok(other) => panic!("PROBLEM must be poisson or laplace, got {other:?}"),
-    }
-}
-
 /// The sidecar of one split of `set`.
 ///
 /// # Panics
@@ -124,8 +112,8 @@ fn sidecar(set: Dataset3d, split: &str) -> SidecarRecord {
 fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig) {
     let padding = arg(1, "padding", PADDING);
     let n = arg(2, "n", DEFAULT_N);
-    let laplace = laplace_from_env();
-    let set = Dataset3d::lookup(laplace, n).unwrap_or_else(|e| panic!("{e}"));
+    let problem = common::env_var("PROBLEM").unwrap_or(Problem3d::Poisson);
+    let set = Dataset3d::lookup(problem, n).unwrap_or_else(|e| panic!("{e}"));
     let s = arg(3, "s", n - 1);
     let default_seed = TrainingConfig::new().seed;
     let seed = arg(4, "seed", default_seed);
@@ -156,8 +144,8 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     println!(
         "device: {device:?}, problem: {}, padding: {padding}, n: {n}, s: {s}, modes: {modes}³, \
          K: {}, seed: {seed}, epochs: {epochs}",
-        if laplace { "laplace" } else { "poisson" },
-        set.k()
+        problem.name(),
+        set.k
     );
 
     let (train_sidecar, test_sidecar) = (sidecar(set, "train"), sidecar(set, "test"));
@@ -173,7 +161,7 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     )
     .with_s(Some(s))
     .with_source(Some(DatasetSource::new(
-        set.k(),
+        set.k,
         TRANSFER_DEGREE,
         split("train", &train_sidecar),
         split("test", &test_sidecar),
@@ -191,7 +179,7 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     };
     let name = format!(
         "{}_fno_n{n}_s{s}_p{padding}{seed_tag}{}",
-        if laplace { "laplace3d" } else { "poisson3d" },
+        problem.prefix(),
         common::option_tags(&train_cfg)
     );
     let run = RunDir::create(&Path::new(env!("CARGO_MANIFEST_DIR")).join("runs"), &name)
@@ -221,10 +209,9 @@ fn main() {
     let (train_sidecar, test_sidecar) = (sidecar(set, "train"), sidecar(set, "test"));
 
     let load_start = Instant::now();
-    let loaded = if set.is_laplace() {
-        load_laplace_uniform_3d::<f32>(&train_path, &test_path, &dataset_cfg)
-    } else {
-        load_poisson_uniform_3d::<f32>(&train_path, &test_path, &dataset_cfg)
+    let loaded = match set.problem {
+        Problem3d::Poisson => load_poisson_uniform_3d::<f32>(&train_path, &test_path, &dataset_cfg),
+        Problem3d::Laplace => load_laplace_uniform_3d::<f32>(&train_path, &test_path, &dataset_cfg),
     };
     let (train_data, test_data, normalizers) =
         loaded.unwrap_or_else(|e| panic!("could not load the 3D data: {e}"));

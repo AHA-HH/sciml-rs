@@ -2,10 +2,13 @@
 //! F4): a train and a test split of every catalogued set, or of the n given on the command
 //! line, written to `datasets/poisson/`. Included as `#[path] mod`; not an example.
 
-use sciml_rs::neural_operators::data::catalogue::{PoissonDataset, SPLITS};
+use ndarray::Ix3;
+use sciml_rs::neural_operators::data::catalogue::{GENERATED_3D, GENERATED_LAPLACE_3D};
+use sciml_rs::neural_operators::data::catalogue::{PoissonDataset, Problem3d, SPLITS};
 use sciml_rs::neural_operators::pde::poisson::dataset::{
     SplitKind, SplitSpec, generate_split, write_split_files,
 };
+use sciml_rs::neural_operators::pde::poisson::laplace_dataset3d::Laplace3d;
 use sciml_rs::neural_operators::utils::backend::git_commit;
 use std::path::Path;
 
@@ -17,15 +20,24 @@ const TEST_SEED: u64 = 1_000_000;
 const N_TRAIN: usize = 1000;
 const N_TEST: usize = 200;
 
-/// Generates and writes the splits of kind `K` of every set in `catalogue` whose n is on the
-/// command line (all of them without arguments); `problem` names them in messages.
+/// Generates and writes the splits of `problem`'s sets whose n is on the command line (all
+/// of them without arguments).
 ///
 /// # Panics
 /// If an argument is not a number, no set has a given n, or a split fails its label check
 /// or cannot be written.
-pub fn generate<K: SplitKind, const LAPLACE: bool>(
+pub fn generate(problem: Problem3d) {
+    // the one place a split kind meets its catalogue
+    match problem {
+        Problem3d::Poisson => generate_sets::<Ix3, false>(&GENERATED_3D, problem),
+        Problem3d::Laplace => generate_sets::<Laplace3d, true>(&GENERATED_LAPLACE_3D, problem),
+    }
+}
+
+/// [`generate`] for the split kind `K` of the sets `catalogue`.
+fn generate_sets<K: SplitKind, const LAPLACE: bool>(
     catalogue: &[PoissonDataset<3, LAPLACE>],
-    problem: &str,
+    problem: Problem3d,
 ) {
     let only: Vec<usize> = std::env::args()
         .skip(1)
@@ -41,7 +53,8 @@ pub fn generate<K: SplitKind, const LAPLACE: bool>(
         .collect();
     assert!(
         !sets.is_empty(),
-        "no {problem} set with n in {only:?}; expected some of {:?}",
+        "no 3D {} set with n in {only:?}; expected some of {:?}",
+        problem.name(),
         catalogue.iter().map(|set| set.n).collect::<Vec<_>>()
     );
     let out = Path::new(env!("CARGO_MANIFEST_DIR"))
