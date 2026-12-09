@@ -34,7 +34,7 @@ use crate::CONVENTION_VERSION;
 use crate::neural_operators::chebyshev::{TRANSFER_DEGREE, Transfers, cc_rel_l2_error, nodes};
 use crate::neural_operators::data::catalogue::{PoissonDataset, PoissonSet};
 use crate::neural_operators::data::loaders::poisson::{
-    SidecarError2, SidecarLabelCheck, SidecarRecord,
+    PoissonField, SidecarError2, SidecarLabelCheck, SidecarRecord,
 };
 use crate::neural_operators::metrics::stats::ErrorStats;
 
@@ -107,27 +107,31 @@ pub trait PoissonDim {
     const RNG: &'static str;
     /// The names of the node fields in the `.npz`, one per axis, each holding the CGL nodes.
     const AXES: &'static [&'static str];
-    /// The `.npz` key of the input field: `"f"` (Poisson) or `"g"` (Laplace, D6).
-    const INPUT: &'static str;
+    /// The input field: [`PoissonField::F`] (Poisson) or [`PoissonField::G`] (Laplace, D6).
+    const INPUT: PoissonField;
     /// The label check's bound, enforced for n ≥ [`LABEL_CHECK_MIN_N`].
     const LABEL_CHECK_TOL: f64;
-    /// Whether the label is the exact solution (Laplace) rather than the solver's (Poisson).
-    const LABEL_IS_EXACT: bool;
 
     /// The GRF's truncation error ε_K.
     fn eps_k(k: usize) -> f64;
     /// The solver for n nodes per axis.
     fn solver(n: usize) -> Self::Solver;
-    /// The sample with this seed at truncation `k`, on the nodes `x` on every axis:
-    /// `[input, solved, exact]`, the input field, the solver's solution and the exact one.
-    fn sample(
-        solver: &Self::Solver,
-        seed: u64,
-        k: usize,
-        x: ArrayView1<f64>,
-    ) -> [Array<f64, Self::Dim>; 3];
+    /// The sample with this seed at truncation `k`, on the nodes `x` on every axis.
+    fn sample(solver: &Self::Solver, seed: u64, k: usize, x: ArrayView1<f64>) -> Sample<Self::Dim>;
     /// The catalogue's file stem of a split of n and K ([`PoissonDataset::stem`]).
     fn stem(n: usize, k: usize, split: &str) -> String;
+}
+
+/// One sample of a split ([`PoissonDim::sample`]), each field on the CGL grid.
+#[derive(Clone, Debug)]
+pub struct Sample<E: Dimension> {
+    /// The input field: the forcing f (Poisson) or D6's blend of g (Laplace).
+    pub input: Array<f64, E>,
+    /// The label: the solver's u (Poisson) or the exact u (Laplace).
+    pub label: Array<f64, E>,
+    /// The label check, ‖u_solved − u_exact‖ / ‖u_exact‖ in relative CC-L²
+    /// ([`cc_rel_l2_error`]).
+    pub check: f64,
 }
 
 impl PoissonDim for Ix2 {
@@ -136,9 +140,8 @@ impl PoissonDim for Ix2 {
     const ALPHA: f64 = ALPHA;
     const RNG: &'static str = RNG;
     const AXES: &'static [&'static str] = &["x", "y"];
-    const INPUT: &'static str = "f";
+    const INPUT: PoissonField = PoissonField::F;
     const LABEL_CHECK_TOL: f64 = LABEL_CHECK_TOL;
-    const LABEL_IS_EXACT: bool = false;
 
     fn eps_k(k: usize) -> f64 {
         eps_k(k)
@@ -146,17 +149,16 @@ impl PoissonDim for Ix2 {
     fn solver(n: usize) -> CollocationSolver {
         CollocationSolver::new(n, n)
     }
-    fn sample(
-        solver: &CollocationSolver,
-        seed: u64,
-        k: usize,
-        x: ArrayView1<f64>,
-    ) -> [Array<f64, Ix2>; 3] {
+    fn sample(solver: &CollocationSolver, seed: u64, k: usize, x: ArrayView1<f64>) -> Sample<Ix2> {
         let c = forcing_coeffs(draw_xi(seed).view(), k);
         let f = evaluate(c.view(), x, x);
         let u = solver.solve_full(f.view());
         let u_series = evaluate(solution_coeffs(c.view()).view(), x, x);
-        [f, u, u_series]
+        Sample {
+            check: cc_rel_l2_error(u.view(), u_series.view()),
+            input: f,
+            label: u,
+        }
     }
     fn stem(n: usize, k: usize, split: &str) -> String {
         PoissonSet { n, k }.stem(split)
@@ -177,7 +179,7 @@ pub struct PoissonSplit<D: PoissonDim> {
     /// under [`PoissonDim::INPUT`].
     pub f: Array<f64, <D::Dim as Dimension>::Larger>,
     /// The labels, shaped as `f`: the solver's solutions (A or A3, zero on the boundary) for
-    /// Poisson, the exact solution for Laplace ([`PoissonDim::LABEL_IS_EXACT`]).
+    /// Poisson, the exact solution for Laplace ([`Sample::label`]).
     pub u: Array<f64, <D::Dim as Dimension>::Larger>,
     /// The ascending CGL nodes, `[n]`, on every axis; [`write_split`] stores them once per
     /// axis, as `x`, `y` (and `z`).
@@ -277,6 +279,18 @@ pub(super) fn check_label<E: Dimension>(
         "label_check: every axis must have n nodes, got {:?}",
         u_a.shape()
     );
+    enforce(error, n, sample, seed, tolerance)
+}
+
+/// The rule of [`LABEL_CHECK_MIN_N`]: `error` (or NaN) above `tolerance` is an error for
+/// n ≥ that n. Returns `error`.
+fn enforce(
+    error: f64,
+    n: usize,
+    sample: usize,
+    seed: u64,
+    tolerance: f64,
+) -> Result<f64, LabelCheckError> {
     if n >= LABEL_CHECK_MIN_N && (error.is_nan() || error > tolerance) {
         return Err(LabelCheckError {
             sample,
@@ -307,8 +321,7 @@ pub fn generate(spec: &SplitSpec) -> Result<Split, LabelCheckError> {
 }
 
 /// [`generate`] of kind `D`, the one generator of 2D and 3D Poisson and 3D Laplace splits:
-/// the label is `D`'s ([`PoissonDim::LABEL_IS_EXACT`]), the check the solver's solution
-/// against the exact one at `D`'s bound.
+/// `D`'s [`Sample`]s, their checks enforced at `D`'s bound.
 ///
 /// # Errors
 /// [`LabelCheckError`] for the first sample whose label check fails, when
@@ -345,16 +358,10 @@ pub(super) fn generate_split<D: PoissonDim>(
             .base_seed
             .checked_add(i as u64)
             .expect("generate: base_seed + i overflows u64");
-        let [input, solved, exact] = D::sample(&solver, seed, k, x.view());
-        f_i.assign(&input);
-        u_i.assign(if D::LABEL_IS_EXACT { &exact } else { &solved });
-        label.push(check_label(
-            solved.view(),
-            exact.view(),
-            i,
-            seed,
-            D::LABEL_CHECK_TOL,
-        )?);
+        let sample = D::sample(&solver, seed, k, x.view());
+        f_i.assign(&sample.input);
+        u_i.assign(&sample.label);
+        label.push(enforce(sample.check, n, i, seed, D::LABEL_CHECK_TOL)?);
         let round_trip = transfers.to_cheb(transfers.to_uniform(u_i.view()).view());
         err2.push(cc_rel_l2_error(round_trip.view(), u_i.view()));
     }
@@ -413,8 +420,9 @@ pub(super) fn write_split_files<D: PoissonDim>(
     let json_path = dir.join(format!("{stem}.json"));
 
     let mut npz = NpzWriter::new(File::create(&npz_path)?);
-    for (field, array) in [(D::INPUT, &split.f), ("u", &split.u)] {
-        npz.add_array(field, array).map_err(io::Error::other)?;
+    for (field, array) in [(D::INPUT, &split.f), (PoissonField::U, &split.u)] {
+        npz.add_array(field.key(), array)
+            .map_err(io::Error::other)?;
     }
     // Every axis repeats x: the file format keeps each axis (design §5.1), and the loader
     // checks each against the CGL nodes.

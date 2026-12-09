@@ -16,17 +16,19 @@
 //! [`Laplace3dSet`]. Split, generator, label check and writer are the Poisson ones of
 //! [`dataset`](super::dataset), of kind [`Laplace3d`].
 
-use ndarray::{Array, ArrayView1, Ix3};
+use ndarray::{ArrayView1, Ix3};
 use std::io;
 use std::path::{Path, PathBuf};
 
 use super::collocation::CollocationSolver3d;
 use super::dataset::{
-    LabelCheckError, PoissonDim, PoissonSplit, SplitSpec, generate_split, write_split_files,
+    LabelCheckError, PoissonDim, PoissonSplit, Sample, SplitSpec, generate_split, write_split_files,
 };
 use super::grf::{ALPHA, eps_k};
 use super::laplace3d::{RNG, blend, draw_xi, extension, face_coeffs};
+use crate::neural_operators::chebyshev::cc_rel_l2_error;
 use crate::neural_operators::data::catalogue::Laplace3dSet;
+use crate::neural_operators::data::loaders::poisson::PoissonField;
 
 /// Bound on the Laplace label check, relative CC-L², enforced for n ≥ 65: A3 with the lifting
 /// is 9.7e-9 from the closed form at n = 65, K = 32 (`docs/laplace3d/results/cl5-1b.md`), at
@@ -43,9 +45,8 @@ impl PoissonDim for Laplace3d {
     const ALPHA: f64 = ALPHA;
     const RNG: &'static str = RNG;
     const AXES: &'static [&'static str] = &["x", "y", "z"];
-    const INPUT: &'static str = "g";
+    const INPUT: PoissonField = PoissonField::G;
     const LABEL_CHECK_TOL: f64 = LAPLACE_LABEL_CHECK_TOL;
-    const LABEL_IS_EXACT: bool = true;
 
     /// ε_K of g, each face a 2D draw.
     fn eps_k(k: usize) -> f64 {
@@ -59,10 +60,14 @@ impl PoissonDim for Laplace3d {
         seed: u64,
         k: usize,
         x: ArrayView1<f64>,
-    ) -> [Array<f64, Ix3>; 3] {
+    ) -> Sample<Ix3> {
         let u = extension(face_coeffs(draw_xi(seed).view(), k).view(), x, x, x);
         let lifted = solver.solve_laplace(u.view());
-        [blend(u.view(), x, x, x), lifted, u]
+        Sample {
+            input: blend(u.view(), x, x, x),
+            check: cc_rel_l2_error(lifted.view(), u.view()),
+            label: u,
+        }
     }
     fn stem(n: usize, k: usize, split: &str) -> String {
         Laplace3dSet { n, k }.stem(split)
@@ -113,7 +118,7 @@ pub fn write_laplace_split_3d(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::neural_operators::chebyshev::{cc_rel_l2_error, nodes};
+    use crate::neural_operators::chebyshev::nodes;
     use crate::neural_operators::data::loaders::base_dataset::DatasetConfig;
     use crate::neural_operators::data::loaders::poisson::{
         PoissonConfig, SidecarRecord, load_laplace_uniform_3d,

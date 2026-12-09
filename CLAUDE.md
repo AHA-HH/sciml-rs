@@ -323,8 +323,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   profile in a stable form) and `eps_k_u` with `T_INF` (ε_K of u; ε_K of g is `grf::eps_k`);
   since CL5.1c `blend`, D6's input (the faces' data blended linearly along their normals).
 - `pde/poisson/laplace_dataset3d` (3D laplace3d CL5.1c): `Laplace3d`, the third kind of the
-  one generic split (`dataset::PoissonDim`: `type Dim`, `sample` → input, solved, exact;
-  `INPUT`, `LABEL_CHECK_TOL`, `LABEL_IS_EXACT`), `LaplaceSplit3d`, `generate_laplace_3d`,
+  one generic split (`dataset::PoissonDim`: `type Dim`, `sample` → a `Sample` (input,
+  label, check), `INPUT` a `PoissonField`, `LABEL_CHECK_TOL`), `LaplaceSplit3d`, `generate_laplace_3d`,
   `write_laplace_split_3d`: `g` (the blend) and `u` (the closed form, the author's answer to
   CL5.1b Q1), the label check A3's `solve_laplace` against it at `LAPLACE_LABEL_CHECK_TOL`
   (1e-7) from n = 65; named by `catalogue::Laplace3dSet` (`laplace3d_n{n}_K{K}_{split}`,

@@ -58,13 +58,14 @@ CL5.1e.
 ### Depends on Q1 (path 1, the author's answer of 2026-12-09)
 - The one generic split gains a third kind (as built): `dataset::PoissonDim` is no longer
   implemented on the dimension itself but has `type Dim` (`Ix2`, `Ix3`), one `sample`
-  method (`[input, solved, exact]` of a seed, replacing `forcing_coeffs`, `evaluate`,
-  `solution_coeffs`, `solve`, with the same operations in the same order for Poisson), and
-  `INPUT` (`"f"`, `"g"`), `LABEL_CHECK_TOL` and `LABEL_IS_EXACT`. `check_label` takes the
+  method (a `Sample` of a seed: input, label, and the check ‖u_solved − u_exact‖ /
+  ‖u_exact‖; it replaces `forcing_coeffs`, `evaluate`, `solution_coeffs`, `solve`, with the
+  same operations in the same order for Poisson), `INPUT` (a `PoissonField`, `F` or `G`) and
+  `LABEL_CHECK_TOL` (code-quality review F1, F2). `check_label` takes the
   bound; `LabelCheckError` gains `tolerance`, which its message prints (Poisson's message
   unchanged). `pde/poisson/laplace_dataset3d.rs` (`datagen`): `Laplace3d` (input
   `blend(u)`, solved `solve_laplace(u)`, exact `u = extension(face_coeffs(draw_xi(seed), K))`,
-  label the exact one), `LaplaceSplit3d`, `generate_laplace_3d`, `write_laplace_split_3d`,
+  label the exact one, check the lifting against it), `LaplaceSplit3d`, `generate_laplace_3d`, `write_laplace_split_3d`,
   `LAPLACE_LABEL_CHECK_TOL` = 1e-7. The frozen D2 oracle `label_check_frozen` in
   `dataset.rs`'s tests gains the one line `tolerance: LABEL_CHECK_TOL` its struct literal
   needs to compile; its logic is unedited.

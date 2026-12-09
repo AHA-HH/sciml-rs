@@ -398,18 +398,18 @@ mod fixtures {
         write_npz3_as(dir, name, PoissonField::F, f, axes)
     }
 
-    /// [`write_npz3`] with the input under `input`'s key, u = −2 · input.
+    /// [`write_npz3`] with the input `values` under `input`'s key, u = −2 · values.
     fn write_npz3_as(
         dir: &Path,
         name: &str,
         input: PoissonField,
-        f: &ArrayD<f64>,
+        values: &ArrayD<f64>,
         axes: &[(&str, &Array1<f64>)],
     ) -> PathBuf {
         let path = dir.join(name);
         let mut npz = NpzWriter::new(File::create(&path).unwrap());
-        npz.add_array(input.key(), f).unwrap();
-        npz.add_array("u", &(f * -2.0)).unwrap();
+        npz.add_array(input.key(), values).unwrap();
+        npz.add_array("u", &(values * -2.0)).unwrap();
         for (key, x) in axes {
             npz.add_array(*key, *x).unwrap();
         }

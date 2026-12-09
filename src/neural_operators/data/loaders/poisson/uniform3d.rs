@@ -222,12 +222,19 @@ mod tests {
 
         // Each loader refuses the other's files: the input field is missing.
         let config = cfg(N_TRAIN, N_TEST);
-        for err in [
-            load_laplace_uniform_3d::<f64>(&train_p, &test_p, &config).err(),
-            load_poisson_uniform_3d::<f64>(&train_path, &test_path, &config).err(),
+        for (err, missing) in [
+            (
+                load_laplace_uniform_3d::<f64>(&train_p, &test_p, &config).err(),
+                "g",
+            ),
+            (
+                load_poisson_uniform_3d::<f64>(&train_path, &test_path, &config).err(),
+                "f",
+            ),
         ] {
             assert!(
-                matches!(err, Some(LoadError::Reader(ReaderError::FieldNotFound(_)))),
+                matches!(&err, Some(LoadError::Reader(ReaderError::FieldNotFound(msg)))
+                    if msg.starts_with(&format!("field '{missing}' not found"))),
                 "{err:?}"
             );
         }

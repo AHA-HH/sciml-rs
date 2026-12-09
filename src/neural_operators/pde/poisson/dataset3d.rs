@@ -21,17 +21,19 @@
 //! [`LABEL_CHECK_MIN_N`]: super::dataset::LABEL_CHECK_MIN_N
 //! [`LABEL_CHECK_TOL`]: super::dataset::LABEL_CHECK_TOL
 
-use ndarray::{Array, ArrayView1, ArrayView3, Ix3};
+use ndarray::{ArrayView1, ArrayView3, Ix3};
 use std::io;
 use std::path::{Path, PathBuf};
 
 use super::collocation::CollocationSolver3d;
 use super::dataset::{
-    LABEL_CHECK_TOL, LabelCheckError, PoissonDim, PoissonSplit, SplitSpec, check_label,
+    LABEL_CHECK_TOL, LabelCheckError, PoissonDim, PoissonSplit, Sample, SplitSpec, check_label,
     generate_split, write_split_files,
 };
 use super::grf3d::{ALPHA, RNG, draw_xi, eps_k, evaluate, forcing_coeffs, solution_coeffs};
+use crate::neural_operators::chebyshev::cc_rel_l2_error;
 use crate::neural_operators::data::catalogue::Poisson3dSet;
+use crate::neural_operators::data::loaders::poisson::PoissonField;
 
 impl PoissonDim for Ix3 {
     type Dim = Ix3;
@@ -39,9 +41,8 @@ impl PoissonDim for Ix3 {
     const ALPHA: f64 = ALPHA;
     const RNG: &'static str = RNG;
     const AXES: &'static [&'static str] = &["x", "y", "z"];
-    const INPUT: &'static str = "f";
+    const INPUT: PoissonField = PoissonField::F;
     const LABEL_CHECK_TOL: f64 = LABEL_CHECK_TOL;
-    const LABEL_IS_EXACT: bool = false;
 
     fn eps_k(k: usize) -> f64 {
         eps_k(k)
@@ -54,12 +55,16 @@ impl PoissonDim for Ix3 {
         seed: u64,
         k: usize,
         x: ArrayView1<f64>,
-    ) -> [Array<f64, Ix3>; 3] {
+    ) -> Sample<Ix3> {
         let c = forcing_coeffs(draw_xi(seed).view(), k);
         let f = evaluate(c.view(), x, x, x);
         let u = solver.solve_full(f.view());
         let u_series = evaluate(solution_coeffs(c.view()).view(), x, x, x);
-        [f, u, u_series]
+        Sample {
+            check: cc_rel_l2_error(u.view(), u_series.view()),
+            input: f,
+            label: u,
+        }
     }
     fn stem(n: usize, k: usize, split: &str) -> String {
         Poisson3dSet { n, k }.stem(split)
