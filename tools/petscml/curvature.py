@@ -9,7 +9,7 @@ PETScML's (`flax.py`'s `_minibatch_hessian_mult_gn` and `_full`):
 
 - file mode, any CPU or GPU, no PETSc: Burgers at a point, the driver's draw
   (`init:<seed>[:<init>[:<fc2 scale>]]`) or saved parameters (`<file>.npz`, CP1.2's
-  `ref-epoch<K>.npz`), with the products written in JAX (`jax_products`);
+  `ref-epoch<K>.npz`, read by `bf.load_params`), with the products written in JAX (`jax_products`);
 
       python curvature.py --data <burgers_data_R10.mat> --out <file.jsonl> \\
           --points init:42 init:42:he
@@ -226,7 +226,7 @@ def parse_point(spec):
     """`init:<seed>[:<init>[:<fc2 scale>]]` (the driver's draw) or `<file>.npz`;
     `ValueError` otherwise."""
     if spec.endswith('.npz'):
-        return Point(spec, lambda: load_npz(spec, bf.init_params(0)))
+        return Point(spec, lambda: bf.load_params(spec, bf.init_params(0)))
     head, *rest = spec.split(':')
     if head != 'init' or not 1 <= len(rest) <= 3:
         raise ValueError(f'not init:<seed>[:<init>[:<fc2 scale>]] or <file>.npz: {spec!r}')
@@ -239,20 +239,6 @@ def parse_point(spec):
     except argparse.ArgumentTypeError as e:
         raise ValueError(f'{spec!r}: fc2 scale {e}') from None
     return Point(spec, lambda: bf.init_params(seed, init, scale))
-
-
-def load_npz(path, like):
-    """Parameters saved as CP1.2's `save_params` (#245) does, in `like`'s tree; `ValueError`
-    unless the names and shapes are `like`'s.
-    shortcut: #245's `load_params` written again; call `bf.load_params` once #245 merges."""
-    with np.load(path, allow_pickle=False) as f:
-        saved = {n: f[n] for n in f.files}
-    want = bf.flat_params(like)
-    if {n: a.shape for n, a in saved.items()} != {n: np.shape(p) for n, p in want}:
-        raise ValueError(f'{path}: not the parameters of this model')
-    return jax.tree_util.tree_unflatten(
-        jax.tree_util.tree_structure(like), [jnp.asarray(saved[n]) for n, _ in want]
-    )
 
 
 # --- The runs -----------------------------------------------------------------------------------

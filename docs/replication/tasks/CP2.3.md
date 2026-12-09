@@ -140,7 +140,7 @@ known agreement (the measurement does not perturb the run).
   and measures in file mode (`--save-steps`).
 
 ## Follow-ups (after #245 merges, on this branch, the code-quality review's F1 and F2)
-`load_npz` becomes `bf.load_params`; `burgers_fno.py` gains `start_petscml(seed, extra_args)`
+`load_npz` becomes `bf.load_params` (done 2026-12-09, after #245 merged); `burgers_fno.py` gains `start_petscml(seed, extra_args)`
 (the PETScML start-up `main` and solver mode both need), a module-level `evaluator`, a
 `model` field on `Run` (in place of `dm._petscml_f`) and explicit `solver, steps, sets`
 parameters for `build_second_order` (in place of solver mode's `args.set = []`). These touch

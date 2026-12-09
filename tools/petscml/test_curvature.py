@@ -165,18 +165,6 @@ def test_point_spec_parses(tmp_path):
             cv.parse_point(bad)
 
 
-def test_npz_round_trip(tmp_path):
-    params = bf.init_params(42)
-    f = tmp_path / 'p.npz'
-    # #245's save_params format: every leaf under its flat_params name, f64
-    np.savez(f, **{n: np.asarray(p, np.float64) for n, p in bf.flat_params(params)})
-    back = cv.load_npz(f, bf.init_params(0))
-    assert bf.params_sha256(back) == bf.params_sha256(params)
-    np.savez(f, **{'fc0/kernel': np.zeros((3, 3))})
-    with pytest.raises(ValueError):
-        cv.load_npz(f, params)
-
-
 def test_check_against_the_reference():
     model, params, x, y = tiny_problem()
     prods = cv.jax_products(model.apply, params, x, y)
