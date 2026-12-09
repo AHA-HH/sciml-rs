@@ -30,8 +30,11 @@ for K ≤ (n − 1)/4, 3.2e-8 at n = 65 and the production K = 32; 2026-12-03, `
 CL5.1c (the Laplace splits on the one generic split, D6's blend input as `g`, closed-form
 labels checked against A3's lifting at 1e-7 from n = 65, `laplace3d_*` names, the Laplace
 loader; CONVENTIONS version 4 signed off 2026-12-09; n = 33 and 65 written on the Mac, label
-check max 1.6e-8 at n = 65; 2026-12-09, `results/cl5-1c.md`). Next: CL5.1d (the n = 65 files
-copied to the VM for CL5.1e).
+check max 1.6e-8 at n = 65; 2026-12-09, `results/cl5-1c.md`). CL5.1d (`PROBLEM=laplace
+train_poisson3d`, `predict_poisson3d` by the run's files; `laplace_errors_nd`, error 5
+relative to g on ∂Ω; a 2-epoch n = 33 Mac run evaluated, test L² 0.40, error 5 RMS 0.20;
+2026-12-09, `results/cl5-1d.md`). Next: CL5.1e (the n = 65 baseline on the VM; the n = 65
+files copied there).
 
 ## How to read this file
 
@@ -295,7 +298,8 @@ CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning 
   Poisson's check (CC-L² ≤ 1e-8 from n = 65). The author, 2026-12-09: the closed form as
   the labels, A3's lifting as the check at 1e-7 relative CC-L² from n = 65. *Needs:* CL5.1b,
   CL3.6, D6.
-- [ ] **CL5.1d Laplace training and prediction.** The Laplace errors with the ‖g‖ boundary
+- [x] **CL5.1d Laplace training and prediction.** (2026-12-09, plan `tasks/CL5.1d.md`,
+  run `results/cl5-1d.md`) The Laplace errors with the ‖g‖ boundary
   norm, reusing `train_poisson3d` / `predict_poisson3d`'s bodies (after CL4.3) rather than
   copying them. *Done when:* a short n = 33 run on the Mac is evaluated. *Needs:* CL5.1c,
   CL4.3. With it (CL4.3 review G3): `evaluate_core`'s `error1` and `plot_run_dir` as one
@@ -303,6 +307,10 @@ CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning 
   (CL5.1c review F3, F4): `dataset::PoissonDim` renamed `SplitKind` and `PoissonSplit::f`
   `input` (the frozen 2D oracle's destructuring follows the field's name, no logic edited);
   `generate_poisson3d` and `generate_laplace3d` on one shared driver, as
-  `examples/train/common.rs`. `laplace_set_3d(n)` (as `set_3d`) when the examples need it.
+  `examples/train/common.rs`. `laplace_set_3d(n)` (as `set_3d`) when the examples need it
+  (they did not: `catalogue::Dataset3d::lookup(Problem3d, n)`). Follow-ups: resuming a run
+  whose epochs are all done panics on saving the weights again (`train_poisson3d` on `main`
+  too); CONVENTIONS §12's Verification names the Laplace boundary test
+  (`laplace_boundary_offset_is_measured`) at its next edit; CL4.3 G2 still open.
 - [ ] **CL5.1e Laplace baseline.** n = 65, s = 32, seeds 42–44, on the VM. *Done when:* the
   results table with errors 2–5. *Needs:* CL5.1d, D8. *Machines:* the VM.
