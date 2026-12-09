@@ -31,7 +31,8 @@ use crate::neural_operators::data::catalogue::Laplace3dSet;
 use crate::neural_operators::data::loaders::poisson::PoissonField;
 
 /// Bound on the Laplace label check, relative CC-L², enforced for n ≥ 65: A3 with the lifting
-/// is 9.7e-9 from the closed form at n = 65, K = 32 (`docs/laplace3d/results/cl5-1b.md`), at
+/// is 9.7e-9 from the closed form at n = 65, K = 32, seed 3 (`docs/laplace3d/results/cl5-1b.md`;
+/// 9.4e-9 at seed 0, `cl5-1c.md`), at
 /// the edge of Poisson's 1e-8, so the Laplace bound is 1e-7 (the author, 2026-12-09).
 pub const LAPLACE_LABEL_CHECK_TOL: f64 = 1e-7;
 
@@ -121,7 +122,7 @@ mod tests {
     use crate::neural_operators::chebyshev::nodes;
     use crate::neural_operators::data::loaders::base_dataset::DatasetConfig;
     use crate::neural_operators::data::loaders::poisson::{
-        PoissonConfig, SidecarRecord, load_laplace_uniform_3d,
+        PoissonConfig, SidecarRecord, load_laplace_uniform_3d, load_poisson_cheb_field_3d,
     };
     use crate::neural_operators::pde::poisson::dataset::{LABEL_CHECK_MIN_N, check_label};
     use crate::neural_operators::pde::poisson::grf::{K_MAX, TAU};
@@ -201,6 +202,11 @@ mod tests {
         assert_eq!(sidecar.eps_k, eps_k(4));
         assert_eq!(sidecar.label_check.tolerance, LAPLACE_LABEL_CHECK_TOL);
         assert_eq!(sidecar.label_check.max, train.label_check.max);
+
+        // The stored fields, read back raw on the CGL grid.
+        let raw = |field| load_poisson_cheb_field_3d(&train_path, field, 9, 3).unwrap();
+        assert_eq!(raw(PoissonField::G), train.f);
+        assert_eq!(raw(PoissonField::U), train.u);
 
         // The loader's targets: the generated u through T_cu, in physical units.
         let config = PoissonConfig::new(

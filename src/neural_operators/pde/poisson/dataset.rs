@@ -217,7 +217,7 @@ pub struct LabelCheckError {
     pub seed: u64,
     /// CGL nodes per axis.
     pub n: usize,
-    /// The relative CC-L² discrepancy ‖u_A − u_series‖ / ‖u_series‖.
+    /// The relative CC-L² discrepancy ‖u_solved − u_exact‖ / ‖u_exact‖ ([`Sample::check`]).
     pub error: f64,
     /// The bound it exceeded.
     pub tolerance: f64,

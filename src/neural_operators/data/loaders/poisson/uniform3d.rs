@@ -214,6 +214,8 @@ mod tests {
             assert_eq!(test.targets(), test_q.targets(), "s = {s}");
             assert_eq!(norms.x.mean(), norms_q.x.mean());
             assert_eq!(norms.x.std(), norms_q.x.std());
+            assert_eq!(norms.y.mean(), norms_q.y.mean());
+            assert_eq!(norms.y.std(), norms_q.y.std());
 
             let alone = load_laplace_uniform_test_3d::<f64>(&test_path, &config, &norms).unwrap();
             assert_eq!(alone.inputs(), test.inputs());
