@@ -1,6 +1,6 @@
 # Neural operator library roadmap
 
-The tasks of `docs/design/neural-operator-library.md` (draft 0.1), Section 10, in the order
+The tasks of `docs/design/neural-operator-library.md` (draft 0.2), Section 10, in the order
 they are taken. The proposal is the full record: where a task's *Done when* and the
 proposal differ, the proposal wins. Progress is logged in `docs/operators/progress.md`;
 each task's plan is `docs/operators/tasks/<ID>.md`, written when it starts; each
@@ -63,7 +63,10 @@ CM1.8b done 2026-12-08 (the
 CM1.7g done 2026-12-08 (`fno_block_precision`: `BlockPrecision` on the spectral layer,
 2.0.0's cuda `half` and `mixed`, layer ≤ 9.6e-4 within 2e-3, FNO ≤ 5.7e-5 within 2e-4 (tightened
 2026-12-08); FNO outputs
-unchanged bit for bit). Next CM1.7h (`Trainer(mixed_precision=True)`, a VM timing).
+unchanged bit for bit). Next CM1.7h (`Trainer(mixed_precision=True)`, a VM timing). M0's
+gate closed 2026-12-09 (`gates/M0.md`; the author's answers to its four questions: proposal
+draft 0.2, CM0.8 and the optional CM0.9 added, M0's F5, F10 and F3/F11 to the M1 gate's
+tidy).
 
 ## How to read this file
 
@@ -104,8 +107,16 @@ The proposal's Section 12. Recorded when the author takes them:
 
 ## M0: Foundations
 
-**Gate:** the stack is model-agnostic with the FNO unchanged; a fixture round trip works;
-the feature matrix is verified.
+**Gate (closed 2026-12-09):** the stack is model-agnostic with the FNO unchanged; a fixture
+round trip works; the feature matrix is verified. Report `docs/operators/gates/M0.md`.
+Signed off by the author 2026-12-09, all four recommendations accepted: Q1 the "not planned"
+rows (`mpu`, `web_utils`, the W&B helpers, `partialclass`) stay so; Q2 (a) datasets with
+the first operator that needs each, (b) the base transforms not planned, (c) `spectrum_2d`
+and the rank utilities not planned; Q3 the four corrections applied as proposal draft 0.2
+with an Appendix A line; Q4 CM0.8 "Connect the registry to the stack" (F2, F4, F1), placed
+before the first task that adds a second model kind (CM2.1b if TFNO gets its own kind, else
+CM2.2), F5, F10 and F3/F11 into the M1 gate's tidy, F7 and F8 as one optional test-only
+task (CM0.9).
 
 - [x] **CM0.1 Feature matrix at 2.0.0.** Fill `feature-matrix.md` from the tag's source
   (every public model, layer, loss, training feature and dataset, with its options and
@@ -492,6 +503,25 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
 ## M2: New building blocks
 
 The order of M2 and M3 is set at the M1 gate (D6).
+
+- [ ] **CM0.8 Connect the registry to the stack.** The M0 gate's code-quality review
+  (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M0-gate.md`, local): CM0.3's
+  generic stack and CM0.4's registry never meet. (F2) one public generic reader,
+  `RunDir::model_config::<C>()`, the FNO-only reader retired, the kind check written once
+  (`registry.rs`), and resume (`examples/train/common.rs`) generic over the operator; (F4)
+  `OperatorConfig` moved into `models/operator.rs`, so the two modules no longer import each
+  other; (F1) `Model<R>` either implements `Operator`, after a spike shows the saved weights'
+  paths unchanged, or is removed until the second kind brings it back. *Done when:* the CM0.3
+  bit-identity check passes against `main`; old run directories load unchanged. *Needs:* M0.
+  Runs before the first task that adds a second model kind (CM2.1b if TFNO gets its own kind,
+  else CM2.2), the author's placement of 2026-12-09.
+- [ ] **CM0.9 (optional) Parity test tooling.** The M0 gate's review: (F7) the helpers
+  shared by `#[path]` includes (`tests/parity_common/` and its siblings, 32
+  `#[allow(dead_code)]` over 14 test files) moved into a dev-only test-support crate; (F8)
+  one fixture writer, `tools/parity/fixtures.py`, for `generate.py` and the other
+  generators (which import helpers from `generate_losses.py` today), writing and `--check`
+  separated (CM0.2's F1). *Done when:* the parity tests pass unedited in substance and
+  `--check` regenerates every fixture bit for bit. *Needs:* M0. Test code and Python only.
 
 - [ ] **CM2.1 TFNO.** Tucker, CP and tensor-train factorised spectral weights, factorised
   and reconstructed contractions, with gradient parity. *Needs:* M1. As the second
