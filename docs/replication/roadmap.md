@@ -47,7 +47,9 @@ beside the step; no output change). CP2.5 done 2026-12-08 (`--fc2-scale`; 16 run
 weakened). CP4.3 done 2026-12-08 (CP4.1 waived for the Rust code: the
 Navier–Stokes loader, `fourier_3d.py` as `FNO<5>`, 6,558,377 parameters, its four unused
 batch norms signed off; `train_navier_stokes`, a 5-epoch smoke on Flex, Metal's watchdog
-killed it; the N5000 file's MAT format left to CP4.1). Next: CP1.2.
+killed it; the N5000 file's MAT format left to CP4.1). CP1.2 done 2026-12-09 (the hybrid of Fig. 2: best metric
+within a factor 2 or better at every (solver, k); the short warm start's gain for LS-GN and
+LS-H reproduced, the long one's loss not; D3's verdict signed off). Next: CP2.3.
 
 ## How to read this file
 
@@ -126,7 +128,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D0 | This proposal as the plan of record | draft 0.1 | – | every task | signed off 2026-12-03: as recommended |
 | D1 | Objective name and IDs | "replication", P0–P4, `CP<m>.<n>`, `docs/replication/` | – | every task | signed off 2026-12-03: as recommended |
 | D2 | Their environment | their latest commit; newest JAX and PETSc that install on the VM's aarch64 with CUDA, locked; CPU for Burgers if the GPU stack fails | – | CP0.1 | signed off 2026-12-03: as recommended |
-| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP1.4, CP4.2 | signed off 2026-12-03: as recommended. Amended 2026-12-04 (the author): D3's acceptance also covers LS with the exact Hessian (LS-H, Fig. 1's cyan curve; CP1.4); TR with the exact Hessian is not added. Verdicts (the author): REF, TR-GN, LS-GN 2026-12-04, L-BFGS (rerun) and LS-H 2026-12-07, each "accuracy reproduced; plateau not reproduced from our initialisation" (REF: met) |
+| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP1.4, CP4.2 | signed off 2026-12-03: as recommended. Amended 2026-12-04 (the author): D3's acceptance also covers LS with the exact Hessian (LS-H, Fig. 1's cyan curve; CP1.4); TR with the exact Hessian is not added. Verdicts (the author): REF, TR-GN, LS-GN 2026-12-04, L-BFGS (rerun) and LS-H 2026-12-07, each "accuracy reproduced; plateau not reproduced from our initialisation" (REF: met); the hybrid (CP1.2) 2026-12-09, "accuracy reproduced at every (solver, k); plateau not applicable at k ≥ 1; the short warm start's gain reproduced (LS-GN, LS-H), the long one's loss not (k = 80 hurts only LS-GN, by 20 %)" |
 | D4 | Seeds | P1 one shared initialisation; P2's ablations at that seed; the published setting at seeds 42–44 | – | CP1.1, CP2.1 | signed off 2026-12-03: as recommended |
 | D5 | Plateau thresholds and run caps | from the first step with test metric ≤ 1.1 to the first below 0.5; each run capped where its curve ends in their figure, or 24 h | – | CP0.3, CP1.1 | signed off 2026-12-03: as recommended |
 | D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended. P0's gate, 2026-12-07 (the author): the email not sent yet, no reply; it also reports PETScML's packaging bug (CP0.1's subpackages without `__init__.py`), from the author's account. Deferred 2026-12-08 (the author): "D6 deferred: the email is not sent until CP2.1 and CP2.5 report. We have the model (Li et al.'s FNO; counts 549,569 and 6,558,537 match), Haiku's initialisation and pasc.py's settings unchanged; their unpublished driver is asked for only if neither CP2.1's seeds nor CP2.5's zero-output start shows the stall. Found 2026-12-08: no FNO driver in any commit of gitlab.com/stefanozampini/petscml (main or develop); develop fixes the packaging and petsc4py 3.26 issues; the paper predates the first public commit (80717a49, 2024-05-30)." |
@@ -241,12 +243,27 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
   (the VM runs, GPU 1): no plateau from `he` for TR-GN, LS-GN or L-BFGS (D5: 1, 1, 3 steps);
   H6 not supported by this draw; H7 not tested (the outputs shrink to the target's scale,
   never near zero).
-- [ ] **CP1.2 The hybrid.** REF for k epochs, then TR-GN, LS-GN and L-BFGS from REF's
-  weights, at the k values of Fig. 2 (read from the figure in the task's plan). Also the
-  first test of H7: a plateau that disappears after a few REF epochs points to the
-  zero-output saddle. *Done when:* `docs/replication/results/CP1.2.md`: best test metric
-  and plateau per (solver, k) against Fig. 2. *Needs:* CP1.1, CP1.3 (the hybrid needs a
-  plateau to avoid; the author, 2026-12-04). *Machines:* the VM.
+- [x] **CP1.2 The hybrid.** REF for k epochs, then TR-GN, LS-GN and L-BFGS from REF's
+  weights, at the k values of Fig. 2 (read from the figure in the task's plan); LS-H added
+  (Fig. 2's LS panel; the author, 2026-12-09). H7 cannot be tested by the hybrid from our
+  starts (no plateau at k = 0); it runs as Fig. 2's replication and CP2.3's input (the
+  author, 2026-12-09). *Done when:* `docs/replication/results/CP1.2.md`: best test metric
+  and plateau per (solver, k) against Fig. 2. *Needs:* CP1.1, CP1.3 (the clause "the hybrid needs a plateau to avoid", the author's of
+  2026-12-04, dropped by the author 2026-12-09). *Machines:* the VM. Mac part done 2026-12-09 (plan
+  `docs/replication/tasks/CP1.2.md`): Fig. 2 read, k ∈ {0, 1, 10, 20, 80} (k = 0 is CP1.1's,
+  the L-BFGS rerun's and CP1.4's run); `burgers_fno.py --save-epochs` (REF writes
+  `ref-epoch<K>.npz`) and `--start` (a full-batch solver from such a file), the queue
+  `vm_cp1_2.sh`. Its role since CP2.1, CP2.2 and CP2.5 (no plateau from any start of ours):
+  Fig. 2's replication (does a short REF warm start help, a long one hurt) and CP2.3's input;
+  the hybrid cannot test H7 here, as there is no plateau at k = 0 to remove (signed off by
+  the author 2026-12-09, with LS-H added). Done 2026-12-09: `docs/replication/results/CP1.2.md`
+  (one REF of 80 epochs, 16 hybrid runs at k = 1, 10, 20, 80, all at their caps): best test
+  metric within a factor 2 of Fig. 2 at 15 of 20 (solver, k), the other 5 better by more
+  than 2, none worse; no plateau at k ≥ 1 (theirs neither); k = 1 helps LS-GN (0.81 of
+  k = 0) and LS-H (0.54) as in Fig. 2; k = 80 does not hurt as in Fig. 2 (only LS-GN, 1.20).
+  D3's verdict for the hybrid signed off 2026-12-09 (the author): accuracy reproduced at
+  every (solver, k); plateau not applicable at k ≥ 1; the short warm start's gain reproduced
+  (LS-GN, LS-H), the long one's loss not (k = 80 hurts only LS-GN, by 20 %).
 - [x] **CP1.4 LS with the exact Hessian (LS-H; added on CP1.1's PR, the author,
   2026-12-04).** Fig. 1's cyan curve, the one with the long plateau (about 40–50 epochs).
   A driver option in `tools/petscml/burgers_fno.py` for PETScML's exact-Hessian line

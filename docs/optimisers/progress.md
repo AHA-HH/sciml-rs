@@ -566,3 +566,81 @@ template:
   it passed alone three times and in the rerun. Cause not checked. Passed to this objective
   by the author's sign-off of replication's P0 gate (D10, Q3, 2026-12-07), for the next
   task that touches `training/lbfgs`.
+
+## 2026-12-09: O0 gate
+- Done: gate report `docs/optimisers/gates/O0.md`, from existing results (no new runs):
+  every condition met (CO0.1's five-seed reference arms, B = 2,952 s and E = 915, D1, CO0.2's
+  step profile). Thermo-nuclear review of O0's PRs: BLOCKED on duplication in the two
+  profiling examples (B1–B3) and four findings (F1–F4); report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O0-gate.md` (git-ignored).
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: signed off by the author 2026-12-09, all four as recommended: Q1 gate closed,
+  D1 (cap 150) confirmed; Q2 the proposal's three corrections (O4 at about 69 GPU-h with
+  D13, Adam about 17 passes per second, same-seed GN runs on cuda independent draws), draft
+  0.2 with an Appendix A line; Q3 no fix for Burn 0.23's Adam slowdown before O4, revisit
+  after O4, an upstream report only at the author's go; Q4 the profilers frozen as CO0.2's
+  and CO0.3's tools, CO0.6 added, no `build.rs` stamp, the run-script advice as advice.
+- Review: thermo-nuclear BLOCKED → questions for sign-off (no code in a gate PR).
+- Adam and Gauss–Newton: not touched.
+- Follow-ups: CO0.6.
+
+## 2026-12-09: O1 gate
+- Done: gate report `docs/optimisers/gates/O1.md`, from existing results (no new runs):
+  met on Burgers (D10 reproduced, A1 1.05e-3; the 2 × 2 at both budgets, G1 and C1 not at
+  6T; the weight decay none of PETScML's 4.9–5.0× gap), not on Darcy (CO1.4 not run).
+  Thermo-nuclear review of O1's PRs: BLOCKED on the run lifecycle copied in the five
+  training examples (B1) and the optimiser decided in each place (B2), and findings F1–F9;
+  report `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O1-gate.md`
+  (git-ignored).
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: signed off by the author 2026-12-09, all five as recommended: Q1 O1 closed,
+  CO1.4 outside the gate (runs when the VM is free, stage 0 first); Q2 the verdict "the gap
+  is the optimiser's, about 5×, not an order of magnitude", in §3.1; Q3 the four
+  corrections, draft 0.2 with an Appendix A line; Q4 D14 at equal time, seeds 42–46,
+  weight decay 0 only; Q5 CO1.7 after CO0.6, an optimiser tag on new run names, CO1.8 with
+  the ignored settings cleared, not asserted, AdamW's step schedule kept, the duplicate
+  activation enums (F7) passed to the library objective.
+- Review: thermo-nuclear BLOCKED → questions for sign-off (no code in a gate PR).
+- Adam and Gauss–Newton: not touched.
+- Follow-ups: CO1.4, CO1.7, CO1.8; F7 for the library objective's next tidy.
+
+## 2026-12-09: O2 gate
+- Done: gate report `docs/optimisers/gates/O2.md`, from existing results (no new runs):
+  every condition met (CO2.1's arm trains, resumes bit for bit and counts its passes; CO2.2's
+  pilot and D5). Thermo-nuclear review of O2's PRs: BLOCKED on three findings deferred since
+  CO2.1 (two `Option`s for the second-order arm, the `run_loop` pass-through, the copied
+  metrics forward); the flaky strong-Wolfe test read as CO2.3's cause; report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O2-gate.md` (git-ignored).
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: signed off by the author 2026-12-09, all four as recommended: Q1 O2 closed; Q2
+  the proposal's three corrections (§7's L-BFGS line, R1, R2), draft 0.2 with an Appendix A
+  line; Q3 CO2.4, first among the `training/` tidies; Q4 CO2.5 after CO2.4, CO4.1 sets
+  `LBFGS_HISTORY=10` and `LBFGS_MAX_EVAL=25` explicitly, `RunDir::curve` refusing L-BFGS
+  runs passed to the replication objective, the run script's double read as advice.
+- Review: thermo-nuclear BLOCKED → questions for sign-off (no code in a gate PR).
+- Adam and Gauss–Newton: not touched.
+- Follow-ups: CO2.4, CO2.5; for the replication objective, `RunDir::curve` and L-BFGS runs.
+
+## 2026-12-09: O3 gate
+- Done: gate report `docs/optimisers/gates/O3.md`, from existing results (no new runs):
+  every condition met (CO3.2's SOAP passes §9's tests; CO3.3's arm trains the FNO and
+  resumes bit for bit; its pilot and D6). Thermo-nuclear review of O3's PRs: APPROVE with
+  findings, no blockers (no SOAP bit-identity case; `log_first_refresh` removable; the
+  mode-product kernel twice, in soap and galore; stale text; the spike's dead fingerprint);
+  report `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O3-gate.md`
+  (git-ignored).
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: signed off by the author 2026-12-09, all three as recommended: Q1 O3 closed; Q2
+  the proposal's three corrections (§7's SOAP line, R3, §5.4's D9 as taken), draft 0.2 with
+  an Appendix A line; Q3 CO3.4 (the `soap_epoch` bit-identity case first), O4 logs no
+  spectra, the shared mode-product kernel, galore's stale doc and `SVD_SWEEPS`' home, a
+  zero-row rank-deficient test for galore's `svd` and a `NeuralopAdamW` bit-identity case
+  passed to the library objective, SOAP's device refusal with CO1.7. CO4.1's line records
+  what #202 must take in before it runs, and CO2.4 before any other `training/` change.
+- Review: thermo-nuclear APPROVE with findings.
+- Adam and Gauss–Newton: not touched.
+- Follow-ups: CO3.4; the library objective's items above. With this gate O0–O3 are closed.

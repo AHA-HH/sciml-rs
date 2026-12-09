@@ -27,7 +27,11 @@ CL5.1a (the Laplace face data on stream 4 and their exact harmonic extension, u 
 1.1e-15, harmonic to the D² floor; ε_K of u 2.3e-4 at n = 65; 2026-12-02, `results/cl5-1a.md`).
 CL5.1b (`CollocationSolver3d::solve_laplace`, the discrete lifting; the f64 floor from n = 33
 for K ≤ (n − 1)/4, 3.2e-8 at n = 65 and the production K = 32; 2026-12-03, `results/cl5-1b.md`).
-Next: CL5.1c (its labels: CL5.1b's Q1 to the author).
+CL5.1c (the Laplace splits on the one generic split, D6's blend input as `g`, closed-form
+labels checked against A3's lifting at 1e-7 from n = 65, `laplace3d_*` names, the Laplace
+loader; CONVENTIONS version 4 signed off 2026-12-09; n = 33 and 65 written on the Mac, label
+check max 1.6e-8 at n = 65; 2026-12-09, `results/cl5-1c.md`). Next: CL5.1d (the n = 65 files
+copied to the VM for CL5.1e).
 
 ## How to read this file
 
@@ -280,18 +284,25 @@ CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning 
   `results/cl5-1b.md`) A3 with the boundary columns moved to the
   right-hand side. *Done when:* CL5.1a's closed form reached to the f64 floor from n = 33.
   *Needs:* CL5.1a.
-- [ ] **CL5.1c Laplace datasets and loader.** Generation, label check against CL5.1a,
+- [x] **CL5.1c Laplace datasets and loader.** (2026-12-09, plan `tasks/CL5.1c.md`,
+  generation `results/cl5-1c.md`; CONVENTIONS version 4 signed off 2026-12-09) Generation, label check against CL5.1a,
   sidecar, catalogue names `laplace3d_n{n}_K{K}_{split}`, the loader with D6's input; the
   boundary norm relative to ‖g‖ in CONVENTIONS (a version bump, the author's sign-off).
   Built on CL3.6's single split and set types. The same CONVENTIONS change records
   `laplace3d`'s face order and face-major draw order (CL5.1a review F3), now only in its
   doc comments. Labels and their check (CL5.1b Q1): A3 with the lifting is 3.2e-8 from the
   closed form at n = 65, K = 32 (9.7e-9 CC-L², 3.2e-8 max), at the edge of
-  Poisson's check (CC-L² ≤ 1e-8 from n = 65). *Needs:* CL5.1b, CL3.6, D6.
+  Poisson's check (CC-L² ≤ 1e-8 from n = 65). The author, 2026-12-09: the closed form as
+  the labels, A3's lifting as the check at 1e-7 relative CC-L² from n = 65. *Needs:* CL5.1b,
+  CL3.6, D6.
 - [ ] **CL5.1d Laplace training and prediction.** The Laplace errors with the ‖g‖ boundary
   norm, reusing `train_poisson3d` / `predict_poisson3d`'s bodies (after CL4.3) rather than
   copying them. *Done when:* a short n = 33 run on the Mac is evaluated. *Needs:* CL5.1c,
   CL4.3. With it (CL4.3 review G3): `evaluate_core`'s `error1` and `plot_run_dir` as one
-  private 2D/3D (and Laplace) choice, dropping its `too_many_arguments` allow.
+  private 2D/3D (and Laplace) choice, dropping its `too_many_arguments` allow. First commit
+  (CL5.1c review F3, F4): `dataset::PoissonDim` renamed `SplitKind` and `PoissonSplit::f`
+  `input` (the frozen 2D oracle's destructuring follows the field's name, no logic edited);
+  `generate_poisson3d` and `generate_laplace3d` on one shared driver, as
+  `examples/train/common.rs`. `laplace_set_3d(n)` (as `set_3d`) when the examples need it.
 - [ ] **CL5.1e Laplace baseline.** n = 65, s = 32, seeds 42–44, on the VM. *Done when:* the
   results table with errors 2–5. *Needs:* CL5.1d, D8. *Machines:* the VM.

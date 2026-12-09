@@ -5,8 +5,8 @@
 //! `z` and fields `[samples, n, n, n]` stored 'ijk' (3D proposal §3.2).
 
 use super::AXES_3D;
-use super::PoissonConfig;
 use super::uniform::{load_uniform, load_uniform_test};
+use super::{PoissonConfig, PoissonField};
 use crate::neural_operators::data::{
     dataset::OperatorDataset, host_float::HostFloat, io::errors::LoadError,
     loaders::common::Normalizers,
@@ -29,7 +29,13 @@ pub fn load_poisson_uniform_3d<T: HostFloat>(
     test_path: impl AsRef<Path>,
     config: &PoissonConfig,
 ) -> Result<(OperatorDataset<T>, OperatorDataset<T>, Normalizers), LoadError> {
-    load_uniform(train_path.as_ref(), test_path.as_ref(), config, &AXES_3D)
+    load_uniform(
+        train_path.as_ref(),
+        test_path.as_ref(),
+        config,
+        PoissonField::F,
+        &AXES_3D,
+    )
 }
 
 /// [`load_poisson_uniform_test`](super::load_poisson_uniform_test) for the 3D splits: the
@@ -45,15 +51,64 @@ pub fn load_poisson_uniform_test_3d<T: HostFloat>(
     config: &PoissonConfig,
     normalizers: &Normalizers,
 ) -> Result<OperatorDataset<T>, LoadError> {
-    load_uniform_test(test_path.as_ref(), config, normalizers, &AXES_3D)
+    load_uniform_test(
+        test_path.as_ref(),
+        config,
+        normalizers,
+        PoissonField::F,
+        &AXES_3D,
+    )
+}
+
+/// [`load_poisson_uniform_3d`] for the 3D Laplace splits of `generate_laplace3d` (3D CL5.1c):
+/// inputs `[N, s, s, s, 1]`, D6's blend of the face data g (field `g`) normalized; targets
+/// `[N, s, s, s]`, the harmonic u, in physical units (CONVENTIONS §10), s = `config.s()`.
+/// Transfers, rows and normalizers as for Poisson.
+///
+/// # Errors
+/// As [`load_poisson_uniform_3d`], with `g` in place of `f`.
+pub fn load_laplace_uniform_3d<T: HostFloat>(
+    train_path: impl AsRef<Path>,
+    test_path: impl AsRef<Path>,
+    config: &PoissonConfig,
+) -> Result<(OperatorDataset<T>, OperatorDataset<T>, Normalizers), LoadError> {
+    load_uniform(
+        train_path.as_ref(),
+        test_path.as_ref(),
+        config,
+        PoissonField::G,
+        &AXES_3D,
+    )
+}
+
+/// [`load_poisson_uniform_test_3d`] for the 3D Laplace splits: the test split alone, encoded
+/// with a run's `normalizers`. With the normalizers [`load_laplace_uniform_3d`] fits, it
+/// equals that function's test split bit for bit.
+///
+/// # Errors
+/// As [`load_laplace_uniform_3d`], or [`LoadError::Invalid`] if `normalizers.x` was not
+/// fitted on `[s, s, s]`.
+pub fn load_laplace_uniform_test_3d<T: HostFloat>(
+    test_path: impl AsRef<Path>,
+    config: &PoissonConfig,
+    normalizers: &Normalizers,
+) -> Result<OperatorDataset<T>, LoadError> {
+    load_uniform_test(
+        test_path.as_ref(),
+        config,
+        normalizers,
+        PoissonField::G,
+        &AXES_3D,
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::fixtures::{
-        N, N_TEST, N_TRAIN, cfg, fresh_dir, poly_field3, write_npz3, write_valid_pair3,
+        N, N_TEST, N_TRAIN, cfg, fresh_dir, poly_field3, write_laplace_pair3, write_npz3,
+        write_valid_pair3,
     };
-    use super::super::{PoissonField, SubsetConfig, load_poisson_cheb_field_3d};
+    use super::super::{SubsetConfig, load_poisson_cheb_field_3d};
     use super::*;
     use crate::neural_operators::chebyshev::{Transfers, nodes, uniform_nodes};
     use crate::neural_operators::data::io::errors::ReaderError;
@@ -136,6 +191,55 @@ mod tests {
         let (some, _, _) =
             load_poisson_uniform_3d::<f64>(&train_path, &test_path, &config).unwrap();
         assert_eq!(*some.targets(), all.targets().select(Axis(0), &rows));
+    }
+
+    #[test]
+    fn laplace_loader_reads_g() {
+        // The same fields as a Poisson pair, the input under `g`: the Laplace loader must
+        // give the Poisson loader's datasets and normalizers bit for bit.
+        let (dir, dir_p) = (fresh_dir("3d_laplace"), fresh_dir("3d_laplace_poisson"));
+        let (train_path, test_path) = write_laplace_pair3(&dir);
+        let (train_p, test_p) = write_valid_pair3(&dir_p);
+        for s in [None, Some(5)] {
+            let config = cfg(N_TRAIN, N_TEST).with_s(s);
+            let (train, test, norms) =
+                load_laplace_uniform_3d::<f64>(&train_path, &test_path, &config).unwrap();
+            let (train_q, test_q, norms_q) =
+                load_poisson_uniform_3d::<f64>(&train_p, &test_p, &config).unwrap();
+            let s = config.s();
+            assert_eq!(train.inputs().shape(), [N_TRAIN, s, s, s, 1]);
+            assert_eq!(train.inputs(), train_q.inputs(), "s = {s}");
+            assert_eq!(train.targets(), train_q.targets(), "s = {s}");
+            assert_eq!(test.inputs(), test_q.inputs(), "s = {s}");
+            assert_eq!(test.targets(), test_q.targets(), "s = {s}");
+            assert_eq!(norms.x.mean(), norms_q.x.mean());
+            assert_eq!(norms.x.std(), norms_q.x.std());
+            assert_eq!(norms.y.mean(), norms_q.y.mean());
+            assert_eq!(norms.y.std(), norms_q.y.std());
+
+            let alone = load_laplace_uniform_test_3d::<f64>(&test_path, &config, &norms).unwrap();
+            assert_eq!(alone.inputs(), test.inputs());
+            assert_eq!(alone.targets(), test.targets());
+        }
+
+        // Each loader refuses the other's files: the input field is missing.
+        let config = cfg(N_TRAIN, N_TEST);
+        for (err, missing) in [
+            (
+                load_laplace_uniform_3d::<f64>(&train_p, &test_p, &config).err(),
+                "g",
+            ),
+            (
+                load_poisson_uniform_3d::<f64>(&train_path, &test_path, &config).err(),
+                "f",
+            ),
+        ] {
+            assert!(
+                matches!(&err, Some(LoadError::Reader(ReaderError::FieldNotFound(msg)))
+                    if msg.starts_with(&format!("field '{missing}' not found"))),
+                "{err:?}"
+            );
+        }
     }
 
     #[test]
