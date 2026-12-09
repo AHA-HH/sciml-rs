@@ -660,7 +660,10 @@ template:
   of `tr-h` and `tr-gn` at seed 42, both EXIT 0, TR-H with `gauss_newton: false`, the trial
   log read on every step (one rejected trial), loss 1.053 → 0.310. Pending: the VM smoke
   and the two 650-step runs (`haiku`, `he`), after CP4.1's probe at the author's go.
-- Decisions: pending, D3 for TR-H (sign-off question 1 in the plan).
+- Decisions: D3 for TR-H, signed off 2026-12-09 (the author, through the orchestrator):
+  "D3's measures apply to TR-H as to LS-H (factor-2 band around 5.3e-5, the plateau reported
+  separately); D3's 2026-12-04 line 'TR with the exact Hessian is not added' recorded as
+  superseded."
 - Review: plan review PASS; code quality APPROVE with findings (F1, F3, F4 fixed: the
   sentinel lookup, the trust-region wording; F2, an assert tying `uses_trial_log` to
   `build_second_order`'s `key == 'tr'`, left: the test pins the pair). Report

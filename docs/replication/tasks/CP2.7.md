@@ -17,7 +17,7 @@ and CP1.4's LS-H."
 The author's reason for the task (2026-12-09): it is the only solver in Fig. 1 not yet run,
 and the paper says the exact-Hessian variants of TR and LS stall longest. D3 as amended
 2026-12-04 said "TR with the exact Hessian is not added"; this task is the author's later
-addition, so D3's measures are used as for LS-H (sign-off question 1).
+addition, so D3's measures are used as for LS-H (sign-off question 1, signed off 2026-12-09).
 
 **Read from Fig. 1** (arXiv 2403.12188v1, p. 12; legend text by `uv run --with pymupdf`, the
 curves from the page's vector paths, TR's colour (0.933, 0.51, 0.933), the log axes fixed by
@@ -141,4 +141,7 @@ runs and CP1.4's LS-H run (`CARGO_TARGET_DIR=~/sciml-rs-target/cp2-7`), then
 ## Open questions
 1. D3 for TR-H: the band (factor 2 of 5.3e-5) and the plateau reported separately, as for
    LS-H. Recommended: yes; D3's 2026-12-04 line "TR with the exact Hessian is not added"
-   recorded as superseded by this task.
+   recorded as superseded by this task. Signed off 2026-12-09 (the author, through the
+   orchestrator): "D3's measures apply to TR-H as to LS-H (factor-2 band around 5.3e-5, the
+   plateau reported separately); D3's 2026-12-04 line 'TR with the exact Hessian is not
+   added' recorded as superseded."
