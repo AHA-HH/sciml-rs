@@ -673,8 +673,26 @@ template:
   G: no negative Ritz value; its smallest positive from a random start 1e-6 at both (G is
   singular). H: the same λ_min from both starts; about half the Ritz values negative, the
   most negative 16 % (`haiku`) and 22 % (`he`) of the largest. Along the gradient G and H
-  agree to a factor 2 (`haiku`) and 1.2 (`he`). Pending: the VM queues (the PR).
-- Decisions: none; question 1 (TR-GN in f32) for sign-off, in the plan and the PR.
+  agree to a factor 2 (`haiku`) and 1.2 (`he`). **CP1.2's REF checkpoints** (plan VM run 3,
+  run on the Mac at the orchestrator's word, 2026-12-09; `runs/vm-cp1-2/runs/
+  burgers_petscml_ref_seed42_1796817518/ref-epoch{1,10,20,80}.npz`, `runs/mac-cp2-3/
+  mac-ref-k100.jsonl`):
+
+  | Point | loss | test | ‖g‖ | G max | G min (grad) | gᵀGg/gᵀg | H max | H min | H negative / 100 | gᵀHg/gᵀg |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | `haiku` start | 1.053 | 1.026 | 1.22 | 31.1 | 6.1e-7 | 1.12 | 31.1 | −5.03 | 49 | 2.44 |
+  | REF epoch 1 | 4.63e-3 | 0.0597 | 0.162 | 36.1 | 7.5e-6 | 30.3 | 36.2 | −0.218 | 42 | 30.4 |
+  | REF epoch 10 | 1.85e-4 | 0.0126 | 0.0278 | 34.1 | 1.2e-5 | 25.4 | 34.1 | −0.041 | 34 | 25.4 |
+  | REF epoch 20 | 8.49e-5 | 0.0087 | 0.0160 | 33.4 | 1.2e-5 | 21.7 | 33.4 | −0.025 | 30 | 21.7 |
+  | REF epoch 80 | 4.90e-5 | 0.0070 | 0.0258 | 29.4 | 6.0e-6 | 17.7 | 29.4 | −0.035 | 34 | 17.8 |
+
+  One REF epoch changes the local picture: H's most negative Ritz value falls from 16 % of
+  the largest to 0.6 % (then 0.07–0.12 %), and along the gradient G and H agree to 0.2 %
+  (a factor 2 at the start), the gradient now in the stiff directions (Rayleigh 30 of 36)
+  rather than the flat ones (1.1 of 31). The spectra's extremes barely move. Pending: the VM
+  queues a and b (the solvers' own first steps; the PR).
+- Decisions: question 1 signed off 2026-12-09 by the author: "TR-GN in f32 is dropped from
+  CP2.3 (f64 is the paper's setting; no stall for precision to explain)"; in the roadmap line.
 - Review: plan review PASS (the Mac check recorded here; advisories fixed: PETSc objects
   freed, PETSc's dtype asserted, the PyTorch path called unverified, CUDA's padded vector
   noted for the random start). Code quality APPROVE with findings, no blockers: F3

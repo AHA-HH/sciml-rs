@@ -326,7 +326,9 @@ only P3 can answer, listed (or none, and P3 closes empty).
   worse, plateau unchanged; curvature pairs not logged, petsc4py has no getter).
 - [ ] **CP2.3 The saddle and precision (H5–H7).** TR-GN and LS-GN from a larger projection
   scale; the curvature at the plateau (the smallest Ritz values of the Gauss–Newton matrix
-  at a few steps, by Lanczos on PETScML's operator); TR-GN in f32. *Done when:* the
+  at a few steps, by Lanczos on PETScML's operator); TR-GN in f32 (dropped, signed off
+  2026-12-09 by the author: "TR-GN in f32 is dropped from CP2.3 (f64 is the paper's setting;
+  no stall for precision to explain)"). *Done when:* the
   verdicts H5–H7 with CP1.2's, CP2.1's and CP2.5's evidence, in
   `docs/replication/results/CP2.3.md`. *Needs:* CP1.2, CP2.1, CP2.5. *Machines:* the VM.
 - **CP2.4 Ours beside theirs (H4).** Split 2026-12-08 (counting first, then the

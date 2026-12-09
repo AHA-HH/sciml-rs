@@ -116,7 +116,8 @@ known agreement (the measurement does not perturb the run).
    2–5 steps), from `init:42` (`haiku`) and `init:42:he`; about 4 × 9 × 4 Lanczos runs of
    100 products, at CP2.1's 0.1–0.4 s a product about 1–2 h a queue, two queues.
 3. CP1.2's REF checkpoints (after CP1.2's runs, `ref-epoch{1,10,20,80}.npz`): file mode,
-   k = 100, on the GPU (or the Mac, once copied to `runs/vm-cp1-2/`).
+   k = 100, on the GPU (or the Mac, once copied to `runs/vm-cp1-2/`). Done on the Mac
+   2026-12-09 (the orchestrator's word): the table in `progress.md`.
 4. H7's other test (roadmap): TR-GN and LS-GN from a larger projection, `--fc2-scale 10`
    (the driver accepts any c > 0 since CP2.5), CP1.1's caps, seed 42, through
    `vm_burgers_probe.sh`; about 1 h on one GPU.
@@ -149,7 +150,9 @@ parameters for `build_second_order` (in place of solver mode's `args.set = []`).
 (filled at the VM step)
 
 ## Open questions
-1. **TR-GN in f32 (H6, the roadmap line).** The pinned PETSc is `cuda12_real` f64, and
+1. **TR-GN in f32 (H6, the roadmap line).** Signed off 2026-12-09 by the author: "TR-GN in
+   f32 is dropped from CP2.3 (f64 is the paper's setting; no stall for precision to
+   explain)". The question as asked: The pinned PETSc is `cuda12_real` f64, and
    PETScML takes its dtype from PETSc, so an f32 TR-GN needs a second PETSc build (a
    `single` variant in another pixi environment). Recommendation: drop the f32 run from
    CP2.3; H6's precision part is already weak (D9's f64 is the paper's own setting, and
