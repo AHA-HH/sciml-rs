@@ -107,5 +107,5 @@ at 1e-7 for n ≥ 65. Seeds and counts as in 2D.
 | n | K | train | test |
 | --- | --- | --- | --- |
 | 33 | 16 | 575 MB | 115 MB |
-| 65 | 32 | about 4.39 GB (zip64) | about 879 MB |
+| 65 | 32 | 4.39 GB (zip64) | 879 MB |
 

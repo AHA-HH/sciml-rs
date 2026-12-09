@@ -29,9 +29,9 @@ CL5.1b (`CollocationSolver3d::solve_laplace`, the discrete lifting; the f64 floo
 for K ≤ (n − 1)/4, 3.2e-8 at n = 65 and the production K = 32; 2026-12-03, `results/cl5-1b.md`).
 CL5.1c (the Laplace splits on the one generic split, D6's blend input as `g`, closed-form
 labels checked against A3's lifting at 1e-7 from n = 65, `laplace3d_*` names, the Laplace
-loader; n = 33 written on the Mac; 2026-12-09, `results/cl5-1c.md`; its CONVENTIONS version 4
-waits for the author's sign-off in its PR). Next: the n = 65 Laplace splits (the author's go,
-D8), then CL5.1d.
+loader; CONVENTIONS version 4 signed off 2026-12-09; n = 33 and 65 written on the Mac, label
+check max 1.6e-8 at n = 65; 2026-12-09, `results/cl5-1c.md`). Next: CL5.1d (the n = 65 files
+copied to the VM for CL5.1e).
 
 ## How to read this file
 
@@ -285,7 +285,7 @@ CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning 
   right-hand side. *Done when:* CL5.1a's closed form reached to the f64 floor from n = 33.
   *Needs:* CL5.1a.
 - [x] **CL5.1c Laplace datasets and loader.** (2026-12-09, plan `tasks/CL5.1c.md`,
-  generation `results/cl5-1c.md`; the n = 65 splits on the author's go) Generation, label check against CL5.1a,
+  generation `results/cl5-1c.md`; CONVENTIONS version 4 signed off 2026-12-09) Generation, label check against CL5.1a,
   sidecar, catalogue names `laplace3d_n{n}_K{K}_{split}`, the loader with D6's input; the
   boundary norm relative to ‖g‖ in CONVENTIONS (a version bump, the author's sign-off).
   Built on CL3.6's single split and set types. The same CONVENTIONS change records

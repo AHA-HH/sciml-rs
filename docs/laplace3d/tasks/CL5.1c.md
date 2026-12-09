@@ -141,9 +141,8 @@ CL3.2). The orchestrator runs it.
   labels carry error 1 ≈ 1e-8 (CL5.1b).
 
 ## Pending runs
-- n = 65 splits: `generate_laplace3d -- 65` on the VM (or the Mac: n = 33 took 4 s), on the
-  author's go (D8). Decides nothing new (one n = 65 sample already checks at 9.4e-9); it
-  writes CL5.1e's training data. Results: `results/cl5-1c.md`.
+None. n = 65 generated on the Mac on the author's go (2026-12-09): 43 s, label check max
+1.6e-8 (enforced), `results/cl5-1c.md`.
 
 ## Open questions
 - **Q1 (CL5.1b's).** Answered by the author 2026-12-09: "the closed form as the Laplace
@@ -181,3 +180,5 @@ CL3.2). The orchestrator runs it.
 
   Recommended: as written. The last line (the max ratio against max |g|) is a new choice,
   mirroring Poisson's max ratio; the alternative is to leave the max ratio to CL5.1d.
+  **Signed off by the author 2026-12-09: as written, the max ratio included.** Landed as
+  version 4, with the Laplace tests added to §12's Verification list.

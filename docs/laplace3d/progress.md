@@ -627,7 +627,10 @@ template:
   true>`, `laplace3d_n{n}_K{K}_{split}`) and `GENERATED_LAPLACE_3D`; `PoissonField::G` and
   `load_laplace_uniform_3d` / `load_laplace_uniform_test_3d` (the shared loader with the
   input field as an argument); `examples/generate/laplace3d.rs`. The n = 33 splits written
-  on the Mac (4 s; label check 4.6e-6 recorded, error 2 mean 5.6e-3). Plan
+  on the Mac (4 s; label check 4.6e-6 recorded, error 2 mean 5.6e-3), and on the author's go
+  the n = 65 splits on the Mac too (43 s, 4.39 GB + 879 MB; label check max 1.6e-8, worst
+  train seed 974, test seed 1,000,049, enforced at 1e-7; error 2 mean 1.8e-3).
+  CONVENTIONS version 4 (§12's Laplace statements). Plan
   `docs/laplace3d/tasks/CL5.1c.md`, generation `docs/laplace3d/results/cl5-1c.md`.
 - Tests: `laplace3d_names`; `blend_equals_g_on_the_faces` (≤ 1e-15) and
   `blend_is_linear_along_the_normal` (bit for bit, interior ignored);
@@ -638,10 +641,11 @@ template:
 - Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, `cargo doc` with
   and without `datagen`, `cargo test` (803 passed), `cargo test --features datagen` (912
   passed); after the last review fixes fmt, both all-targets clippy jobs and the touched
-  tests again. Not run: metal, `gpu_parity` (no backend code). Pending: the n = 65 splits
-  (the author's go, D8).
+  tests again; after the version bump the whole set again (below the PR). Not run: metal,
+  `gpu_parity` (no backend code). Pending: none.
 - Decisions: CL5.1b Q1 answered by the author 2026-12-09 (closed-form labels, A3's lifting
-  as the check at 1e-7 from n = 65). For sign-off: CONVENTIONS version 4 (the PR's Q2).
+  as the check at 1e-7 from n = 65). CONVENTIONS version 4 signed off by the author
+  2026-12-09 (as written, the max ratio included); n = 65 on the Mac (the author's go).
 - Review: plan review FAIL on one blocker, `poisson_pod`'s exhaustive match on
   `PoissonField` (the datagen build), fixed with an unreachable `G` arm; advisories (the
   missing field named, raw read-back of `g` and `u`, `norms.y`, two docs) fixed. Code
@@ -652,5 +656,6 @@ template:
   (`Ix2::sample`), pinned by the unedited frozen D2 oracle tests; the oracle
   `label_check_frozen` gains only the `tolerance` line its struct literal needs. The 2D
   loader passes `PoissonField::F`. `poisson_pod` gains an unreachable arm. A new 2D sidecar
-  will record `convention_version` 4 once Q2 is signed off (metadata, as at version 3).
-- Follow-ups: CL5.1d's line (F3, F4, `laplace_set_3d`); the n = 65 generation.
+  records `convention_version` 4 (metadata, outside D2, as at version 3).
+- Follow-ups: CL5.1d's line (F3, F4, `laplace_set_3d`); copying the n = 65 files to the VM
+  (the orchestrator, for CL5.1e).
