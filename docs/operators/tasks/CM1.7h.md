@@ -165,8 +165,9 @@ tmux new -d -s cm1-7h "env -i HOME=$HOME USER=$USER PATH=/usr/local/bin:/usr/bin
 - 2D effect: none (no 2D run sets the option).
 
 ## Pending runs
-The VM run above (`tools/parity/vm_cm1_7h.sh`, tmux `cm1-7h`, log
-`~/sciml-rs/logs/cm1-7h.log`): the cuda timing and the fixtures' sidecars.
+None. The VM run is done (2026-12-09; results below): the f32 arm at a6bcd4b, the mixed
+arms and the fixtures at 43c0f65 (a change to the script only). Run directories, logs and
+sidecars copied to the Mac's `runs/vm-cm1-7h/`; the VM worktree and its target dir removed.
 
 ## Results (2026-12-08, M2 Pro)
 **Unit test** (`mixed_losses_track_f32`, Flex, 10 epochs, train L² 0.80 → 0.081): worst
@@ -186,6 +187,29 @@ padding 4, seed 42, `EPOCHS=5`, `--features metal`; run directories in this work
 Mixed precision tracks f32 on the real problem within the unit test's bound; on Metal it
 buys no time (the step is not arithmetic-bound at this size, Phase 9 T3). The cuda timing
 is the VM run's.
+
+## Results (2026-12-09, A100, cuda)
+**The timing** (`tools/parity/vm_cm1_7h.sh`, GPU 0; `train_poisson` at its defaults,
+`EPOCHS=5`; run directories in the Mac's `runs/vm-cm1-7h/`, not committed). The f32 arm ran
+at a6bcd4b, the two mixed arms at 43c0f65 (the rerun after the script's run lookup stopped
+the first run; a change to the script only):
+
+| arm | test L² by epoch | worst gap to f32 (train, test L²) | s/epoch, epochs 2–5 | median | epoch 1 |
+|---|---|---|---|---|---|
+| f32 (`poisson_fno_p4_1796812266`) | 0.2797, 0.1730, 0.1176, 0.0966, 0.0918 | – | 38.96, 38.97, 39.23, 38.67 | 38.96 | 83.6 |
+| mixed (`poisson_fno_p4_mixed_1796817393`) | 0.2798, 0.1732, 0.1180, 0.0965, 0.0916 | 3.5e-3 | 40.13, 40.10, 43.27, 42.20 | 41.17 | 267.8 |
+| mixed, 2^10 (`poisson_fno_p4_mixed_1796817835`) | 0.2795, 0.1732, 0.1181, 0.0965, 0.0917 | 4.4e-3 | 39.24, 38.71, 38.91, 38.67 | 38.81 | 47.0 |
+
+Mixed precision tracks f32 on cuda within the unit test's bound (6e-3), as on Metal. It buys
+no time at this size: +5.7 % per epoch without a scale, −0.4 % with 2^10, within the run to
+run spread of the two mixed arms (the same work). The step is not arithmetic-bound here
+(Phase 9 T3: host-bound at s = 64), so halving the arithmetic does not show. Epoch 1 of the
+first mixed arm (267.8 s) includes the autotune of the f16 kernels, which the second reused.
+
+**The fixtures** (`generate_precision.py`, neuraloperator 2.0.0 on cuda): the four `.npz`
+unchanged bit for bit (`git status`); the four `*_{half,mixed}_f32.json` sidecars now carry
+`generate.py`'s fields (Python, neuraloperator, tensorly, tensorly-torch, torch-harmonics,
+numpy, `platform`), committed.
 
 ## Open questions
 None yet.

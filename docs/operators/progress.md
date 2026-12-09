@@ -1331,7 +1331,7 @@ template:
 - Matrix: `FNO`, `SpectralConv`, `einsum_complexhalf`, `FNOBlocks`, mixed precision.
 - Follow-ups: CM1.7h's sentence (findings 3–4).
 
-## 2026-12-08: CM1.7h `Trainer(mixed_precision=True)` (draft: VM run pending)
+## 2026-12-08: CM1.7h `Trainer(mixed_precision=True)` (VM run done 2026-12-09)
 - Done: `TrainingConfig::mixed_precision` (`MixedPrecisionConfig { loss_scale }`, `None`
   by default): each training batch through `half_forward_model`, a copy of the model whose
   parameters are cast to f16 inside the autodiff graph (Burn has no autocast), the inputs
@@ -1353,8 +1353,12 @@ template:
 - Checks: ran fmt, clippy (default, `--examples`, `--all-targets`, datagen
   `--all-targets`), `cargo test`, `cargo test --features datagen`, `cargo doc`;
   `--features metal`: the new and spectral unit tests, `parity_precision`, `gpu_parity`;
-  `generate.py --check` (every fixture and sidecar unchanged); all passed. Pending: the VM
-  run (cuda timing, the fixtures' sidecars).
+  `generate.py --check` (every fixture and sidecar unchanged); all passed. VM (A100,
+  2026-12-09; f32 arm at a6bcd4b, mixed arms at 43c0f65, a script-only fix after the first
+  run stopped on its run lookup): Poisson, 5 epochs, mixed within 3.5e-3 of f32 per epoch,
+  4.4e-3 with 2^10; median s/epoch (epochs 2–5) 38.96 f32, 41.17 mixed, 38.81 mixed 2^10:
+  no speed-up at s = 64. `generate_precision.py`: the four `.npz` unchanged, the sidecars
+  with `generate.py`'s fields (committed).
 - Decisions: none new (the option and the `None` scale signed off 2026-12-07).
 - Review: plan review PASS (advisories: the Mac record, the tolerance in the plan,
   CLAUDE.md's commands, the matrix row `partial` until the timing: all done). Code quality
@@ -1364,6 +1368,7 @@ template:
   (the tests' small visitors) left as they are.
 - FNO: unchanged bit for bit: `fno_bit_identity`'s four dumps `cmp` equal to `main`'s
   (separate target dirs), before and after the review's fixes.
-- Matrix: `Trainer`, mixed precision (`partial` until the cuda timing).
+- Matrix: `Trainer` (CM1.7h), mixed precision `have`.
 - Follow-ups: batch norm under mixed precision (its buffers kept in f32 inside an f16
-  forward); a dynamic loss scaler (signed off for later); the VM run.
+  forward); a dynamic loss scaler (signed off for later); bf16 (the roadmap's CM1.7h line).
+  Next: M1's gate.
