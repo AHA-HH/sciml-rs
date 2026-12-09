@@ -255,6 +255,36 @@ step, peak memory, CG iterations per step; the projection: per-step time ≈ (fi
 whether 24 h caps bind. If one TR-GN step exceeds 30 min the probe is stopped and the chunk
 or the product revisited.
 
+### The probe, 2026-12-09 (b781dc6, GPU 1, 15:00–15:09; log and runs on the Mac in `~/Code/sciml-rs/runs/vm-cp4-1/`)
+
+| Solver | Steps | s / step | First step | Oracle calls | Peak, torch (`costs.json`) | Peak, `nvidia-smi` | Test metric |
+|---|---|---|---|---|---|---|---|
+| REF (batch 10) | 100 (1 epoch) | 0.36 | 1.07 s | 3.03 | 24,014 MiB | 33,641 MiB | 0.2296 after epoch 1 |
+| L-BFGS (chunk 50) | 5 | 37.7 (28.9–60.5) | 42.5 s | 40 (14, 4, 4, 5, 13) | 39,985 MiB | 53,093 MiB | 0.5661 → 0.5620 |
+| TR-GN (chunk 50) | 0 | — | — | — | out of memory | 80,541 MiB | — |
+| LS-GN (chunk 50) | 0 | — | — | — | out of memory | 80,609 MiB | — |
+
+- **L-BFGS**: about 7.2 s an oracle call (a full-batch objective or gradient, 20 chunks).
+  At 37.7 s a step, CP4.2's cap of 5,000 steps is about 52 h: over a 24 h cap.
+- **REF**: 500 epochs at 0.36 s a step (100 steps an epoch) are about 5 h.
+- **TR-GN and LS-GN**: `torch.OutOfMemoryError` in the first Gauss–Newton product, in
+  `torch/model.py`'s `_minibatch_hessian_mult_gn`, at `Jv = autograd.grad(tu, u, …)` (asking
+  for 7.81 GiB, `fc1`'s output at 50 samples, with 64.8 GiB allocated), then PETSc error 101;
+  no `costs.json`. PETScML's `Model.hessian_mult` runs the chunks one after another, and each
+  chunk's graph is freed by the product's last `autograd.grad`, which does not retain it. So
+  the peak is one chunk's double backward, linear in `--chunk`. Measured on the Mac's CPU
+  (the same ops, f64): 1.6 GiB a sample (1.59 GiB at 1 sample, 3.32 GiB at 2), so about
+  80 GiB at 50. The fix is the existing `--chunk`, no code change: at 20, about 32 GiB plus
+  about 3 GiB of data on the device. Rerun, TR-GN and LS-GN only, chunk 20, at the author's go:
+
+```sh
+cd ~/sciml-rs-wt/cp4-1 && git fetch origin && git checkout --detach origin/replication/cp4-1
+tmux new -d -s cp4-1-gn "CUDA_VISIBLE_DEVICES=1 SOLVERS='tr-gn ls-gn' CHUNK=20 STEPS=5 bash tools/petscml/vm_navier_stokes_probe.sh datasets/ns_V1e-3_N1200_T50.mat runs 2>&1 | tee ~/sciml-rs/logs/cp4-1-gn.log"
+```
+
+  The run directories are named `…_chunk20_seed42_…`. A chunk of 20 changes only the order of
+  the sum: the product is still the full-batch mean.
+
 ## Constraints and risks
 - Constraint 1: the crate untouched; `burgers_fno.py`'s refactor moves code without
   changing it (its tests, the default-draw hash).
@@ -264,7 +294,8 @@ or the product revisited.
 - Time: see VM runs. The paper's own claim is the cost comparable in oracle calls.
 
 ## Pending runs
-The VM probe (above), at the author's go after CP1.2's queues.
+The probe ran on 2026-12-09: REF and L-BFGS are measured. TR-GN and LS-GN ran out of
+memory at chunk 50. Their rerun at chunk 20 (above) waits for the author's go.
 
 ## Open questions
 1. **The four unused batch norms in PETScML's model.** Recommendation: build Li's model as
