@@ -50,7 +50,10 @@ band (1.05e-3, ratio 0.75); PETScML's gap A1 → G0 is 4.9× at equal time and 5
 none of it the weight decay (A0 equals A1) and all of it the optimiser; G1 and C1 trapped by
 their coupled decay; G0-200 equals G0 at a fifth of the oracle calls. Next in O1 CO1.4 (the
 Darcy 2 × 2, the VM). CO1.6 done 2026-12-04: `trainer/tests.rs` split by subject into
-`trainer/tests/`, the same 36 tests; `training/` free again.
+`trainer/tests/`, the same 36 tests; `training/` free again. O0 gate closed 2026-12-09 (`docs/optimisers/gates/O0.md`): met;
+D1 confirmed; the proposal's O0 corrections applied (draft 0.2); no fix for Burn 0.23's
+Adam slowdown before O4; `gn_profile` and `adam_profile` frozen as CO0.2's and CO0.3's
+measurement tools; CO0.6 (the tidy) added.
 
 ## How to read this file
 
@@ -81,7 +84,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | ID | Decision | Proposal's recommendation | Prepared by | Needed by | Status |
 | --- | --- | --- | --- | --- | --- |
 | D0 | Draft 0.2 of the proposal as the plan of record | after the author's review | – | every task | signed off 2026-11-24: draft 0.2, with the corrections of #128, as the plan of record |
-| D1 | The reference Gauss–Newton arm | GN200-D at μ = 0; CG cap 50 or 150 from CO0.1 | CO0.1 | CO4.1 | signed off 2026-11-26: cap 150 (CO0.1's proposal; given with stage 3's go, through the coordinating session) |
+| D1 | The reference Gauss–Newton arm | GN200-D at μ = 0; CG cap 50 or 150 from CO0.1 | CO0.1 | CO4.1 | signed off 2026-11-26: cap 150 (CO0.1's proposal; given with stage 3's go, through the coordinating session); confirmed by the author 2026-12-09 at the O0 gate (Q1) |
 | D2 | Seeds and budgets | seeds 42–46; equal time (CO0.1's Adam mean) and 5,400 s, every arm at both | – | CO0.1 | signed off 2026-11-24: as recommended (seeds 42–46; equal time and 5,400 s, every arm at both); amended 2026-11-25 by the author: seeds 42–44 at 5,400 s, 42–46 at equal time; 2026-11-25, after Adam measured about 3.6× slower on Burn 0.23 (CO0.1): keep 5,400 s |
 | D3 | L-BFGS's objective and weight decay | Φ at μ = 0 | – | CO2.1 | signed off 2026-11-25: Φ, Gauss–Newton's objective, at μ ∈ {0, 1e-4} (widened by D13; ½μ‖θ‖² in the closure) |
 | D4 | L-BFGS's batch | one batch of 1,000; accumulation if memory requires | – | CO2.1 | signed off 2026-11-25: as recommended |
@@ -98,7 +101,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 
 ## O0: Re-baseline on Burn 0.23
 
-**Gate:** the reference arms measured on Burn 0.23 with five seeds; the equal-time budget
+**Gate (closed 2026-12-09):** the reference arms measured on Burn 0.23 with five seeds; the equal-time budget
 set; D1 put to the author; where a Gauss–Newton step's time goes.
 
 - [x] **CO0.1 Reference arms on Burn 0.23.** (`docs/optimisers/results/CO0.1.md`) Adam (Phase 5 settings) on seeds 42–46, 500
@@ -145,6 +148,21 @@ set; D1 put to the author; where a Gauss–Newton step's time goes.
   onto `examples/train/common.rs`, which reads the commit at the start). *Done when:* a
   test exports a collided directory with its true start time. *Needs:* CO0.4.
   *Machines:* the Mac.
+- [ ] **CO0.6 The O0 tidy.** From the O0 gate's code-quality review (Q4 (b), the author,
+  2026-12-09; report `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O0-gate.md`,
+  git-ignored). (1) B1: `gn_profile`'s `counts` takes `ObjectiveEvaluations`'s warm-start
+  rule (no warm-start product on a `CgStop::ZeroRhs` step) instead of its own. (2) F1:
+  `RunDir::start_secs`, so `runs` both writes and reads the `<name>[_<k>]_<secs>` rule and
+  `tracking::builder::start_ms` calls it (`create_at` back to private if the test allows).
+  (3) F2: `EPOCHS` read once in `common::training_config`, not in each example; `train_poisson`'s
+  Gauss–Newton check in its per-optimiser `match`; `poisson.rs`'s doc on `EPOCHS` made
+  consistent. (4) F3: the commit read once in `common::session`, not in each example (no
+  `build.rs` stamp, Q4 (c)). Otherwise the profilers stay frozen (Q4 (a): their copies of
+  library code are kept so CO0.2's and CO0.3's reports stay reproducible, and
+  `adam_profile` builds at the fork). Outside O0's gate. *Done when:* the four items, and
+  constraint 1 shown as CO0.4 did (`tests/fno_bit_identity.rs`'s dumps equal, configs
+  byte for byte with no variable set). *Needs:* no open PR of laplace3d or replication on
+  `examples/train/poisson3d.rs` or `examples/train/navier_stokes.rs`. *Machines:* the Mac.
 
 ## O1: The Burgers replication and the Darcy extension
 
