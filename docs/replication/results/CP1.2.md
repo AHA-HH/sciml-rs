@@ -55,7 +55,7 @@ CP1.4's LS-H, from `haiku`.
 | ls-h-k80 | 0 | 0.0 | 7.538e-5 | 7.996e-5 | 650 | 650 | 175064 | 88343 / 86721 | 1599.4 | 2180 MiB |
 
 The hybrid rows count the solver's own steps from 0 and leave out REF's k epochs (their
-cost: 0.03 s and 3 oracle calls per REF step, 50 steps an epoch). On Fig. 2's epoch axis a
+cost: 0.03 s per REF step, 50 steps and 3 oracle calls an epoch). On Fig. 2's epoch axis a
 hybrid run starts at epoch k; the plots beside the table are not shifted. The plateau is 0 at
 every k ≥ 1 by construction: the start is already below D5's 0.5 (REF's 5.97e-2 after one
 epoch). Times include the per-step evaluation; the GPUs also ran other jobs (CM1.7h) part of
@@ -76,7 +76,8 @@ Best test metric over the whole run (ours) against Fig. 2's read values (the pla
 
 - **D3's factor 2:** 15 of 20 within it; the other 5 (bold) are better than Fig. 2's by more
   than a factor 2, none worse. All 5 are Fig. 2 curves at k ≥ 10 that end above their k = 0;
-  ours do not.
+  ours end below our k = 0 for four of them, and LS-GN at k = 80 1.20× above it (theirs
+  3.75×).
 - **The plateau:** none at k ≥ 1, in theirs (every k ≥ 1 curve starts below 0.02 and falls)
   and ours. At k = 0 ours are CP1.1's and CP1.4's 2–6 steps.
 
@@ -105,7 +106,7 @@ on a best metric is about ±10 %, and there is one seed per (solver, k).
   worst LS-GN), 1.20 (L-BFGS, the same as their 1.22) and 0.57 (LS-H). From our REF, every
   start the GN solvers get reaches 3.0–6.0e-5.
 - **Non-monotone in k:** theirs for LS (k = 10 the worst) and LS-GN (k = 10 worse than 20);
-  ours for LS-H (k = 20 the worst, 1.65e-4, the one LS-H run that never reaches 1e-4). With
+  ours for LS-H (k = 20 the worst, 1.65e-4, the one LS-H run at k ≥ 1 that never reaches 1e-4). With
   one seed per k, a single bad (solver, k) of LS-H is within what the method's own variation
   could give; not tested.
 
