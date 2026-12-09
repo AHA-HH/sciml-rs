@@ -50,7 +50,9 @@ skips, channel MLPs, projection), compared through the load map.
    `with_precision` and `with_modes` as today; it panics for `separable` with a
    factorisation (2.0.0's separable factorised weight is not in CM2.1a).
    `FNOConfig::with_tfno_defaults()`: `with_neuralop_defaults()` with Tucker and rank 0.1.
-   `SpectralConv::factorized()` (the weight, for gradients and inspection).
+   (As built: no `SpectralConv::factorized()` accessor; the parity test reads every
+   parameter's gradient by its Burn path with a `ModuleVisitor`, so no public API was added
+   for it.)
 4. **The example**: `train_poisson`'s `FNO_PRESET=tfno` (the TFNO preset, run name
    `_tfno`), beside `neuralop`.
 5. **The fixture**: `generate_factorized.py` writes `tfno2d_{f32,f64}`: 2.0.0's
@@ -98,8 +100,32 @@ None.
   separable factorised weights (2.0.0 options; the matrix says "missing"); a direct
   factorised contraction (CM2.1's decision).
 
+## As built
+- The gradient check (`tests/parity_common/fno.rs`, `check_with_gradients`) walks the load
+  map backwards: for each 2.0.0 parameter, the crate parameters the map loaded it into (by
+  Burn path, through a `ModuleVisitor`), un-taken (a complex one stacked from its two parts,
+  a transposed one transposed back), a Tucker factor of a non-last mode axis rolled back to
+  centred order, then reshaped to 2.0.0's shape and compared. `load_into` already asserts
+  the map covers every fixture parameter, so no gradient is skipped.
+- Burn names the enum module's parameters after the variant:
+  `conv.<l>.factorized.Tucker.{core,factors.<k>}.{re,im}`.
+- The f16 test drives each factorised layer (Tucker, CP, TT, 2D, rank 0.5) with
+  `BlockPrecision::Half`; the forward reconstructs in f32, then the dense path rounds.
+
+- Code-quality review (APPROVE with findings, B+), fixed: F1 one table of a factorised
+  weight's parameters (`parity_common::factorized_params`, its 2.0.0 names, Burn paths and
+  mode axes, with `complex_to_fixture`) for the layer's and the FNO's parity, CP and TT FNO
+  cases now needing only a `Case`; F2 the conv bias handled once in `convert` and `map`; F3
+  `rank` without `factorization` panics at `init` (2.0.0 ignores it); F4 `ComplexTensor` at
+  one public path, `utils::complex` (the re-export of change 1 dropped, three GaLore test
+  imports moved); F6 this record. F5 (the `#[allow(dead_code)]`s of the `#[path]` harness)
+  kept, the harness's pattern (CM0.9).
+- `mul` is `std::ops::Mul` for `ComplexTensor` (clippy rejects an inherent `mul`).
+
 ## Pending runs
-None.
+None. Paused 2026-12-09 by the author (M1 gate #248, Q4): CM1.9a (the bit-identity
+dumps covering M1's FNO options) first; then `origin/main` merged in and `/verify` run on
+the merged head (the run of 2026-12-09 was stopped before its end).
 
 ## Open questions
 None.
