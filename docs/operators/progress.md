@@ -1425,3 +1425,24 @@ template:
 - Matrix: the "–" rows' answers (Q2) and the legend.
 - Follow-ups: CM0.8 before the first second-kind task; CM0.9 (optional); the M1 gate's tidy
   (F5, F10, F3/F11).
+
+## 2026-12-09: M1 gate
+- Done: `docs/operators/gates/M1.md`. The gate met: 2.0.0's `FNO` at its defaults and every
+  option within D3 but three (`forward`'s per-layer `output_shape`, `complex_data`,
+  `channel_mlp_dropout`; the factorisations are CM2.1a–b); H1 and the aggregators (CM1.6a–b);
+  training parity on the 2D Poisson baseline (CM1.8b, +1.9 % and −3.4 %). Every M1 merge and
+  `main`'s latest five CI runs green; no pending runs (peak memory an optional rerun).
+- Tests: none (docs).
+- Checks: none ran (docs only; CI's `changes` filter skips its jobs). The report's facts
+  checked against their sources by an independent agent; five mismatches fixed.
+- Decisions: the author's answers of 2026-12-09, all four recommendations: Q1 the three
+  options do not block; Q2 D6 signed off, M2 first, CM3.1's spike alongside on a waiver;
+  Q3 proposal §5 and §7 (draft 0.2, Appendix A), the gate line and the matrix's rows; Q4
+  CM1.9a, CM1.9b and the optional CM2.8 added, M0's F5 into CM0.8.
+- Review: thermo-nuclear review of M1's whole diff, APPROVE with findings, grade B−, no
+  blockers (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M1-gate.md`,
+  local): `fno_bit_identity` covers none of M1's options (F1).
+- FNO: not touched.
+- Matrix: the `FNO` row's missing options with their tasks; `ComplexValued` to CM2.8; the
+  Darcy and Burgers dataset rows to the M0 gate's rule.
+- Follow-ups: CM1.9a before CM2.1b; CM1.9b after it; CM0.8 before CM2.2; CM2.8 optional.
