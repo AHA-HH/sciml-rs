@@ -1,8 +1,9 @@
 //! 3D Poisson datasets on the CGL grid (3D proposal §3.3, §5, §6; D3, D5): the 2D
 //! [`dataset`](super::dataset) with a third axis.
 //!
-//! [`generate_split::<Ix3>`](super::dataset::generate_split) builds one split: for sample i it draws the 3D forcing f of seed
-//! `base_seed + i` ([`grf3d`](super::grf3d)), solves −Δu = f with
+//! [`generate_split::<Ix3>`](super::dataset::generate_split) builds one split: for
+//! sample i it draws the 3D forcing f of seed `base_seed + i` ([`grf3d`](super::grf3d)),
+//! solves −Δu = f with
 //! [`CollocationSolver3d::solve_full`] (A3), and records two relative Clenshaw–Curtis L²
 //! errors on the CGL grid (CONVENTIONS §12):
 //! - the **label check** ([`label_check_3d`]): u_A3 against the exact sine-series solution
@@ -12,8 +13,9 @@
 //! - **error 2**: the transfer round trip T_uc(T_cu u) − u with d = [`TRANSFER_DEGREE`] and
 //!   s = n − 1 along every axis, recorded only.
 //!
-//! [`write_split_files`](super::dataset::write_split_files) writes it as one `.npz` and one JSON sidecar named by
-//! [`Poisson3dSet`]: `f` and `u` (`[N, n, n, n]`, f64, 'ijk') and the CGL nodes `x`, `y`, `z`,
+//! [`write_split_files`](super::dataset::write_split_files) writes it as one `.npz` and one
+//! JSON sidecar named by [`Poisson3dSet`]:
+//! `f` and `u` (`[N, n, n, n]`, f64, 'ijk') and the CGL nodes `x`, `y`, `z`,
 //! uncompressed (zip64 lets the archive pass 4 GiB, but each array must stay below it: at
 //! n = 65, N ≤ 1954), and a sidecar with the 3D α, RNG and ε_K. Split, generator, label check
 //! and writer are the 2D ones of [`dataset`](super::dataset), in dimension `Ix3`: this

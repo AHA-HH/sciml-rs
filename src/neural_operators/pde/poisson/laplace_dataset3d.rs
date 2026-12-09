@@ -1,8 +1,9 @@
 //! 3D Laplace datasets on the CGL grid (3D proposal §3.4; D6, D7; 3D CL5.1c): the splits of
 //! [`dataset`](super::dataset) for Δu = 0 on [−1, 1]³, u = g on ∂Ω.
 //!
-//! [`generate_split::<Laplace3d>`](super::dataset::generate_split) builds one split: for sample i it draws the six faces' data of
-//! seed `base_seed + i` ([`laplace3d`](super::laplace3d), ChaCha8 stream 4), and stores
+//! [`generate_split::<Laplace3d>`](super::dataset::generate_split) builds one split: for
+//! sample i it draws the six faces' data of seed `base_seed + i`
+//! ([`laplace3d`](super::laplace3d), ChaCha8 stream 4), and stores
 //! - the input, D6's blend of g along the face normals ([`blend`]), under `g`;
 //! - the label, the exact harmonic extension u ([`extension`]), the closed form (the
 //!   author's answer to CL5.1b's Q1, 2026-12-09);
@@ -12,8 +13,9 @@
 //!   ([`LABEL_CHECK_MIN_N`](super::dataset::LABEL_CHECK_MIN_N)), recorded below;
 //! - **error 2**, the transfer round trip of u, recorded only.
 //!
-//! [`write_split_files`](super::dataset::write_split_files) writes it as one `.npz` and one JSON sidecar named by
-//! [`Laplace3dSet`]: `g` (D6's input) and `u` (`[N, n, n, n]`, f64, 'ijk') and the CGL nodes,
+//! [`write_split_files`](super::dataset::write_split_files) writes it as one `.npz` and one
+//! JSON sidecar named by [`Laplace3dSet`]: `g` (D6's input) and `u` (`[N, n, n, n]`, f64,
+//! 'ijk') and the CGL nodes,
 //! uncompressed as the 3D Poisson files, and a sidecar with the face draws' α, RNG, ε_K of g
 //! and the bound [`LAPLACE_LABEL_CHECK_TOL`]. Split, generator, label check and writer are
 //! the Poisson ones of [`dataset`](super::dataset), of kind [`Laplace3d`].

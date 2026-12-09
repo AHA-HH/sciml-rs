@@ -7,7 +7,7 @@
 //! error 3 cross-check compares two backends' round-off).
 //!
 //! `predict_poisson` for 3D: loads the model (`FNO<5>`), both normalizers and the dataset
-//! config from the run directory, whose n picks the 3D set (`catalogue::set_3d`);
+//! config from the run directory, whose split files pick the 3D set (`PoissonConfig::set_3d`);
 //! the test inputs come from `load_poisson_uniform_test_3d`, encoded with the run's x
 //! normalizer, the raw CGL solutions from `load_poisson_cheb_field_3d`; predictions are
 //! decoded with the y normalizer and copied to the host as f64. `poisson_errors_nd` gives

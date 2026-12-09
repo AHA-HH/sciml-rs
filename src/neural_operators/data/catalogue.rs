@@ -200,7 +200,7 @@ impl std::str::FromStr for Problem3d {
     }
 }
 
-/// The error of [`set_3d`] and [`Dataset3d::lookup`]: no 3D set of the problem has this n.
+/// The error of [`Dataset3d::lookup`]: no 3D set of the problem has this n.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NoSet3d {
     /// The n asked for.
@@ -222,20 +222,6 @@ impl fmt::Display for NoSet3d {
 }
 
 impl std::error::Error for NoSet3d {}
-
-/// The 3D set in [`GENERATED_3D`] with `n` CGL nodes per axis: [`stage`] for 3D.
-///
-/// # Errors
-/// [`NoSet3d`], whose message names the sets' n, if there is none.
-pub fn set_3d(n: usize) -> Result<Poisson3dSet, NoSet3d> {
-    GENERATED_3D
-        .into_iter()
-        .find(|set| set.n == n)
-        .ok_or(NoSet3d {
-            n,
-            problem: Problem3d::Poisson,
-        })
-}
 
 /// A generated 3D set of either problem (3D CL5.1d), so `train_poisson3d` and
 /// `predict_poisson3d` name a run's files through one value. Its files are those of
@@ -380,14 +366,5 @@ mod tests {
             GENERATED_3D.map(|set| set.n),
             "the 3D problems share their grids (plan test 5)"
         );
-    }
-
-    #[test]
-    fn set_3d_finds_each_set_and_rejects_other_n() {
-        for set in GENERATED_3D {
-            assert_eq!(set_3d(set.n).unwrap(), set);
-        }
-        let msg = set_3d(129).unwrap_err().to_string();
-        assert!(msg.contains("n = 129") && msg.contains("[33, 65]"), "{msg}");
     }
 }

@@ -348,7 +348,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   files), and `PoissonSet { n, k }` for a Poisson dataset's split files
   (`poisson_n{n}_K{K}_{split}`); `STAGES` / `stage(n)` are the training stages and
   `GENERATED` the sets `generate_poisson` writes; in 3D `Poisson3dSet`, `GENERATED_3D`
-  and `set_3d(n)` (3D CL4.2). Since 3D CL3.6a `PoissonSet` and `Poisson3dSet` are aliases
+  and since 3D CL5.1d `Problem3d` and `Dataset3d` (`lookup(problem, n)`, `of_file`; `set_3d(n)`
+  of 3D CL4.2 retired). Since 3D CL3.6a `PoissonSet` and `Poisson3dSet` are aliases
   of one `PoissonDataset<const D: usize>`. The loaders' callers and the generator
   take file names from here, not literals.
 - `data/loaders/navier_stokes` (replication CP4.3): `NavierStokesConfig` (the file's name,
@@ -371,7 +372,7 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   axis, the same `PoissonConfig`) and `load_poisson_cheb_field_3d` in `cheb`.
   3D naming (laplace3d CL3.6b, the author's rule A, 2026-12-02): a 3D type or module takes
   the suffix `3d` (`Split3d`, `Poisson3dSet`, `CollocationSolver3d`, `grf3d`, `uniform3d`),
-  a 3D function or constant `_3d` (`set_3d`, `load_poisson_uniform_3d`,
+  a 3D function or constant `_3d` (`load_poisson_uniform_3d`,
   `GENERATED_3D`); data-format names (`poisson3d_` files, the `*_poisson3d` examples) stay.
 - `metrics/poisson` is ungated (ndarray, f64): `poisson_errors` gives design §7's errors 2–5
   on the Chebyshev grid with the run's `Transfers` (any s since Phase 5 T6: error 2 is the

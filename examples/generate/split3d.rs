@@ -64,6 +64,12 @@ fn generate_sets<K: SplitKind, const LAPLACE: bool>(
     println!("writing to {} (commit {commit})", out.display());
 
     for set in sets {
+        // a kind paired with the other problem's catalogue fails here, before any work
+        assert_eq!(
+            K::stem(set.n, set.k, "train"),
+            set.stem("train"),
+            "split kind and catalogue disagree"
+        );
         for (name, (base_seed, count)) in SPLITS
             .into_iter()
             .zip([(TRAIN_SEED, N_TRAIN), (TEST_SEED, N_TEST)])
