@@ -565,3 +565,36 @@ template:
 - Follow-ups: `CgStop: FromStr` in `cg.rs` with a round-trip test (F4; CP2.6's roadmap
   line); `runs/mod.rs`' tests to `runs/tests.rs` beside the methods they test (left so the
   unedited tests show no behaviour change; a note, not a task).
+
+## 2026-12-09: CP1.2 The hybrid, Mac part
+- Done: Fig. 2 read from the paper (k ∈ {0, 1, 10, 20, 80}; five panels, best test metric per
+  curve to about ±15 %, in the plan). `burgers_fno.py`: `--save-epochs K ...` (REF writes its
+  parameters after epoch K to `ref-epoch<K>.npz`, every leaf by name, f64), `--start <file>`
+  (a full-batch solver starts from them; names and shapes checked; `model.start` and the
+  start's hash as `init_sha256`; run name tag `from-ref-epoch<K>`); `START` and `SAVE_EPOCHS`
+  in `vm_burgers_probe.sh`; the queue `vm_cp1_2.sh` (smoke, ref, a: TR-GN and L-BFGS, b:
+  LS-GN, c: LS-H). Plan `docs/replication/tasks/CP1.2.md`. CP1.2's role recorded: no start of
+  ours plateaus (CP1.1, CP1.3, CP2.1, CP2.2, CP2.5), so it is Fig. 2's replication and
+  CP2.3's input, not H7's test.
+- Tests: `test_saved_params_load_bit_for_bit`, `test_load_params_refuses_another_model`,
+  `test_start_and_save_epochs_names_and_refusals`, `test_ref_saves_the_epochs_asked`; the
+  existing tests unchanged.
+- Checks: ran pytest (34 passed; uv environment at the lock's pins, CPU;
+  `CARGO_TARGET_DIR=~/sciml-rs-target/cp1-2` for the `replication_plots` test), `ruff format
+  --check` (clean), `ruff check` (the same 18 findings as `main`), `bash -n`, a dry run of
+  every queue and of the probe's default command line on a fake interpreter. Mac smoke (no
+  PETSc on the Mac): one AdamW epoch at REF's settings in plain Optax on the Burgers data
+  (test metric 1.026 → 0.0617, CP1.1's REF 0.060), saved and loaded into a fresh draw: same
+  hash and test metric. Pending: the VM smoke and queues (the PETSc path runs only there).
+- Decisions: none yet; on the PR: the *Needs* clause on a plateau (recommended: drop it) and
+  LS-H (recommended: add it).
+- Review: plan review PASS (advisories fixed: a missing `--start` file refused in
+  `parse_args`, the plan's `model.start` wording, the epoch numbering of `ref-epoch<K>` against
+  `metrics.csv` stated; the GPU per queue is in the PR's commands); code quality APPROVE with
+  findings (F1 `save_files` built once, F2 `--init` refused with `--start` and `model.init`
+  "from <file>", F3, F4 the smoke stops if REF fails: fixed; F5, F6 notes). Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-replication-cp1-2.md` (git-ignored).
+- Existing outputs: unchanged; without the new options the draw, run name, config and probe
+  command line are today's (the default draw's hash test, the fixture byte for byte, the
+  probe's dry run).
+- Follow-ups: the VM runs and `docs/replication/results/CP1.2.md` (this task).
