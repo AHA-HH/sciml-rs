@@ -58,7 +58,10 @@ Burgers; CO1.4 (Darcy) moved outside the gate; the verdict worded "the optimiser
 5×, not an order of magnitude"; D14 signed off (Burgers in O4, weight decay 0 only); CO1.7
 and CO1.8 (the tidies) added. O2 gate closed 2026-12-09 (`docs/optimisers/gates/O2.md`): met;
 the proposal's O2 corrections applied; CO2.4 (the flaky strong-Wolfe test) and CO2.5 (the
-second-order arms tidy) added; CO4.1 to set D5's literals explicitly.
+second-order arms tidy) added; CO4.1 to set D5's literals explicitly. O3 gate closed
+2026-12-09 (`docs/optimisers/gates/O3.md`): met; the proposal's O3 corrections applied;
+CO3.4 (the SOAP tidy) added; CO4.1's line records what #202 must take in from the four
+gates. O0–O3 closed: next for O4, CO2.4, then CO4.1 when the VM is free.
 
 ## How to read this file
 
@@ -342,7 +345,7 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
 
 ## O3: SOAP
 
-**Gate:** a SOAP optimiser that passes proposal §9's tests trains the FNO; its settings
+**Gate (closed 2026-12-09):** a SOAP optimiser that passes proposal §9's tests trains the FNO; its settings
 piloted.
 
 - [x] **CO3.1 Burn linear algebra for SOAP.** (`spikes/linalg/REPORT.md`) Enable `linalg`; `qr` and `svd` at 12, 32,
@@ -385,6 +388,20 @@ f32's floor). No reference fixtures (proposal
   amended); then all four cells rerun at the fixed commit. Done 2026-12-02 (the rerun at
   `23c787f`): every cell completed its cosine inside B; lr 1e-3, f = 10 best (error 4
   5.364e-3 against Adam's 9.637e-3, seed 42); D6 proposed.
+- [ ] **CO3.4 The SOAP tidy.** From the O3 gate's code-quality review (Q3, the author,
+  2026-12-09; report `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O3-gate.md`,
+  git-ignored). In order: (1) F1: a `soap_epoch` case in `tests/fno_bit_identity.rs`
+  (refresh frequency 2), first, so the rest is checked against it; (2) F2:
+  `SoapConfig::log_first_refresh`, `SOAP_LOG_FIRST_REFRESH` and `co0_1_runs.sh`'s setting
+  removed (O4 logs no spectra, Q3 (b); old `train_cfg.json` files still load); (3) F4: the
+  stale text in the optimisers' files (`Cargo.toml`'s `linalg` comment, `spikes/linalg/REPORT.md`'s
+  D9 note, `examples/train/poisson.rs`'s "until CO3.3's pilot"); (4) F5:
+  `spikes/linalg/src/bin/fingerprint.rs` deleted (superseded by `tests/fno_bit_identity.rs`;
+  `linalg_check.rs` and `REPORT.md` kept); (5) F6: the SOAP Jacobi's sweep limit named, its
+  behaviour at the limit stated. SOAP's device refusal is settled with CO1.7's one optimiser
+  parse (Q3 (d)). Outside O3's gate; nothing waits for it. *Done when:* the five items;
+  constraint 1 shown with the new case and the four existing dumps. *Needs:* –.
+  *Machines:* the Mac.
 
 ## O4: The 2D comparison
 
@@ -404,7 +421,12 @@ results written.
   CO0.1 audit #179). SOAP's `EPOCHS` set so its cosine completes at the budget (the author,
   2026-12-02, CO3.3's question 2). `train_poisson`'s L-BFGS literals set to D5 explicitly,
   `LBFGS_HISTORY` 10 and `LBFGS_MAX_EVAL` 25, the stale "until CO2.2's pilot" comment
-  removed (the O2 gate, Q4 (b)). *Needs:* CO0.1, CO2.2, CO3.3, D1, D5, D6, D13, D14
+  removed (the O2 gate, Q4 (b)). Before it runs, its draft plan (#202, 2026-12-02) takes in
+  the O0–O3 gates (the author, 2026-12-09): O0's cost (about 69 GPU-h with D13, proposal
+  §7), D14's Burgers cells (equal time, seeds 42–46, weight decay 0, about 6.7 GPU-h), the
+  explicit L-BFGS literals above, and SOAP's `EPOCHS` matched to the budget; no spectra
+  logged (O3 gate Q3 (b)). CO2.4 runs before any other `training/` change. *Needs:* CO0.1,
+  CO2.2, CO3.3, D1, D5, D6, D13, D14
   (CO1.3 if D14 is taken). *Machines:* the VM.
 
 ## O5: The 3D arms
