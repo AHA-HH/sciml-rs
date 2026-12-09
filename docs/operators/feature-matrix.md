@@ -9,7 +9,7 @@ the signatures with Python's `ast` and checked against the source.
 *Source* is the path under `neuralop/` at 2.0.0. *Status*: **have** (output parity shown),
 **partial** (exists, parity not shown or options missing), **missing**, **not planned**
 (outside proposal §1.2); a parenthetical after a status qualifies it (internal: a helper,
-ported with the task that needs it). *Task* is the roadmap task that sets the row; "–" means none yet.
+ported with the task that needs it). *Task* is the roadmap task that sets the row; "–" means none yet. The M0 gate (signed off by the author 2026-12-09, `docs/operators/gates/M0.md`): a dataset comes with the first operator that needs it; the base transforms, `spectrum_2d` and the rank utilities are not planned; the "not planned" rows outside proposal §1.2 stay so.
 "Exported" means importable from `neuralop` itself or from its subpackage's `__init__.py`
 (`neuralop.models`, `neuralop.losses`, `neuralop.training`, `neuralop.data.datasets`); other
 items are imported by module path. From `neuralop` itself: `FNO`, `TFNO`, `get_model`,
@@ -109,16 +109,16 @@ name lower-cased: `fno`, `tfno`, `sfno`, `localno`, `uqno`, `fnogno`, `gino`. `U
 | --- | --- | --- | --- | --- |
 | `DarcyDataset` (exported), `load_darcy_flow_small` (exported), `load_darcy_pt` (`.pt` files from Zenodo record 12784353) | `data/datasets/darcy.py` | Darcy loader for Li et al.'s `.mat` files: same problem, different files | partial | CM1.5 |
 | `Burgers1dTimeDataset` (exported; space-time), `Burgers1dTimeDataProcessor`, `load_mini_burgers_1dtime` (exported) | `data/datasets/burgers.py` | Burgers loader for Li et al.'s `.mat` files: u(·, 0) → u(·, 1), a different task | missing | CM1.5 |
-| `NavierStokesDataset` (exported), `load_navier_stokes_pt` (exported) | `data/datasets/navier_stokes.py` | – | missing | – |
-| `NonlinearPoissonDataset`, `load_nonlinear_poisson_pt`, `PoissonGINODataProcessor`, `generate_latent_queries`, `generate_output_queries`, `source` | `data/datasets/nonlinear_poisson.py` | – (the crate's Poisson is linear, on a Chebyshev grid) | missing | – |
-| `SphericalSWEDataset`, `load_spherical_swe` (exported with torch_harmonics) | `data/datasets/spherical_swe.py` | – | missing | – |
-| `CarCFDDataset` (exported), `load_mini_car` (exported), `MeshDataModule` (exported) | `data/datasets/car_cfd_dataset.py`, `data/datasets/mesh_datamodule.py` | – | missing | – |
-| `TheWellDataset`, `ActiveMatterDataset`, `MHD64Dataset` (exported with the_well) | `data/datasets/the_well_dataset.py` | – | missing | – |
-| `PTDataset` (exported) | `data/datasets/pt_dataset.py` | – (`.mat` and `.npz` readers) | missing | – |
-| `H5pyDataset` | `data/datasets/hdf5_dataset.py` | – | missing | – |
-| `ZarrDataset` | `data/datasets/zarr_dataset.py` | – | missing | – |
-| `TensorDataset`, `GeneralTensorDataset` | `data/datasets/tensor_dataset.py` | `OperatorDataset` | partial | – |
-| `DictDataset` (exported) | `data/datasets/dict_dataset.py` | – | missing | – |
+| `NavierStokesDataset` (exported), `load_navier_stokes_pt` (exported) | `data/datasets/navier_stokes.py` | – | missing | – (with the first operator that needs it; M0 gate) |
+| `NonlinearPoissonDataset`, `load_nonlinear_poisson_pt`, `PoissonGINODataProcessor`, `generate_latent_queries`, `generate_output_queries`, `source` | `data/datasets/nonlinear_poisson.py` | – (the crate's Poisson is linear, on a Chebyshev grid) | missing | – (with the first operator that needs it; M0 gate) |
+| `SphericalSWEDataset`, `load_spherical_swe` (exported with torch_harmonics) | `data/datasets/spherical_swe.py` | – | missing | – (with the first operator that needs it; M0 gate) |
+| `CarCFDDataset` (exported), `load_mini_car` (exported), `MeshDataModule` (exported) | `data/datasets/car_cfd_dataset.py`, `data/datasets/mesh_datamodule.py` | – | missing | – (with the first operator that needs it; M0 gate) |
+| `TheWellDataset`, `ActiveMatterDataset`, `MHD64Dataset` (exported with the_well) | `data/datasets/the_well_dataset.py` | – | missing | – (with the first operator that needs it; M0 gate) |
+| `PTDataset` (exported) | `data/datasets/pt_dataset.py` | – (`.mat` and `.npz` readers) | missing | – (with the first operator that needs it; M0 gate) |
+| `H5pyDataset` | `data/datasets/hdf5_dataset.py` | – | missing | – (with the first operator that needs it; M0 gate) |
+| `ZarrDataset` | `data/datasets/zarr_dataset.py` | – | missing | – (with the first operator that needs it; M0 gate) |
+| `TensorDataset`, `GeneralTensorDataset` | `data/datasets/tensor_dataset.py` | `OperatorDataset` | partial | – (with the first operator that needs it; M0 gate) |
+| `DictDataset` (exported) | `data/datasets/dict_dataset.py` | – | missing | – (with the first operator that needs it; M0 gate) |
 | `download_from_url`, `download_from_zenodo_record`, `calculate_md5`, `check_md5`, `check_integrity` | `data/datasets/web_utils.py` | – | not planned | – |
 
 ## Data: transforms
@@ -129,9 +129,9 @@ name lower-cased: `fno`, `tfno`, `sfno`, `localno`, `uqno`, `fnogno`, `gino`. `U
 | `DataProcessor` (base), `DefaultDataProcessor` (normalise in, decode out) | `data/transforms/data_processors.py` | `Normalizers`, `FlatDecoder` (loader-internal `normalize_split_pair`) | partial | – |
 | `IncrementalDataProcessor` (incremental resolution) | `data/transforms/data_processors.py` | `training::incremental::IncrementalResolution` (`step`, `rate`, `resolution`, `regularize`, `preprocess`): 2.0.0's schedule exactly, the subsampled tensors bit for bit (`tests/parity_incremental.rs`). No normalisers (the crate normalises at load, CONVENTIONS §10; the pointwise target decoder is subsampled with the batch). Since CM1.7f in `training_loop` (`IncrementalResolutionConfig`: every spatial axis, training batches only), training at a rate equal to training on the data subsampled by hand, bit for bit; checkpointed and resumed | partial | CM1.7c, CM1.7f |
 | `MGPatchingDataProcessor` | `data/transforms/data_processors.py` | `data::transforms::patching::MGPatchingDataProcessor`: `preprocess`, `postprocess` (2.0.0's `training` flag as `evaluation`), `forward` with the model as a closure; bit for bit as 2.0.0 (`tests/parity_patching*.rs`). Not offered: the normalisers (the crate normalises at load, CONVENTIONS §10) and `device`; not wired into the trainer | partial | CM1.7d |
-| `Transform`, `CompositeTransform`, `DictTransform` | `data/transforms/base_transforms.py` | – | missing | – |
+| `Transform`, `CompositeTransform`, `DictTransform` | `data/transforms/base_transforms.py` | – | not planned (M0 gate) | – |
 | `MGPatchingTransform`, `RandomMGPatch`, `MGPTensorDataset` | `data/transforms/patching_transforms.py` | – | missing | CM1.7 |
-| `TheWellDataProcessor` | `data/transforms/the_well_data_processors.py` | – | missing | – |
+| `TheWellDataProcessor` | `data/transforms/the_well_data_processors.py` | – | missing | – (with The Well dataset; M0 gate) |
 
 ## Model parallelism and utilities
 
@@ -141,9 +141,9 @@ name lower-cased: `fno`, `tfno`, `sfno`, `localno`, `uqno`, `fnogno`, `gino`. `U
 | `mpu.helpers` (`pad_helper`, `truncate_helper`, `split_tensor_along_dim`, `get_memory_format`) | `mpu/helpers.py` | – | not planned | – |
 | `mpu.mappings` (copy, reduce, scatter, gather across the model-parallel group) | `mpu/mappings.py` | – | not planned | – |
 | `count_model_params`, `count_tensor_params` | `utils.py` | Burn's `Module::num_params`, recorded in `costs.json` | partial | – |
-| `spectrum_2d` | `utils.py` | – | missing | – |
+| `spectrum_2d` | `utils.py` | – | not planned (M0 gate) | – |
 | `validate_scaling_factor` (internal) | `utils.py` | – (`FNOConfig::resolution_scaling_factor` takes its normalised form, per layer and axis) | not needed (internal) | CM1.5b |
-| `compute_rank`, `compute_stable_rank`, `compute_explained_variance` | `utils.py` | POD energy (`metrics::pod`, behind `datagen`: `cumulative_energy`, `energy_rank_of`), a different method | partial | – |
+| `compute_rank`, `compute_stable_rank`, `compute_explained_variance` | `utils.py` | POD energy (`metrics::pod`, behind `datagen`: `cumulative_energy`, `energy_rank_of`), a different method | partial (the rest not planned; M0 gate) | – |
 | `wandb_login`, `set_wandb_api_key`, `get_wandb_api_key`, `get_project_root` | `utils.py` | MLflow export and live logging instead | not planned | – |
 
 ## Beyond 2.0.0 (this crate only)

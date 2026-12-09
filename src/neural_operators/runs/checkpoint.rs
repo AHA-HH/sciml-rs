@@ -11,6 +11,8 @@
 //! and files written before each section decode unchanged. A short or overlong file is an
 //! error, never a panic.
 
+use super::{CHECKPOINT, CHECKPOINT_TMP, RunDir};
+use burn::optim::{ModuleOptimizer, lr_scheduler::module_lr_scheduler::ModuleLrScheduler};
 use std::error::Error;
 use std::io;
 
@@ -193,6 +195,80 @@ fn take<'a>(rest: &mut &'a [u8], n: usize) -> io::Result<&'a [u8]> {
 fn read_u64(rest: &mut &[u8]) -> io::Result<u64> {
     let bytes = take(rest, 8)?;
     Ok(u64::from_le_bytes(bytes.try_into().expect("8 bytes")))
+}
+
+impl RunDir {
+    /// Writes `checkpoint.bin`: `state`, the model's weights and the optimiser's and
+    /// scheduler's records, replacing any earlier checkpoint. Atomic: the file is written
+    /// and synced under a temporary name, then renamed.
+    ///
+    /// # Errors
+    /// If the model or a record can't be serialised, or the file can't be written.
+    pub fn save_checkpoint(
+        &self,
+        state: &CheckpointState,
+        model: &impl Module,
+        optim: &ModuleOptimizer,
+        scheduler: &ModuleLrScheduler,
+    ) -> Result<(), Box<dyn Error>> {
+        self.save_checkpoint_with(state, model, optim, scheduler, CheckpointExtras::default())
+    }
+
+    /// [`save_checkpoint`](Self::save_checkpoint) with a run's optional sections: the
+    /// Gauss–Newton state (Phase 10 T3), the L-BFGS record (optimisers CO2.1), the
+    /// incremental schedules (library CM1.7f).
+    ///
+    /// # Errors
+    /// As [`save_checkpoint`](Self::save_checkpoint).
+    pub fn save_checkpoint_with(
+        &self,
+        state: &CheckpointState,
+        model: &impl Module,
+        optim: &ModuleOptimizer,
+        scheduler: &ModuleLrScheduler,
+        extras: CheckpointExtras<'_>,
+    ) -> Result<(), Box<dyn Error>> {
+        let bytes = encode(
+            state,
+            model,
+            optim.to_record(),
+            scheduler.to_record(),
+            extras,
+        )?;
+        self.write_checkpoint(&bytes)
+    }
+
+    /// Writes `checkpoint.bin` atomically: under a temporary name, synced, then renamed.
+    fn write_checkpoint(&self, bytes: &[u8]) -> Result<(), Box<dyn Error>> {
+        let tmp = self.path.join(CHECKPOINT_TMP);
+        let mut file = std::fs::File::create(&tmp)?;
+        io::Write::write_all(&mut file, bytes)?;
+        file.sync_all()?;
+        std::fs::rename(&tmp, self.path.join(CHECKPOINT))?;
+        Ok(())
+    }
+
+    /// The run's checkpoint, with the model, an `M`, built from `model_cfg.json` on
+    /// `device`, or `None` for a run without `checkpoint.bin`. Pass the training
+    /// (autodiff) device to resume.
+    ///
+    /// # Errors
+    /// If `checkpoint.bin` exists but can't be read, is truncated or malformed, or
+    /// doesn't fit the architecture in `model_cfg.json`, or that file is of another kind
+    /// than `M`'s.
+    pub fn checkpoint_of<M: Operator>(
+        &self,
+        device: &Device,
+    ) -> Result<Option<OperatorCheckpoint<M>>, Box<dyn Error>> {
+        let path = self.path.join(CHECKPOINT);
+        if !path.exists() {
+            return Ok(None);
+        }
+        let bytes = std::fs::read(&path)?;
+        decode(&bytes, &self.model_config_of()?, device)
+            .map(Some)
+            .map_err(|e| format!("{}: {e}", path.display()).into())
+    }
 }
 
 #[cfg(test)]
