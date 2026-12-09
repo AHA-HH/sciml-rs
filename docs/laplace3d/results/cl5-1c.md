@@ -33,5 +33,5 @@ of 6; none would pass Poisson's 1e-8.
   K = 32 face modes' boundary layers at n = 65 (CL5.1b).
 - ε_K of g at K = 16 is 1.86e-2 (the 2D table, CL5.1a), as the sidecars record.
 - The sidecars record `convention_version` 4 (signed off 2026-12-09); n = 33 was
-  regenerated after the bump (bit for bit the same arrays; only the sidecar's version, commit
-  and time changed).
+  regenerated after the bump; its label check and error 2 are those of the first run at
+  9aad748 to the printed digits.
