@@ -300,6 +300,12 @@ tensor), the refreshes by `qr` on the device if O3's first task shows it correct
 on cuda, metal and flex, else on the host. Precision f32, as the paper's optimiser; O3's first task
 checks the refresh against an f64 host reference at our sizes.
 
+*As taken (D9, signed off 2026-11-25, amended 2026-12-02; the O3 gate):* the refreshes by a
+host f64 Householder QR on every backend (device `qr` correct but 18–240× slower, CO3.1);
+the first basis by a host f64 cyclic Jacobi eigendecomposition, sorted descending, since
+Burn's `svd` failed on rank-deficient first factors (CO3.3). f32 factors stand (the largest
+eigenvalue ratio above f32's floor 6.99e5).
+
 ### 5.5 Code
 
 `optim/soap/` (generic over any Burn tensor rank, imports nothing from `models/` or
@@ -333,7 +339,10 @@ built; nothing else in the Adam path changes. `OPTIMIZER=soap` and the `_soap` r
   per spectral tensor (four projections plus the factor updates; not measured), about
   2·10⁹ in all, small beside the FNO's forward and backward. Expected per-step time close to
   Adam's at batch 20, which is overhead-bound (Phase 10: 58 passes per second on the fork;
-  about 17 on Burn 0.23, CO0.1, amended at the O0 gate); O3 measures it.
+  about 17 on Burn 0.23, CO0.1, amended at the O0 gate); O3 measures it. Measured (CO3.3,
+  amended at the O3 gate, 2026-12-09): about 1.8× Adam's time per step at batch 20 (10.77 s
+  against 5.97 s an epoch of 50 steps), so about 54 % of Adam's steps at equal time (13,450
+  against 25,000); peak memory as Adam's (985–1,130 MiB).
 - **L-BFGS (full batch):** 2 × 100 history vectors of 9.5 MB = 1.9 GB at the default
   history; the full-batch forward and backward at N = 1,000 below Phase 10's full-batch GN
   peak (12,619–17,195 MiB); Phase 10's full-batch GN ran about 0.26 s per pass of 1,000 samples (5,413 s for 20,614
@@ -359,7 +368,11 @@ built; nothing else in the Adam path changes. `OPTIMIZER=soap` and the `_soap` r
   accumulation (D4). Did not occur: the full batch fits one A100 at history 100 (19,334 MiB;
   CO2.2, O2 gate).
 - **R3, SOAP's QR on the device is wrong or slow** on some backend (the repo has met GPU
-  kernel bugs before: `upstream/`); fall back to the host (D9).
+  kernel bugs before: `upstream/`); fall back to the host (D9). Occurred as slow: Burn's
+  device `qr` is correct but 18–23× slower than a host QR on metal and 95–240× on cuda
+  (CO3.1), so the host is used on every backend. Unforeseen: Burn's host `svd` failed to
+  converge on rank-deficient first factors with zero rows (CO3.3's first pilot), so the first
+  basis is a host f64 cyclic Jacobi eigendecomposition (D9 amended 2026-12-02; O3 gate).
 - **R4, unequal tuning** favours whichever arm was tuned most; the tuning budget is fixed
   and stated (Section 3).
 - **R5, the equal-time result stays unsettled** at five seeds; report it as such, with the
@@ -523,3 +536,8 @@ one after the other, never at once: CO1.1 first, then CO2.1; CO3.3, which adds t
   unchanged (`docs/optimisers/gates/O2.md`, Q2, signed off by the author): Section 7's
   L-BFGS line (about 0.6 s per closure evaluation, about 4,900 at B, peak 16.8 GiB); R1 (no
   stall at B); R2 (the full batch fits).
+- **Draft 0.2, O3 gate corrections (2026-12-09).** Estimates and outcomes, the plan
+  unchanged (`docs/optimisers/gates/O3.md`, Q2, signed off by the author): Section 7's SOAP
+  line (about 1.8× Adam's time per step, about 54 % of Adam's steps at equal time); R3
+  (device QR slow, so host; Burn's `svd` failed on rank-deficient factors, so Jacobi);
+  Section 5.4's D9 as taken.
