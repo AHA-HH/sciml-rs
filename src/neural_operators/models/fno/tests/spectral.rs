@@ -2,6 +2,9 @@
 //! `FNO` is `tests/parity_fno.rs`.
 
 use super::*;
+use crate::neural_operators::{
+    layers::spectral_convolution::tucker_ranks, models::registry::ModelConfig,
+};
 
 /// 2 layers, width 4, 2D modes (3, 2).
 fn config() -> FNOConfig {
@@ -106,4 +109,80 @@ fn block_precision_reaches_the_layers() {
             "{precision:?}: {err:.2e} from None"
         );
     }
+}
+
+// --- factorised weights, 2.0.0's `factorization` and `TFNO` (library CM2.1b) ---
+
+/// 2.0.0's `TFNO` sets `factorization="Tucker"` and `rank=0.1` over its `FNO`'s defaults,
+/// nothing else.
+#[test]
+fn tfno_defaults_are_the_neuralop_preset_with_tucker_at_0_1() {
+    let tfno = config().with_tfno_defaults();
+    let preset = config()
+        .with_neuralop_defaults()
+        .with_factorization(Some(Factorization::Tucker))
+        .with_rank(Some(0.1));
+    assert_eq!(tfno.to_string(), preset.to_string());
+}
+
+/// Each layer holds a Tucker core of tensorly's ranks for the stored weight's shape
+/// (`[W, W, 2m_0, m_1]`) and one factor per axis, and no dense corners.
+#[test]
+fn a_factorised_fno_stores_tucker_weights_of_tensorlys_ranks() {
+    let device = Device::default();
+    let fno: FNO<4> = config()
+        .with_factorization(Some(Factorization::Tucker))
+        .with_rank(Some(0.5))
+        .init(&device);
+    let shape = [4, 4, 6, 2];
+    let ranks = tucker_ranks(&shape, 0.5);
+    let mut want = vec![(
+        "conv.0.factorized.Tucker.core.re".to_owned(),
+        ranks.iter().product::<usize>(),
+    )];
+    want.extend((0..4).map(|k| {
+        (
+            format!("conv.0.factorized.Tucker.factors.{k}.re"),
+            shape[k] * ranks[k],
+        )
+    }));
+    let layer0: Vec<_> = sizes(&fno)
+        .into_iter()
+        .filter(|(n, _)| n.starts_with("conv.0.") && n.ends_with(".re"))
+        .collect();
+    assert_eq!(layer0, want);
+    let x = Tensor::<4>::random([2, 12, 10, 1], Distribution::Default, &device);
+    assert_eq!(fno.forward(x).dims(), [2, 12, 10, 1]);
+}
+
+/// `rank` unset is 2.0.0's `FNO` default, 1.0.
+#[test]
+fn an_unset_rank_is_one() {
+    let device = Device::default();
+    let tucker = config().with_factorization(Some(Factorization::Tucker));
+    let (unset, one) = (
+        sizes(&tucker.clone().init::<4>(&device)),
+        sizes(&tucker.with_rank(Some(1.0)).init::<4>(&device)),
+    );
+    assert_eq!(unset, one);
+}
+
+/// A saved TFNO config loads back factorised through the registry, as kind `"fno"`.
+#[test]
+fn a_tfno_config_round_trips_as_an_fno() {
+    let saved = config().with_tfno_defaults().to_string();
+    let ModelConfig::Fno(loaded) = ModelConfig::from_json(&saved).expect("loads");
+    assert_eq!(
+        (loaded.factorization, loaded.rank),
+        (Some(Factorization::Tucker), Some(0.1))
+    );
+}
+
+#[test]
+#[should_panic(expected = "factorised separable")]
+fn a_factorised_separable_fno_panics() {
+    let _: FNO<4> = config()
+        .with_factorization(Some(Factorization::Cp))
+        .with_separable(Some(true))
+        .init(&Device::default());
 }

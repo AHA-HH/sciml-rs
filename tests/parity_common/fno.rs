@@ -3,14 +3,21 @@
 //! convolution (converted to corners at load, D5) with its bias, the block parts, and the
 //! projection, through one map built from the configuration.
 
-use burn::prelude::*;
-use ndarray::{ArrayD, Axis};
+use std::collections::BTreeMap;
+
+use burn::{
+    module::{ModuleVisitor, Param},
+    prelude::*,
+    tensor::Gradients,
+};
+use ndarray::{ArrayD, Axis, concatenate};
 use sciml_rs::neural_operators::models::fno::{FNO, FNOConfig};
 
 use crate::{
     fno_map::{block_parts, leak, lift_project, to_channels_first, to_channels_last},
     parity_common::{
         Conversion, Fixture, MapEntry, Precision, Take, centred_to_corners, check_d3, load_into,
+        rel_max_error, rel_max_error_host, to_centred, to_corners,
     },
 };
 
@@ -60,6 +67,18 @@ pub const FNO2D: Case = Case {
     ..FNO1D
 };
 
+/// 2.0.0's `TFNO(n_modes=(8, 8), in=1, out=1, hidden=8, n_layers=2)` on (2, 1, 32, 32): its
+/// `FNO` with Tucker spectral weights of rank 0.1, as [`FNOConfig::with_tfno_defaults`]
+/// (library CM2.1b; `tools/parity/generate_factorized.py`).
+#[allow(dead_code, reason = "only the TFNO binaries use it")]
+pub const TFNO2D: Case = Case {
+    stem: "tfno2d",
+    n_layers: 2,
+    n_modes: &[8, 8],
+    options: FNOConfig::with_tfno_defaults,
+    ..FNO2D
+};
+
 impl Case {
     /// The crate's configuration: 2.0.0's counts per corner (CM1.2), `K − K/2` on a
     /// non-last axis; on the last `n // 2 + 1` used, and `max_n_modes` as stored.
@@ -81,10 +100,25 @@ impl Case {
 
 /// The conversions of the opened fixture for its load: each layer's centred weight to
 /// corners (`fno_blocks.convs.<l>.weight.corner<c>`; separable with a leading axis of 1),
+/// or a Tucker weight's factors of the non-last mode axes to corner order (library CM2.1b),
 /// and its bias `(W, 1, …)` to `[W]`.
 fn convert(fixture: &mut Fixture, config: &FNOConfig, d: usize) -> Vec<Conversion> {
     let mut converted = Vec::new();
     for l in 0..config.n_layers {
+        if config.factorization.is_some() {
+            for k in tucker_mode_factors(d) {
+                let name = format!("fno_blocks.convs.{l}.weight.factors.factor_{k}");
+                let factor = fixture.array(&format!("param.{name}"));
+                converted.push(Conversion::whole(&name, to_corners(&factor, 0)));
+            }
+            let name = format!("fno_blocks.convs.{l}.bias");
+            let bias = fixture.array(&format!("param.{name}"));
+            converted.push(Conversion::whole(
+                &name,
+                bias.flatten().to_owned().into_dyn(),
+            ));
+            continue;
+        }
         let name = format!("fno_blocks.convs.{l}.weight.tensor");
         let mut weight = fixture.array(&format!("param.{name}"));
         if config.separable == Some(true) {
@@ -104,10 +138,38 @@ fn convert(fixture: &mut Fixture, config: &FNOConfig, d: usize) -> Vec<Conversio
     converted
 }
 
-/// The whole map, from 2.0.0's `FNO` names to the crate's `FNO` paths, for `config`.
+/// The Tucker factors (2.0.0's `factor_<k>`, of weight axis `k`) whose rows run over a
+/// non-last mode axis, centred in 2.0.0 and in corner order in the crate (D5).
+fn tucker_mode_factors(d: usize) -> std::ops::Range<usize> {
+    2..d + 1
+}
+
+/// The whole map, from 2.0.0's `FNO` names to the crate's `FNO` paths, for `config`: a
+/// factorised layer's Tucker core and factors under Burn's variant name (library CM2.1b).
 fn map(config: &FNOConfig, d: usize) -> Vec<MapEntry> {
     let mut m = lift_project(config, "");
     for l in 0..config.n_layers {
+        if config.factorization.is_some() {
+            let mut complex = |from: String, to: String| {
+                let from = leak(from);
+                m.push((from, leak(format!("{to}.re")), Take::Re));
+                m.push((from, leak(format!("{to}.im")), Take::Im));
+            };
+            let (from, to) = (
+                format!("fno_blocks.convs.{l}.weight"),
+                format!("conv.{l}.factorized.Tucker"),
+            );
+            complex(format!("{from}.core"), format!("{to}.core"));
+            for k in 0..d + 2 {
+                complex(
+                    format!("{from}.factors.factor_{k}"),
+                    format!("{to}.factors.{k}"),
+                );
+            }
+            let from = leak(format!("fno_blocks.convs.{l}.bias"));
+            m.push((from, leak(format!("conv_biases.{l}")), Take::Whole));
+            continue;
+        }
         for c in 0..1 << (d - 1) {
             let from = leak(format!("fno_blocks.convs.{l}.weight.corner{c}"));
             m.push((from, leak(format!("conv.{l}.weights_re.{c}")), Take::Re));
@@ -156,15 +218,139 @@ impl<const R: usize> Load<R> {
     ///
     /// # Panics
     /// If the load is incomplete (`load_into`).
-    pub fn run(mut self) -> (Tensor<R>, Fixture) {
+    #[allow(
+        dead_code,
+        reason = "the TFNO binaries check gradients through run_with_model"
+    )]
+    pub fn run(self) -> (Tensor<R>, Fixture) {
+        let (y, fixture, _) = self.run_with_model();
+        (y, fixture)
+    }
+
+    /// As [`Load::run`], also returning the loaded `FNO`.
+    pub fn run_with_model(mut self) -> (Tensor<R>, Fixture, FNO<R>) {
         load_into(&mut self.fno, &mut self.fixture, &self.map, &self.converted);
         let x = to_channels_last(self.fixture.input::<R>(&self.device));
         let y = match self.output_shape {
             Some(shape) => self.fno.forward_with_output_shape(x, shape),
             None => self.fno.forward(x),
         };
-        (to_channels_first(y), self.fixture)
+        (to_channels_first(y), self.fixture, self.fno)
     }
+}
+
+/// Every float parameter's gradient by its Burn path.
+struct GradsByPath<'a> {
+    grads: &'a Gradients,
+    path: Vec<String>,
+    found: BTreeMap<String, ArrayD<f64>>,
+}
+
+impl ModuleVisitor for GradsByPath<'_> {
+    fn enter_module(&mut self, name: &str, _container_type: &str) {
+        self.path.push(name.to_owned());
+    }
+
+    fn exit_module(&mut self, _name: &str, _container_type: &str) {
+        self.path.pop();
+    }
+
+    fn visit_float<const D: usize>(&mut self, param: &Param<Tensor<D>>) {
+        if let Some(g) = param.val().grad(self.grads) {
+            let shape = g.dims().to_vec();
+            let v = g
+                .into_data()
+                .convert::<f64>()
+                .try_into_vec::<f64>()
+                .unwrap();
+            let a = ArrayD::from_shape_vec(shape, v).unwrap();
+            self.found.insert(self.path.join("."), a);
+        }
+    }
+}
+
+/// Asserts a factorised `case` (library CM2.1b) in `precision` within D3: the output, and
+/// the gradient of `Σ probe · output` with respect to every 2.0.0 parameter, taken from the
+/// crate's parameter of the map back to 2.0.0's layout (a complex one from its two parts, a
+/// transposed one transposed back, a Tucker factor's rows back to centred order). Prints
+/// and returns the largest gradient error. `device` is the plain device; the test runs on
+/// its autodiff device.
+///
+/// # Panics
+/// If the case is not factorised, a parameter has no gradient, or an error exceeds D3.
+#[allow(dead_code, reason = "only the TFNO binaries check gradients")]
+pub fn check_with_gradients<const R: usize>(
+    case: &Case,
+    precision: Precision,
+    device: &Device,
+) -> f64 {
+    let d = R - 2;
+    let config = case.config();
+    assert!(
+        config.factorization.is_some(),
+        "{}: not factorised",
+        case.stem
+    );
+    let load = load::<R>(case, precision, &device.clone().autodiff());
+    let map = load.map.clone();
+    let (y, mut fixture, fno) = load.run_with_model();
+    let output_err = rel_max_error(y.clone(), &fixture.output());
+    let d3 = precision.d3();
+    let name = format!("{}_{}", case.stem, precision.suffix());
+    assert!(
+        output_err <= d3,
+        "{name} output: {output_err:.3e} > {d3:.0e}"
+    );
+
+    let probe: Tensor<R> = fixture.tensor("probe", &y.device());
+    let grads = (y * probe).sum().backward();
+    let mut by_path = GradsByPath {
+        grads: &grads,
+        path: Vec::new(),
+        found: BTreeMap::new(),
+    };
+    fno.visit(&mut by_path);
+    let grad = |to: &str| -> ArrayD<f64> {
+        by_path
+            .found
+            .get(to)
+            .unwrap_or_else(|| panic!("{name}: no gradient at `{to}`"))
+            .clone()
+    };
+    let mut parts: BTreeMap<&str, Vec<(&str, Take)>> = BTreeMap::new();
+    for &(from, to, take) in &map {
+        parts.entry(from).or_default().push((to, take));
+    }
+    let mut worst = 0.0_f64;
+    for (from, parts) in parts {
+        let actual = match parts.as_slice() {
+            [(to, Take::Whole)] => grad(to),
+            [(to, Take::Transposed)] => grad(to).reversed_axes().as_standard_layout().to_owned(),
+            [(re, Take::Re), (im, Take::Im)] => {
+                let (re, im) = (grad(re), grad(im));
+                let last = Axis(re.ndim());
+                let (re, im) = (re.insert_axis(last), im.insert_axis(last));
+                concatenate(last, &[re.view(), im.view()]).unwrap()
+            }
+            other => panic!("{name}: `{from}` mapped as {other:?}"),
+        };
+        let expected = fixture.array(&format!("grad.{from}"));
+        let factor = tucker_mode_factors(d).find(|k| from.ends_with(&format!("factor_{k}")));
+        let actual = match factor {
+            Some(_) => to_centred(&actual, 0, expected.shape()[0]),
+            None => actual,
+        };
+        let actual = actual
+            .as_standard_layout()
+            .into_owned()
+            .into_shape_with_order(expected.shape())
+            .unwrap_or_else(|e| panic!("{name} grad.{from}: {e}"));
+        let err = rel_max_error_host(&actual, &expected);
+        assert!(err <= d3, "{name} grad.{from}: {err:.3e} > {d3:.0e}");
+        worst = worst.max(err);
+    }
+    println!("{name}: output {output_err:.3e}, gradients ≤ {worst:.3e}");
+    worst
 }
 
 /// Asserts `case`'s fixture in `precision` within D3 through the crate's `FNO`; prints and
@@ -172,6 +358,7 @@ impl<const R: usize> Load<R> {
 ///
 /// # Panics
 /// If the load is incomplete or the error exceeds D3's bound for `precision`.
+#[allow(dead_code, reason = "the TFNO binaries use check_with_gradients")]
 pub fn check<const R: usize>(case: &Case, precision: Precision, device: &Device) -> f64 {
     let (y, mut fixture) = load::<R>(case, precision, device).run();
     check_d3(y, &mut fixture)
