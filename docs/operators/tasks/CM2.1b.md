@@ -122,6 +122,16 @@ None.
   kept, the harness's pattern (CM0.9).
 - `mul` is `std::ops::Mul` for `ComplexTensor` (clippy rejects an inherent `mul`).
 
+- Plan review (on `c59ca28`): PASS. Open, for the resumed task: (3) `FNOConfig::init`'s
+  panics omit a non-positive `rank`; (4) the round-trip test parses `to_string()`, which has
+  no `kind`, so it shows "absent reads as fno", not that a saved TFNO is written as
+  `"fno"` (a `RunDir::save_configs` round trip would); (5) the preset test restates the
+  implementation; (6) `config.rs`'s added `fno_block_precision` assert is CM1.7g's, a
+  drive-by to drop; (7) `tfno2d`'s counts are even and use no `max_n_modes`, so odd counts
+  and `with_modes` are shown only by CM2.1a's layer fixtures (a second TFNO fixture, odd and
+  under `max_n_modes`, would show them whole-model); (8) the f64 error recorded here
+  (4.343e-9).
+
 ## Pending runs
 None. Paused 2026-12-09 by the author (M1 gate #248, Q4): CM1.9a (the bit-identity
 dumps covering M1's FNO options) first; then `origin/main` merged in and `/verify` run on
