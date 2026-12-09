@@ -782,7 +782,6 @@ template:
 - Checks: pytest 48 passed (`test_burgers_fno.py` 38 at `main`, `test_curvature.py` 10); ruff: the folder's 18 findings, none new; the per-step numbers from the JSON lines; the trajectories
   against `runs/vm-cp2-1/`'s `steps.csv`.
 - Decisions: the larger-projection runs skipped, signed off 2026-12-09 by the author (CP2.5
-  already weakened H7). Navier–Stokes' curvature moved to CP4.2's line (with F1–F2), a
-  proposal in the PR.
+  already weakened H7). Navier–Stokes' curvature moved to CP4.2's line (with F1–F2), signed off 2026-12-09 by the author: CP2.3's Done-when is met on Burgers; Navier–Stokes' curvature (and F1–F2, the shared PETScML start-up) moved to CP4.2's roadmap line.
 - Existing outputs: not touched.
 - Follow-ups: CP4.2's line (Navier–Stokes' curvature, F1–F2).

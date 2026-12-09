@@ -359,7 +359,7 @@ only P3 can answer, listed (or none, and P3 closes empty).
   the curvature along it (H/G 2.18, then 0.25); both end with the plateau, one REF epoch ends
   them (CP1.2), `he` starts without them; negative curvature (16–22 % of λ_max) and small Ritz
   values do not mark the plateau. H6: the start sets the short plateau through H5, f32
-  dropped. H7 not supported on Burgers. Navier–Stokes' curvature is CP4.2's.
+  dropped. H7 not supported on Burgers. Navier–Stokes' curvature is CP4.2's (signed off 2026-12-09 by the author: CP2.3's Done-when is met on Burgers; Navier–Stokes' curvature (and F1–F2, the shared PETScML start-up) moved to CP4.2's roadmap line).
 - **CP2.4 Ours beside theirs (H4).** Split 2026-12-08 (counting first, then the
   comparison):
   - [x] **CP2.4a Our oracle calls by PETScML's whole rule.** Done 2026-12-08:
