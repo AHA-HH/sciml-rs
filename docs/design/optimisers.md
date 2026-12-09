@@ -332,14 +332,16 @@ built; nothing else in the Adam path changes. `OPTIMIZER=soap` and the `_soap` r
 - **SOAP (A):** factors and bases 0.3 MB for all spectral tensors; per step about 880·N flops
   per spectral tensor (four projections plus the factor updates; not measured), about
   2·10⁹ in all, small beside the FNO's forward and backward. Expected per-step time close to
-  Adam's at batch 20, which is overhead-bound (Phase 10: 58 passes per second); O3 measures it.
+  Adam's at batch 20, which is overhead-bound (Phase 10: 58 passes per second on the fork;
+  about 17 on Burn 0.23, CO0.1, amended at the O0 gate); O3 measures it.
 - **L-BFGS (full batch):** 2 × 100 history vectors of 9.5 MB = 1.9 GB at the default
   history; the full-batch forward and backward at N = 1,000 below Phase 10's full-batch GN
   peak (12,619–17,195 MiB); Phase 10's full-batch GN ran about 0.26 s per pass of 1,000 samples (5,413 s for 20,614
   passes), so about 0.5 s per closure evaluation, about 1,700 at the equal-time budget.
-- **The matrix (O4):** four arms × five seeds at about 900 s, and × three seeds at 5,400 s
-  (D2): about 5 h and 18 h of A100 time, half that on the VM's two A100s. With weight decay
-  as a factor (D13), twice that: about 10 h and 36 h.
+- **The matrix (O4):** four arms × five seeds at B = 2,952 s, and × three seeds at 5,400 s
+  (D2): about 16 h and 18 h of A100 time, half that on the VM's two A100s. With weight decay
+  as a factor (D13), twice that: about 33 h and 36 h, about 69 GPU-h in all, about 1.5×
+  the 46 h estimated at Phase 10's 900 s (amended at the O0 gate, 2026-12-09).
 - **O1 (Burgers):** measured in CO1.3: T = 1,198.9 s (A1's 500 epochs); 50 runs (seven
   cells at equal time on five seeds, five cells at 6T on three), about 40.5 GPU-h. The model
   has 549,569 parameters (a quarter of the 2D FNO's) on 128 points. Darcy (CO1.4): 25 runs,
@@ -356,7 +358,10 @@ built; nothing else in the Adam path changes. `OPTIMIZER=soap` and the `_soap` r
 - **R4, unequal tuning** favours whichever arm was tuned most; the tuning budget is fixed
   and stated (Section 3).
 - **R5, the equal-time result stays unsettled** at five seeds; report it as such, with the
-  spread.
+  spread. On cuda, two Gauss–Newton runs of one seed diverge after the first step (CO0.1,
+  seed 43), so each budget's runs are independent draws, not one trajectory read twice,
+  and Adam's run-to-run spread is unmeasured: five seeds at equal time absorb it, three at
+  5,400 s may not (O0 gate, 2026-12-09).
 - **R6, 3D cost:** O5 waits on the 3D objective's baseline (CL4.2) and its memory (D4 there).
 - **R7, the reference is not reproduced** (A1 outside D10's band): f32 against their f64, a
   different data split or schedule length, or a GELU or squared-loss option not matching
@@ -499,6 +504,11 @@ one after the other, never at once: CO1.1 first, then CO2.1; CO3.3, which adds t
 - **D2 amended (2026-11-25).** Three seeds (42–44) instead of five at the 5,400 s budget, for
   every arm (O0, O1's Burgers cells, O4); five stay at the equal-time budget. Section 3,
   Section 3.1's budgets and Section 7's costs updated (O4's long budget 30 h → 18 h).
+- **Draft 0.2, O0 gate corrections (2026-12-09).** Estimates only, the plan unchanged
+  (`docs/optimisers/gates/O0.md`, Q2, signed off by the author): Section 7's O4 matrix at
+  CO0.1's B = 2,952 s (about 69 GPU-h with D13, was 46 h); Adam's passes per second on Burn
+  0.23 (about 17, Phase 10's 58 on the fork); R5, same-seed Gauss–Newton runs on cuda as
+  independent draws.
 - **Draft 0.2, O1 gate corrections (2026-12-09).** Outcomes and estimates, the plan
   unchanged (`docs/optimisers/gates/O1.md`, Q2–Q3, signed off by the author): Section 3.1's
   outcome (the gap the optimiser's, about 5×, not an order of magnitude); its budgets

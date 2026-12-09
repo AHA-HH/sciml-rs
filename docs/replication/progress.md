@@ -642,3 +642,59 @@ template:
   inputs at 1,000 samples (CP4.4's line); CP4.2's 160 null directions (CP4.2's line); F2,
   `common::create_run` / `finish_run` for the five training examples' shared tail (a
   library-side follow-up, not replication's).
+
+## 2026-12-09: CP1.2 The hybrid, Mac part
+- Done: Fig. 2 read from the paper (k ∈ {0, 1, 10, 20, 80}; five panels, best test metric per
+  curve to about ±15 %, in the plan). `burgers_fno.py`: `--save-epochs K ...` (REF writes its
+  parameters after epoch K to `ref-epoch<K>.npz`, every leaf by name, f64), `--start <file>`
+  (a full-batch solver starts from them; names and shapes checked; `model.start` and the
+  start's hash as `init_sha256`; run name tag `from-ref-epoch<K>`); `START` and `SAVE_EPOCHS`
+  in `vm_burgers_probe.sh`; the queue `vm_cp1_2.sh` (smoke, ref, a: TR-GN and L-BFGS, b:
+  LS-GN, c: LS-H). Plan `docs/replication/tasks/CP1.2.md`. CP1.2's role recorded: no start of
+  ours plateaus (CP1.1, CP1.3, CP2.1, CP2.2, CP2.5), so it is Fig. 2's replication and
+  CP2.3's input, not H7's test.
+- Tests: `test_saved_params_load_bit_for_bit`, `test_load_params_refuses_another_model`,
+  `test_start_and_save_epochs_names_and_refusals`, `test_ref_saves_the_epochs_asked`; the
+  existing tests unchanged. After merging CP2.5 (#239): `--fc2-scale` other than 1 refused
+  with `--start` (the start file is the parameters), a case in the refusals test.
+- Checks: ran pytest (34 passed; uv environment at the lock's pins, CPU;
+  `CARGO_TARGET_DIR=~/sciml-rs-target/cp1-2` for the `replication_plots` test), `ruff format
+  --check` (clean), `ruff check` (the same 18 findings as `main`), `bash -n`, a dry run of
+  every queue and of the probe's default command line on a fake interpreter. Mac smoke (no
+  PETSc on the Mac): one AdamW epoch at REF's settings in plain Optax on the Burgers data
+  (test metric 1.026 → 0.0617, CP1.1's REF 0.060), saved and loaded into a fresh draw: same
+  hash and test metric. Pending: the VM smoke and queues (the PETSc path runs only there).
+- Decisions: the author, 2026-12-09: the *Needs* clause "the hybrid needs a plateau to
+  avoid" dropped (CP1.2 runs as Fig. 2's replication and CP2.3's input, not H7's test); LS-H
+  added as queue c. Both as recommended.
+- Review: plan review PASS (advisories fixed: a missing `--start` file refused in
+  `parse_args`, the plan's `model.start` wording, the epoch numbering of `ref-epoch<K>` against
+  `metrics.csv` stated; the GPU per queue is in the PR's commands); code quality APPROVE with
+  findings (F1 `save_files` built once, F2 `--init` refused with `--start` and `model.init`
+  "from <file>", F3, F4 the smoke stops if REF fails: fixed; F5, F6 notes). Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-replication-cp1-2.md` (git-ignored).
+- Existing outputs: unchanged; without the new options the draw, run name, config and probe
+  command line are today's (the default draw's hash test, the fixture byte for byte, the
+  probe's dry run).
+- Follow-ups: the VM runs and `docs/replication/results/CP1.2.md` (this task).
+
+## 2026-12-09: CP1.2 on the VM, results
+- Done: the smoke, `ref` and queues a, b, c at the author's go (the orchestrator): REF 80
+  epochs saving `ref-epoch{1,10,20,80}.npz`, then TR-GN, LS-GN, L-BFGS and LS-H from each, 16
+  runs, all EXIT 0 at their caps, no unused PETSc option. Each hybrid's initial test metric
+  equals REF's row for its epoch exactly; REF's rerun repeats CP1.1's to 4.2e-9 over 80
+  epochs. `docs/replication/results/CP1.2.md`: `replication_plots`' table with the k = 0 runs
+  (CP1.1, the L-BFGS rerun, CP1.4); best test metric against Fig. 2: within a factor 2 at 15
+  of 20 (solver, k), the other 5 (TR-GN k = 80, LS-GN k = 10 and 80, LS-H k = 10 and 80)
+  better by more than 2, none worse; no plateau at k ≥ 1 (Fig. 2 neither); relative to k = 0,
+  k = 1 gives LS-GN 0.81 and LS-H 0.54 (Fig. 2: 0.90, 0.62), k = 80 gives TR-GN 0.85, LS-GN
+  1.20, L-BFGS 1.20, LS-H 0.57 (Fig. 2: 2.09, 3.75, 1.22, 1.75); epochs to 1e-3 and 1e-4 on
+  Fig. 2's axis.
+- Tests: none new (no code).
+- Checks: `replication_plots` (release, `CARGO_TARGET_DIR=~/sciml-rs-target/cp1-2`) over 21
+  runs; the ratios and epoch counts from `train_cfg.json` and `metrics.csv`; the report's
+  numbers checked against the run files by an independent agent.
+- Decisions: the author, 2026-12-09, as recommended: D3's verdict for the hybrid,
+  "accuracy reproduced at every (solver, k); plateau not applicable at k ≥ 1; the short warm start's gain reproduced (LS-GN, LS-H), the long one's loss not (k = 80 hurts only LS-GN, by 20 %)".
+- Existing outputs: not touched.
+- Follow-ups: CP2.3 takes this with CP2.1's and CP2.5's evidence (its line).
