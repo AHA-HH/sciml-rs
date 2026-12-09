@@ -10,6 +10,7 @@ import csv
 import json
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -372,3 +373,22 @@ def test_evaluate_leaves_the_trained_model_alone():
     )
     for k, v in model.named_parameters():
         assert torch.equal(v, before[k]), k
+
+
+def test_protocol_dlpack_makes_optaxs_torch_conversions_work():
+    # petscml/petsc/tao/optax.py's two conversions (a253a8bf), as written, on a module
+    # namespace patched by protocol_dlpack; jax 0.12.1 refuses the legacy capsule form
+    import jax.dlpack
+    import torch.utils.dlpack
+
+    jax.config.update('jax_enable_x64', True)
+    with pytest.raises((TypeError, AttributeError)):
+        jax.dlpack.from_dlpack(torch.utils.dlpack.to_dlpack(torch.ones(2)))
+    mod = SimpleNamespace(jdl=jax.dlpack, tdl=torch.utils.dlpack)
+    ns.protocol_dlpack(mod)
+    jdl, tdl = mod.jdl, mod.tdl
+    t = torch.arange(5, dtype=torch.float64)
+    j = jdl.from_dlpack(tdl.to_dlpack(t))  # _from_torch
+    back = tdl.from_dlpack(jdl.to_dlpack(j * 2))  # _to_torch
+    assert j.dtype == jax.numpy.float64 and back.dtype == torch.float64
+    assert back.tolist() == [0.0, 2.0, 4.0, 6.0, 8.0]

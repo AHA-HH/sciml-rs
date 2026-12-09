@@ -28,14 +28,24 @@ sets=()
 read -ra kvs <<< "${SET:-}"  # split on spaces, no globbing
 for kv in ${kvs[@]+"${kvs[@]}"}; do sets+=(--set "$kv"); done
 status=0
+GPU_ID=${CUDA_VISIBLE_DEVICES%%,*}
 for solver in ${SOLVERS:-tr-gn ls-gn l-bfgs ref}; do
   echo "== $solver seed ${SEED:-42}"
+  solver_sets=("${sets[@]+"${sets[@]}"}")
+  [ "$solver" = ref ] && solver_sets=()  # --set is for the full-batch solvers
+  # the device's whole use (torch, JAX's Optax buffers, PETSc's vectors), every 0.5 s
+  samples=$(mktemp)
+  nvidia-smi -i "$GPU_ID" --query-gpu=memory.used --format=csv,noheader,nounits -lms 500 > "$samples" &
+  sampler=$!
   if ! "$PY" "$HERE/navier_stokes_fno.py" --solver "$solver" \
     --steps "${STEPS:-5}" --epochs "${EPOCHS:-1}" --seed "${SEED:-42}" --chunk "${CHUNK:-50}" \
-    ${sets[@]+"${sets[@]}"} --data "$DATA" --runs "$RUNS"; then
+    ${solver_sets[@]+"${solver_sets[@]}"} --data "$DATA" --runs "$RUNS"; then
     echo "FAILED $solver"
     status=1
   fi
+  kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
+  echo "peak device memory (nvidia-smi, GPU $GPU_ID): $(sort -n "$samples" | tail -1) MiB"
+  rm -f "$samples"
 done
 echo "EXIT $status"
 exit $status

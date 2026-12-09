@@ -33,6 +33,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import jax
 import numpy as np
 import scipy.io
 import torch
@@ -345,6 +346,23 @@ def evaluator(model, data, chunk):
 # --- The run ---------------------------------------------------------------------------------
 
 
+def protocol_dlpack(optax_module):
+    """Points PETScML's OPTAX wrapper (`petscml.petsc.tao.optax`, its torch branch) at
+    DLPack's protocol form. Its `jdl.from_dlpack(tdl.to_dlpack(x))` and
+    `tdl.from_dlpack(jdl.to_dlpack(x))` are the legacy capsule calls: jax 0.12.1 refuses a
+    capsule and has no `to_dlpack`. With `to_dlpack` the identity, each `from_dlpack` takes
+    the tensor itself, the same zero-copy exchange. Only the module's two names change, not
+    PETScML's code (CP4.1's plan, question 3)."""
+
+    def identity(x):
+        return x
+
+    optax_module.jdl = SimpleNamespace(from_dlpack=jax.dlpack.from_dlpack, to_dlpack=identity)
+    optax_module.tdl = SimpleNamespace(
+        from_dlpack=torch.utils.dlpack.from_dlpack, to_dlpack=identity
+    )
+
+
 def parse_args(argv):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--solver', choices=SOLVERS)
@@ -465,6 +483,7 @@ def main(argv=None):
 
     import optax
     import petscml
+    import petscml.petsc.tao.optax as petscml_optax
     from petscml.petsc import PETSc, petsc_backend
     from petscml.petsc.solver import create_solver
     from petscml.torch import torch_backend
@@ -482,6 +501,7 @@ def main(argv=None):
         PreloadLoader=PreloadLoader,
     )
     assert str(petsc_backend.dtype) == 'float64' and torch_backend.dtype == torch.float64
+    protocol_dlpack(petscml_optax)
     device = torch_backend.device
     (a_tr, y_tr), (a_te, y_te), y_norm = load_navier_stokes(args.data, args.n_train, args.n_test)
     model = build_model(args.seed, y_norm).to(device)
@@ -518,7 +538,8 @@ def main(argv=None):
             'library': 'torch through petscml.torch.model.TorchModel',
             'param_count': PARAM_COUNT,
             'trained_param_count': TRAINED_PARAM_COUNT,
-            'changes': 'spectral weights as real views; bn0-bn3 (never called) removed',
+            'changes': 'spectral weights as real views; bn0-bn3 (never called) removed; '
+            "PETScML's OPTAX DLPack calls in the protocol form (jax 0.12)",
             'init': f'PyTorch default: torch.manual_seed({args.seed}), f32 on the CPU, cast to f64',
             'init_sha256': init_sha,
         },

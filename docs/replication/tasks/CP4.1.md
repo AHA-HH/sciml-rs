@@ -129,6 +129,15 @@ checked in plain PyTorch (2.15, CPU) on the Mac:
 
 Neither changes the function or the initial values the paper's model computes.
 
+A third, in PETScML's REF path (found by the plan review, checked on the Mac at the lock's
+jax 0.12.1 and torch 2.14.1): `petsc/tao/optax.py`'s torch branch converts with the legacy
+DLPack capsule calls, `jdl.from_dlpack(tdl.to_dlpack(x))` and `tdl.from_dlpack(jdl.to_dlpack(x))`;
+jax 0.12.1 refuses a capsule ("must have `__dlpack__`") and has no `to_dlpack`, so REF would
+fail at its first step (Burgers never took the branch: its parameters are JAX). The driver's
+`protocol_dlpack` points that module's `jdl` and `tdl` names at namespaces whose `to_dlpack`
+is the identity, so each `from_dlpack` takes the tensor itself (DLPack's protocol form, the
+same zero-copy exchange, f64 both ways). PETScML's code is not edited (sign-off question 3).
+
 ## Read first
 `tools/petscml/burgers_fno.py` (the driver this mirrors), `test_burgers_fno.py`,
 `vm_burgers_probe.sh`, `README.md`; PETScML `a253a8bf`: `torch/model.py`,
@@ -154,6 +163,8 @@ Neither changes the function or the initial values the paper's model computes.
   of equal-size chunks is the full-batch eq. 6), so memory, not the math, sets the chunk
   (default 50; recorded). `N_TRAIN` / `N_TEST` overridable (`--n-train`, `--n-test`) for
   the smoke only, recorded.
+- In it, `protocol_dlpack` (above) and `evaluator`, which evaluates the monitor's
+  parameters with `torch.func.functional_call`, leaving the model PETScML trains alone.
 - **`tools/petscml/burgers_fno.py`** (shared parts reused, behaviour unchanged): `Monitor`
   takes a `flatten` (default `ravel_pytree`, today's), so torch parameters flatten without
   JAX; `build_ref` and `build_second_order` split at the model (`ref_run`,
@@ -191,7 +202,10 @@ Neither changes the function or the initial values the paper's model computes.
 6. **The run layout:** `parse_args`, `run_name`, and a fake monitor run through
    `burgers_fno.Monitor` with the torch `flatten`: the columns, the epoch rows at REF's
    100 steps an epoch.
-7. `test_burgers_fno.py`'s 34 tests pass unchanged (the refactor keeps Burgers' path).
+7. **REF's conversions:** optax.py's two expressions, as written, on a namespace patched by
+   `protocol_dlpack`, round-trip f64 values; the legacy form refused. `evaluate` reads the
+   given parameters and leaves the model's own unchanged; `--n-test 0` refused.
+8. `test_burgers_fno.py`'s 34 tests pass unchanged (the refactor keeps Burgers' path).
 
 ## Checks
 - `pytest tools/petscml/` in a throwaway `uv` environment (CPU; the lock's versions: jax
@@ -206,6 +220,17 @@ Neither changes the function or the initial values the paper's model computes.
 - Constraint 1: no crate file changes (the diff); the Burgers driver's outputs unchanged
   (its tests, and the default draw's hash test).
 
+**Results, 2026-12-09 (M2 Pro, CPU, f64):** pytest 50 passed (16 Navier–Stokes, 34
+Burgers, `replication_plots` built with `CARGO_TARGET_DIR=~/sciml-rs-target/cp4-1`); ruff
+format clean, `ruff check` no finding in the new files (`main`'s 18 elsewhere unchanged);
+`bash -n` and a dry run of the probe on a fake interpreter and `nvidia-smi` (arguments, no
+`--set` to REF, the memory line). The smoke, `navier_stokes_fno.py --smoke --data
+datasets/ns_V1e-3_N1200_T50.mat --n-train 20 --n-test 10 --steps 5`: 6,558,377 trained
+parameters (init sha256 `b55c4829…c59d` at seed 42), initial test metric 0.5824 (above Fig.
+3's top edge of 0.56, as its clipped starts), after 5 AdamW steps 0.5810 (each step lower),
+train-batch loss 0.304 → 0.276; 12–79 s a step at batch 10; peak RSS 8.4 GB. Run twice
+(before and after the review's `evaluate` change): the same numbers.
+
 ## VM runs (pending the author's go, after CP1.2's queues)
 Each in its own worktree, from a fresh login shell (no Spack), GPU 1 unless CP1.2 holds it:
 
@@ -218,7 +243,9 @@ tmux new -d -s cp4-1 "CUDA_VISIBLE_DEVICES=1 STEPS=5 EPOCHS=1 bash tools/petscml
 ```
 
 The VM needs `ns_V1e-3_N1200_T50.mat` in `~/sciml-rs/datasets/` (sha256 `8a2d4f1e…1fa51`;
-copied from the Mac if absent). Expected: REF one epoch (100 steps); TR-GN, LS-GN, L-BFGS 5 steps each, full batch in
+copied from the Mac if absent, `scp` by the orchestrator). The probe prints each solver's peak
+device memory from `nvidia-smi` (every 0.5 s: torch, JAX's Optax buffers and PETSc's vectors)
+beside `costs.json`'s `peak_gpu_memory` (torch's allocator only). Expected: REF one epoch (100 steps); TR-GN, LS-GN, L-BFGS 5 steps each, full batch in
 chunks of 50. Burgers' TR-GN step took 0.73 s at 10 steps and 2.8 s at 500 (CG's growth); NS
 has 12× the parameters and 64·64·40 / 128 = 1,280× the grid per sample, so a GN product is
 roughly 10³× Burgers': minutes per CG iteration is possible. The probe records seconds per
@@ -251,3 +278,11 @@ The VM probe (above), at the author's go after CP1.2's queues.
    `fourier_3d.py`'s split, so both drivers read the N1200 file and record its hash and the
    equality. Alternatives: a one-off conversion of the N5000 file (it would write the same
    1,200 samples); an HDF5 reader in the crate (a new dependency).
+3. **REF's DLPack calls.** Recommendation: `protocol_dlpack`, the driver re-pointing
+   PETScML's `optax` module's `jdl` and `tdl` names (no edit to their code), recorded in
+   `train_cfg.json`'s `model.changes`. Alternatives: pin an older JAX for the torch case (a
+   second environment; jax 0.12.1 is D2's lock); patch PETScML's `optax.py` in the clone.
+- Found in review, not this task's: the catalogue's `NavierStokesFiles::V1E3_N5000` names
+  `NavierStokes_V1e-3_N5000_T50.mat` (CP4.3), while the author's file is
+  `ns_V1e-3_N5000_T50.mat`. Nothing reads it now (the N1200 file is the data); a note for the
+  PR, not a change here.

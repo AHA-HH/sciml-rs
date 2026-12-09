@@ -642,3 +642,41 @@ template:
   inputs at 1,000 samples (CP4.4's line); CP4.2's 160 null directions (CP4.2's line); F2,
   `common::create_run` / `finish_run` for the five training examples' shared tail (a
   library-side follow-up, not replication's).
+
+## 2026-12-09: CP4.1 Navier–Stokes data and their driver, Mac part
+- Done: started on the author's decisions of 2026-12-09 (recorded in the roadmap and the plan):
+  *Needs: P2's gate* waived (Navier–Stokes now the main test of the stall; CP2.3 and P2's gate
+  in parallel); D6 not sent, revisited after CP4.2. `tools/petscml/navier_stokes_fno.py`:
+  `fourier_3d.py` (fd7b0ded5370) through PETScML's `TorchModel`, PyTorch's default
+  initialisation, 1,000 / 200, 64 × 64, 10 → 40, REF at batch 10, TR-GN, LS-GN, L-BFGS full
+  batch in chunks of 50, the shared layout through `burgers_fno.py`'s writer and monitor
+  (`Monitor`'s `flatten`, `ref_run`, `second_order_run` split out, Burgers unchanged);
+  `vm_navier_stokes_probe.sh`. Three adaptations, none to the function: complex weights as real
+  views, the four unused batch norms removed (6,558,537 as built, 6,558,377 trained), REF's
+  DLPack calls in the protocol form (jax 0.12.1). Fig. 3 read from the PDF's vector paths
+  (calibrated by the legends): at the top edge (0.56) TR-GN 5 epochs, L-BFGS 6, LS-GN and REF
+  1; below 0.5 at 15, 30, 6, 2. Data: Drive refused the download (quota); the author's
+  `ns_V1e-3_N5000_T50.mat` (sha256 `78b8d9e8…ee78`) is MAT v7.3, and the N1200 file equals
+  its first 1,000 and last 200 samples bit for bit, `fourier_3d.py`'s split, so the N1200 file
+  is the data and no conversion is needed. Plan `docs/replication/tasks/CP4.1.md`.
+- Tests: `test_navier_stokes_fno.py` (16): the model against a verbatim copy of Li's classes
+  (parameters bit for bit, forward 1e-12), the counts, every parameter's gradient, the unused
+  batch norms breaking TorchModel's product, the GN product's steps, the wrapper, loss and
+  metric, the split and normalisers, `evaluate`, the run name and arguments, REF's rows, the
+  DLPack shim.
+- Checks: ran pytest (50 passed, CPU, the lock's versions), ruff, `bash -n` and a dry run of
+  the probe, the CPU smoke on 20 / 10 samples (test metric 0.5824 → 0.5810 in 5 AdamW steps).
+  Pending: the VM probe (5 steps of each solver, s/step, memory, CG per step, the projection),
+  at the author's go after CP1.2's queues.
+- Decisions: the waiver and D6's deferral (the author, 2026-12-09). Questions for sign-off: 1
+  the unused batch norms removed; 2 no conversion (the N1200 file is the split); 3 the DLPack
+  shim.
+- Review: plan review FAIL on one blocker (REF's legacy DLPack calls under jax 0.12.1), fixed
+  by `protocol_dlpack` and its test; advisories fixed (the probe's `--set` to REF, device
+  memory by `nvidia-smi`, the VM file, `--n-test 0`). Code quality APPROVE with findings: F1
+  (the conversion code, moot) removed, F3 (`functional_call`), F4, F5 fixed; F2 a follow-up;
+  F6, F7 and the grid's host-to-device copy left (in the PR). Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-replication-cp4-1.md` (git-ignored).
+- Existing outputs: not touched (no crate file; Burgers' tests and default-draw hash pass).
+- Follow-ups: the VM probe (this task); F2, the shared PETScML run harness without JAX
+  imports (CP4.2's roadmap line, before its runs); the catalogue's N5000 file name (a note).
