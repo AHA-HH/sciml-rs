@@ -22,6 +22,12 @@
 //! The run records `costs.json` as `train_poisson` does, through `examples/train/common.rs`
 //! (3D CL4.3): `OPTIMIZER` takes only `adam`, `WEIGHT_DECAY` overrides Adam's.
 //! `predict_poisson3d` evaluates the run. Needs the chosen set's dataset: see datasets/README.md.
+//!
+//! `PROBLEM=laplace` trains a new run on the 3D Laplace splits of `generate_laplace3d` (3D
+//! CL5.1d; `catalogue::GENERATED_LAPLACE_3D`): the input D6's blend of the face data g, the
+//! target the harmonic u, run name `laplace3d_fno_…`; unset or `poisson`, the 3D Poisson
+//! splits. A resumed run keeps the problem its data config names:
+//! PROBLEM=laplace EPOCHS=2 cargo run --release --features metal --example train_poisson3d -- 4 33
 
 mod common;
 
@@ -30,12 +36,13 @@ use common::{CHECKPOINT_EVERY, GnLiterals, Literals, Measured};
 use sciml_rs::neural_operators::{
     chebyshev::TRANSFER_DEGREE,
     data::{
-        catalogue::{Poisson3dSet, set_3d},
+        catalogue::Dataset3d,
         dataset::OperatorDataset,
         loaders::{
             base_dataset::DatasetConfig,
             poisson::{
-                DatasetSource, PoissonConfig, SidecarRecord, SplitSource, load_poisson_uniform_3d,
+                DatasetSource, PoissonConfig, SidecarRecord, SplitSource, load_laplace_uniform_3d,
+                load_poisson_uniform_3d,
             },
         },
     },
@@ -90,11 +97,23 @@ fn datasets() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("datasets/poisson")
 }
 
+/// Whether `PROBLEM` asks for Laplace: `laplace`, or `poisson` (the default when unset).
+///
+/// # Panics
+/// On any other value.
+fn laplace_from_env() -> bool {
+    match std::env::var("PROBLEM").as_deref() {
+        Err(_) | Ok("poisson") => false,
+        Ok("laplace") => true,
+        Ok(other) => panic!("PROBLEM must be poisson or laplace, got {other:?}"),
+    }
+}
+
 /// The sidecar of one split of `set`.
 ///
 /// # Panics
 /// If it can't be read.
-fn sidecar(set: &Poisson3dSet, split: &str) -> SidecarRecord {
+fn sidecar(set: Dataset3d, split: &str) -> SidecarRecord {
     let path = datasets().join(set.json(split));
     SidecarRecord::load(&path)
         .unwrap_or_else(|e| panic!("could not read the sidecar {}: {e}", path.display()))
@@ -105,7 +124,8 @@ fn sidecar(set: &Poisson3dSet, split: &str) -> SidecarRecord {
 fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig) {
     let padding = arg(1, "padding", PADDING);
     let n = arg(2, "n", DEFAULT_N);
-    let set = set_3d(n).unwrap_or_else(|e| panic!("{e}"));
+    let laplace = laplace_from_env();
+    let set = Dataset3d::lookup(laplace, n).unwrap_or_else(|e| panic!("{e}"));
     let s = arg(3, "s", n - 1);
     let default_seed = TrainingConfig::new().seed;
     let seed = arg(4, "seed", default_seed);
@@ -134,12 +154,13 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     let modes = MAX_MODES.min(s / 2);
 
     println!(
-        "device: {device:?}, padding: {padding}, n: {n}, s: {s}, modes: {modes}³, K: {}, \
-         seed: {seed}, epochs: {epochs}",
-        set.k
+        "device: {device:?}, problem: {}, padding: {padding}, n: {n}, s: {s}, modes: {modes}³, \
+         K: {}, seed: {seed}, epochs: {epochs}",
+        if laplace { "laplace" } else { "poisson" },
+        set.k()
     );
 
-    let (train_sidecar, test_sidecar) = (sidecar(&set, "train"), sidecar(&set, "test"));
+    let (train_sidecar, test_sidecar) = (sidecar(set, "train"), sidecar(set, "test"));
     let split = |split: &str, sidecar: &SidecarRecord| {
         SplitSource::new(set.npz(split), sidecar.git_commit.clone())
     };
@@ -152,7 +173,7 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     )
     .with_s(Some(s))
     .with_source(Some(DatasetSource::new(
-        set.k,
+        set.k(),
         TRANSFER_DEGREE,
         split("train", &train_sidecar),
         split("test", &test_sidecar),
@@ -169,7 +190,8 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         format!("_seed{seed}")
     };
     let name = format!(
-        "poisson3d_fno_n{n}_s{s}_p{padding}{seed_tag}{}",
+        "{}_fno_n{n}_s{s}_p{padding}{seed_tag}{}",
+        if laplace { "laplace3d" } else { "poisson3d" },
         common::option_tags(&train_cfg)
     );
     let run = RunDir::create(&Path::new(env!("CARGO_MANIFEST_DIR")).join("runs"), &name)
@@ -185,23 +207,27 @@ fn main() {
     let device = Device::default().autodiff();
     let (run, model_cfg, train_cfg, dataset_cfg, resume) =
         common::session::<5, PoissonConfig>(&device, || new_run(&device));
-    let set = set_3d(dataset_cfg.n).unwrap_or_else(|e| panic!("{e}"));
+    let set = dataset_cfg.set_3d().unwrap_or_else(|e| panic!("{e}"));
 
     let train_path = datasets().join(set.npz("train"));
     let test_path = datasets().join(set.npz("test"));
     for p in [&train_path, &test_path] {
         assert!(
             p.exists(),
-            "3D Poisson dataset not found at {}\nSee datasets/README.md",
+            "3D dataset not found at {}\nSee datasets/README.md",
             p.display()
         );
     }
-    let (train_sidecar, test_sidecar) = (sidecar(&set, "train"), sidecar(&set, "test"));
+    let (train_sidecar, test_sidecar) = (sidecar(set, "train"), sidecar(set, "test"));
 
     let load_start = Instant::now();
-    let (train_data, test_data, normalizers) =
+    let loaded = if set.is_laplace() {
+        load_laplace_uniform_3d::<f32>(&train_path, &test_path, &dataset_cfg)
+    } else {
         load_poisson_uniform_3d::<f32>(&train_path, &test_path, &dataset_cfg)
-            .unwrap_or_else(|e| panic!("could not load the 3D Poisson data: {e}"));
+    };
+    let (train_data, test_data, normalizers) =
+        loaded.unwrap_or_else(|e| panic!("could not load the 3D data: {e}"));
     let load_time_s = load_start.elapsed().as_secs_f64();
     // what device_loader uploads: inputs and targets as stored
     let bytes = |d: &OperatorDataset<f32>| {
@@ -210,7 +236,8 @@ fn main() {
     let (train_bytes, test_bytes) = (bytes(&train_data), bytes(&test_data));
     let n_train = train_data.inputs().shape()[0];
     println!(
-        "poisson3d: {} train / {} test, n={} -> s={}",
+        "{}: {} train / {} test, n={} -> s={}",
+        set.npz("train"),
         n_train,
         test_data.inputs().shape()[0],
         dataset_cfg.n,

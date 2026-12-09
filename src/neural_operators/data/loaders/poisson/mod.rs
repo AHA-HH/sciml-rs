@@ -56,6 +56,7 @@ pub use uniform3d::{
     load_poisson_uniform_test_3d,
 };
 
+use crate::neural_operators::data::catalogue::{Dataset3d, NoSet3d};
 use crate::neural_operators::data::io::{errors::LoadError, readers::npz::NpzFileReader};
 use crate::neural_operators::data::loaders::base_dataset::DatasetConfig;
 use burn::config::Config;
@@ -113,6 +114,23 @@ impl PoissonConfig {
     /// rejects n < 4 and s < 3.
     pub fn s(&self) -> usize {
         self.s.unwrap_or(self.n.saturating_sub(1))
+    }
+
+    /// The 3D set of a 3D run's config (3D CL5.1d): the set whose train file the source
+    /// names, Poisson or Laplace; without a source, the 3D Poisson set of n.
+    ///
+    /// # Errors
+    /// [`NoSet3d`] if the source names no generated 3D set's file, or there is no 3D
+    /// Poisson set of n.
+    pub fn set_3d(&self) -> Result<Dataset3d, NoSet3d> {
+        let unknown = NoSet3d {
+            n: self.n,
+            laplace: false,
+        };
+        match &self.source {
+            Some(source) => Dataset3d::of_file(&source.train.file).ok_or(unknown),
+            None => Dataset3d::lookup(false, self.n),
+        }
     }
 }
 
@@ -479,6 +497,28 @@ mod tests {
             (test.file.as_str(), test.git_commit.as_str()),
             ("poisson_n65_K32_test.npz", "abc123")
         );
+    }
+
+    #[test]
+    fn set_3d_follows_the_source() {
+        use crate::neural_operators::data::catalogue::{Laplace3dSet, Poisson3dSet};
+        let base = DatasetConfig {
+            n_train: 2,
+            n_test: 1,
+        };
+        let config = PoissonConfig::new(base, 33);
+        let poisson = Dataset3d::Poisson(Poisson3dSet { n: 33, k: 16 });
+        assert_eq!(config.set_3d().unwrap(), poisson);
+        let laplace = Dataset3d::Laplace(Laplace3dSet { n: 33, k: 16 });
+        for set in [poisson, laplace] {
+            let split = |name| SplitSource::new(set.npz(name), "abc123".to_string());
+            let source = DatasetSource::new(16, 2, split("train"), split("test"));
+            let config = config.clone().with_source(Some(source));
+            assert_eq!(config.set_3d().unwrap(), set);
+        }
+        let split = |file: &str| SplitSource::new(file.to_string(), String::new());
+        let source = DatasetSource::new(32, 2, split("poisson_n65_K32_train.npz"), split("x"));
+        assert!(config.with_source(Some(source)).set_3d().is_err());
     }
 
     #[test]
