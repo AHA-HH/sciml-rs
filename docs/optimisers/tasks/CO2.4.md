@@ -22,11 +22,36 @@ outside `#[cfg(test)]`.
 - `training/trainer/tests/mod.rs::deterministic_weights` (CO2.3), `training/fixtures.rs`.
 - `tests/gauss_newton_common/mod.rs::tiny_fno`; `docs/optimisers/tasks/CO2.3.md` (the cause).
 
+## The cause (2026-12-09)
+Not reproduced, and not CO2.3's "bad init" as such. Forcing the RNG state between `init` and
+the first forward (`device.seed(s)`, s = 0..199, the unchanged test alone, debug, flex, this
+Mac): 0 of 200 fail, with margins far from every threshold (worst per-step relative fall in Φ
+6.4e-3; worst continuity 1.9e-7 against 1e-5; worst Φ last/first 0.048 against 0.1; at least
+21 closure evaluations per step).
+
+What does break the test is a run that reaches the tiny model's f32 floor (Φ ≈ 0.04, 1–2 %
+of the start) inside its five steps: there no step can strictly lower Φ (strong Wolfe
+returns with no decrease, or Burn's gradient-tolerance exit with one closure evaluation).
+Shown on deterministic weights `scale · sin(0.37 i + phase)`, phases 0.2 + 0.3k, k = 0..9: at
+scale 0.3 six of ten fail this way (CO2.3's own weights, phase 0.2, after two steps); at 0.1
+one of ten; at 1.0 none, with 21–26 evaluations every step.
+
+So the reading: the one failure (2026-12-04, under a parallel release build) was an init
+that reached the floor within five steps. Under parallel tests the init is not a contiguous
+stream from any seed (other tests reseed and draw from Flex's one RNG between this test's
+draws), so the forced-seed probe does not cover it; the init is the only input that varies
+with load (the tensors are far too small for a load-dependent reduction split, and Flex has
+no other mutable global). Not proven; the fix removes the dependency either way.
+
 ## Changes
 `#[cfg(test)]` code only:
 - `training/fixtures.rs` gets `deterministic_weights` (moved from `trainer/tests/mod.rs`,
   unchanged values `0.3 sin(0.37 i + 0.2)`); the trainer tests import it.
 - `lbfgs.rs`'s `run` gives its model those weights and drops `device.seed(7)`.
+- The helper takes a `scale`: CO2.3's callers pass 0.3 (their weights unchanged, bit for
+  bit), the strong-Wolfe test 1.0, since from 0.3 it reaches the floor (above) and fails
+  every time. Burn's Kaiming bounds for this model's layers are 0.5 to 1, so 1.0 is an
+  ordinary init. No assertion changed.
 - `tests/gauss_newton_common/` stays: it is compiled into separate test binaries, which see
   only the crate's public API, and the helper is `#[cfg(test)]`-only (making it public would
   add API for tests). So the two in-crate copies become one; the out-of-crate one is left,
