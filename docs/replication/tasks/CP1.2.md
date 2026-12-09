@@ -163,7 +163,7 @@ by 14:58; the run directories and logs are in the main checkout's `runs/vm-cp1-2
    (Fig. 2's LS panel, the one their text singles out with LS-GN) is not in the
    roadmap's list. Recommendation: add it (queue c, about 2 h on GPU 1 after b), since D3 was
    amended to cover LS-H and the panel carries the largest k = 1 gain in the figure.
-3. D3's verdict for the hybrid (open, on the PR). 15 of 20 (solver, k) within a factor 2 of
+3. **Answered by the author 2026-12-09: as recommended.** D3's verdict for the hybrid. 15 of 20 (solver, k) within a factor 2 of
    Fig. 2, the other 5 better by more than 2, none worse. Recommendation: "accuracy
    reproduced at every (solver, k); plateau not applicable at k ≥ 1; the short warm start's
    gain reproduced (LS-GN, LS-H), the long one's loss not (k = 80 hurts only LS-GN, by 20 %)".

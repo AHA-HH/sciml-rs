@@ -694,7 +694,7 @@ template:
 - Checks: `replication_plots` (release, `CARGO_TARGET_DIR=~/sciml-rs-target/cp1-2`) over 21
   runs; the ratios and epoch counts from `train_cfg.json` and `metrics.csv`; the report's
   numbers checked against the run files by an independent agent.
-- Decisions: none yet; on the PR: D3's verdict for the hybrid (recommended: accuracy
-  reproduced at every (solver, k), the long warm start's loss not reproduced).
+- Decisions: the author, 2026-12-09, as recommended: D3's verdict for the hybrid,
+  "accuracy reproduced at every (solver, k); plateau not applicable at k ≥ 1; the short warm start's gain reproduced (LS-GN, LS-H), the long one's loss not (k = 80 hurts only LS-GN, by 20 %)".
 - Existing outputs: not touched.
 - Follow-ups: CP2.3 takes this with CP2.1's and CP2.5's evidence (its line).

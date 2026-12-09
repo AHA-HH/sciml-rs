@@ -132,13 +132,13 @@ scaled to 1e-4), the hybrid does not separate H7 from the alternatives: at k = 0
 plateau for it to remove (the author's sign-off of 2026-12-09). What Fig. 2 shows and ours does
 not, the long warm start hurting, is a property of their runs from their start; CP2.3 weighs it.
 
-## D3 for CP1.2 (for the author's sign-off)
+## D3 for CP1.2
 
-Recommended verdict: **accuracy reproduced at every (solver, k) (none worse than a factor 2,
+Signed off by the author 2026-12-09, as recommended: **accuracy reproduced at every (solver, k) (none worse than a factor 2,
 5 better by more than 2); plateau not applicable at k ≥ 1 (none in either); Fig. 2's shape
 reproduced for the short warm start (LS-GN, LS-H), not for the long one (k = 80 hurts only
-LS-GN, by 20 %).** Alternative: count the 5 better-than-2 cells as misses under a two-sided
-reading of "within a factor 2"; D3's earlier verdicts had no such case.
+LS-GN, by 20 %).** (The alternative, counting the 5 better-than-2 cells as misses under a
+two-sided reading of "within a factor 2", was not taken.)
 
 ## Reproduce
 
