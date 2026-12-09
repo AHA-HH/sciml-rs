@@ -546,6 +546,16 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   training step's mask statistics). *Done when:* the dumps (CM1.9a's included) equal
   `main`'s and the parity tests pass unedited. *Needs:* CM1.9a, CM2.1b. Split by module if
   over 1,000 lines.
+- [ ] **CM1.9c Two flaky tests made deterministic.** The author's addition, 2026-12-09,
+  priority: `main`'s CI failed on `trainer::tests::mixed_precision::mixed_losses_track_f32`
+  (CM1.7h; run 48341992158, the gap 7.98e-3 against its bound 6e-3) and on
+  `incremental::tests::step_changes_layer_0_only` (CM1.7c/f; run 47378672713, the
+  `assert_ne` saw equal outputs), both through Flex's process-wide RNG (Burn's lazy init draws
+  from it, so the draws shift with test order and parallel load). Fixed as optimisers CO2.3
+  did: the trainer tests' `deterministic_weights` (`0.3 sin(0.37 i + 0.2)`), no
+  `device.seed`, no assertion loosened; test code only. *Done when:* each test passes in 50
+  consecutive runs of its binary under parallel load (`cargo test`, default threads) and
+  `fno_bit_identity`'s dumps are unchanged. *Needs:* M1.
 
 - [ ] **CM0.8 Connect the registry to the stack.** The M0 gate's code-quality review
   (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M0-gate.md`, local): CM0.3's
