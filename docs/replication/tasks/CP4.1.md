@@ -12,7 +12,7 @@ R5; P0's gate C2 (D10).
 2. D6 is not sent: the email stays deferred, revisited only after CP4.2.
 
 This pass is the Mac part: the plan, the driver, its tests, a CPU smoke on a few samples,
-and the VM probe's exact commands (pending the author's go, after CP1.2's queues).
+and the VM probe's exact commands; the probe ran on the VM the same day (below).
 
 ## Goal
 Run PETScML's four solvers on Li et al.'s ν = 1e-3 Navier–Stokes case as their paper's
@@ -37,14 +37,14 @@ in, 64 × 64 × 40 out, "the first column of Table 4 in [34]", 6,558,537 paramet
 original PyTorch code", loss eq. 6, metric eq. 7, REF as for Burgers with mini-batch 10, no
 exact-Hessian variants (out of memory).
 
-What this pass can show on the Mac, and what waits:
+What each part rests on:
 
 | Item | Here | Waits for |
 | --- | --- | --- |
 | The driver, 1,000 / 200, 64 × 64, 10 → 40, REF at batch 10, the layout | tests, CPU smoke | – |
 | Parameter count 6,558,537 asserted | test (as built) | – |
 | The file hashed, MAT version checked | done: the author's copy (Drive refused the download), v7.3; the N1200 file equals its split (below) | – |
-| 5 steps of each solver on the VM, s/step, memory, CG per step, projected cost | the exact commands (below) | the author's go after CP1.2's queues |
+| 5 steps of each solver on the VM, s/step, memory, CG per step, projected cost | done 2026-12-09 on the VM (below: the probe, the rerun at chunk 20, the projection) | – |
 
 ## Fig. 3, read from the paper (p. 14, the PDF's vector paths)
 Read with `uv run --with pymupdf` from the curves' coordinates (the scripts in the PR's
@@ -231,7 +231,7 @@ parameters (init sha256 `b55c4829…c59d` at seed 42), initial test metric 0.582
 train-batch loss 0.304 → 0.276; 12–79 s a step at batch 10; peak RSS 8.4 GB. Run twice
 (before and after the review's `evaluate` change): the same numbers.
 
-## VM runs (pending the author's go, after CP1.2's queues)
+## VM runs (ran 2026-12-09)
 Each in its own worktree, from a fresh login shell (no Spack), GPU 1 unless CP1.2 holds it:
 
 ```sh
@@ -285,6 +285,72 @@ tmux new -d -s cp4-1-gn "CUDA_VISIBLE_DEVICES=1 SOLVERS='tr-gn ls-gn' CHUNK=20 S
   The run directories are named `…_chunk20_seed42_…`. A chunk of 20 changes only the order of
   the sum: the product is still the full-batch mean.
 
+### The rerun at chunk 20, 2026-12-09 (ca6bd40, GPU 1, TR-GN then LS-GN; log and runs on the Mac in `~/Code/sciml-rs/runs/vm-cp4-1/`, `…_chunk20_seed42_…`)
+
+Both ran their 5 steps (PETSc reason −5, the step cap). Peak memory: 32.1 GiB by torch's
+allocator (`costs.json`), 70.7 GB (TR-GN) and 69.9 GB (LS-GN) by `nvidia-smi`, inside the
+80 GB, as the estimate (1.6 GiB a sample in the double backward, × 20).
+
+| Step | TR-GN test | δ | ρ | CG | oracle calls | s | LS-GN test | α | CG | oracle calls | s |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0.5656 | 0.2 | 0.96 | 2 | 15 | 1,122 | 0.5661 | 1 | 1 | 10 | 815 |
+| 2 | 0.5651 | 0.4 | 1.01 | 2 | 12 | 1,132 | 0.5627 | 0.5 | 2 | 11 | 860 |
+| 3 | 0.5627 | 0.8 | 1.87 | 1 | 10 | 858 | 0.5615 | 1 | 2 | 10 | 858 |
+| 4 | 0.5362 | 1.6 | 1.71 | 3 | 14 | 2,694 | 0.5602 | 0.25 | 3 | 14 | 1,137 |
+| 5 | 0.5180 | 0.8 | 1.33 | 3 + 3 | 27 | 5,696 | 0.5334 | 1 | 4 | 14 | 1,402 |
+| all | | | | | 78 | 11,534 (2,595 a step) | | | | 59 | 5,095 (1,064 a step) |
+
+The initial test metric is 0.5661 (L-BFGS's first row, the same start), so in 5 steps
+TR-GN is at 0.518 and LS-GN at 0.533: both still at Fig. 3's top edge (0.56) or just under
+it, where Fig. 3 has TR-GN for 5 epochs and LS-GN for 1. CG stops after 1–4 iterations
+(TR-GN on the step length, LS-GN at its rtol), so the Gauss–Newton cost per step is set by
+the oracle calls around CG, not yet by CG.
+
+**Why TR-GN's step 5 took 5,696 s** (`petsc_info.log.0`, which logs no times). Two causes:
+1. **A rejected trial.** After ρ = 1.71 at step 4, δ doubled to 3.2. The trial there gave
+   φ 0.288 → 1.895 (ρ = −35.5, gradient norm 14.8), so NEWTONTR rejected it ("Trying again
+   in smaller region"), cut δ to 0.8, solved again (3 CG iterations) and accepted (ρ = 1.33).
+   So step 5 did two steps' work: 27 oracle calls, 25 forward and 12 backward passes, and 10
+   GN products, against 13–15 calls and 4–5 products in the other steps.
+2. **Slower oracle calls, from step 4 on.** A call took 75–94 s in TR-GN's steps 1–3 and
+   78–100 s in each of LS-GN's steps, but 192 s in TR-GN's step 4 and 211 s in step 5. From
+   these files the cause cannot be settled. GPU 0 was idle when CP4.2's runs started (144 MiB
+   in the logs), and CP4.2's L-BFGS (from Unix time 1796835061, its run name's, 2,078 s) and
+   REF (from 1796837303, 2,192 s) then shared the host with TR-GN's step 5. But they
+   overlapped step 4 (1796832469–1796835163) for only its last 100 s, and LS-GN, which ran
+   alone afterwards, kept the steps 1–3 rate. Candidates: other load on the host's CPU (the
+   step is host-bound in part: PETSc's vectors and the chunk loop), or the allocator near the
+   device's limit (70.7 GB used). CP4.2's overnight TR-GN, alone on its GPU, settles it: if
+   its calls stay near 80 s, the probe's 192–211 s were contention.
+
+So a TR-GN step costs about 15 calls when accepted and 27 with one rejection; the
+projection below uses the calls measured alone (about 80 s each).
+
+### Full-run cost (C2)
+
+Measured alone: an oracle call (one full-batch pass over 1,000 samples, 50 chunks of 20)
+about 80 s for TR-GN and LS-GN at chunk 20; an L-BFGS step 37.7 s in the probe and 29.9 s
+over CP4.2's 60 steps (chunk 50); a REF epoch 44 s with its evaluation (CP4.2's 50-epoch run:
+2,192 s, 0.367 s a step; test 0.2296 after epoch 1, best 0.0284 at epoch 50, still falling).
+CG's growth (C2): Burgers' TR-GN steps grew 4–5× from the 10-step mean to step 500, nearly
+all CG; here CG is 1–4 iterations and the calls around it about 10 of 15, so the same CG
+growth raises a step less. The bounds: the probe's mean (no growth), and 4–5× it (Burgers'
+growth applied to the whole step).
+
+| Solver | Cap (Fig. 3's end) | A step (probe, alone) | Full run, no growth | Full run, ×4–5 | Steps in 24 h (no growth) | Fig. 3 below 0.02 at |
+|---|---|---|---|---|---|---|
+| REF | 500 epochs | 44 s an epoch | 6.1 h | – (no CG) | all | 71 |
+| TR-GN | 150 | 15.6 calls ≈ 1,250 s | 52 h | 210–260 h | about 69 | 51 |
+| LS-GN | 200 | 11.8 calls ≈ 1,020 s | 57 h | 230–280 h | about 85 | 42 |
+| L-BFGS | 5,000 | 30–38 s | 42–53 h | – (no CG) | 2,300–2,900 | 895 |
+
+So D5's 24 h cap binds for TR-GN, LS-GN and L-BFGS on Navier–Stokes, and only REF reaches
+its curve's end. At the probe's rate, 24 h reaches each solver's fall below 0.02 in Fig. 3
+(TR-GN 51, LS-GN 42, L-BFGS 895), and so the stall (Fig. 3: TR-GN 5 epochs at the top, 15
+to fall below 0.5; L-BFGS 6 and 30), but not their best values (TR-GN 4.5e-3 at about 146).
+With CG's growth it may not reach them. A note for CP4.2's plan: whether 24 h stands, or the
+caps are set by what D3 needs (the plateau and the factor 2 around the legend's best).
+
 ## Constraints and risks
 - Constraint 1: the crate untouched; `burgers_fno.py`'s refactor moves code without
   changing it (its tests, the default-draw hash).
@@ -294,8 +360,9 @@ tmux new -d -s cp4-1-gn "CUDA_VISIBLE_DEVICES=1 SOLVERS='tr-gn ls-gn' CHUNK=20 S
 - Time: see VM runs. The paper's own claim is the cost comparable in oracle calls.
 
 ## Pending runs
-The probe ran on 2026-12-09: REF and L-BFGS are measured. TR-GN and LS-GN ran out of
-memory at chunk 50. Their rerun at chunk 20 (above) waits for the author's go.
+None. The probe ran on 2026-12-09 (REF and L-BFGS at chunk 50; TR-GN and LS-GN out of
+memory at chunk 50, rerun at chunk 20, 5 steps each), and CP4.2's 50-epoch REF gives REF's
+epoch time.
 
 ## Open questions
 1. **The four unused batch norms in PETScML's model.** Recommendation: build Li's model as
