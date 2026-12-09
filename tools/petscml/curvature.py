@@ -105,6 +105,7 @@ class Products:
 
     grad: np.ndarray
     ops: dict[str, Callable[[np.ndarray], np.ndarray]]
+    close: Callable[[], None] = lambda: None  # frees what the products hold (PETSc objects)
 
 
 def jax_products(apply, params, x, y, loss=bf.loss_eq6):
@@ -141,11 +142,15 @@ def jax_products(apply, params, x, y, loss=bf.loss_eq6):
 
 def petscml_products(model, dm, params):
     """G and H through PETScML's own Hessian `Mat` (`dm.create_hessian`) at `params`, for any
-    PETScML model (`FlaxModel`, `TorchModel`): `model.gauss_newton` picks the product for
-    each multiplication and is restored after it. In PETSc's vector space (the gradient
-    from `dm.compute_gradient`), copied to and from the host."""
+    PETScML model (checked with `FlaxModel`; `TorchModel` reads its parameters through
+    `_training_mode`, to be checked with Navier-Stokes): `model.gauss_newton` picks the
+    product for each multiplication and is restored after it. In PETSc's vector space (the
+    gradient from `dm.compute_gradient`), copied to and from the host. On CUDA PETSc pads the
+    vector (`align_size`), so a random start differs from file mode's; the gradient start
+    does not (its padding is 0)."""
     x = dm.vector_from_params(params=params)
-    grad = dm.compute_gradient(x, cache_vec=False).getArray(readonly=True).copy()
+    g = dm.compute_gradient(x, cache_vec=False)
+    grad = g.getArray(readonly=True).copy()
     mat = dm.create_hessian(x)
     vin, vout = x.duplicate(), x.duplicate()
 
@@ -161,7 +166,11 @@ def petscml_products(model, dm, params):
 
         return mv
 
-    return Products(grad, {'gn': product(True), 'hessian': product(False)})
+    def close():
+        for obj in (x, g, mat, vin, vout):
+            obj.destroy()
+
+    return Products(grad, {'gn': product(True), 'hessian': product(False)}, close)
 
 
 def measure(products, k, operators=OPERATORS, starts=STARTS, seed=0):
@@ -182,7 +191,6 @@ def measure(products, k, operators=OPERATORS, starts=STARTS, seed=0):
                     'operator': op,
                     'start': start,
                     'k': len(alpha),
-                    'products': len(alpha),
                     'seconds': time.perf_counter() - t,
                     **summary(values, alpha[0]),
                     'ritz': values.tolist(),
@@ -201,26 +209,24 @@ def check_against(records, reference):
         if r['start'] == 'grad' and r['operator'] in ref:
             a, b = np.array(r['ritz']), np.array(ref[r['operator']])
             diff = np.abs(a - b).max() if a.shape == b.shape else np.inf
-            r['ritz_diff_rel'] = float(diff / abs(r['ritz_max']))
+            r['ritz_diff_rel'] = float(diff / max(abs(r['ritz_max']), np.finfo(float).tiny))
 
 
 # --- Points -------------------------------------------------------------------------------------
 
 
 class Point(NamedTuple):
-    """Where to measure: the driver's draw (seed, init, fc2 scale) or a saved file (path)."""
+    """Where to measure: its spec, and `load()`, the parameters there."""
 
     label: str
-    seed: int | None
-    init: str | None
-    fc2_scale: float | None
-    path: Path | None
+    load: Callable[[], dict]
 
 
 def parse_point(spec):
-    """`init:<seed>[:<init>[:<fc2 scale>]]` or `<file>.npz`; `ValueError` otherwise."""
+    """`init:<seed>[:<init>[:<fc2 scale>]]` (the driver's draw) or `<file>.npz`;
+    `ValueError` otherwise."""
     if spec.endswith('.npz'):
-        return Point(spec, None, None, None, Path(spec))
+        return Point(spec, lambda: load_npz(spec, bf.init_params(0)))
     head, *rest = spec.split(':')
     if head != 'init' or not 1 <= len(rest) <= 3:
         raise ValueError(f'not init:<seed>[:<init>[:<fc2 scale>]] or <file>.npz: {spec!r}')
@@ -232,7 +238,7 @@ def parse_point(spec):
         scale = bf.positive_float(rest[2]) if len(rest) > 2 else 1.0
     except argparse.ArgumentTypeError as e:
         raise ValueError(f'{spec!r}: fc2 scale {e}') from None
-    return Point(spec, seed, init, scale, None)
+    return Point(spec, lambda: bf.init_params(seed, init, scale))
 
 
 def load_npz(path, like):
@@ -247,13 +253,6 @@ def load_npz(path, like):
     return jax.tree_util.tree_unflatten(
         jax.tree_util.tree_structure(like), [jnp.asarray(saved[n]) for n, _ in want]
     )
-
-
-def load_point(point):
-    """The parameters at `point`."""
-    if point.path is not None:
-        return load_npz(point.path, bf.init_params(0))
-    return bf.init_params(point.seed, point.init, point.fc2_scale)
 
 
 # --- The runs -----------------------------------------------------------------------------------
@@ -299,7 +298,7 @@ def file_mode(args, data, sink):
     model_def = bf.FNO1d()  # the initialisation changes the draw only, not the forward
     ev = evaluator(model_def, xtr, ytr, xte, yte)
     for point in args.points:
-        params = load_point(point)
+        params = point.load()
         prods = jax_products(model_def.apply, params, xtr, ytr)
         context = {
             'point': point.label,
@@ -330,11 +329,13 @@ def solver_mode(args, data, sink):
         create_solver=create_solver,
         PreloadLoader=PreloadLoader,
     )
-    assert jax_backend.dtype == 'float64'
+    from petscml.petsc import petsc_backend
+
+    assert str(petsc_backend.dtype) == 'float64' and jax_backend.dtype == 'float64'
     device = jax_backend.device
     (xtr, ytr), (xte, yte) = data
     point = args.points[0]
-    params = jax.device_put(load_point(point), device)
+    params = jax.device_put(point.load(), device)
     model_def = bf.FNO1d()
     dev = jax.device_put((xtr, ytr, xte, yte), device)
     ev = evaluator(model_def, *dev)
@@ -353,14 +354,23 @@ def solver_mode(args, data, sink):
             'grad_norm': float(np.linalg.norm(prods.grad)),
         }
         records = measure(prods, args.k, args.operators, args.starts, args.lanczos_seed)
+        prods.close()
         if it == 0:  # our products against PETScML's
             ours = jax_products(model_def.apply, p, dev[0], dev[1])
             check_against(records, measure(ours, args.k, args.operators, ('grad',)))
+            worst[0] = max(r.get('ritz_diff_rel', 0.0) for r in records)
         sink(context, records)
+
+    worst = [0.0]  # iteration 0's largest ritz_diff_rel
 
     run.solver.set_monitor(hook, with_solver=True, with_params=True, with_loss=True)
     run.solver.train(x0=params)
     run.solver.destroy()
+    if not worst[0] <= args.max_diff:
+        print(f'FAILED: our products differ from PETScML\'s, ritz_diff_rel {worst[0]:.2e} > '
+              f'{args.max_diff:g}', file=sys.stderr)  # fmt: skip
+        return 1
+    return 0
 
 
 def parse_args(argv):
@@ -381,6 +391,12 @@ def parse_args(argv):
     p.add_argument('--solver', choices=('tr-gn', 'ls-gn'), help='solver mode (PETSc)')
     p.add_argument('--steps', type=int, default=8, help='solver mode: steps to measure')
     p.add_argument('--seed', type=int, default=42, help="solver mode: PETScML's rc.seed")
+    p.add_argument(
+        '--max-diff',
+        type=float,
+        default=1e-8,
+        help="solver mode: exit 1 if iteration 0's ritz_diff_rel exceeds it",
+    )
     args = p.parse_args(argv)
     if args.solver and len(args.points) != 1:
         p.error('solver mode measures from one point')
@@ -400,10 +416,9 @@ def main(argv=None):
     data = bf.load_burgers(args.data)
     sink = Sink(args.out)
     try:
-        (solver_mode if args.solver else file_mode)(args, data, sink)
+        return (solver_mode if args.solver else file_mode)(args, data, sink) or 0
     finally:
         sink.close()
-    return 0
 
 
 if __name__ == '__main__':

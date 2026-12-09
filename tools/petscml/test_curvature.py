@@ -139,7 +139,7 @@ def test_measure_records():
         ('hessian', 'random'),
     ]
     for r in records:
-        assert r['k'] == 5 == len(r['ritz']) and r['products'] == 5
+        assert r['k'] == 5 == len(r['ritz'])
     # the gradient start's Rayleigh quotient is gᵀAg / gᵀg
     g = prods.grad
     want = g @ prods.ops['gn'](g) / (g @ g)
@@ -147,13 +147,19 @@ def test_measure_records():
 
 
 def test_point_spec_parses(tmp_path):
-    assert cv.parse_point('init:42') == cv.Point('init:42', 42, 'haiku', 1.0, None)
-    assert cv.parse_point('init:42:he') == cv.Point('init:42:he', 42, 'he', 1.0, None)
-    assert cv.parse_point('init:7:haiku:0.01') == cv.Point(
-        'init:7:haiku:0.01', 7, 'haiku', 0.01, None
-    )
+    for spec, want in (
+        ('init:42', bf.init_params(42)),
+        ('init:42:he', bf.init_params(42, 'he')),
+        ('init:7:haiku:0.01', bf.init_params(7, 'haiku', 0.01)),
+    ):
+        point = cv.parse_point(spec)
+        assert point.label == spec
+        assert bf.params_sha256(point.load()) == bf.params_sha256(want)
     f = tmp_path / 'ref-epoch1.npz'
-    assert cv.parse_point(str(f)) == cv.Point(str(f), None, None, None, f)
+    np.savez(f, **{n: np.asarray(p, np.float64) for n, p in bf.flat_params(bf.init_params(3))})
+    point = cv.parse_point(str(f))
+    assert point.label == str(f)
+    assert bf.params_sha256(point.load()) == bf.params_sha256(bf.init_params(3))
     for bad in ('init', 'init:x', 'init:42:xavier', 'init:42:haiku:0', 'init:1:he:1:2', 'p.pt'):
         with pytest.raises(ValueError):
             cv.parse_point(bad)

@@ -135,9 +135,10 @@ mode needs no PETSc and runs on any CPU (about 1 s a Gauss–Newton product, 2.5
 one, on an M2 Pro): `--points init:42 init:42:he init:42:haiku:0.01 <run>/ref-epoch1.npz`
 (the driver's draw, or parameters saved by CP1.2's `--save-epochs`). Solver mode
 (`--solver tr-gn|ls-gn --steps n --points <one>`, the VM) runs the driver's PETScML solver and
-measures at iterations 0..n through PETScML's own Hessian `Mat`, so any PETScML model
-(Navier–Stokes' PyTorch one too); at iteration 0 its gradient-start records carry
-`ritz_diff_rel`, how far our JAX products' Ritz values are from PETScML's. `vm_cp2_3.sh`
+measures at iterations 0..n through PETScML's own Hessian `Mat`, which any PETScML model
+provides (Navier–Stokes' PyTorch one is the follow-up); at iteration 0 its gradient-start
+records carry `ritz_diff_rel`, how far our JAX products' Ritz values are from PETScML's, and
+the run exits 1 if it exceeds `--max-diff` (1e-8). `vm_cp2_3.sh`
 holds CP2.3's queues; `test_curvature.py` checks Lanczos and the products against explicit
 matrices.
 

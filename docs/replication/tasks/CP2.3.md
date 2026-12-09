@@ -81,7 +81,7 @@ In `test_curvature.py`, against explicit matrices (the trusted path):
   within [λ_min, λ_max], the largest within 1e-6 of λ_max on a gapped spectrum.
 - `test_lanczos_stops_on_an_invariant_subspace`: a start in a 3-eigenvector span stops at
   3 steps with those three eigenvalues.
-- `test_products_match_explicit_matrices`: a small Flax model (two dense layers, GELU, 50
+- `test_products_match_explicit_matrices`: a small Flax model (two dense layers, GELU, 43
   parameters) with eq. 6's loss: `gn` equals Jᵀ ∇²ℓ J built from `jax.jacfwd` and
   `jax.hessian`, and `hessian` equals `jax.hessian` of the loss in θ, both to 1e-12.
 - `test_gn_is_psd_and_hessian_finds_negative_curvature`: on that model at a point where
@@ -94,8 +94,9 @@ In `test_curvature.py`, against explicit matrices (the trusted path):
 
 The PETSc path (`petscml_products`, solver mode) runs only on the VM: its smoke checks the
 products against `jax_products` at iteration 0 (gradient-start Ritz values equal to 1e-8
-relative) and that the solver's trajectory matches CP2.1's seed-42 `steps.csv` through the
-measured steps to the reruns' known agreement.
+relative; the run exits 1 otherwise, `--max-diff`), and, by eye, that the solver's loss per
+iteration matches CP2.1's seed-42 `steps.csv` through the measured steps to the reruns'
+known agreement (the measurement does not perturb the run).
 
 ## Checks
 - pytest `test_curvature.py` and `test_burgers_fno.py` in the throwaway CPU environment of
@@ -136,6 +137,13 @@ measured steps to the reruns' known agreement.
   vector it saw, so the measurement could perturb the trajectory. The smoke compares it with
   CP2.1's; if it differs beyond the reruns' noise, solver mode saves the parameters instead
   and measures in file mode (`--save-steps`).
+
+## Follow-ups (after #245 merges, on this branch, the code-quality review's F1 and F2)
+`load_npz` becomes `bf.load_params`; `burgers_fno.py` gains `start_petscml(seed, extra_args)`
+(the PETScML start-up `main` and solver mode both need), a module-level `evaluator`, a
+`model` field on `Run` (in place of `dm._petscml_f`) and explicit `solver, steps, sets`
+parameters for `build_second_order` (in place of solver mode's `args.set = []`). These touch
+`burgers_fno.py`, which #245 and #247 also edit, so they wait for #245.
 
 ## Pending runs
 (filled at the VM step)

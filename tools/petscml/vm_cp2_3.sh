@@ -4,8 +4,9 @@
 # from a fresh login shell (env -i), in a worktree, one GPU (CUDA_VISIBLE_DEVICES):
 #   bash tools/petscml/vm_cp2_3.sh smoke|a|b|ref|scale <burgers_data_R10.mat> <out dir> \
 #     [<REF run dir>] 2>&1 | tee <log>
-# smoke: solver mode, TR-GN 2 steps, k = 20, from init:42; a few minutes. Check that
-#   iteration 0's grad records have ritz_diff_rel <= 1e-8 (our products are PETScML's).
+# smoke: solver mode, TR-GN 2 steps, k = 20, from init:42; a few minutes. It fails if
+#   iteration 0's ritz_diff_rel > 1e-8 (our products not PETScML's); compare its
+#   solver_loss per iteration with CP2.1's seed-42 steps.csv by eye (unperturbed run).
 # a: solver mode, TR-GN 8 steps from init:42 and init:42:he; about 1-2 h.
 # b: solver mode, LS-GN 8 steps from the same points; about 1-2 h.
 # ref <REF run dir>: file mode at CP1.2's ref-epoch<K>.npz in that run directory; under 1 h.
