@@ -431,7 +431,7 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   stall, since its model is Li et al.'s published fourier_3d.py through PETScML's PyTorch
   backend (PyTorch's default initialisation, no reconstruction); CP2.3 and P2's gate continue
   in parallel"). Started 2026-12-09: `docs/replication/tasks/CP4.1.md` (the Mac part; the
-  download and the VM probe pending).
+  VM probe pending).
   *Machines:* the VM.
 - [ ] **CP4.2 Navier–Stokes in their code.** The four solvers at the published setting, to
   the end of their curves in Fig. 3 (REF about 500 epochs, TR-GN about 150, LS-GN about 200,
