@@ -624,6 +624,27 @@ template:
 - Adam and Gauss–Newton: not touched.
 - Follow-ups: CO2.4, CO2.5; for the replication objective, `RunDir::curve` and L-BFGS runs.
 
+## 2026-12-09: O3 gate
+- Done: gate report `docs/optimisers/gates/O3.md`, from existing results (no new runs):
+  every condition met (CO3.2's SOAP passes §9's tests; CO3.3's arm trains the FNO and
+  resumes bit for bit; its pilot and D6). Thermo-nuclear review of O3's PRs: APPROVE with
+  findings, no blockers (no SOAP bit-identity case; `log_first_refresh` removable; the
+  mode-product kernel twice, in soap and galore; stale text; the spike's dead fingerprint);
+  report `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O3-gate.md`
+  (git-ignored).
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: signed off by the author 2026-12-09, all three as recommended: Q1 O3 closed; Q2
+  the proposal's three corrections (§7's SOAP line, R3, §5.4's D9 as taken), draft 0.2 with
+  an Appendix A line; Q3 CO3.4 (the `soap_epoch` bit-identity case first), O4 logs no
+  spectra, the shared mode-product kernel, galore's stale doc and `SVD_SWEEPS`' home, a
+  zero-row rank-deficient test for galore's `svd` and a `NeuralopAdamW` bit-identity case
+  passed to the library objective, SOAP's device refusal with CO1.7. CO4.1's line records
+  what #202 must take in before it runs, and CO2.4 before any other `training/` change.
+- Review: thermo-nuclear APPROVE with findings.
+- Adam and Gauss–Newton: not touched.
+- Follow-ups: CO3.4; the library objective's items above. With this gate O0–O3 are closed.
+
 ## 2026-12-09: CO2.4 A deterministic strong-Wolfe test
 - Done: the cause. Not reproduced: 200 forced inits of the unchanged test (the RNG reseeded
   between `init` and the first forward) all pass, far from every threshold. The test does

@@ -133,6 +133,24 @@ hash as `init_sha256`, and the run
 directory is named `burgers_petscml_<solver>_from-ref-epoch<K>_seed<seed>_…`. `vm_cp1_2.sh`
 holds CP1.2's queues.
 
+`curvature.py` (CP2.3, H5 and H7) gives the curvature at a point: k Lanczos steps (`--k`,
+default 100, CG's cap) with full reorthogonalisation, in f64, on the Gauss–Newton matrix
+(`gn`) and the exact Hessian (`hessian`) of eq. 6's loss on the full batch, from the
+gradient (the space CG works in) and from a seeded random vector (negative curvature the
+gradient misses). Each record, a JSON line in `--out`, has every Ritz value, the smallest
+and largest, the smallest positive, the count below zero and the start's Rayleigh quotient.
+The products are PETScML's (`flax.py`'s `_minibatch_hessian_mult_gn` and `_full`). File
+mode needs no PETSc and runs on any CPU (about 1 s a Gauss–Newton product, 2.5 s an exact
+one, on an M2 Pro): `--points init:42 init:42:he init:42:haiku:0.01 <run>/ref-epoch1.npz`
+(the driver's draw, or parameters saved by CP1.2's `--save-epochs`). Solver mode
+(`--solver tr-gn|ls-gn --steps n --points <one>`, the VM) runs the driver's PETScML solver and
+measures at iterations 0..n through PETScML's own Hessian `Mat`, which any PETScML model
+provides (Navier–Stokes' PyTorch one is the follow-up); at iteration 0 its gradient-start
+records carry `ritz_diff_rel`, how far our JAX products' Ritz values are from PETScML's, and
+the run exits 1 if it exceeds `--max-diff` (1e-8). `vm_cp2_3.sh`
+holds CP2.3's queues; `test_curvature.py` checks Lanczos and the products against explicit
+matrices.
+
 TR-GN's radius has no getter in PETSc 3.25.6, so `tr-gn` runs with `-info <run dir>/petsc_info.log:snes`
 and keeps PETSc's trial log, `petsc_info.log.0`, in its run directory: every trial, accepted or
 rejected, prints its ρ and radius δ (`tr.c`). Each `steps.csv` row then has the accepted trial's
