@@ -160,7 +160,8 @@ pub struct FNOConfig {
     /// `None` is a dense weight.
     pub factorization: Option<Factorization>,
     /// 2.0.0's `rank` for [`FNOConfig::factorization`], a fraction of the dense weight's
-    /// parameters (tensorly's rank rule). `None` is 2.0.0's `FNO` default, 1.0.
+    /// parameters (tensorly's rank rule); only with a factorisation ([`FNOConfig::init`]
+    /// panics otherwise, where 2.0.0 ignores it). `None` is 2.0.0's `FNO` default, 1.0.
     pub rank: Option<f64>,
 }
 
@@ -312,8 +313,9 @@ impl FNOConfig {
     /// ([`SpectralConv::with_modes`]), if [`FNOConfig::domain_padding`] has not `R - 2`
     /// entries, or if [`FNOConfig::resolution_scaling_factor`] is not `n_layers` × `(R - 2)`
     /// positive factors or scales (a factor other than 1) with [`FNOConfig::domain_padding`]
-    /// in an FNO of more than one layer, or if [`FNOConfig::factorization`] is set with
-    /// [`FNOConfig::separable`] (not supported) or [`FNOConfig::rank`] gives a CP rank of 0
+    /// in an FNO of more than one layer, if [`FNOConfig::rank`] is set without
+    /// [`FNOConfig::factorization`], or if the factorisation is set with
+    /// [`FNOConfig::separable`] (not supported) or the rank gives a CP rank of 0
     /// ([`SpectralConv::new_factorized`]).
     /// Modes that do not fit the grid panic later, in [`FNO::forward`].
     pub fn init<const R: usize>(&self, device: &Device) -> FNO<R> {
@@ -377,6 +379,10 @@ impl FNOConfig {
         fn layers<T>(n: usize, build: impl Fn() -> T) -> Vec<T> {
             (0..n).map(|_| build()).collect()
         }
+        assert!(
+            self.rank.is_none() || self.factorization.is_some(),
+            "rank is set without a factorization"
+        );
         let stored = self.max_modes.as_deref().unwrap_or(&self.modes);
         let init = self.spectral_init.clone().unwrap_or_default();
         // Empty for no kind, and for `SkipKind::Disabled`, which builds no skip.

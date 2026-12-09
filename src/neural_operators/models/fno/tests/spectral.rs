@@ -186,3 +186,10 @@ fn a_factorised_separable_fno_panics() {
         .with_separable(Some(true))
         .init(&Device::default());
 }
+
+/// A rank without a factorisation would be silently unused: rejected.
+#[test]
+#[should_panic(expected = "rank is set without a factorization")]
+fn a_rank_without_a_factorisation_panics() {
+    let _: FNO<4> = config().with_rank(Some(0.5)).init(&Device::default());
+}
