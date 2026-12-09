@@ -96,7 +96,8 @@ queues a (GPU 0) and b (GPU 1), all `ALL DONE (status 0)`, every call `EXIT 0`, 
 PETSc option; every run at its cap. The worktree is removed; the runs are in the main
 checkout's `runs/vm-cp2-5/`; results in `docs/replication/results/CP2.5.md`. The seeds step
 was not taken: TR-GN's 4 steps at c ≤ 1e-2 against 3 is its first radius-limited Cauchy
-step, deterministic and seed-independent, not a stall (reasons in the results). As planned:
+step, deterministic and seed-independent, not a stall (reasons in the results). The
+author accepted this 2026-12-09 (sign-off question 1): the seeds step is not run. As planned:
 
 Returns: the logs and the 16 (then 8 more) run directories
 `runs/burgers_petscml_{tr-gn,ls-gn,l-bfgs,ref}_fc2-<c>_seed42_*/`, copied to the main

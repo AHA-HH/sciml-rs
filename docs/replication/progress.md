@@ -604,6 +604,7 @@ template:
 - Decisions: the seeds step (43–44) not taken, a judgement against the plan's literal
   condition (TR-GN 4 > 3): the extra step is TR-GN's radius-limited first step,
   deterministic and seed-independent, not a stall. In the results and the PR; the queue
-  stays ready (`vm_cp2_5.sh seeds … 1e-3`) if the author wants it.
+  stays ready (`vm_cp2_5.sh seeds … 1e-3`) if the author wants it. Signed off 2026-12-09
+  by the author (sign-off question 1): the seeds step is not run.
 - Existing outputs: not touched.
 - Follow-ups: CP2.3 takes H7's verdict with CP2.1's and this evidence.
