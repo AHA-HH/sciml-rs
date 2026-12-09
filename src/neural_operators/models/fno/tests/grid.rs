@@ -107,33 +107,22 @@ fn check_grid_controls<const R: usize>(
     spatial: &[usize],
     padding: Option<usize>,
 ) {
-    use crate::neural_operators::optim::gauss_newton::{params, with_params};
+    use crate::neural_operators::training::fixtures::deterministic_weights;
     let device = Device::default();
-    // `amp sin(freq i + phase)`, i over the flattened tensor.
-    let wave = |n: usize, amp: f64, freq: f64, phase: f64| -> Vec<f32> {
-        (0..n)
-            .map(|i| (amp * (freq * i as f64 + phase).sin()) as f32)
-            .collect()
-    };
-    let model = test_config(modes, data_channels, 6)
-        .with_padding(padding)
-        .init::<R>(&device);
-    // As #259's `training::fixtures::deterministic_weights` (optimisers CO2.3).
-    let p = params(&model);
-    let values = wave(p.numel(), 0.3, 0.37, 0.2);
-    let model = with_unit_lift_bias(with_params(
-        model,
-        &p.from_flat_like(Tensor::from_floats(values.as_slice(), &device)),
+    let model = with_unit_lift_bias(deterministic_weights(
+        test_config(modes, data_channels, 6)
+            .with_padding(padding)
+            .init::<R>(&device),
+        0.3,
+        &device,
     ));
     let mut shape = vec![2];
     shape.extend_from_slice(spatial);
     shape.push(data_channels);
-    let n = shape.iter().product();
-    // Another frequency than the weights', so the input is not their copy.
-    let x = Tensor::<R>::from_data(
-        burn::tensor::TensorData::new(wave(n, 1.0, 1.3, 0.5), shape),
-        &device,
-    );
+    let n: usize = shape.iter().product();
+    // sin(1.3 i + 0.5): another frequency than the weights', so not their copy.
+    let values: Vec<f32> = (0..n).map(|i| (1.3 * i as f32 + 0.5).sin()).collect();
+    let x = Tensor::<R>::from_data(burn::tensor::TensorData::new(values, shape), &device);
     let out = flat(model.forward(x.clone()));
     let reference = |grids: &[ArrayD<f64>]| {
         let x = with_grid(x.clone(), grids);
