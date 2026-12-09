@@ -394,6 +394,18 @@ only P3 can answer, listed (or none, and P3 closes empty).
   `main`; a test that `objective_evaluations` equals the Φ evaluations counted in real
   `GaussNewton::step`s; constraint 1 by the `fno_bit_identity` dumps; `runs/mod.rs` under
   700 lines. *Needs:* CP1.5, CP2.4a. *Machines:* the Mac.
+- [ ] **CP2.7 TR with the exact Hessian (TR-H, Fig. 1's pink curve; added 2026-12-09, the
+  author).** The only solver in Fig. 1 not yet run, and the paper says the exact-Hessian
+  variants of TR and LS stall longest. A `--solver tr-h` option in
+  `tools/petscml/burgers_fno.py` (`pasc.py`'s `tr` settings, the exact Hessian product in
+  place of Gauss–Newton's, oracle calls by LS-H's rule, the trial log as TR-GN's; default
+  runs unchanged), its tests and a few-step CPU smoke on the Mac; then two VM runs at seed
+  42, from our default start and from `--init he`, capped where Fig. 1's TR curve ends
+  (read in the task's plan; they run after CP4.1's probe, at the author's go). *Done when:*
+  `docs/replication/results/CP2.7.md`: per start the best test metric against TR's legend
+  (5.3e-5; D3's factor 2) and the plateau statistic (D5), beside CP1.1's and CP1.3's TR-GN
+  and CP1.4's LS-H. *Needs:* CP1.4 (the `ls-h` option as the pattern). *Machines:* the
+  Mac, then the VM.
 
 ## P3: Their solvers in Rust (conditional)
 
