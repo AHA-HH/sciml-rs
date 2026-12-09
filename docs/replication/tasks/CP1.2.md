@@ -146,10 +146,10 @@ Decides Fig. 2's replication (best metric per (solver, k)) and gives CP2.3 its i
 - A100 reruns are not deterministic (CP2.1): differences under CP2.2's ±10 % are not effects.
 
 ## Pending runs
-The author's go 2026-12-09; the orchestrator runs them in the VM worktree
-`~/sciml-rs-wt/cp1-2`: the smoke, then `ref`, on GPU 1 (tmux `cp1-2-pre`); then `b` and `c`
-on GPU 1, and `a` on GPU 0 once CM1.7h's rerun ends. The run directories come back to the
-Mac's `runs/vm-cp1-2/`.
+None. The author's go 2026-12-09; the orchestrator ran the smoke, then `ref`, on GPU 1
+(tmux `cp1-2-pre`), then `b` and `c` on GPU 1 and `a` on GPU 0, all "ALL DONE (status 0)"
+by 14:58; the run directories and logs are in the main checkout's `runs/vm-cp1-2/`. Results:
+`docs/replication/results/CP1.2.md`.
 
 ## Open questions
 1. **Answered by the author 2026-12-09: drop the clause (as recommended).** *Needs* said
@@ -163,3 +163,8 @@ Mac's `runs/vm-cp1-2/`.
    (Fig. 2's LS panel, the one their text singles out with LS-GN) is not in the
    roadmap's list. Recommendation: add it (queue c, about 2 h on GPU 1 after b), since D3 was
    amended to cover LS-H and the panel carries the largest k = 1 gain in the figure.
+3. D3's verdict for the hybrid (open, on the PR). 15 of 20 (solver, k) within a factor 2 of
+   Fig. 2, the other 5 better by more than 2, none worse. Recommendation: "accuracy
+   reproduced at every (solver, k); plateau not applicable at k ≥ 1; the short warm start's
+   gain reproduced (LS-GN, LS-H), the long one's loss not (k = 80 hurts only LS-GN, by 20 %)".
+   Alternative: count the 5 as misses under a two-sided reading of "within a factor 2".

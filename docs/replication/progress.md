@@ -677,3 +677,24 @@ template:
   command line are today's (the default draw's hash test, the fixture byte for byte, the
   probe's dry run).
 - Follow-ups: the VM runs and `docs/replication/results/CP1.2.md` (this task).
+
+## 2026-12-09: CP1.2 on the VM, results
+- Done: the smoke, `ref` and queues a, b, c at the author's go (the orchestrator): REF 80
+  epochs saving `ref-epoch{1,10,20,80}.npz`, then TR-GN, LS-GN, L-BFGS and LS-H from each, 16
+  runs, all EXIT 0 at their caps, no unused PETSc option. Each hybrid's initial test metric
+  equals REF's row for its epoch exactly; REF's rerun repeats CP1.1's to 4.2e-9 over 80
+  epochs. `docs/replication/results/CP1.2.md`: `replication_plots`' table with the k = 0 runs
+  (CP1.1, the L-BFGS rerun, CP1.4); best test metric against Fig. 2: within a factor 2 at 15
+  of 20 (solver, k), the other 5 (TR-GN k = 80, LS-GN k = 10 and 80, LS-H k = 10 and 80)
+  better by more than 2, none worse; no plateau at k ≥ 1 (Fig. 2 neither); relative to k = 0,
+  k = 1 gives LS-GN 0.81 and LS-H 0.54 (Fig. 2: 0.90, 0.62), k = 80 gives TR-GN 0.85, LS-GN
+  1.20, L-BFGS 1.20, LS-H 0.57 (Fig. 2: 2.09, 3.75, 1.22, 1.75); epochs to 1e-3 and 1e-4 on
+  Fig. 2's axis.
+- Tests: none new (no code).
+- Checks: `replication_plots` (release, `CARGO_TARGET_DIR=~/sciml-rs-target/cp1-2`) over 21
+  runs; the ratios and epoch counts from `train_cfg.json` and `metrics.csv`; the report's
+  numbers checked against the run files by an independent agent.
+- Decisions: none yet; on the PR: D3's verdict for the hybrid (recommended: accuracy
+  reproduced at every (solver, k), the long warm start's loss not reproduced).
+- Existing outputs: not touched.
+- Follow-ups: CP2.3 takes this with CP2.1's and CP2.5's evidence (its line).
