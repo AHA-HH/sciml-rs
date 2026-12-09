@@ -320,7 +320,17 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
 - `pde/poisson/laplace3d` (3D laplace3d CL5.1a, D7): the Laplace face data, six independent
   2D GRF draws (`grf::forcing_coeffs`) on ChaCha8 stream 4 (`draw_xi`, `face_coeffs`, faces
   x = −1, +1, y = −1, +1, z = −1, +1), their exact harmonic extension (`extension`, the sinh
-  profile in a stable form) and `eps_k_u` with `T_INF` (ε_K of u; ε_K of g is `grf::eps_k`).
+  profile in a stable form) and `eps_k_u` with `T_INF` (ε_K of u; ε_K of g is `grf::eps_k`);
+  since CL5.1c `blend`, D6's input (the faces' data blended linearly along their normals).
+- `pde/poisson/laplace_dataset3d` (3D laplace3d CL5.1c): `Laplace3d`, the third kind of the
+  one generic split (`dataset::PoissonDim`: `type Dim`, `sample` → input, solved, exact;
+  `INPUT`, `LABEL_CHECK_TOL`, `LABEL_IS_EXACT`), `LaplaceSplit3d`, `generate_laplace_3d`,
+  `write_laplace_split_3d`: `g` (the blend) and `u` (the closed form, the author's answer to
+  CL5.1b Q1), the label check A3's `solve_laplace` against it at `LAPLACE_LABEL_CHECK_TOL`
+  (1e-7) from n = 65; named by `catalogue::Laplace3dSet` (`laplace3d_n{n}_K{K}_{split}`,
+  `GENERATED_LAPLACE_3D`), driven by `examples/generate/laplace3d.rs` (`generate_laplace3d
+  [-- <n> ...]`), loaded by `load_laplace_uniform_3d` / `load_laplace_uniform_test_3d`
+  (`uniform3d`, input field `PoissonField::G`).
 - `pde/poisson/dataset3d` (laplace3d CL3.2): `generate_3d` / `write_split_3d`, the 3D splits
   (`Split3d`, A3 labels, the 2D `SplitSpec` and `SidecarRecord`); since CL3.6a only the
   `Ix3` `PoissonDim` and the 3D names, wrappers of `dataset`'s generic `PoissonSplit<D>`,

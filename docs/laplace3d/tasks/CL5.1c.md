@@ -43,9 +43,8 @@ CL5.1e.
 
 ### Independent of Q1 (tests first, now)
 - `data/catalogue.rs`: `Laplace3dSet { n, k }` with `stem`, `npz`, `json`
-  (`laplace3d_n{n}_K{K}_{split}`). `PoissonDataset<D>` picks its prefix by D only, so the
-  Laplace set is its own small type sharing one private stem formatter; `PoissonDataset`'s
-  names unchanged.
+  (`laplace3d_n{n}_K{K}_{split}`), `PoissonDataset<3, true>`; `PoissonDataset`'s names
+  unchanged.
 - `pde/poisson/laplace3d.rs`: `blend(g: ArrayView3, x: ArrayView1) -> Array3`, D6's input on
   the CGL grid `[n, n, n]` 'ijk': Σ over the six faces of the face's values times the linear
   weight along its normal, (1 − r)/2 on a face at −1 and (1 + r)/2 at +1. Reads only the
@@ -57,26 +56,24 @@ CL5.1e.
   normalised blend; targets `[N, s, s, s]` physical u; T_cu, normalisers, subsets as Poisson.
 
 ### Depends on Q1 (path 1, the author's answer of 2026-12-09)
-- A Laplace split and generator (`pde/poisson/laplace_dataset3d.rs`, behind `datagen`; rule
-  A names): per sample i of seed `base_seed + i`, `c = face_coeffs(draw_xi(seed), K)`, the
-  closed form `u_cf = extension(c, x, x, x)`, the lifting `u_A3 = solve_laplace(u_cf)` (only
-  its faces are read), the input `blend(u_cf, x)`; the label check
-  `cc_rel_l2_error(u_A3, u_cf)` and error 2 (the round trip on the stored u). The two paths
-  differ only in what is stored as `u` and the check's tolerance:
-  - **Path 1 (recommended): closed-form labels**, `u = u_cf`; the A3 lifting is the check,
-    enforced at `LAPLACE_LABEL_CHECK_TOL` = 1e-7 CC-L² from n = 65 (recorded at n = 33).
-  - **Path 2: A3 labels**, `u = u_A3`, the same check and tolerance, as Poisson stores A3.
-  - **Path 3: K = (n − 1)/4** (16 at n = 65), either label, Poisson's 1e-8 check kept; the
-    catalogue's K changes with it.
-  The enforcement rule reuses `dataset::check_label` with the tolerance as an argument
-  (`LabelCheckError` gains the tolerance it failed, so its message names the right bound;
-  the 2D and 3D Poisson calls pass `LABEL_CHECK_TOL`, their messages unchanged).
-- The writer: `g`, `u` `[N, n, n, n]` f64 'ijk', `x`, `y`, `z`; the sidecar a
-  `SidecarRecord` with α = 2 (the face GRF), `laplace3d::RNG`, ε_K of g (`grf::eps_k`), the
-  Laplace tolerance; the npz and sidecar writing shared with `write_split_files` by passing
-  it the field list and sidecar pieces (Poisson files byte-identical).
-- `catalogue::GENERATED_LAPLACE_3D` (n = 33 and 65 at path 1 or 2's K = (n − 1)/2) and
-  `laplace_set_3d(n)`.
+- The one generic split gains a third kind (as built): `dataset::PoissonDim` is no longer
+  implemented on the dimension itself but has `type Dim` (`Ix2`, `Ix3`), one `sample`
+  method (`[input, solved, exact]` of a seed, replacing `forcing_coeffs`, `evaluate`,
+  `solution_coeffs`, `solve`, with the same operations in the same order for Poisson), and
+  `INPUT` (`"f"`, `"g"`), `LABEL_CHECK_TOL` and `LABEL_IS_EXACT`. `check_label` takes the
+  bound; `LabelCheckError` gains `tolerance`, which its message prints (Poisson's message
+  unchanged). `pde/poisson/laplace_dataset3d.rs` (`datagen`): `Laplace3d` (input
+  `blend(u)`, solved `solve_laplace(u)`, exact `u = extension(face_coeffs(draw_xi(seed), K))`,
+  label the exact one), `LaplaceSplit3d`, `generate_laplace_3d`, `write_laplace_split_3d`,
+  `LAPLACE_LABEL_CHECK_TOL` = 1e-7. The frozen D2 oracle `label_check_frozen` in
+  `dataset.rs`'s tests gains the one line `tolerance: LABEL_CHECK_TOL` its struct literal
+  needs to compile; its logic is unedited.
+- The writer is `write_split_files`, the input under `D::INPUT`: `g`, `u` `[N, n, n, n]`
+  f64 'ijk', `x`, `y`, `z`; the sidecar a `SidecarRecord` with α = 2 (the face GRF),
+  `laplace3d::RNG`, ε_K of g (`grf::eps_k`), the Laplace bound.
+- `catalogue::GENERATED_LAPLACE_3D` (n = 33 and 65, K = (n − 1)/2). `Laplace3dSet` is
+  `PoissonDataset<3, true>` (a defaulted `LAPLACE` const parameter), not a separate type.
+  No `laplace_set_3d(n)`: nothing calls it before CL5.1d.
 - `examples/generate/laplace3d.rs` (`generate_laplace3d [-- <n> ...]`, `datagen`), seeds and
   counts as `generate_poisson3d` (train 0, N 1000; test 1,000,000, N 200), writing
   `datasets/poisson/`; registered in `Cargo.toml`.
@@ -107,7 +104,7 @@ Independent of Q1:
 5. Constraint 1: every existing 2D and 3D loader test unedited and passing.
 
 Depending on Q1:
-6. `generate_laplace_3d_matches_its_parts` (n = 9 or 17): the stored `g` is `blend` of the
+6. `generate_laplace_3d_matches_its_parts` (n = 17): the stored `g` is `blend` of the
    closed form; `u` is the path's label; the label check is `cc_rel_l2_error(u_A3, u_cf)`;
    draws on stream 4.
 7. The label check enforced from n = 65: a forced failure (the tolerance as argument) gives
@@ -143,7 +140,9 @@ CL3.2). The orchestrator runs it.
   labels carry error 1 ≈ 1e-8 (CL5.1b).
 
 ## Pending runs
-None yet (n = 65 waits for the author's go).
+- n = 65 splits: `generate_laplace3d -- 65` on the VM (or the Mac: n = 33 took 4 s), on the
+  author's go (D8). Decides nothing new (one n = 65 sample already checks at 9.4e-9); it
+  writes CL5.1e's training data. Results: `results/cl5-1c.md`.
 
 ## Open questions
 - **Q1 (CL5.1b's).** Answered by the author 2026-12-09: "the closed form as the Laplace

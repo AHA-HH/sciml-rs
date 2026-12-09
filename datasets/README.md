@@ -85,3 +85,27 @@ axis: `f` and `u` (A3 solution) `[N, n, n, n]` with `f[i, a, b, c] = f(x_a, y_b,
 | --- | --- | --- | --- |
 | 33 | 16 | 575 MB | 115 MB |
 | 65 | 32 | 4.39 GB (zip64) | 879 MB |
+
+## Laplace 3D (generated)
+
+The 3D Laplace datasets of `docs/design/3d-chebyshev-laplace-fno.md` §3.4 (D6, D7; 3D
+CL5.1c), written beside the Poisson files in `datasets/poisson/`:
+
+```sh
+cargo run --release --features datagen --example generate_laplace3d [-- <n> ...]
+```
+
+A train and a test split of every set in `GENERATED_LAPLACE_3D`, or of the n given: n = 33
+(K = 16; tests and Mac runs) and n = 65 (K = 32; training, generated on the VM). Each split
+is a pair of files named `laplace3d_n{n}_K{K}_{split}`, laid out as the 3D Poisson ones with
+`g` in place of `f`: `g` (D6's input, the blend of the six faces' data along their normals,
+equal to g on ∂Ω) and `u` (the exact harmonic extension) `[N, n, n, n]`, 'ijk', and `x`,
+`y`, `z`. The sidecar has the Poisson fields, with the face draws' α (2), RNG (ChaCha8
+stream 4) and ε_K of g; its label check is A3 with the discrete lifting against u, enforced
+at 1e-7 for n ≥ 65. Seeds and counts as in 2D.
+
+| n | K | train | test |
+| --- | --- | --- | --- |
+| 33 | 16 | 575 MB | 115 MB |
+| 65 | 32 | about 4.39 GB (zip64) | about 879 MB |
+
