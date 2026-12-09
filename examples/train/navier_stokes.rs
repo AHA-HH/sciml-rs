@@ -107,7 +107,7 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, NavierStokesConfig) {
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("runs"),
         &format!(
             "navier_stokes_fno{seed_tag}{gn_tag}{}",
-            common::incremental_tag(&train_cfg)
+            common::option_tags(&train_cfg)
         ),
     )
     .unwrap_or_else(|e| panic!("could not create the run directory: {e}"));
