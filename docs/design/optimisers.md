@@ -338,6 +338,9 @@ built; nothing else in the Adam path changes. `OPTIMIZER=soap` and the `_soap` r
   history; the full-batch forward and backward at N = 1,000 below Phase 10's full-batch GN
   peak (12,619–17,195 MiB); Phase 10's full-batch GN ran about 0.26 s per pass of 1,000 samples (5,413 s for 20,614
   passes), so about 0.5 s per closure evaluation, about 1,700 at the equal-time budget.
+  Measured (CO2.2, amended at the O2 gate, 2026-12-09): about 0.6 s per closure evaluation
+  and about 4,900 evaluations at B = 2,952 s for D5's cell (history 10, `max_iter` 20),
+  peak 17,187 MiB (16.8 GiB); +2.1 GiB at history 100.
 - **The matrix (O4):** four arms × five seeds at B = 2,952 s, and × three seeds at 5,400 s
   (D2): about 16 h and 18 h of A100 time, half that on the VM's two A100s. With weight decay
   as a factor (D13), twice that: about 33 h and 36 h, about 69 GPU-h in all, about 1.5×
@@ -350,9 +353,11 @@ built; nothing else in the Adam path changes. `OPTIMIZER=soap` and the `_soap` r
 ## 8. Risks
 
 - **R1, L-BFGS in f32 stalls** near convergence (the curvature pairs lose precision); seen
-  in second-order PINN work. Report where it stalls; f64 is out of scope.
+  in second-order PINN work. Report where it stalls; f64 is out of scope. Not seen at the
+  equal-time budget (CO2.2, seed 42: no stall in any cell, Φ still falling at B; O2 gate).
 - **R2, the full batch does not fit** with the history at large `history_size`; fall back to
-  accumulation (D4).
+  accumulation (D4). Did not occur: the full batch fits one A100 at history 100 (19,334 MiB;
+  CO2.2, O2 gate).
 - **R3, SOAP's QR on the device is wrong or slow** on some backend (the repo has met GPU
   kernel bugs before: `upstream/`); fall back to the host (D9).
 - **R4, unequal tuning** favours whichever arm was tuned most; the tuning budget is fixed
@@ -514,3 +519,7 @@ one after the other, never at once: CO1.1 first, then CO2.1; CO3.3, which adds t
   outcome (the gap the optimiser's, about 5×, not an order of magnitude); its budgets
   (G1 and C1 not run at 6T, 2026-12-02); its Darcy paragraph (batch 200 if the full batch
   does not fit; CO1.4 outside O1's gate); Section 7's O1 line (about 40.5 GPU-h measured).
+- **Draft 0.2, O2 gate corrections (2026-12-09).** Estimates and outcomes, the plan
+  unchanged (`docs/optimisers/gates/O2.md`, Q2, signed off by the author): Section 7's
+  L-BFGS line (about 0.6 s per closure evaluation, about 4,900 at B, peak 16.8 GiB); R1 (no
+  stall at B); R2 (the full batch fits).

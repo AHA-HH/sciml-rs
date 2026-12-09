@@ -605,3 +605,21 @@ template:
 - Review: thermo-nuclear BLOCKED → questions for sign-off (no code in a gate PR).
 - Adam and Gauss–Newton: not touched.
 - Follow-ups: CO1.4, CO1.7, CO1.8; F7 for the library objective's next tidy.
+
+## 2026-12-09: O2 gate
+- Done: gate report `docs/optimisers/gates/O2.md`, from existing results (no new runs):
+  every condition met (CO2.1's arm trains, resumes bit for bit and counts its passes; CO2.2's
+  pilot and D5). Thermo-nuclear review of O2's PRs: BLOCKED on three findings deferred since
+  CO2.1 (two `Option`s for the second-order arm, the `run_loop` pass-through, the copied
+  metrics forward); the flaky strong-Wolfe test read as CO2.3's cause; report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O2-gate.md` (git-ignored).
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: signed off by the author 2026-12-09, all four as recommended: Q1 O2 closed; Q2
+  the proposal's three corrections (§7's L-BFGS line, R1, R2), draft 0.2 with an Appendix A
+  line; Q3 CO2.4, first among the `training/` tidies; Q4 CO2.5 after CO2.4, CO4.1 sets
+  `LBFGS_HISTORY=10` and `LBFGS_MAX_EVAL=25` explicitly, `RunDir::curve` refusing L-BFGS
+  runs passed to the replication objective, the run script's double read as advice.
+- Review: thermo-nuclear BLOCKED → questions for sign-off (no code in a gate PR).
+- Adam and Gauss–Newton: not touched.
+- Follow-ups: CO2.4, CO2.5; for the replication objective, `RunDir::curve` and L-BFGS runs.
