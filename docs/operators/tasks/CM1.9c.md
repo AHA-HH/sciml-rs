@@ -25,10 +25,10 @@ Make `trainer::tests::mixed_precision::mixed_losses_track_f32` and
 
 ## Changes
 
-- `training/trainer.rs`: the `#[cfg(test)] mod tests` visible to `training`
-  (`pub(in crate::neural_operators::training)`), and so `deterministic_weights`, so
-  `incremental::tests` reuses it rather than a copy (CO2.4's planned
-  `training/fixtures` move is not on any branch; CM1.9b may move it).
+- `training/fixtures.rs` (test-only, shared by the training tests): `deterministic_weights`
+  moved there from `trainer/tests/mod.rs`, so `incremental::tests` reuses it rather than a
+  copy (CO2.4's planned home; the code-quality review's F1; the plan first widened
+  `trainer`'s test module instead).
 - `trainer/tests/mixed_precision.rs`: `train_arms`' shared initial model through
   `deterministic_weights`.
 - `incremental/tests.rs`: `step_changes_layer_0_only`'s model through it.
@@ -59,4 +59,20 @@ None.
 
 ## Open questions
 
-None.
+1. The mixed test's headroom. At the fixed init (amplitude 0.3) its gap is 5.60e-3 on
+   Flex against the bound 6e-3 (CM1.7h set it at about 3× a random init's 1.9e-3), the same
+   in all 50 runs; on Metal 6.52e-3, over the bound (CI runs Flex only). Options: (a, the
+   recommendation) this test's init at amplitude 0.1, the same formula scaled, through a
+   parameter of `deterministic_weights` or a local scale: gap 1.59e-3 on Flex (2^10:
+   7.7e-4), about 3.8× headroom, and it still trains (train L² 1.08 → 0.19); (b) keep 0.3:
+   CI passes deterministically, Metal fails; (c) another bound: excluded by the brief.
+
+## Results
+
+- 50 runs of `cargo test --lib -- --nocapture` (Flex, M2 Pro, default threads): both tests
+  50 of 50; the gaps 5.60e-3 and 5.24e-3 in every run. `grid_controls_1d` failed 2 of 50
+  (CM1.9d).
+- `mixed_losses_track_f32 --features metal` (M2 Pro): gap 6.52e-3, failed (Q1).
+- Amplitude 0.1 (a measurement only, not committed; Flex, release): 1.59e-3 and 7.7e-4.
+- `fno_bit_identity` (release, Flex): `forward`, `phase5_epoch`, `gauss_newton_epoch`,
+  `lbfgs_epoch` byte-identical to `main`'s (a detached `origin/main` worktree).

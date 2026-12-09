@@ -74,8 +74,9 @@ tidy). CM1.7h done 2026-12-09 (`TrainingConfig::mixed_precision`: per-epoch loss
 unchanged bit for bit); with it CM1.7 and every task of M1. M1's gate closed 2026-12-09
 (`gates/M1.md`; the author's answers to its four questions: the three missing `FNO` options
 do not block, D6 signed off (M2 first, CM3.1's spike alongside on a waiver), the corrections
-applied, CM1.9a, CM1.9b and the optional CM2.8 added, M0's F5 into CM0.8). Next: CM1.9a
-(the bit-identity guard for M1's FNO), then CM2.1b.
+applied, CM1.9a, CM1.9b and the optional CM2.8 added, M0's F5 into CM0.8). CM1.9c done 2026-12-09 (two
+flaky tests on fixed inits; a third, CM1.9d, added). Next: CM1.9a (the bit-identity guard
+for M1's FNO), then CM2.1b.
 
 ## How to read this file
 
@@ -546,7 +547,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   training step's mask statistics). *Done when:* the dumps (CM1.9a's included) equal
   `main`'s and the parity tests pass unedited. *Needs:* CM1.9a, CM2.1b. Split by module if
   over 1,000 lines.
-- [ ] **CM1.9c Two flaky tests made deterministic.** The author's addition, 2026-12-09,
+- [x] **CM1.9c Two flaky tests made deterministic.** The author's addition, 2026-12-09,
   priority: `main`'s CI failed on `trainer::tests::mixed_precision::mixed_losses_track_f32`
   (CM1.7h; run 48341992158, the gap 7.98e-3 against its bound 6e-3) and on
   `incremental::tests::step_changes_layer_0_only` (CM1.7c/f; run 47378672713, the
@@ -555,7 +556,16 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   did: the trainer tests' `deterministic_weights` (`0.3 sin(0.37 i + 0.2)`), no
   `device.seed`, no assertion loosened; test code only. *Done when:* each test passes in 50
   consecutive runs of its binary under parallel load (`cargo test`, default threads) and
-  `fno_bit_identity`'s dumps are unchanged. *Needs:* M1.
+  `fno_bit_identity`'s dumps are unchanged. *Needs:* M1. Done 2026-12-09 (`tasks/CM1.9c.md`):
+  `deterministic_weights` moved to `training/fixtures.rs`; both tests 50 of 50, the gap
+  5.6e-3 in every run.
+- [ ] **CM1.9d A third flaky test.** CM1.9c's 50-run loop: `models::fno::tests::grid::
+  grid_controls_1d` failed 2 of 50 (`grid.rs:146`, a wrong grid's output within 1e-3 of the
+  right one's for some random inits), the same cause. The same fix, through
+  `training::fixtures::deterministic_weights`, after checking the other `grid_controls_*`
+  and any test that inits from Flex's RNG and asserts a margin. *Done when:* the test passes
+  in 50 consecutive runs of its binary under parallel load and `fno_bit_identity`'s dumps
+  are unchanged. *Needs:* CM1.9c. Test code only.
 
 - [ ] **CM0.8 Connect the registry to the stack.** The M0 gate's code-quality review
   (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M0-gate.md`, local): CM0.3's

@@ -1446,3 +1446,24 @@ template:
 - Matrix: the `FNO` row's missing options with their tasks; `ComplexValued` to CM2.8; the
   Darcy and Burgers dataset rows to the M0 gate's rule.
 - Follow-ups: CM1.9a before CM2.1b; CM1.9b after it; CM0.8 before CM2.2; CM2.8 optional.
+
+## 2026-12-09: CM1.9c Two flaky tests made deterministic
+- Done: `mixed_losses_track_f32` (CM1.7h) and `step_changes_layer_0_only` (CM1.7c/f) start
+  from `deterministic_weights` (optimisers CO2.3's `0.3 sin(0.37 i + 0.2)`), moved from
+  `trainer/tests/mod.rs` into `training/fixtures.rs` so both modules share it (CO2.4's
+  planned home). No `device.seed`, no assertion or bound changed; test code only.
+- Tests: the two, unedited but for the init; 50 consecutive runs of the lib binary under
+  `cargo test --lib` (default threads), each passing 50 of 50; the mixed gap 5.60e-3 (no
+  scale) and 5.24e-3 (2^10) in every run, against the bound 6e-3.
+- Checks: ran `/verify` (fmt, the four clippy runs with datagen's, `cargo test`, `cargo doc`)
+  and `fno_bit_identity` against `main` (the four dumps identical); the mixed test on Metal
+  (failed, Q1). Not run: `cargo test --features datagen` (no datagen code touched; CI).
+- Decisions: none; Q1 for sign-off: the mixed test's headroom (5.60e-3 against 6e-3 on
+  Flex; 6.52e-3 on Metal, over it); recommended this test's init at amplitude 0.1 (1.59e-3).
+- Review: plan review PASS; code quality APPROVE with findings, grade A−, no blockers (F1
+  the helper into `fixtures.rs`, done; F3 the caller list in its doc, dropped; F2 the
+  headroom, the PR's Q1)
+  (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-cm1-9c.md`, local).
+- FNO: not touched (test code only; `fno_bit_identity`'s dumps equal `main`'s).
+- Matrix: the mixed-precision row's measured gap.
+- Follow-ups: CM1.9d (`grid_controls_1d`, 2 of 50 failed in the loop).
