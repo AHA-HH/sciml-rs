@@ -768,4 +768,4 @@ pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
 }
 
 #[cfg(test)]
-pub(in crate::neural_operators::training) mod tests;
+mod tests;

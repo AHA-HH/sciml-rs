@@ -1,7 +1,7 @@
 use super::*;
 use crate::neural_operators::models::fno::FNO;
 use crate::neural_operators::models::fno::FNOConfig;
-use crate::neural_operators::training::trainer::tests::deterministic_weights;
+use crate::neural_operators::training::fixtures::deterministic_weights;
 
 fn cfg(max: Option<Vec<usize>>, modes: Vec<usize>) -> FNOConfig {
     FNOConfig::new(modes, 1, 1)
