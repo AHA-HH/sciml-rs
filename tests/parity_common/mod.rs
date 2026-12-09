@@ -234,7 +234,8 @@ impl Fixture {
         (part(Take::Re), part(Take::Im))
     }
 
-    fn data(&self, a: &ArrayD<f64>) -> TensorData {
+    /// `a` as tensor data in the fixture's precision.
+    pub fn data(&self, a: &ArrayD<f64>) -> TensorData {
         let shape = a.shape().to_vec();
         let values = a.iter().copied();
         match self.precision {
@@ -394,19 +395,25 @@ pub fn load_into_part<M: ModuleSnapshot>(
 /// # Panics
 /// If the shapes differ, either side has a NaN or infinity, or `expected` is all zeros.
 pub fn rel_max_error<const R: usize>(actual: Tensor<R>, expected: &ArrayD<f64>) -> f64 {
-    assert_eq!(actual.dims().as_slice(), expected.shape(), "shape");
+    let shape = actual.dims().to_vec();
     let actual = actual
         .into_data()
         .convert::<f64>()
         .try_into_vec::<f64>()
         .unwrap();
+    rel_max_error_host(&ArrayD::from_shape_vec(shape, actual).unwrap(), expected)
+}
+
+/// [`rel_max_error`] on host arrays (a gradient brought back to 2.0.0's layout).
+///
+/// # Panics
+/// As [`rel_max_error`].
+pub fn rel_max_error_host(actual: &ArrayD<f64>, expected: &ArrayD<f64>) -> f64 {
+    assert_eq!(actual.shape(), expected.shape(), "shape");
     // f64::max skips NaN, so a non-finite value would otherwise pass unseen.
-    let finite = |v: &[f64]| v.iter().all(|x| x.is_finite());
-    assert!(finite(&actual), "the output has a non-finite value");
-    assert!(
-        finite(expected.as_slice().expect("standard layout")),
-        "the reference has a non-finite value"
-    );
+    let finite = |v: &ArrayD<f64>| v.iter().all(|x| x.is_finite());
+    assert!(finite(actual), "the output has a non-finite value");
+    assert!(finite(expected), "the reference has a non-finite value");
     let scale = expected.iter().fold(0.0_f64, |m, e| m.max(e.abs()));
     assert!(scale > 0.0, "the reference is all zeros");
     let err = actual
@@ -485,22 +492,46 @@ pub fn centred_to_corners(a: ArrayD<f64>, d: usize) -> Vec<ArrayD<f64>> {
         .map(|corner| {
             let mut c = a.clone();
             for j in 0..d - 1 {
-                let axis = Axis(lead + j);
-                let k = c.shape()[lead + j];
-                let half = k / 2;
-                c = if corner >> j & 1 == 0 {
-                    c.slice_axis(axis, Slice::from(half..k)).to_owned()
-                } else if k.is_multiple_of(2) {
-                    c.slice_axis(axis, Slice::from(0..half)).to_owned()
-                } else {
-                    let mut zero_shape = c.shape().to_vec();
-                    zero_shape[lead + j] = 1;
-                    let zero = ArrayD::zeros(zero_shape);
-                    let neg = c.slice_axis(axis, Slice::from(0..half));
-                    concatenate(axis, &[zero.view(), neg]).unwrap()
-                };
+                let axis = lead + j;
+                let k = c.shape()[axis];
+                let m = k - k / 2;
+                let rows = if corner >> j & 1 == 0 { 0..m } else { m..2 * m };
+                c = to_corners(&c, axis)
+                    .slice_axis(Axis(axis), Slice::from(rows))
+                    .to_owned();
             }
             c
         })
         .collect()
+}
+
+/// `a`'s `axis` (centred, `K` entries: index `i` is frequency `i − K/2`) in corner order:
+/// frequencies `0..m`, then `−m..−1`, with `m = K − K/2` and a zero row for odd `K`, the
+/// frequency 2.0.0 does not keep ([`centred_to_corners`] takes each corner's half of it;
+/// library CM2.1a's factors are rolled whole).
+#[allow(
+    dead_code,
+    reason = "every parity binary includes this harness; only the centred layer's use it"
+)]
+pub fn to_corners(a: &ArrayD<f64>, axis: usize) -> ArrayD<f64> {
+    let k = a.shape()[axis];
+    let half = k / 2;
+    let mut zero = a.shape().to_vec();
+    zero[axis] = k - 2 * half;
+    let zero = ArrayD::zeros(zero);
+    let low = a.slice_axis(Axis(axis), Slice::from(half..k));
+    let high = a.slice_axis(Axis(axis), Slice::from(0..half));
+    concatenate(Axis(axis), &[low, zero.view(), high]).unwrap()
+}
+
+/// The inverse of [`to_corners`] for a centred count `k`: the padded row dropped.
+#[allow(
+    dead_code,
+    reason = "every parity binary includes this harness; only the factorised ones use it"
+)]
+pub fn to_centred(a: &ArrayD<f64>, axis: usize, k: usize) -> ArrayD<f64> {
+    let (half, m) = (k / 2, k - k / 2);
+    let low = a.slice_axis(Axis(axis), Slice::from(0..m));
+    let high = a.slice_axis(Axis(axis), Slice::from(2 * m - half..2 * m));
+    concatenate(Axis(axis), &[high, low]).unwrap()
 }
