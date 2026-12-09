@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Replication CP4.1: the Navier-Stokes probe. Each solver of navier_stokes_fno.py for a few
+# steps (REF: epochs) on one GPU, with ~/petscml's interpreter (CP0.1), never in the Spack
+# environment ~/sciml-gpu.sh activates. Run from a fresh login shell, in a worktree:
+#   bash tools/petscml/vm_navier_stokes_probe.sh <MAT v5 file> <runs dir> 2>&1 | tee <log>
+# The file: Li et al.'s nu = 1e-3 u, MAT v5 (convert_ns_mat.py's output of the N5000 file).
+# STEPS (5), EPOCHS (1), SEED (42), CHUNK (50), SOLVERS ("tr-gn ls-gn l-bfgs ref") override.
+# SET ("KEY=VALUE ...", none) overrides pasc.py's PETSc options.
+# Exit 0: every solver finished; 1: at least one failed (the others still ran).
+set -uo pipefail
+
+if [ -n "${SPACK_ENV:-}" ]; then
+  echo "error: Spack environment $SPACK_ENV is active (~/sciml-gpu.sh); use a fresh shell" >&2
+  exit 1
+fi
+unset LD_LIBRARY_PATH PYTHONPATH
+DATA=${1:?usage: vm_navier_stokes_probe.sh <MAT v5 file> <runs dir>}
+RUNS=${2:?usage: vm_navier_stokes_probe.sh <MAT v5 file> <runs dir>}
+[ -f "$DATA" ] || { echo "error: no $DATA" >&2; exit 1; }
+HERE=$(cd "$(dirname "$0")" && pwd)
+PY=${PETSCML_ROOT:-$HOME/petscml}/.pixi/envs/default/bin/python
+export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}
+
+git -C "$HERE" rev-parse HEAD
+nvidia-smi --query-gpu=name,driver_version,memory.used --format=csv,noheader
+sets=()
+read -ra kvs <<< "${SET:-}"  # split on spaces, no globbing
+for kv in ${kvs[@]+"${kvs[@]}"}; do sets+=(--set "$kv"); done
+status=0
+for solver in ${SOLVERS:-tr-gn ls-gn l-bfgs ref}; do
+  echo "== $solver seed ${SEED:-42}"
+  if ! "$PY" "$HERE/navier_stokes_fno.py" --solver "$solver" \
+    --steps "${STEPS:-5}" --epochs "${EPOCHS:-1}" --seed "${SEED:-42}" --chunk "${CHUNK:-50}" \
+    ${sets[@]+"${sets[@]}"} --data "$DATA" --runs "$RUNS"; then
+    echo "FAILED $solver"
+    status=1
+  fi
+done
+echo "EXIT $status"
+exit $status
