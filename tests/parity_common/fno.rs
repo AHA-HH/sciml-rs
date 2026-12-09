@@ -10,14 +10,15 @@ use burn::{
     prelude::*,
     tensor::Gradients,
 };
-use ndarray::{ArrayD, Axis, concatenate};
+use ndarray::{ArrayD, Axis};
 use sciml_rs::neural_operators::models::fno::{FNO, FNOConfig};
 
 use crate::{
     fno_map::{block_parts, leak, lift_project, to_channels_first, to_channels_last},
     parity_common::{
-        Conversion, Fixture, MapEntry, Precision, Take, centred_to_corners, check_d3, load_into,
-        rel_max_error, rel_max_error_host, to_centred, to_corners,
+        Conversion, Fixture, MapEntry, Precision, Take, centred_to_corners, check_d3,
+        complex_to_fixture, factorized_params, load_into, rel_max_error, rel_max_error_host,
+        to_corners,
     },
 };
 
@@ -99,37 +100,33 @@ impl Case {
 }
 
 /// The conversions of the opened fixture for its load: each layer's centred weight to
-/// corners (`fno_blocks.convs.<l>.weight.corner<c>`; separable with a leading axis of 1),
-/// or a Tucker weight's factors of the non-last mode axes to corner order (library CM2.1b),
-/// and its bias `(W, 1, …)` to `[W]`.
+/// corners (`fno_blocks.convs.<l>.weight.corner<c>`; separable with a leading axis of 1), or
+/// a factorised weight's mode rows to corner order (library CM2.1b), and its bias
+/// `(W, 1, …)` to `[W]`.
 fn convert(fixture: &mut Fixture, config: &FNOConfig, d: usize) -> Vec<Conversion> {
     let mut converted = Vec::new();
     for l in 0..config.n_layers {
-        if config.factorization.is_some() {
-            for k in tucker_mode_factors(d) {
-                let name = format!("fno_blocks.convs.{l}.weight.factors.factor_{k}");
-                let factor = fixture.array(&format!("param.{name}"));
-                converted.push(Conversion::whole(&name, to_corners(&factor, 0)));
+        if let Some(f) = config.factorization {
+            for p in factorized_params(f, d + 2) {
+                if let Some(axis) = p.mode_axis {
+                    let name = format!("fno_blocks.convs.{l}.{}", p.name);
+                    let a = fixture.array(&format!("param.{name}"));
+                    converted.push(Conversion::whole(&name, to_corners(&a, axis)));
+                }
             }
-            let name = format!("fno_blocks.convs.{l}.bias");
-            let bias = fixture.array(&format!("param.{name}"));
-            converted.push(Conversion::whole(
-                &name,
-                bias.flatten().to_owned().into_dyn(),
-            ));
-            continue;
+        } else {
+            let name = format!("fno_blocks.convs.{l}.weight.tensor");
+            let mut weight = fixture.array(&format!("param.{name}"));
+            if config.separable == Some(true) {
+                weight = weight.insert_axis(Axis(0));
+            }
+            let parts = centred_to_corners(weight, d)
+                .into_iter()
+                .enumerate()
+                .map(|(c, a)| (format!("fno_blocks.convs.{l}.weight.corner{c}"), a))
+                .collect();
+            converted.push(Conversion { from: name, parts });
         }
-        let name = format!("fno_blocks.convs.{l}.weight.tensor");
-        let mut weight = fixture.array(&format!("param.{name}"));
-        if config.separable == Some(true) {
-            weight = weight.insert_axis(Axis(0));
-        }
-        let parts = centred_to_corners(weight, d)
-            .into_iter()
-            .enumerate()
-            .map(|(c, a)| (format!("fno_blocks.convs.{l}.weight.corner{c}"), a))
-            .collect();
-        converted.push(Conversion { from: name, parts });
         let name = format!("fno_blocks.convs.{l}.bias");
         let bias = fixture.array(&format!("param.{name}"));
         let bias: ArrayD<f64> = bias.flatten().to_owned().into_dyn();
@@ -138,42 +135,30 @@ fn convert(fixture: &mut Fixture, config: &FNOConfig, d: usize) -> Vec<Conversio
     converted
 }
 
-/// The Tucker factors (2.0.0's `factor_<k>`, of weight axis `k`) whose rows run over a
-/// non-last mode axis, centred in 2.0.0 and in corner order in the crate (D5).
-fn tucker_mode_factors(d: usize) -> std::ops::Range<usize> {
-    2..d + 1
-}
-
 /// The whole map, from 2.0.0's `FNO` names to the crate's `FNO` paths, for `config`: a
-/// factorised layer's Tucker core and factors under Burn's variant name (library CM2.1b).
+/// factorised layer's parameters under Burn's variant name (library CM2.1b).
 fn map(config: &FNOConfig, d: usize) -> Vec<MapEntry> {
     let mut m = lift_project(config, "");
+    let complex = |m: &mut Vec<MapEntry>, from: String, to: String| {
+        let from = leak(from);
+        m.push((from, leak(format!("{to}.re")), Take::Re));
+        m.push((from, leak(format!("{to}.im")), Take::Im));
+    };
     for l in 0..config.n_layers {
-        if config.factorization.is_some() {
-            let mut complex = |from: String, to: String| {
-                let from = leak(from);
-                m.push((from, leak(format!("{to}.re")), Take::Re));
-                m.push((from, leak(format!("{to}.im")), Take::Im));
-            };
-            let (from, to) = (
-                format!("fno_blocks.convs.{l}.weight"),
-                format!("conv.{l}.factorized.Tucker"),
-            );
-            complex(format!("{from}.core"), format!("{to}.core"));
-            for k in 0..d + 2 {
+        if let Some(f) = config.factorization {
+            for p in factorized_params(f, d + 2) {
                 complex(
-                    format!("{from}.factors.factor_{k}"),
-                    format!("{to}.factors.{k}"),
+                    &mut m,
+                    format!("fno_blocks.convs.{l}.{}", p.name),
+                    format!("conv.{l}.factorized.{}", p.path),
                 );
             }
-            let from = leak(format!("fno_blocks.convs.{l}.bias"));
-            m.push((from, leak(format!("conv_biases.{l}")), Take::Whole));
-            continue;
-        }
-        for c in 0..1 << (d - 1) {
-            let from = leak(format!("fno_blocks.convs.{l}.weight.corner{c}"));
-            m.push((from, leak(format!("conv.{l}.weights_re.{c}")), Take::Re));
-            m.push((from, leak(format!("conv.{l}.weights_im.{c}")), Take::Im));
+        } else {
+            for c in 0..1 << (d - 1) {
+                let from = leak(format!("fno_blocks.convs.{l}.weight.corner{c}"));
+                m.push((from, leak(format!("conv.{l}.weights_re.{c}")), Take::Re));
+                m.push((from, leak(format!("conv.{l}.weights_im.{c}")), Take::Im));
+            }
         }
         // 2.0.0's convolutions always have a bias here (`defaults`).
         let from = leak(format!("fno_blocks.convs.{l}.bias"));
@@ -272,7 +257,7 @@ impl ModuleVisitor for GradsByPath<'_> {
 /// Asserts a factorised `case` (library CM2.1b) in `precision` within D3: the output, and
 /// the gradient of `Σ probe · output` with respect to every 2.0.0 parameter, taken from the
 /// crate's parameter of the map back to 2.0.0's layout (a complex one from its two parts, a
-/// transposed one transposed back, a Tucker factor's rows back to centred order). Prints
+/// transposed one transposed back, a factor's mode rows back to centred order). Prints
 /// and returns the largest gradient error. `device` is the plain device; the test runs on
 /// its autodiff device.
 ///
@@ -284,7 +269,6 @@ pub fn check_with_gradients<const R: usize>(
     precision: Precision,
     device: &Device,
 ) -> f64 {
-    let d = R - 2;
     let config = case.config();
     assert!(
         config.factorization.is_some(),
@@ -317,28 +301,32 @@ pub fn check_with_gradients<const R: usize>(
             .unwrap_or_else(|| panic!("{name}: no gradient at `{to}`"))
             .clone()
     };
+    // The mode axis of each converted factor, by 2.0.0 name: rolled back to centred order.
+    let factorization = config.factorization.expect("checked above");
+    let modes: BTreeMap<String, usize> = (0..config.n_layers)
+        .flat_map(|l| {
+            factorized_params(factorization, R)
+                .into_iter()
+                .filter_map(move |p| {
+                    Some((format!("fno_blocks.convs.{l}.{}", p.name), p.mode_axis?))
+                })
+        })
+        .collect();
     let mut parts: BTreeMap<&str, Vec<(&str, Take)>> = BTreeMap::new();
     for &(from, to, take) in &map {
         parts.entry(from).or_default().push((to, take));
     }
     let mut worst = 0.0_f64;
     for (from, parts) in parts {
+        let expected = fixture.array(&format!("grad.{from}"));
         let actual = match parts.as_slice() {
             [(to, Take::Whole)] => grad(to),
             [(to, Take::Transposed)] => grad(to).reversed_axes().as_standard_layout().to_owned(),
             [(re, Take::Re), (im, Take::Im)] => {
-                let (re, im) = (grad(re), grad(im));
-                let last = Axis(re.ndim());
-                let (re, im) = (re.insert_axis(last), im.insert_axis(last));
-                concatenate(last, &[re.view(), im.view()]).unwrap()
+                let mode = modes.get(from).map(|&axis| (axis, expected.shape()[axis]));
+                complex_to_fixture(grad(re), grad(im), mode)
             }
             other => panic!("{name}: `{from}` mapped as {other:?}"),
-        };
-        let expected = fixture.array(&format!("grad.{from}"));
-        let factor = tucker_mode_factors(d).find(|k| from.ends_with(&format!("factor_{k}")));
-        let actual = match factor {
-            Some(_) => to_centred(&actual, 0, expected.shape()[0]),
-            None => actual,
         };
         let actual = actual
             .as_standard_layout()

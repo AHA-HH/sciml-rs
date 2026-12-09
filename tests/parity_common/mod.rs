@@ -25,7 +25,9 @@ use burn::{
     tensor::TensorData,
 };
 use ndarray::{ArrayD, Axis, Slice, concatenate};
-use sciml_rs::neural_operators::data::io::readers::npz::NpzFileReader;
+use sciml_rs::neural_operators::{
+    data::io::readers::npz::NpzFileReader, layers::spectral_convolution::Factorization,
+};
 
 /// D3's bound in f32: relative max error ≤ 1e-5 (roadmap, signed off 2026-11-25).
 pub const D3_F32: f64 = 1e-5;
@@ -534,4 +536,66 @@ pub fn to_centred(a: &ArrayD<f64>, axis: usize, k: usize) -> ArrayD<f64> {
     let low = a.slice_axis(Axis(axis), Slice::from(0..m));
     let high = a.slice_axis(Axis(axis), Slice::from(2 * m - half..2 * m));
     concatenate(Axis(axis), &[high, low]).unwrap()
+}
+
+/// One parameter of a factorised spectral weight (library CM2.1a–b), as the parity tests
+/// load it: 2.0.0's name under the layer (`weight.…`), the crate's Burn path under the
+/// layer's `factorized` (Burn names an enum module's parameters after the variant), and the
+/// axis of it that runs over a non-last mode axis of the weight, if any (centred in 2.0.0,
+/// in corner order in the crate, D5: rolled by [`to_corners`], back by [`to_centred`]).
+#[allow(dead_code, reason = "only the factorised parity binaries use it")]
+pub struct FactorParam {
+    /// 2.0.0's name under the layer.
+    pub name: String,
+    /// The Burn path under the layer's `factorized`.
+    pub path: String,
+    /// The axis over a non-last mode axis, if any.
+    pub mode_axis: Option<usize>,
+}
+
+/// The parameters of a rank-`r` weight factorised as `f`, in 2.0.0's order: Tucker's core
+/// then one factor `(n_k, r_k)` per axis, CP's weights then its factors, TT's cores
+/// `(r_k, n_k, r_{k+1})`.
+#[allow(dead_code, reason = "only the factorised parity binaries use it")]
+pub fn factorized_params(f: Factorization, r: usize) -> Vec<FactorParam> {
+    let param = |name: String, path: String, mode_axis| FactorParam {
+        name,
+        path,
+        mode_axis,
+    };
+    let factor = |k: usize, variant: &str, field: &str, axis| {
+        let mode_axis = (2..r - 1).contains(&k).then_some(axis);
+        param(
+            format!("weight.factors.factor_{k}"),
+            format!("{variant}.{field}.{k}"),
+            mode_axis,
+        )
+    };
+    let (variant, head, field, axis) = match f {
+        Factorization::Tucker => ("Tucker", Some(("weight.core", "core")), "factors", 0),
+        Factorization::Cp => ("Cp", Some(("weight.weights", "weights")), "factors", 0),
+        Factorization::Tt => ("Tt", None, "cores", 1),
+    };
+    head.map(|(name, path)| param(name.into(), format!("{variant}.{path}"), None))
+        .into_iter()
+        .chain((0..r).map(|k| factor(k, variant, field, axis)))
+        .collect()
+}
+
+/// A complex parameter's gradient, its real and imaginary parts, in 2.0.0's layout: (re, im)
+/// as a trailing axis, and `mode` (`(axis, k)`, a mode axis of `k` centred entries) back in
+/// centred order.
+#[allow(dead_code, reason = "only the factorised parity binaries use it")]
+pub fn complex_to_fixture(
+    re: ArrayD<f64>,
+    im: ArrayD<f64>,
+    mode: Option<(usize, usize)>,
+) -> ArrayD<f64> {
+    let last = Axis(re.ndim());
+    let (re, im) = (re.insert_axis(last), im.insert_axis(last));
+    let a = concatenate(last, &[re.view(), im.view()]).unwrap();
+    match mode {
+        Some((axis, k)) => to_centred(&a, axis, k),
+        None => a,
+    }
 }

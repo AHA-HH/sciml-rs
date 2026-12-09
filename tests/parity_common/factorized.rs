@@ -5,13 +5,14 @@
 //! ([`to_centred`]), so the zero row padding an odd count has no counterpart to compare.
 
 use burn::{module::Param, prelude::*};
-use ndarray::{ArrayD, Axis, concatenate};
+use ndarray::ArrayD;
 use sciml_rs::neural_operators::layers::spectral_convolution::{
     ComplexParam, Factorization, FactorizedWeight, SpectralConv,
 };
 
 use crate::parity_common::{
-    Fixture, Precision, Take, rel_max_error_host, take, to_centred, to_corners,
+    Fixture, Precision, Take, complex_to_fixture, factorized_params, rel_max_error_host, take,
+    to_corners,
 };
 
 /// One fixture: its stem, decomposition and spatial rank, and the modes retained when below
@@ -23,25 +24,6 @@ pub struct Case {
     pub factorization: Factorization,
     /// `with_modes`, if any.
     pub modes: Option<&'static [usize]>,
-}
-
-/// The parameters of a fixture's factorisation, by 2.0.0 name, with the axis of each that
-/// runs over a non-last mode axis of the weight (rows of a factor, the middle of a TT core).
-fn params(f: Factorization, r: usize) -> Vec<(String, Option<usize>)> {
-    let mode = |k: usize, axis| (2..r - 1).contains(&k).then_some(axis);
-    let factors = (0..r).map(move |k| (format!("weight.factors.factor_{k}"), mode(k, 0)));
-    let factors_tt = (0..r).map(move |k| (format!("weight.factors.factor_{k}"), mode(k, 1)));
-    match f {
-        Factorization::Tucker => [("weight.core".into(), None)]
-            .into_iter()
-            .chain(factors)
-            .collect(),
-        Factorization::Cp => [("weight.weights".into(), None)]
-            .into_iter()
-            .chain(factors)
-            .collect(),
-        Factorization::Tt => factors_tt.collect(),
-    }
 }
 
 fn host<const D: usize>(t: Tensor<D>) -> ArrayD<f64> {
@@ -69,17 +51,14 @@ fn complex<const D: usize>(
     }
 }
 
-/// The crate's gradient of a [`ComplexParam`] in 2.0.0's layout: (re, im) as a trailing axis,
-/// the mode axis back in centred order with `k` entries.
+/// The crate's gradient of a [`ComplexParam`] in 2.0.0's layout ([`complex_to_fixture`]).
 fn grad<const D: usize>(
     c: &ComplexParam<D>,
     grads: &burn::tensor::Gradients,
     mode: Option<(usize, usize)>,
 ) -> ArrayD<f64> {
-    let part =
-        |p: &Param<Tensor<D>>| host(p.val().grad(grads).expect("no gradient")).insert_axis(Axis(D));
-    let a = concatenate(Axis(D), &[part(&c.re).view(), part(&c.im).view()]).unwrap();
-    mode.map_or(a.clone(), |(axis, k)| to_centred(&a, axis, k))
+    let part = |p: &Param<Tensor<D>>| host(p.val().grad(grads).expect("no gradient"));
+    complex_to_fixture(part(&c.re), part(&c.im), mode)
 }
 
 /// Asserts `case` in `precision` within D3: the output, and the gradient of
@@ -91,32 +70,32 @@ fn grad<const D: usize>(
 pub fn check<const R: usize>(case: &Case, precision: Precision, device: &Device) -> f64 {
     let device = device.clone().autodiff();
     let mut fx = Fixture::open_as(case.stem, precision);
-    let names = params(case.factorization, R);
+    let names = factorized_params(case.factorization, R);
     let raw: Vec<ArrayD<f64>> = names
         .iter()
-        .map(|(n, _)| fx.array(&format!("param.{n}")))
+        .map(|n| fx.array(&format!("param.{}", n.name)))
         .collect();
     // A mode axis's centred count, for the gradients' way back.
     let counts: Vec<Option<(usize, usize)>> = (names.iter().zip(&raw))
-        .map(|((_, m), a)| m.map(|axis| (axis, a.shape()[axis])))
+        .map(|(n, a)| n.mode_axis.map(|axis| (axis, a.shape()[axis])))
         .collect();
     let p = precision;
     let weight = match case.factorization {
         Factorization::Tucker => FactorizedWeight::Tucker {
             core: complex(&raw[0], None, &fx, &device),
             factors: (1..=R)
-                .map(|i| complex(&raw[i], names[i].1, &fx, &device))
+                .map(|i| complex(&raw[i], names[i].mode_axis, &fx, &device))
                 .collect(),
         },
         Factorization::Cp => FactorizedWeight::Cp {
             weights: complex(&raw[0], None, &fx, &device),
             factors: (1..=R)
-                .map(|i| complex(&raw[i], names[i].1, &fx, &device))
+                .map(|i| complex(&raw[i], names[i].mode_axis, &fx, &device))
                 .collect(),
         },
         Factorization::Tt => FactorizedWeight::Tt {
             cores: (0..R)
-                .map(|i| complex(&raw[i], names[i].1, &fx, &device))
+                .map(|i| complex(&raw[i], names[i].mode_axis, &fx, &device))
                 .collect(),
         },
     };
@@ -155,7 +134,7 @@ pub fn check<const R: usize>(case: &Case, precision: Precision, device: &Device)
         );
         worst = worst.max(err);
     };
-    let key = |i: usize| names[i].0.as_str();
+    let key = |i: usize| names[i].name.as_str();
     match &weight {
         FactorizedWeight::Tucker { core, factors } => {
             compare(key(0), grad(core, &grads, None));
