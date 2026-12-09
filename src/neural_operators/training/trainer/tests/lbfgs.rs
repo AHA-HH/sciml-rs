@@ -27,7 +27,7 @@ fn lbfgs_smoke_run_resumes_exactly() {
     let (_, _, normalizers) = fixture.load();
     let build = || {
         let mut c = fixture.components(&train_cfg, &device);
-        c.model = deterministic_weights(c.model, &device);
+        c.model = deterministic_weights(c.model, 0.3, &device);
         c
     };
     let (whole, first) = (build(), build());
