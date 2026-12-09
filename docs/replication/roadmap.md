@@ -41,8 +41,10 @@ shorter than Fig. 1's (from `haiku` in its order); the `haiku` start sits at ‖
 0.03–0.09 with ‖fc2‖ at its drawn size, so H7's small projection never occurs; H6's seed
 part not supported; GPU reruns not bit for bit; D6 deferred). CP2.2 done 2026-12-08 (TR-GN's δ from PETSc's `-info` trial log, CG values per
 accepted trial; 11 one-factor ablations, plateau 2–6 steps in every one: H1–H3 ruled
-out from CP1.1's start). Next: CP2.5's Mac part, then
-CP1.2.
+out from CP1.1's start). CP2.6 added and done 2026-12-08 (`runs/` tidied, the pass rule
+beside the step; no output change). CP2.5 done 2026-12-08 (`--fc2-scale`; 16 runs at c =
+1e-1 to 1e-4: plateau 1–4 steps, no stall at any c, the first step rebuilds `fc2`; H7
+weakened). Next: CP1.2.
 
 ## How to read this file
 
@@ -352,7 +354,7 @@ only P3 can answer, listed (or none, and P3 closes empty).
     the original line's "runs of our G0 … where CO1.3's runs stop sooner" corrected by it). *Done when:* the comparison table (plateau, best test metric, steps, time,
     memory, both code bases) and H4's verdict, in `docs/replication/results/CP2.4.md`.
     *Needs:* CP2.4a, CP1.1, CP1.3. *Machines:* the Mac.
-- [ ] **CP2.5 The zero-output start (H7; added 2026-12-08, the author, D11).** H7 made to
+- [x] **CP2.5 The zero-output start (H7; added 2026-12-08, the author, D11).** H7 made to
   happen on purpose: TR-GN, LS-GN and L-BFGS at the published setting from starts with the
   output near zero, the last dense layer's (`fc2`'s) initial weights and bias scaled by
   c ∈ {1e-1, 1e-2, 1e-3, 1e-4}, every other layer as `haiku` (c = 0 exactly is excluded: it
@@ -364,7 +366,31 @@ only P3 can answer, listed (or none, and P3 closes empty).
   sits at, and the per-step norms through it, in `docs/replication/results/CP2.5.md`, with
   H7's evidence for CP2.3: a plateau at a test metric near 1 that REF passes and the
   second-order solvers do not supports H7; none at any c weakens it. *Needs:* CP2.1 (the
-  columns). *Machines:* the Mac (the flag, its tests), the VM (the runs).
+  columns). *Machines:* the Mac (the flag, its tests), the VM (the runs). Done 2026-12-08:
+  `docs/replication/results/CP2.5.md` (plan `docs/replication/tasks/CP2.5.md`). Plateau 1–4
+  steps at every c down to 1e-4 (TR-GN 3–4, LS-GN 1–3, L-BFGS 3–4, REF 1 epoch): H7
+  weakened. The first step goes almost wholly into `fc2`, whose own Jacobian (the features)
+  does not shrink with c; TR-GN's extra step at c ≤ 1e-2 is its δ₀ = 0.2 Cauchy step. The
+  seeds step not taken (no stall to test; reasons in the results).
+- [x] **CP2.6 Tidy `runs/` (the recorded follow-ups; added 2026-12-08, the author).** Done
+  2026-12-08: `docs/replication/tasks/CP2.6.md`. `ObjectiveEvaluations` and `StepPasses`
+  beside the step, `gn_steps::read_rows`, const-generic `read_columns`, `bad_row` and
+  `invalid_data`, `runs/mod.rs` 937 → 645 lines; `replication_plots` identical on 105 run
+  directories, the dumps identical. Follow-up: `CgStop: FromStr` in `cg.rs` with a
+  round-trip test over every variant, so a new variant cannot be written and then refused
+  by `gn_steps::read_rows` (code-quality F4; outside this task's F1-only reach into
+  `optim/gauss_newton/`), for the next task that touches `cg.rs` or `gn_steps.rs`. The
+  code-quality follow-ups of CP1.5 (F1–F3: rows as `[Option<T>; N]`, one line-numbered
+  error helper, one `InvalidData` helper; `runs/mod.rs` at 937 lines split by concern) and
+  CP2.4a (F1: a pure `objective_evaluations` beside `GaussNewton::step`, its pass costs
+  named once and tested against counted Φ evaluations, so `runs/curve.rs` stops restating
+  the rule; F3: a typed `gn_steps.csv` row reader in `runs/gn_steps.rs`). No behaviour
+  change. *Done when:* every reader returns the same values: the existing `runs/` tests
+  unchanged and passing, the fixtures unchanged, `replication_plots`' tables on every run
+  directory of the main checkout with `gn_steps.csv` or `steps.csv` byte for byte against
+  `main`; a test that `objective_evaluations` equals the Φ evaluations counted in real
+  `GaussNewton::step`s; constraint 1 by the `fno_bit_identity` dumps; `runs/mod.rs` under
+  700 lines. *Needs:* CP1.5, CP2.4a. *Machines:* the Mac.
 
 ## P3: Their solvers in Rust (conditional)
 
