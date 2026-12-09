@@ -51,7 +51,10 @@ mod uniform3d;
 pub use cheb::{load_poisson_cheb_field, load_poisson_cheb_field_3d};
 pub use subset::{SubsetConfig, indices_hash, subset_indices};
 pub use uniform::{load_poisson_uniform, load_poisson_uniform_test};
-pub use uniform3d::{load_poisson_uniform_3d, load_poisson_uniform_test_3d};
+pub use uniform3d::{
+    load_laplace_uniform_3d, load_laplace_uniform_test_3d, load_poisson_uniform_3d,
+    load_poisson_uniform_test_3d,
+};
 
 use crate::neural_operators::data::io::{errors::LoadError, readers::npz::NpzFileReader};
 use crate::neural_operators::data::loaders::base_dataset::DatasetConfig;
@@ -196,20 +199,24 @@ pub struct SidecarLabelCheck {
 /// Tolerance on the stored `x`, `y` nodes against the closed-form CGL nodes.
 const NODE_TOL: f64 = 1e-14;
 
-/// A field of a Poisson split file: the forcing `f` or the solution `u`.
+/// A field of a Poisson or Laplace split file: the forcing `f`, D6's input `g` or the
+/// solution `u`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PoissonField {
     /// The forcing f.
     F,
+    /// The Laplace input: the blend of the face data g (3D proposal §3.4, D6).
+    G,
     /// The solution u.
     U,
 }
 
 impl PoissonField {
-    /// The field's `.npz` key (datasets/README.md): `"f"` or `"u"`.
+    /// The field's `.npz` key (datasets/README.md): `"f"`, `"g"` or `"u"`.
     pub fn key(self) -> &'static str {
         match self {
             Self::F => "f",
+            Self::G => "g",
             Self::U => "u",
         }
     }
@@ -388,10 +395,21 @@ mod fixtures {
         f: &ArrayD<f64>,
         axes: &[(&str, &Array1<f64>)],
     ) -> PathBuf {
+        write_npz3_as(dir, name, PoissonField::F, f, axes)
+    }
+
+    /// [`write_npz3`] with the input `values` under `input`'s key, u = −2 · values.
+    fn write_npz3_as(
+        dir: &Path,
+        name: &str,
+        input: PoissonField,
+        values: &ArrayD<f64>,
+        axes: &[(&str, &Array1<f64>)],
+    ) -> PathBuf {
         let path = dir.join(name);
         let mut npz = NpzWriter::new(File::create(&path).unwrap());
-        npz.add_array("f", f).unwrap();
-        npz.add_array("u", &(f * -2.0)).unwrap();
+        npz.add_array(input.key(), values).unwrap();
+        npz.add_array("u", &(values * -2.0)).unwrap();
         for (key, x) in axes {
             npz.add_array(*key, *x).unwrap();
         }
@@ -405,6 +423,16 @@ mod fixtures {
         let axes = [("x", &x), ("y", &x), ("z", &x)];
         let train = write_npz3(dir, "train.npz", &poly_field3(N_TRAIN, 0.0, &x), &axes);
         let test = write_npz3(dir, "test.npz", &poly_field3(N_TEST, 0.5, &x), &axes);
+        (train, test)
+    }
+
+    /// [`write_valid_pair3`] as a Laplace pair: the same fields, the input under `g`.
+    pub(super) fn write_laplace_pair3(dir: &Path) -> (PathBuf, PathBuf) {
+        let x = nodes(N);
+        let axes = [("x", &x), ("y", &x), ("z", &x)];
+        let g = PoissonField::G;
+        let train = write_npz3_as(dir, "train.npz", g, &poly_field3(N_TRAIN, 0.0, &x), &axes);
+        let test = write_npz3_as(dir, "test.npz", g, &poly_field3(N_TEST, 0.5, &x), &axes);
         (train, test)
     }
 }

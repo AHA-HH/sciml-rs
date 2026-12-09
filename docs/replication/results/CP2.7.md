@@ -6,9 +6,10 @@ PETScML `a253a8bf` and PETSc 3.25.6, seed 42. `train_cfg.json`: `pasc.py`'s `tr`
 TR-GN's), `gauss_newton: false`, oracle rule "objective 1, gradient 2, exact Hessian product
 4, x B/N"; PETSc reported no unused options. Two starts: CP1.1's Haiku initialisation
 (SHA-256 `ee364c50…`, initial test metric 1.026) and CP1.3's `--init he` (`06c7cf72…`,
-2.973). Both runs on GPU 0 one after the other (15:16–16:10 and 16:11–17:00; the He run was
-moved from GPU 1's queue, same command otherwise); GPU 1 ran CP4.1's Navier–Stokes probe
-throughout, so the seconds share the host. Run directories and logs in the main checkout's
+2.973). Both runs on GPU 0 one after the other (started 15:16 and 16:11 UTC, by the run
+directories' stamps; the He run was moved from GPU 1's queue, same command otherwise); GPU 1
+ran CP4.1's Navier–Stokes probe throughout, so the seconds share the host (the GPUs as the
+orchestrator reported them; the logs do not record them). Run directories and logs in the main checkout's
 `runs/vm-cp2-7/`. Plan: `docs/replication/tasks/CP2.7.md`.
 
 - **Smoke** (5 steps): EXIT 0, 0.26 s a step after the first, 2,182 MiB.
@@ -68,9 +69,9 @@ ends later than TR-GN's curve), and costs about 2× the oracle calls per epoch l
 (410 against 203 over the last 100: CG at its cap of 100 in most steps, 99.6 iterations on
 average, a product weighing 4 against 2).
 
-**The He start: fitted, not generalised.** TR-H-he's training loss reaches 3.3e-11, within 2×
-of TR-GN-he's 1.89e-11 and of Fig. 1's 1.5e-11, but its train metric (5.6e-6 at epoch 650)
-and test metric (2.6e-4) are 47× apart, against 23× for TR-GN-he (4.2e-6, 9.9e-5) and 19×
+**The He start: fitted, not generalised.** TR-H-he's training loss reaches 3.3e-11, within 2× of TR-GN-he's 1.89e-11 (2.2×
+Fig. 1's 1.5e-11), but its train metric (5.6e-6 at epoch 650)
+and test metric (2.6e-4) are 46× apart, against 23× for TR-GN-he (4.2e-6, 9.9e-5) and 19×
 for TR-H from Haiku's start (2.2e-6, 4.1e-5). The test metric flattens from about epoch 400
 (2.68e-4 → 2.61e-4) while the loss falls ninefold. So the miss is in generalisation from He's
 start, not in the solver's progress on Φ; it is the same start that left TR-GN-he 2.8× above

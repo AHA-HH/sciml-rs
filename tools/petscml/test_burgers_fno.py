@@ -416,6 +416,77 @@ def test_set_overrides_pascs_options():
             bf.parse_args(['--solver', solver, '--set', kv, '--data', 'd', '--runs', 'r'])
 
 
+def test_saved_params_load_bit_for_bit(tmp_path):
+    params = bf.init_params(43)
+    path = tmp_path / 'ref-epoch1.npz'
+    bf.save_params(path, params)
+    loaded = bf.load_params(path, bf.init_params(42))
+    assert bf.params_sha256(loaded) == bf.params_sha256(params)
+    assert jax.tree_util.tree_structure(loaded) == jax.tree_util.tree_structure(params)
+    for (n, x), (m, y) in zip(bf.flat_params(params), bf.flat_params(loaded)):
+        assert n == m
+        np.testing.assert_array_equal(np.asarray(x), np.asarray(y))
+
+
+def test_load_params_refuses_another_model(tmp_path):
+    like = bf.init_params(42)
+    flat = {n: np.asarray(p) for n, p in bf.flat_params(like)}
+    wrong = {
+        'missing': {k: v for k, v in flat.items() if k != 'fc2/bias'},
+        'extra': {**flat, 'fc3/kernel': np.zeros(1)},
+        'reshaped': {**flat, 'fc2/bias': np.zeros(2)},
+    }
+    for name, arrays in wrong.items():
+        path = tmp_path / f'{name}.npz'
+        np.savez(path, **arrays)
+        with pytest.raises(ValueError):
+            bf.load_params(path, like)
+
+
+def test_start_and_save_epochs_names_and_refusals(tmp_path):
+    npz = tmp_path / 'ref-epoch10.npz'
+    npz.touch()
+    start = bf.parse_args(['--solver', 'tr-gn', '--start', str(npz), '--data', 'd', '--runs', 'r'])
+    assert start.start == npz
+    assert bf.run_name(start, 7) == 'burgers_petscml_tr-gn_from-ref-epoch10_seed42_7'
+    ref = bf.parse_args(
+        [
+            '--solver',
+            'ref',
+            '--epochs',
+            '80',
+            '--save-epochs',
+            '1',
+            '10',
+            '--data',
+            'd',
+            '--runs',
+            'r',
+        ]
+    )
+    assert ref.save_epochs == [1, 10]
+    assert bf.run_name(ref, 7) == 'burgers_petscml_ref_seed42_7'
+    plain = bf.parse_args(['--solver', 'ref', '--data', 'd', '--runs', 'r'])
+    assert plain.start is None and plain.save_epochs == []
+    bad = (
+        ['--solver', 'ref', '--start', 'a.npz'],
+        ['--solver', 'ls-gn', '--save-epochs', '1'],
+        ['--solver', 'ref', '--save-epochs', '0'],
+        ['--solver', 'ref', '--epochs', '2', '--save-epochs', '3'],
+        ['--solver', 'tr-gn', '--init', 'he', '--start', str(npz)],
+        ['--solver', 'tr-gn', '--fc2-scale', '1e-4', '--start', str(npz)],
+        ['--solver', 'tr-gn', '--start', str(tmp_path / 'missing.npz')],
+    )
+    for argv in bad:
+        with pytest.raises(SystemExit):
+            bf.parse_args([*argv, '--data', 'd', '--runs', 'r'])
+
+
+def test_ref_saves_the_epochs_asked():
+    assert bf.save_files([1, 10], 50) == {50: 'ref-epoch1.npz', 500: 'ref-epoch10.npz'}
+    assert bf.save_files([], 50) == {}
+
+
 def _read_csv(path):
     with open(path) as f:
         return list(csv.DictReader(f))

@@ -38,12 +38,14 @@ impl NavierStokesFiles {
 }
 
 /// One Poisson dataset on disk, under `datasets/poisson/`, on the `D`-dimensional CGL grid:
-/// `n` CGL nodes per axis and the GRF truncation `k` (design §5.3; 3D proposal §3.3, D5).
-/// Its splits are files named by [`PoissonDataset::stem`], whose prefix carries the
-/// dimension, so no 3D file takes a 2D name. Only D = 2 ([`PoissonSet`]) and D = 3
-/// ([`Poisson3dSet`]) name files; naming a file of any other D fails to compile.
+/// `n` CGL nodes per axis and the GRF truncation `k` (design §5.3; 3D proposal §3.3, D5),
+/// or with `LAPLACE` a 3D Laplace dataset, K the face draws' truncation (3D proposal §3.4,
+/// D7). Its splits are files named by [`PoissonDataset::stem`], whose prefix carries the
+/// dimension and the problem, so no file takes another set's name. Only [`PoissonSet`],
+/// [`Poisson3dSet`] and [`Laplace3dSet`] name files; naming a file of any other kind fails
+/// to compile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PoissonDataset<const D: usize> {
+pub struct PoissonDataset<const D: usize, const LAPLACE: bool = false> {
     /// CGL nodes per axis; the model grid is s = n − 1.
     pub n: usize,
     /// The GRF truncation K.
@@ -56,17 +58,21 @@ pub type PoissonSet = PoissonDataset<2>;
 /// A 3D Poisson dataset, `poisson3d_n{n}_K{K}_{split}` (D5).
 pub type Poisson3dSet = PoissonDataset<3>;
 
-impl<const D: usize> PoissonDataset<D> {
-    /// The file prefix of dimension `D`.
-    const PREFIX: &'static str = match D {
-        2 => "poisson",
-        3 => "poisson3d",
-        _ => panic!("Poisson datasets are 2D or 3D"),
+/// A 3D Laplace dataset, `laplace3d_n{n}_K{K}_{split}` (3D CL5.1c).
+pub type Laplace3dSet = PoissonDataset<3, true>;
+
+impl<const D: usize, const LAPLACE: bool> PoissonDataset<D, LAPLACE> {
+    /// The file prefix of dimension `D` and the problem.
+    const PREFIX: &'static str = match (D, LAPLACE) {
+        (2, false) => "poisson",
+        (3, false) => "poisson3d",
+        (3, true) => "laplace3d",
+        _ => panic!("Poisson datasets are 2D or 3D, Laplace datasets 3D"),
     };
 
     /// The file stem of one split, `poisson_n{n}_K{K}_{split}` in 2D (datasets/README.md),
-    /// `poisson3d_n{n}_K{K}_{split}` in 3D, so that sets differing only in K (stage 3 and
-    /// the K = 32 set 3e) get distinct files.
+    /// `poisson3d_n{n}_K{K}_{split}` in 3D and `laplace3d_n{n}_K{K}_{split}` for Laplace, so
+    /// that sets differing only in K (stage 3 and the K = 32 set 3e) get distinct files.
     pub fn stem(&self, split: &str) -> String {
         format!("{}_n{}_K{}_{split}", Self::PREFIX, self.n, self.k)
     }
@@ -134,6 +140,11 @@ pub fn stage(n: usize) -> Result<PoissonSet, NoStage> {
     STAGES.into_iter().find(|set| set.n == n).ok_or(NoStage(n))
 }
 
+/// Every set `generate_laplace3d` writes, each as the [`SPLITS`] (3D CL5.1c): n = 33
+/// (K = 16; tests and Mac runs) and n = 65 (K = 32; training), K = (n − 1)/2 as D7.
+pub const GENERATED_LAPLACE_3D: [Laplace3dSet; 2] =
+    [Laplace3dSet { n: 33, k: 16 }, Laplace3dSet { n: 65, k: 32 }];
+
 /// The error of [`set_3d`]: no 3D set has this n.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NoSet3d(pub usize);
@@ -200,6 +211,22 @@ mod tests {
         }
         let msg = stage(33).unwrap_err().to_string();
         assert!(msg.contains("[65, 129, 257]"), "{msg}");
+    }
+
+    #[test]
+    fn laplace3d_names() {
+        let set = Laplace3dSet { n: 65, k: 32 };
+        assert_eq!(set.stem("test"), "laplace3d_n65_K32_test");
+        assert_eq!(set.npz("train"), "laplace3d_n65_K32_train.npz");
+        assert_eq!(set.json("train"), "laplace3d_n65_K32_train.json");
+        for set in GENERATED_LAPLACE_3D {
+            assert_eq!(set.k, (set.n - 1) / 2, "n = {}", set.n);
+            for split in SPLITS {
+                let poisson = GENERATED.iter().map(|p| p.npz(split));
+                let poisson3d = GENERATED_3D.iter().map(|p| p.npz(split));
+                assert!(poisson.chain(poisson3d).all(|p| p != set.npz(split)));
+            }
+        }
     }
 
     #[test]

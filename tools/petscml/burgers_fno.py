@@ -237,6 +237,25 @@ def param_count(params):
     return sum(int(np.size(p)) for _, p in flat_params(params))
 
 
+def save_params(path, params):
+    """Every leaf of `params` under its `flat_params` name, f64, in an `.npz` (CP1.2)."""
+    np.savez(path, **{n: np.asarray(p, np.float64) for n, p in flat_params(params)})
+
+
+def load_params(path, like):
+    """Parameters saved by `save_params`, in `like`'s tree; `ValueError` unless the names and
+    shapes are `like`'s, so a file of another model cannot start a run."""
+    with np.load(path, allow_pickle=False) as f:
+        saved = {n: f[n] for n in f.files}
+    want = flat_params(like)
+    shapes = {n: np.shape(p) for n, p in want}
+    if {n: a.shape for n, a in saved.items()} != shapes:
+        raise ValueError(f'{path}: not the parameters of this model')
+    return jax.tree_util.tree_unflatten(
+        jax.tree_util.tree_structure(like), [jnp.asarray(saved[n]) for n, _ in want]
+    )
+
+
 def params_sha256(params):
     """SHA-256 of every parameter's name and f64 bytes, in name order."""
     h = hashlib.sha256()
@@ -614,9 +633,34 @@ def parse_args(argv):
         metavar='KEY=VALUE',
         help="a PETSc option over pasc.py's (full-batch solvers; CP2.2's ablations)",
     )
+    p.add_argument(
+        '--start',
+        type=Path,
+        help="full-batch solvers: start from REF's saved parameters (CP1.2's hybrid)",
+    )
+    p.add_argument(
+        '--save-epochs',
+        nargs='+',
+        type=positive_int,
+        default=[],
+        metavar='K',
+        help='ref: save the parameters after epoch K as ref-epoch<K>.npz (CP1.2)',
+    )
     args = p.parse_args(argv)
     if args.set and args.solver == 'ref':
         p.error('--set is for the full-batch solvers')
+    if args.start and args.solver == 'ref':
+        p.error('--start is for the full-batch solvers')
+    if args.start and not args.start.is_file():
+        p.error(f'--start: no file {args.start}')
+    if args.start and args.init != 'haiku':
+        p.error("--init with --start: the start file is the parameters (REF's are from haiku)")
+    if args.start and args.fc2_scale != 1:
+        p.error('--fc2-scale with --start: the start file is the parameters')
+    if args.save_epochs and args.solver != 'ref':
+        p.error('--save-epochs is for ref')
+    if any(k > args.epochs for k in args.save_epochs):
+        p.error(f'--save-epochs past --epochs {args.epochs}')
     return args
 
 
@@ -630,6 +674,19 @@ def positive_float(text):
     if not (math.isfinite(value) and value > 0):
         raise error
     return value
+
+
+def positive_int(s):
+    k = int(s)
+    if k < 1:
+        raise argparse.ArgumentTypeError(f'a positive integer, not {s}')
+    return k
+
+
+def save_files(epochs, steps_per_epoch):
+    """REF's `--save-epochs` as {monitor iteration: file name}: the call at iteration
+    K × `steps_per_epoch` holds the parameters after epoch K."""
+    return {k * steps_per_epoch: f'ref-epoch{k}.npz' for k in epochs}
 
 
 def petsc_option(kv):
@@ -649,10 +706,12 @@ def with_overrides(opts, sets):
 
 def run_name(args, unix_secs):
     """The run directory's name: solver, a non-default initialisation and fc2 scale, the
-    overrides, seed."""
+    overrides, the start file, seed."""
     tags = [] if args.init == 'haiku' else [args.init]
     tags += [] if args.fc2_scale == 1 else [f'fc2-{args.fc2_scale:g}']
     tags += [f'{k}-{v}' for k, v in args.set]
+    if args.start:
+        tags.append(f'from-{args.start.stem}')
     return '_'.join(['burgers_petscml', args.solver, *tags, f'seed{args.seed}', str(unix_secs)])
 
 
@@ -725,6 +784,8 @@ def build_ref(pl, args, model_def, xtr, ytr):
         'epochs': args.epochs,
         'loader': 'petscml DataLoader(shuffle, seed) in a PreloadLoader',
     }
+    if args.save_epochs:
+        settings['saved'] = list(save_files(args.save_epochs, steps_per_epoch).values())
     return Run(solver, steps_per_epoch, REF_BATCH / N_TRAIN, steps, settings, dict)
 
 
@@ -840,7 +901,10 @@ def main(argv=None):
     assert xtr.shape == (N_TRAIN, S, 2) and xte.shape == (N_TEST, S, 2)
     dev = jax.device_put(dict(xtr=xtr, ytr=ytr, xte=xte, yte=yte), device)
 
-    params = jax.device_put(init_params(args.seed, args.init, args.fc2_scale), device)
+    params = init_params(args.seed, args.init, args.fc2_scale)
+    if args.start:
+        params = load_params(args.start, params)
+    params = jax.device_put(params, device)
     assert param_count(params) == PARAM_COUNT, param_count(params)
     model_def = FNO1d(**INITS[args.init])
 
@@ -882,8 +946,11 @@ def main(argv=None):
             'library': 'flax.linen through petscml.jax.flax.FlaxModel (D9)',
             'gelu_approximate': GELU_APPROXIMATE,
             'param_count': PARAM_COUNT,
-            'init': init_description(args.init, args.fc2_scale),
+            'init': f'from {args.start}'
+            if args.start
+            else init_description(args.init, args.fc2_scale),
             'init_sha256': params_sha256(params),
+            **({'start': str(args.start)} if args.start else {}),
         },
         'loss': "PETScML's eq. 6 (mean squared relative L2)",
         'metric': "PETScML's eq. 7 (mean relative L2)",
@@ -899,7 +966,10 @@ def main(argv=None):
     def hook(_solver, it, p, loss, grad_norm):
         info = run.step_info() if it > 0 else {}
         monitor(it, p, loss, grad_norm, info, run.solver.dm.oracle_log)
+        if it in saves:
+            save_params(run_dir / saves[it], p)
 
+    saves = save_files(args.save_epochs, run.steps_per_epoch)
     run.solver.set_monitor(hook, with_solver=True, with_params=True, with_loss=True)
     run.solver.train(x0=params)
 

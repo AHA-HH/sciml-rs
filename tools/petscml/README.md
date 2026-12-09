@@ -125,6 +125,15 @@ start (H7). At 1 nothing changes (the draw, `init_sha256` and `model.init`); oth
 `model.init` says the scale and the run directory is `burgers_petscml_<solver>_fc2-<c>_seed<seed>_…`.
 `vm_cp2_5.sh` holds CP2.5's queues.
 
+The hybrid of Fig. 2 (CP1.2): `ref --save-epochs K ...` (`SAVE_EPOCHS="K ..."` in the
+script) writes REF's parameters after each epoch K to `ref-epoch<K>.npz` in its run directory
+(every leaf by name, f64); a full-batch solver with `--start <that file>` (`START=`) starts
+from them instead of the seed's draw. The file must exist and hold this model's names and shapes
+(`--init` stays `haiku`, REF's draw); `train_cfg.json` records it as `model.start`, with its
+hash as `init_sha256`, and the run
+directory is named `burgers_petscml_<solver>_from-ref-epoch<K>_seed<seed>_…`. `vm_cp1_2.sh`
+holds CP1.2's queues.
+
 TR-GN's radius has no getter in PETSc 3.25.6, so `tr-gn` runs with `-info <run dir>/petsc_info.log:snes`
 and keeps PETSc's trial log, `petsc_info.log.0`, in its run directory: every trial, accepted or
 rejected, prints its ρ and radius δ (`tr.c`). Each `steps.csv` row then has the accepted trial's

@@ -116,6 +116,11 @@ exact-Hessian TR stalls where TR-GN does not. Commands in "Pending runs".
   directories in the session scratchpad, not kept (a smoke, not a result).
 
 ## Pending runs
+None. Done 2026-12-09 by the orchestrator at the author's go, from `ea5cd5b`: the smoke
+(EXIT 0, 0.26 s a step, 2,182 MiB) and both 650-step runs (EXIT 0, no unused options), both
+on GPU 0 one after the other (the He run moved from GPU 1, which ran CP4.1's probe); results
+in `docs/replication/results/CP2.7.md`. The commands as run:
+
 At the author's go, by the orchestrator, after CP4.1's probe. GPU 0 and GPU 1, worktree
 `~/sciml-rs-wt/cp2-7` on `origin/replication/cp2-7`, from `env -i` as CP1.4:
 
