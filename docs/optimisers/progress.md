@@ -623,3 +623,32 @@ template:
 - Review: thermo-nuclear BLOCKED → questions for sign-off (no code in a gate PR).
 - Adam and Gauss–Newton: not touched.
 - Follow-ups: CO2.4, CO2.5; for the replication objective, `RunDir::curve` and L-BFGS runs.
+
+## 2026-12-09: CO2.4 A deterministic strong-Wolfe test
+- Done: the cause. Not reproduced: 200 forced inits of the unchanged test (the RNG reseeded
+  between `init` and the first forward) all pass, far from every threshold. The test does
+  fail when its five strong-Wolfe steps reach the tiny model's f32 floor, where no step can
+  lower Φ: CO2.3's weights (scale 0.3) do so after two steps, every time; at scale 1 none of
+  ten phases does. Read as a rare init under parallel load (not a contiguous stream from any
+  seed); not proven, and the fix removes the RNG either way. The L-BFGS tests' `run` now
+  starts from `deterministic_weights` at scale 1, without `device.seed(7)` (which also
+  reseeded the RNG other tests share). One in-crate helper, `training/fixtures`, generic
+  over `Module`, with a `scale` (CO2.3's callers pass 0.3, their weights unchanged).
+  `tests/gauss_newton_common::tiny_fno` stays (another crate), naming its twin. Plan and
+  evidence `docs/optimisers/tasks/CO2.4.md`.
+- Tests: no assertion changed; the five L-BFGS tests passed in all 50 full runs.
+- Checks: fmt, clippy all targets, `cargo doc` pass; 50 consecutive full `cargo test` runs
+  (debug, flex, this Mac, `6d889b6`): 44 clean, 6 failed only
+  `training::trainer::tests::mixed_precision::mixed_losses_track_f32` (4) or
+  `training::incremental::tests::step_changes_layer_0_only` (3), both pre-existing (`main`'s
+  CI runs 48341992158, 47378672713). `fno_bit_identity` (release) dumps `cmp`-equal
+  to `main`'s (`427f0c3`), 4 of 4. `--features datagen` and metal not run (test-only change).
+- Decisions: the acceptance amended, signed off 2026-12-09 by the author: "the strong-Wolfe
+  and L-BFGS tests pass in all 50 full runs; the other failures (`mixed_losses_track_f32`,
+  `step_changes_layer_0_only`) are pre-existing"; a separate library task makes those two
+  deterministic.
+- Review: plan review PASS with advisories (all applied); code quality APPROVE with findings,
+  no blockers (2.1, the helper's two `optim/` copies, with 4.1 and 6.1: CO2.5 item 7; 7.2
+  applied).
+- Adam, Gauss–Newton, L-BFGS and SOAP: not touched (no code outside `#[cfg(test)]`).
+- Follow-ups: CO2.5 item (7); the two library flakes (the library objective's task).

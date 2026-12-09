@@ -82,6 +82,17 @@ is unchanged by construction; `tests/fno_bit_identity.rs`'s dumps compared to ma
 author asked. The other L-BFGS tests in `lbfgs.rs` share `run`, so they get the same weights:
 their assertions are on pass counts and the panic, not on the init.
 
+## Outcome (2026-12-09)
+- 50 consecutive full `cargo test` runs (debug, flex, this Mac, `6d889b6`): the five L-BFGS
+  tests (`strong_wolfe_converges_on_a_small_problem` included) passed in all 50; 44 runs
+  clean; 6 failed only `mixed_losses_track_f32` (runs 9, 22, 34; with
+  `step_changes_layer_0_only` in run 3) or `step_changes_layer_0_only` (runs 28, 29), both
+  pre-existing (`main`'s CI runs 48341992158, 47378672713). The acceptance amended by the
+  author 2026-12-09 to the L-BFGS tests passing in all 50 (roadmap line).
+- `fno_bit_identity` (release, `--ignored`): the four dumps `cmp`-equal to `main`'s
+  (`427f0c3`), each built in its own target directory.
+- fmt, clippy all targets, `cargo doc` pass.
+
 ## Pending runs
 None.
 
