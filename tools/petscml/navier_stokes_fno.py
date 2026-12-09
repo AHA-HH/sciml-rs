@@ -231,9 +231,9 @@ def load_navier_stokes(path, n_train=N_TRAIN, n_test=N_TEST):
     u = scipy.io.loadmat(path, variable_names=['u'])['u']
     if u.ndim != 4 or u.shape[3] < T_IN + T_OUT:
         raise ValueError(f'{path}: u is {u.shape}, not [N, S, S, >= {T_IN + T_OUT}]')
-    if n_train + n_test > u.shape[0]:
+    if n_train < 2 or n_test < 1 or n_train + n_test > u.shape[0]:
         raise ValueError(f'{n_train} + {n_test} samples asked, {path} has {u.shape[0]}')
-    train, test = u[:n_train], u[-n_test:]
+    train, test = u[:n_train], u[u.shape[0] - n_test :]
 
     def split(v):
         a = np.asarray(v[..., :T_IN], np.float64)
@@ -316,14 +316,18 @@ def evaluator(model, data, chunk):
     metric, the output norm ratio, fc1's and fc2's weight norms), the forwards in chunks."""
     (a_tr, y_tr), (a_te, y_te) = data
 
-    def predict(a):
-        return torch.cat([model(a[i : i + chunk]) for i in range(0, len(a), chunk)])
+    def predict(params, a):
+        # functional: the model PETScML trains keeps its own parameters
+        return torch.cat(
+            [
+                torch.func.functional_call(model, params, (a[i : i + chunk],))
+                for i in range(0, len(a), chunk)
+            ]
+        )
 
     def evaluate(params):
-        model.load_state_dict(params, strict=False)  # as TorchModel._load_params
-        model.eval()
         with torch.no_grad():
-            p_tr, p_te = predict(a_tr), predict(a_te)
+            p_tr, p_te = predict(params, a_tr), predict(params, a_te)
             ratio = torch.linalg.norm(p_te, dim=-1) / torch.linalg.norm(y_te, dim=-1)
             out = {
                 'train_loss': loss_eq6(p_tr, y_tr),
@@ -331,9 +335,8 @@ def evaluator(model, data, chunk):
                 'test_metric': metric_eq7(p_te, y_te),
                 'output_norm_ratio': torch.mean(ratio),
             }
-            named = dict(model.named_parameters())
             for name, col in zip(PROJECTION_LAYERS, bf.PROJECTION_NORM_COLUMNS, strict=True):
-                out[col] = torch.linalg.norm(named[name])
+                out[col] = torch.linalg.norm(params[name])
         return {k: float(v) for k, v in out.items()}
 
     return evaluate
@@ -350,9 +353,11 @@ def parse_args(argv):
     p.add_argument('--epochs', type=int, default=1, help='ref: epochs')
     p.add_argument('--seed', type=int, default=42)
     p.add_argument('--chunk', type=int, default=CHUNK, help='full-batch minibatch (memory)')
-    p.add_argument('--n-train', type=int, default=N_TRAIN, help='the smoke only')
-    p.add_argument('--n-test', type=int, default=N_TEST, help='the smoke only')
-    p.add_argument('--data', type=Path, required=True, help="Li's nu = 1e-3 file, MAT v5")
+    p.add_argument('--n-train', type=int, default=N_TRAIN, help='train samples (fewer: the smoke)')
+    p.add_argument('--n-test', type=int, default=N_TEST, help='test samples (fewer: the smoke)')
+    p.add_argument(
+        '--data', type=Path, required=True, help="Li's nu = 1e-3 u, MAT v5 (ns_V1e-3_N1200_T50.mat)"
+    )
     p.add_argument('--runs', type=Path, help='parent of the run directory')
     p.add_argument(
         '--set',

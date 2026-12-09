@@ -743,7 +743,7 @@ def second_order_run(pl, args, model, trial_log=None):
     """A full-batch solver (`SECOND_ORDER[args.solver]`) on a built PETScML `model`, with
     `pasc.py`'s options and the `--set` overrides; `trial_log`: TR-GN's `TrialLog`."""
     key, product = SECOND_ORDER[args.solver]
-    model.gauss_newton = product is GN_PRODUCT  # FlaxModel's default True
+    model.gauss_newton = product is GN_PRODUCT  # Flax/TorchModel's default True
     opts, overrides = with_overrides(_pasc_options(pl.petscml)[key], args.set)
     option_db = pl.PETSc.Options()
     for k, v in opts.items():

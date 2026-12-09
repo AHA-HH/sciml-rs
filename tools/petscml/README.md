@@ -170,17 +170,16 @@ Gauss-Newton product cannot handle). The model is asserted at 6,558,537 paramete
 the paper's count, and 6,558,377 trained (as our `FNO<5>`, CP4.3). The inputs are repeated
 over the 40 output times inside the model's forward, not stored 40 times.
 
-The data file must be MAT v5. Li et al.'s `NavierStokes_V1e-3_N5000_T50.mat` is v7.3 (HDF5):
-`convert_ns_mat.py` converts it once, keeping the 1,200 samples the split uses (the N1200
-file's layout), with both files' SHA-256 in a JSON sidecar (its docstring has the `uv run`
-command). `--smoke --n-train 20 --n-test 10` runs a few plain-PyTorch AdamW steps on the CPU
+The data file is `ns_V1e-3_N1200_T50.mat` (MAT v5): Li et al.'s `ns_V1e-3_N5000_T50.mat` is
+MAT v7.3, which scipy does not read, and the N1200 file equals its first 1,000 and last 200
+samples bit for bit, `fourier_3d.py`'s split (CP4.1's plan, with both hashes). `--smoke --n-train 20 --n-test 10` runs a few plain-PyTorch AdamW steps on the CPU
 without PETSc. The probe, on the VM from a fresh login shell:
 
 ```sh
-bash tools/petscml/vm_navier_stokes_probe.sh <MAT v5 file> runs 2>&1 | tee ~/sciml-rs/logs/cp4-1.log
+bash tools/petscml/vm_navier_stokes_probe.sh datasets/ns_V1e-3_N1200_T50.mat runs 2>&1 | tee ~/sciml-rs/logs/cp4-1.log
 ```
 
-Tests: `python -m pytest tools/petscml/test_navier_stokes_fno.py` (torch, h5py and the JAX
+Tests: `python -m pytest tools/petscml/test_navier_stokes_fno.py` (torch and the JAX
 stack as above; the model against a verbatim copy of Li's classes).
 
 ## Recorded runs

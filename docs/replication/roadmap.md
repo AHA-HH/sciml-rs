@@ -47,7 +47,12 @@ beside the step; no output change). CP2.5 done 2026-12-08 (`--fc2-scale`; 16 run
 weakened). CP4.3 done 2026-12-08 (CP4.1 waived for the Rust code: the
 Navier–Stokes loader, `fourier_3d.py` as `FNO<5>`, 6,558,377 parameters, its four unused
 batch norms signed off; `train_navier_stokes`, a 5-epoch smoke on Flex, Metal's watchdog
-killed it; the N5000 file's MAT format left to CP4.1). Next: CP1.2.
+killed it; the N5000 file's MAT format left to CP4.1). CP4.1 started 2026-12-09, its
+*Needs: P2's gate* waived by the author (Navier–Stokes now the main test of the stall; CP2.3
+and P2's gate in parallel): the Mac part done (`navier_stokes_fno.py`, Fig. 3 read: TR-GN and
+L-BFGS stall 5–6 epochs at the top where REF and LS-GN do not; the N5000 file, the author's
+copy, is MAT v7.3, and the N1200 file equals its first 1,000 and last 200 samples, so it is the
+split), the VM probe after CP1.2's queues. Next: CP1.2.
 
 ## How to read this file
 
@@ -129,7 +134,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP1.4, CP4.2 | signed off 2026-12-03: as recommended. Amended 2026-12-04 (the author): D3's acceptance also covers LS with the exact Hessian (LS-H, Fig. 1's cyan curve; CP1.4); TR with the exact Hessian is not added. Verdicts (the author): REF, TR-GN, LS-GN 2026-12-04, L-BFGS (rerun) and LS-H 2026-12-07, each "accuracy reproduced; plateau not reproduced from our initialisation" (REF: met) |
 | D4 | Seeds | P1 one shared initialisation; P2's ablations at that seed; the published setting at seeds 42–44 | – | CP1.1, CP2.1 | signed off 2026-12-03: as recommended |
 | D5 | Plateau thresholds and run caps | from the first step with test metric ≤ 1.1 to the first below 0.5; each run capped where its curve ends in their figure, or 24 h | – | CP0.3, CP1.1 | signed off 2026-12-03: as recommended |
-| D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended. P0's gate, 2026-12-07 (the author): the email not sent yet, no reply; it also reports PETScML's packaging bug (CP0.1's subpackages without `__init__.py`), from the author's account. Deferred 2026-12-08 (the author): "D6 deferred: the email is not sent until CP2.1 and CP2.5 report. We have the model (Li et al.'s FNO; counts 549,569 and 6,558,537 match), Haiku's initialisation and pasc.py's settings unchanged; their unpublished driver is asked for only if neither CP2.1's seeds nor CP2.5's zero-output start shows the stall. Found 2026-12-08: no FNO driver in any commit of gitlab.com/stefanozampini/petscml (main or develop); develop fixes the packaging and petsc4py 3.26 issues; the paper predates the first public commit (80717a49, 2024-05-30)." |
+| D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended. P0's gate, 2026-12-07 (the author): the email not sent yet, no reply; it also reports PETScML's packaging bug (CP0.1's subpackages without `__init__.py`), from the author's account. Deferred 2026-12-08 (the author): "D6 deferred: the email is not sent until CP2.1 and CP2.5 report. We have the model (Li et al.'s FNO; counts 549,569 and 6,558,537 match), Haiku's initialisation and pasc.py's settings unchanged; their unpublished driver is asked for only if neither CP2.1's seeds nor CP2.5's zero-output start shows the stall. Found 2026-12-08: no FNO driver in any commit of gitlab.com/stefanozampini/petscml (main or develop); develop fixes the packaging and petsc4py 3.26 issues; the paper predates the first public commit (80717a49, 2024-05-30)." 2026-12-09 (the author, at CP4.1): "D6 is not sent: the email stays deferred, revisited only after CP4.2." |
 | D7 | Our Navier–Stokes Gauss–Newton batch | from a memory probe; full batch if it fits | CP4.4 | CP4.4 | signed off 2026-12-03: as recommended (the batch itself is CP4.4's to propose) |
 | D8 | VM priority | P1–P2 before optimisers CO1.4 | – | – | signed off 2026-12-03: as recommended |
 | D9 | CP0.2's model library | (design §13's drafting call: DM-Haiku) | CP0.1 | CP0.2 | signed off 2026-12-03: the FNO is a Flax (`flax.linen`) model, run through PETScML's `FlaxModel`, with DM-Haiku's default initialisation reproduced per layer; the parameter count stays asserted at 549,569 (reverses design §13's drafting call). On CP0.2's PR, signed off 2026-12-03: the spectral weights Li's U[0, 1/(c_in c_out)) per part (matches our crate, CONVENTIONS); GELU JAX's default (tanh approximation), recorded as an assumption about their code, to be asked in the D6 email to the authors |
@@ -421,7 +426,12 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   understated a Burgers Gauss–Newton step 4–5×; P0's gate, C2, the author, 2026-12-07). The
   file's MAT version checked: our `MatFileReader` reads v5 only, and a 4.1 GB `u` is likely
   v7.3 (CP4.3's open question 2: an HDF5 path, a sign-off for its dependency, or a one-off
-  `.npz` conversion). *Needs:* CP0.2, P2's gate.
+  `.npz` conversion). *Needs:* CP0.2, P2's gate (waived 2026-12-09 by the author: "Burgers'
+  accuracy is replicated (D3), its stall is not, and Navier–Stokes is now the main test of the
+  stall, since its model is Li et al.'s published fourier_3d.py through PETScML's PyTorch
+  backend (PyTorch's default initialisation, no reconstruction); CP2.3 and P2's gate continue
+  in parallel"). Started 2026-12-09: `docs/replication/tasks/CP4.1.md` (the Mac part; the
+  download and the VM probe pending).
   *Machines:* the VM.
 - [ ] **CP4.2 Navier–Stokes in their code.** The four solvers at the published setting, to
   the end of their curves in Fig. 3 (REF about 500 epochs, TR-GN about 150, LS-GN about 200,
@@ -430,6 +440,10 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   `fourier_3d.py`'s four unused `BatchNorm3d(20)` (160 parameters, zero gradient) stay in
   PETScML's model, so their Gauss–Newton matrix has 160 null directions there (damping or
   the trust region handles them; a note for CP4.2's plan, from CP4.3's sign-off).
+  First (CP4.1's code review, F2): the PETScML run harness both drivers share (start, the
+  monitor, train, finish; `_versions`) moved from `burgers_fno.py` into a module without
+  JAX imports, so `navier_stokes_fno.py` stops importing the Flax driver; Burgers' outputs
+  unchanged (its tests and the default draw's hash).
   *Needs:* CP4.1. *Machines:* the VM. *Sign-off:* D3's verdict where a solver misses.
 - [x] **CP4.3 Navier–Stokes in Rust: data and model.** Done 2026-12-08:
   `docs/replication/tasks/CP4.3.md`. A loader for the Navier–Stokes

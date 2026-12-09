@@ -3,7 +3,8 @@
 # steps (REF: epochs) on one GPU, with ~/petscml's interpreter (CP0.1), never in the Spack
 # environment ~/sciml-gpu.sh activates. Run from a fresh login shell, in a worktree:
 #   bash tools/petscml/vm_navier_stokes_probe.sh <MAT v5 file> <runs dir> 2>&1 | tee <log>
-# The file: Li et al.'s nu = 1e-3 u, MAT v5 (convert_ns_mat.py's output of the N5000 file).
+# The file: ns_V1e-3_N1200_T50.mat, MAT v5: the N5000 file's first 1,000 and last 200 samples
+# (CP4.1's plan), fourier_3d.py's split.
 # STEPS (5), EPOCHS (1), SEED (42), CHUNK (50), SOLVERS ("tr-gn ls-gn l-bfgs ref") override.
 # SET ("KEY=VALUE ...", none) overrides pasc.py's PETSc options.
 # Exit 0: every solver finished; 1: at least one failed (the others still ran).

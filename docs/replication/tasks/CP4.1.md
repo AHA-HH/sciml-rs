@@ -43,7 +43,7 @@ What this pass can show on the Mac, and what waits:
 | --- | --- | --- |
 | The driver, 1,000 / 200, 64 × 64, 10 → 40, REF at batch 10, the layout | tests, CPU smoke | – |
 | Parameter count 6,558,537 asserted | test (as built) | – |
-| The file downloaded, hashed, MAT version checked | – | the author's download (Drive quota, below) |
+| The file hashed, MAT version checked | done: the author's copy (Drive refused the download), v7.3; the N1200 file equals its split (below) | – |
 | 5 steps of each solver on the VM, s/step, memory, CG per step, projected cost | the exact commands (below) | the author's go after CP1.2's queues |
 
 ## Fig. 3, read from the paper (p. 14, the PDF's vector paths)
@@ -77,21 +77,33 @@ as CP4.3's loader does, and records it in `train_cfg.json`.
 
 **Download, 2026-12-09:** refused by Drive ("Too many users have viewed or downloaded this
 file recently", quota exceeded) to gdown and to plain HTTP (`drive.usercontent.google.com`,
-`confirm=t`). The orchestrator was told; the author fetches the zip into the main checkout's
-`datasets/`. Then: the zip's and the `.mat`'s SHA-256, the MAT version (`h5py` opens a
-v7.3 file; scipy refuses it), and whether the N1200 file's first 1,000 samples equal the
-N5000 file's (they share the train set only if so).
+`confirm=t`), so the zip was not fetched and has no hash here. The author already had the
+file (the orchestrator, 2026-12-09): `ns_V1e-3_N5000_T50.mat`, symlinked into the main
+checkout's `datasets/` (not copied).
 
-**The conversion (sign-off question 2).** If the file is v7.3 (a 4.1 GB `u` exceeds MAT
-v5's 2 GB per variable, so almost certainly), `convert_ns_mat.py` reads it once with
-`h5py` (axes reversed, as Li's `MatReader`) and writes the 1,200 samples the split uses (the
-first 1,000 and the last 200, in order) as MAT v5 with `scipy.io.savemat`: `u` `[1200, 64,
-64, 50]` single, the N1200 file's layout, 983 MB. Both readers then take it unchanged:
-`scipy.io.loadmat` here, `MatFileReader` in the crate (CP4.3's loader gives the same split
-from it). Not `.npz`: the crate's loader reads `.mat`, and v5 needs no new code on either
-side. The script records both files' SHA-256 in a JSON sidecar beside the output. It runs
-once, on the Mac, with `uv run --with h5py --with scipy --with numpy` (no change to
-`pixi.toml` or the crate).
+| File | Bytes | SHA-256 | Format |
+| --- | --- | --- | --- |
+| `ns_V1e-3_N5000_T50.mat` | 3,849,343,632 | `78b8d9e83d767dc7050fb8145ee7e7f11e2d18d325bff9abc7f108ec3292ee78` | MATLAB 7.3 (HDF5; "Created on: Sun Sep 13 13:15:17 2020"): `a` (64, 64, 5000), `t` (50, 1), `u` (50, 64, 64, 5000) as h5py sees them (column-major: `u` `[5000, 64, 64, 50]`), float32, gzip |
+| `ns_V1e-3_N1200_T50.mat` (CP4.3) | 983,040,192 | `8a2d4f1e8166db3e76495b0eaeb984253dbf33c1a077d47c333257ff36d1fa51` | MAT v5: `u` `[1200, 64, 64, 50]` float32 |
+
+**The N1200 file is the split (checked 2026-12-09, h5py and scipy, every value):** its first
+1,000 samples equal the N5000 file's first 1,000 and its last 200 the N5000 file's last 200,
+bit for bit. So `fourier_3d.py`'s split of the N5000 file (train the first 1,000, test the
+last 200) is the N1200 file read whole, and CP4.3's loader on it already gives the paper's
+data. The check:
+
+```python
+u = h5py.File(n5000)['u']                      # [T, S, S, N] as h5py sees MATLAB's
+n12 = scipy.io.loadmat(n1200)['u']             # [1200, S, S, T]
+np.array_equal(u[..., :1000].transpose(3, 2, 1, 0), n12[:1000])   # True
+np.array_equal(u[..., -200:].transpose(3, 2, 1, 0), n12[-200:])   # True
+```
+
+**The conversion (sign-off question 2): not needed.** The MAT version is checked (v7.3,
+which neither `scipy.io.loadmat` nor `MatFileReader` reads), but the N1200 file, MAT v5, holds
+exactly the 1,200 samples the split uses, so both drivers read it unchanged and no `.npz`,
+HDF5 path or conversion script is needed. Recommendation: use the N1200 file, its hash and
+the equality above recorded; no conversion.
 
 ## Two things `fourier_3d.py` cannot do through `TorchModel` as written
 Found from PETScML's source at `a253a8bf` (`torch/model.py`, `torch/function.py`) and
@@ -149,7 +161,6 @@ Neither changes the function or the initial values the paper's model computes.
   set-up, the trial log and the CG columns instead of copying them.
 - **`tools/petscml/test_navier_stokes_fno.py`** (new), and `test_burgers_fno.py`
   unchanged (it shows the Burgers path unchanged).
-- **`tools/petscml/convert_ns_mat.py`** (new, sign-off question 2).
 - **`tools/petscml/vm_navier_stokes_probe.sh`** (new): the probe, as `vm_burgers_probe.sh`.
 - **`tools/petscml/README.md`**: a Navier–Stokes section.
 - Docs: this plan, the roadmap (the waiver, D6, the status line, CP4.1's line), progress.
@@ -180,14 +191,11 @@ Neither changes the function or the initial values the paper's model computes.
 6. **The run layout:** `parse_args`, `run_name`, and a fake monitor run through
    `burgers_fno.Monitor` with the torch `flatten`: the columns, the epoch rows at REF's
    100 steps an epoch.
-7. **The conversion:** an HDF5 file in MATLAB's v7.3 layout (axes reversed) made with
-   `h5py` converts to a v5 `.mat` whose `u` equals the first n and last m samples,
-   `scipy.io.loadmat` reads it, the sidecar's hashes are the files'.
-8. `test_burgers_fno.py`'s 34 tests pass unchanged (the refactor keeps Burgers' path).
+7. `test_burgers_fno.py`'s 34 tests pass unchanged (the refactor keeps Burgers' path).
 
 ## Checks
 - `pytest tools/petscml/` in a throwaway `uv` environment (CPU; the lock's versions: jax
-  0.12.1, flax 0.12.12, dm-haiku 0.0.17, optax 0.2.9, torch 2.14.1, numpy, scipy, h5py);
+  0.12.1, flax 0.12.12, dm-haiku 0.0.17, optax 0.2.9, torch 2.14.1, numpy, scipy);
   `CARGO_TARGET_DIR=~/sciml-rs-target/cp4-1` for the `replication_plots` test.
 - `ruff format --check` and `ruff check` (no new findings beyond `main`'s).
 - `bash -n` on the probe script, and a dry run on a fake interpreter.
@@ -206,10 +214,11 @@ cd ~/sciml-rs && git fetch origin
 git worktree add --detach ~/sciml-rs-wt/cp4-1 origin/replication/cp4-1
 cd ~/sciml-rs-wt/cp4-1
 find ~/sciml-rs/datasets -mindepth 1 -maxdepth 1 ! -name README.md -exec ln -s {} datasets/ \;
-tmux new -d -s cp4-1 "CUDA_VISIBLE_DEVICES=1 STEPS=5 EPOCHS=1 bash tools/petscml/vm_navier_stokes_probe.sh datasets/<the converted N5000 file> runs 2>&1 | tee ~/sciml-rs/logs/cp4-1.log"
+tmux new -d -s cp4-1 "CUDA_VISIBLE_DEVICES=1 STEPS=5 EPOCHS=1 bash tools/petscml/vm_navier_stokes_probe.sh datasets/ns_V1e-3_N1200_T50.mat runs 2>&1 | tee ~/sciml-rs/logs/cp4-1.log"
 ```
 
-Expected: REF one epoch (100 steps); TR-GN, LS-GN, L-BFGS 5 steps each, full batch in
+The VM needs `ns_V1e-3_N1200_T50.mat` in `~/sciml-rs/datasets/` (sha256 `8a2d4f1e…1fa51`;
+copied from the Mac if absent). Expected: REF one epoch (100 steps); TR-GN, LS-GN, L-BFGS 5 steps each, full batch in
 chunks of 50. Burgers' TR-GN step took 0.73 s at 10 steps and 2.8 s at 500 (CG's growth); NS
 has 12× the parameters and 64·64·40 / 128 = 1,280× the grid per sample, so a GN product is
 roughly 10³× Burgers': minutes per CG iteration is possible. The probe records seconds per
@@ -222,14 +231,13 @@ or the product revisited.
 ## Constraints and risks
 - Constraint 1: the crate untouched; `burgers_fno.py`'s refactor moves code without
   changing it (its tests, the default-draw hash).
-- The data download needs the author (Drive's quota).
 - Memory on the A100 (80 GB): f64, 6.6 M parameters; a chunk of 50 holds activations of
   50 · 20 · 64 · 64 · 46 · 8 B = 1.5 GB per tensor, several per layer and the double
   backward of the GN product: the probe measures it; `--chunk` lowers it.
 - Time: see VM runs. The paper's own claim is the cost comparable in oracle calls.
 
 ## Pending runs
-The VM probe (above), after the download and the author's go.
+The VM probe (above), at the author's go after CP1.2's queues.
 
 ## Open questions
 1. **The four unused batch norms in PETScML's model.** Recommendation: build Li's model as
@@ -238,7 +246,8 @@ The VM probe (above), after the download and the author's go.
    CP4.2's roadmap note on 160 null directions becomes "removed before training".
    Alternative: keep them by changing PETScML's `TorchModel` (`allow_unused`, zero
    gradients): a patch to their code, not recommended.
-2. **The conversion.** Recommendation: yes, one-off, the 1,200 samples the split uses, MAT
-   v5 (both readers read it unchanged), both hashes in a sidecar. Alternatives: `.npz` of
-   all 5,000 (needs an `.npz` path in the crate's loader); an HDF5 reader in the crate
-   (`hdf5` crate and system libhdf5, a new dependency).
+2. **The conversion.** Recommendation: none. The N5000 file is v7.3 (checked), but the N1200
+   file (MAT v5) equals its first 1,000 and last 200 samples bit for bit, which is
+   `fourier_3d.py`'s split, so both drivers read the N1200 file and record its hash and the
+   equality. Alternatives: a one-off conversion of the N5000 file (it would write the same
+   1,200 samples); an HDF5 reader in the crate (a new dependency).

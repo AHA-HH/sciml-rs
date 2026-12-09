@@ -1,8 +1,7 @@
-"""Replication CP4.1: the parts of `navier_stokes_fno.py` and `convert_ns_mat.py` that run
-without PETSc.
+"""Replication CP4.1: the parts of `navier_stokes_fno.py` that run without PETSc.
 
 Run with the pixi pins (or a venv with torch 2.14.1, jax 0.12.1, flax 0.12.12, dm-haiku 0.0.17,
-optax 0.2.9, numpy, scipy, h5py, pytest):
+optax 0.2.9, numpy, scipy, pytest):
 
     python -m pytest tools/petscml/test_navier_stokes_fno.py
 """
@@ -307,6 +306,8 @@ def test_load_splits_as_fourier_3d():
 def test_load_refuses_bad_files():
     with pytest.raises(ValueError, match='samples asked'):
         _load(_field(5, 4), 3, 3)
+    with pytest.raises(ValueError, match='samples asked'):
+        _load(_field(5, 4), 3, 0)  # u[-0:] would be every sample
     with pytest.raises(ValueError, match='not \\[N, S, S'):
         _load(_field(5, 4, t_total=49), 3, 2)
 
@@ -358,27 +359,16 @@ def test_ref_rows_close_an_epoch_every_100_steps(tmp_path):
     assert json.loads((tmp_path / 'costs.json').read_text())['optimisation_steps'] == 200
 
 
-# --- The conversion --------------------------------------------------------------------------
-
-
-def test_convert_writes_the_split_samples_as_mat_v5(tmp_path):
-    h5py = pytest.importorskip('h5py')
-    import convert_ns_mat as conv
-
-    u = _field(7, 4)
-    src = tmp_path / 'v73.mat'
-    with h5py.File(src, 'w') as f:
-        f['u'] = u.transpose(3, 2, 1, 0)  # MATLAB's column-major [T, S, S, N] as h5py sees it
-    dst = tmp_path / 'v5.mat'
-    record = conv.convert(src, dst, n_train=3, n_test=2)
-    got = scipy.io.loadmat(dst)['u']
-    assert got.dtype == np.float32
-    np.testing.assert_array_equal(got, np.concatenate([u[:3], u[-2:]]))
-    assert record['source']['sha256'] == conv.sha256(src)
-    assert record['output']['sha256'] == conv.sha256(dst)
-    assert json.loads((tmp_path / 'v5.mat.json').read_text()) == record
-    # the driver's split of the converted file is the source's
-    _, (_, y_te), _ = ns.load_navier_stokes(dst, 3, 2)
-    np.testing.assert_array_equal(y_te, u[-2:, ..., 10:50].reshape(2, -1).astype(np.float64))
-    with pytest.raises(ValueError, match='samples asked'):
-        conv.convert(src, tmp_path / 'x.mat', n_train=6, n_test=2)
+def test_evaluate_leaves_the_trained_model_alone():
+    # the monitor's parameters go through functional_call, not into the model PETScML holds
+    model, a, y = _tiny_model()
+    before = {k: v.detach().clone() for k, v in model.named_parameters()}
+    shifted = {k: v.detach() + 1 for k, v in model.named_parameters()}
+    evaluate = ns.evaluator(model, ((a, y), (a, y)), 2)
+    got, at_model = evaluate(shifted), evaluate(dict(model.named_parameters()))
+    assert got['test_metric'] != at_model['test_metric']
+    assert got['fc2_weight_norm'] == pytest.approx(
+        float(torch.linalg.norm(shifted['fno.fc2.weight']))
+    )
+    for k, v in model.named_parameters():
+        assert torch.equal(v, before[k]), k
