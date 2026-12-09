@@ -42,8 +42,14 @@ shorter than Fig. 1's (from `haiku` in its order); the `haiku` start sits at ‖
 part not supported; GPU reruns not bit for bit; D6 deferred). CP2.2 done 2026-12-08 (TR-GN's δ from PETSc's `-info` trial log, CG values per
 accepted trial; 11 one-factor ablations, plateau 2–6 steps in every one: H1–H3 ruled
 out from CP1.1's start). CP2.6 added and done 2026-12-08 (`runs/` tidied, the pass rule
-beside the step; no output change). CP1.2's Mac part done 2026-12-09 (the hybrid's driver
-options and queue; the author signed off its role and LS-H; the VM runs started). Next: CP1.2's VM runs, then CP2.3.
+beside the step; no output change). CP2.5 done 2026-12-08 (`--fc2-scale`; 16 runs at c =
+1e-1 to 1e-4: plateau 1–4 steps, no stall at any c, the first step rebuilds `fc2`; H7
+weakened). CP4.3 done 2026-12-08 (CP4.1 waived for the Rust code: the
+Navier–Stokes loader, `fourier_3d.py` as `FNO<5>`, 6,558,377 parameters, its four unused
+batch norms signed off; `train_navier_stokes`, a 5-epoch smoke on Flex, Metal's watchdog
+killed it; the N5000 file's MAT format left to CP4.1). CP1.2's Mac part done 2026-12-09 (the hybrid's driver
+options and queue; the author signed off its role and LS-H; the VM runs started). Next:
+CP1.2's VM runs, then CP2.3.
 
 ## How to read this file
 
@@ -361,7 +367,7 @@ only P3 can answer, listed (or none, and P3 closes empty).
     the original line's "runs of our G0 … where CO1.3's runs stop sooner" corrected by it). *Done when:* the comparison table (plateau, best test metric, steps, time,
     memory, both code bases) and H4's verdict, in `docs/replication/results/CP2.4.md`.
     *Needs:* CP2.4a, CP1.1, CP1.3. *Machines:* the Mac.
-- [ ] **CP2.5 The zero-output start (H7; added 2026-12-08, the author, D11).** H7 made to
+- [x] **CP2.5 The zero-output start (H7; added 2026-12-08, the author, D11).** H7 made to
   happen on purpose: TR-GN, LS-GN and L-BFGS at the published setting from starts with the
   output near zero, the last dense layer's (`fc2`'s) initial weights and bias scaled by
   c ∈ {1e-1, 1e-2, 1e-3, 1e-4}, every other layer as `haiku` (c = 0 exactly is excluded: it
@@ -373,7 +379,12 @@ only P3 can answer, listed (or none, and P3 closes empty).
   sits at, and the per-step norms through it, in `docs/replication/results/CP2.5.md`, with
   H7's evidence for CP2.3: a plateau at a test metric near 1 that REF passes and the
   second-order solvers do not supports H7; none at any c weakens it. *Needs:* CP2.1 (the
-  columns). *Machines:* the Mac (the flag, its tests), the VM (the runs).
+  columns). *Machines:* the Mac (the flag, its tests), the VM (the runs). Done 2026-12-08:
+  `docs/replication/results/CP2.5.md` (plan `docs/replication/tasks/CP2.5.md`). Plateau 1–4
+  steps at every c down to 1e-4 (TR-GN 3–4, LS-GN 1–3, L-BFGS 3–4, REF 1 epoch): H7
+  weakened. The first step goes almost wholly into `fc2`, whose own Jacobian (the features)
+  does not shrink with c; TR-GN's extra step at c ≤ 1e-2 is its δ₀ = 0.2 Cauchy step. The
+  seeds step not taken (no stall to test; reasons in the results).
 - [x] **CP2.6 Tidy `runs/` (the recorded follow-ups; added 2026-12-08, the author).** Done
   2026-12-08: `docs/replication/tasks/CP2.6.md`. `ObjectiveEvaluations` and `StepPasses`
   beside the step, `gn_steps::read_rows`, const-generic `read_columns`, `bad_row` and
@@ -417,22 +428,32 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   asserted at 6,558,537, REF at batch 10, the shared run layout. *Done when:* 5 steps of
   each solver on the VM; seconds per step and memory recorded, with CG iterations per step
   for TR-GN and LS-GN and their full-run cost projected from CG's growth (a 10-step probe
-  understated a Burgers Gauss–Newton step 4–5×; P0's gate, C2, the author, 2026-12-07). *Needs:* CP0.2, P2's gate.
+  understated a Burgers Gauss–Newton step 4–5×; P0's gate, C2, the author, 2026-12-07). The
+  file's MAT version checked: our `MatFileReader` reads v5 only, and a 4.1 GB `u` is likely
+  v7.3 (CP4.3's open question 2: an HDF5 path, a sign-off for its dependency, or a one-off
+  `.npz` conversion). *Needs:* CP0.2, P2's gate.
   *Machines:* the VM.
 - [ ] **CP4.2 Navier–Stokes in their code.** The four solvers at the published setting, to
   the end of their curves in Fig. 3 (REF about 500 epochs, TR-GN about 150, LS-GN about 200,
   L-BFGS about 5 × 10³) or 24 h, and P2's ablations that mattered. *Done when:*
   `docs/replication/results/CP4.2.md` with D3's verdicts and the plateau statistic.
+  `fourier_3d.py`'s four unused `BatchNorm3d(20)` (160 parameters, zero gradient) stay in
+  PETScML's model, so their Gauss–Newton matrix has 160 null directions there (damping or
+  the trust region handles them; a note for CP4.2's plan, from CP4.3's sign-off).
   *Needs:* CP4.1. *Machines:* the VM. *Sign-off:* D3's verdict where a solver misses.
-- [ ] **CP4.3 Navier–Stokes in Rust: data and model.** A loader for the Navier–Stokes
+- [x] **CP4.3 Navier–Stokes in Rust: data and model.** Done 2026-12-08:
+  `docs/replication/tasks/CP4.3.md`. A loader for the Navier–Stokes
   `.mat` (`data/loaders/`, a catalogue entry), normalised as `fourier_3d.py`; the
   space-time model as an `FNO<5>` configuration with its parameter count tested against
   6,558,537 (a gap is a sign-off question, not accepted silently); a
   `train_navier_stokes` example with AdamW at their setting. *Done when:* loader and
   parameter-count tests; a 2-epoch smoke run on the Mac; constraint 1 shown by the
-  bit-identity dumps. *Needs:* CP4.1. *Machines:* the Mac. *Sign-off:* any parameter-count
-  gap.
+  bit-identity dumps. *Needs:* CP4.1 (waived 2026-12-08 by the author for the Rust code
+  only, the loader, the model and the example; CP4.1's download, their driver and the VM
+  probe stay behind P2's gate). *Machines:* the Mac. *Sign-off:* any parameter-count
+  gap: signed off 2026-12-08 (the author): our 6,558,377 accepted, asserted as 6,558,537 −
+  4 · 2 · 20, `fourier_3d.py`'s four `BatchNorm3d(20)` built and counted but never called.
 - [ ] **CP4.4 Our Navier–Stokes runs.** A memory probe of our Gauss–Newton step (D7's
-  batch proposed from it), then our AdamW and Gauss–Newton at seeds 42–44, set beside
+  batch proposed from it; the 1,000 repeated inputs are 6.6 GB in f32, CP4.3), then our AdamW and Gauss–Newton at seeds 42–44, set beside
   CP4.2 on the four axes. *Done when:* `docs/replication/results/CP4.4.md`. *Needs:*
   CP4.2, CP4.3. *Machines:* the VM. *Sign-off:* D7's batch.

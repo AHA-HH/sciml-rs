@@ -566,6 +566,83 @@ template:
   line); `runs/mod.rs`' tests to `runs/tests.rs` beside the methods they test (left so the
   unedited tests show no behaviour change; a note, not a task).
 
+## 2026-12-08: CP2.5 The zero-output start (H7), Mac part
+- Done: `burgers_fno.py --fc2-scale c` (any solver; finite c > 0, 0 refused): `fc2`'s initial
+  kernel and bias times c after the draw, every other leaf as drawn; at c = 1 nothing is
+  multiplied, so the draw, `init_sha256`, `model.init` and the run name are the old ones;
+  otherwise `model.init` ends `; fc2 kernel and bias x <c> (CP2.5)` and the run name carries
+  `fc2-<c>`. `FC2_SCALE` in `vm_burgers_probe.sh`; `vm_cp2_5.sh` (smoke; queue a c = 1e-1,
+  1e-2; b 1e-3, 1e-4; TR-GN, LS-GN, L-BFGS and REF at seed 42, CP1.1's caps; `seeds <c>`,
+  43–44 at one c). Plan `docs/replication/tasks/CP2.5.md`.
+- Tests: `test_fc2_scale_scales_only_fc2` (`haiku`, `he`), `test_fc2_scale_shrinks_the_output`,
+  `test_fc2_scale_name_and_refusals`; `test_the_default_initialisation_is_unchanged` extended
+  to the flag's default.
+- Checks: pytest 34 passed (uv environment at the lock's pins, CPU;
+  `CARGO_TARGET_DIR=~/sciml-rs-target/cp2-5` for the `replication_plots` test); `main`'s
+  module and the branch's give equal hashes at seeds 0, 42, 43 for `haiku` and `he`, and the
+  same default text; `ruff format --check` clean, `ruff check` the same 18 findings as
+  `main`; `bash -n` on both scripts; a dry run of every queue on a fake interpreter. Pending:
+  the VM smoke, queues a and b, then possibly `seeds` (the PETSc path runs only there).
+- Decisions: none.
+- Existing outputs: none changed (the default path is the old one, by the hash test).
+- Follow-ups: the VM runs and `docs/replication/results/CP2.5.md` (this task).
+
+## 2026-12-08: CP2.5 on the VM, results
+- Done: the smoke and queues a (c = 1e-1, 1e-2, GPU 0) and b (1e-3, 1e-4, GPU 1) at the
+  author's go (the orchestrator): 16 runs, all EXIT 0 at their caps, no unused PETSc option.
+  `docs/replication/results/CP2.5.md`: `replication_plots`' table beside the c = 1 baselines
+  (CP2.1 seed 42, CP1.1's REF), the per-step test metric, ratio, ‖fc1‖, ‖fc2‖, δ or α through
+  each window, and H7's verdict. Starts as constructed (test 1.000–1.003, ratio c × 0.0303,
+  ‖fc2‖ c × 0.875). Plateau (D5) TR-GN 3, 4, 4, 4; LS-GN 3, 2, 1, 1; L-BFGS 4, 3, 3, 3; REF 1
+  epoch, at c = 1e-1 … 1e-4. The first step goes almost wholly into `fc2` (TR-GN: the δ₀ 0.2
+  Cauchy step, ‖fc2‖ 0.2; LS-GN: a full GN step, ‖fc2‖ 3.04); ‖fc1‖ 9.93 throughout. H7
+  weakened: the Gauss–Newton matrix is singular only in the inner layers' directions, not
+  in `fc2`'s. Best test metrics within the reruns' noise of c = 1.
+- Tests: none new (no code).
+- Checks: `replication_plots` (release, `CARGO_TARGET_DIR=~/sciml-rs-target/cp2-5`) over 20
+  runs; the per-step numbers from `steps.csv`, `metrics.csv` and `train_cfg.json`.
+- Decisions: the seeds step (43–44) not taken, a judgement against the plan's literal
+  condition (TR-GN 4 > 3): the extra step is TR-GN's radius-limited first step,
+  deterministic and seed-independent, not a stall. In the results and the PR; the queue
+  stays ready (`vm_cp2_5.sh seeds … 1e-3`) if the author wants it. Signed off 2026-12-09
+  by the author (sign-off question 1): the seeds step is not run.
+- Existing outputs: not touched.
+- Follow-ups: CP2.3 takes H7's verdict with CP2.1's and this evidence.
+
+## 2026-12-08: CP4.3 Navier–Stokes in Rust: data and model
+- Done: `NavierStokesConfig` and `load_navier_stokes` (`data/loaders/navier_stokes.rs`),
+  Li et al.'s `fourier_3d.py` split of `u` `[N, 64, 64, 50]` (train from the start, test
+  from the end, the inputs encoded and repeated over the 40 output times, targets physical);
+  `NavierStokesFiles` (N1200, N5000) in the catalogue; `fourier_3d.py` (commit
+  `fd7b0ded5370`, 2021-08-16, found through forks of zongyi-li/fourier_neural_operator, sha256
+  `d780ef1a…aa27`) as an `FNO<5>` config in `examples/train/fourier_3d.rs`, shared by
+  `train_navier_stokes` (AdamW at PETScML's reference) and `tests/navier_stokes_fno.rs`. Its
+  time-only end padding of 6 is `domain_padding` [0, 0, 0.075], 3 at each end. CP4.1's
+  *Needs* waived by the author for the Rust code only.
+- Tests: the loader's four unit tests on a synthetic index-encoded field, its `#[ignore]`d
+  `reads_the_n1200_file` against scipy's values (run, release, passed); the parameter count
+  6,558,377 = 6,558,537 − 4 · 2 · 20 and the space-time shape.
+- Checks: `/verify` (`CARGO_TARGET_DIR=~/sciml-rs-target/cp4-3`): fmt, clippy (lib,
+  examples, all targets, datagen all targets), `cargo test`, `cargo test --features datagen`,
+  `cargo doc`. Smoke on the Mac (M2 Pro): Metal failed in the first epoch (macOS's GPU
+  watchdog, "Impacting Interactivity"); Flex passed, 5 epochs on 100 / 20 in 4,737 s, peak
+  12.5 GB, test relative L² 0.5654 → 0.5454.
+- Decisions: the parameter count, signed off 2026-12-08 (the author, through the
+  orchestrator): "Q1 accepted as recommended: the test asserts 6,558,377, written as
+  6,558,537 - 4*2*20" (the four `BatchNorm3d(20)` built but never called). Pending: question
+  2, the N5000 file's MAT version (in the plan).
+- Review: plan review FAIL on one blocker (a clippy `excessive_precision` literal, fixed);
+  N5000 format and test-grid advisories fixed in the docs. Code quality APPROVE with findings
+  (F1, the config written twice, fixed by `examples/train/fourier_3d.rs`; F2 a follow-up;
+  F3 left). Report `docs/code-quality/thermo-nuclear-review-2026-12-08-replication-cp4-3.md`
+  (git-ignored).
+- Existing outputs: bit for bit (`fno_bit_identity`'s four dumps `cmp` equal, `main`
+  1e9afd4 and this branch in separate target dirs); the change is additive.
+- Follow-ups: the N5000 download, hash and MAT version (CP4.1's line); the 6.6 GB of repeated
+  inputs at 1,000 samples (CP4.4's line); CP4.2's 160 null directions (CP4.2's line); F2,
+  `common::create_run` / `finish_run` for the five training examples' shared tail (a
+  library-side follow-up, not replication's).
+
 ## 2026-12-09: CP1.2 The hybrid, Mac part
 - Done: Fig. 2 read from the paper (k ∈ {0, 1, 10, 20, 80}; five panels, best test metric per
   curve to about ±15 %, in the plan). `burgers_fno.py`: `--save-epochs K ...` (REF writes its
@@ -578,7 +655,8 @@ template:
   CP2.3's input, not H7's test.
 - Tests: `test_saved_params_load_bit_for_bit`, `test_load_params_refuses_another_model`,
   `test_start_and_save_epochs_names_and_refusals`, `test_ref_saves_the_epochs_asked`; the
-  existing tests unchanged.
+  existing tests unchanged. After merging CP2.5 (#239): `--fc2-scale` other than 1 refused
+  with `--start` (the start file is the parameters), a case in the refusals test.
 - Checks: ran pytest (34 passed; uv environment at the lock's pins, CPU;
   `CARGO_TARGET_DIR=~/sciml-rs-target/cp1-2` for the `replication_plots` test), `ruff format
   --check` (clean), `ruff check` (the same 18 findings as `main`), `bash -n`, a dry run of

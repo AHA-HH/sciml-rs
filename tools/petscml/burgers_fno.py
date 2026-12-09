@@ -210,11 +210,21 @@ class FNO1d(nn.Module):
         return dense(1, 'fc2')(gelu(dense(PROJ, 'fc1')(h)))[..., 0]
 
 
-def init_params(seed, init='haiku'):
+def init_params(seed, init='haiku', fc2_scale=1.0):
     """The run's initial parameters, from `jax.random.PRNGKey(seed)` and the initialisation
-    `INITS[init]`, the same for every solver."""
+    `INITS[init]`, the same for every solver; `fc2`'s kernel and bias times `fc2_scale`
+    (CP2.5's zero-output start), untouched at 1."""
     sample = jnp.zeros((1, S, 2), jnp.float64)
-    return FNO1d(**INITS[init]).init(jax.random.PRNGKey(seed), sample, train=False)['params']
+    params = FNO1d(**INITS[init]).init(jax.random.PRNGKey(seed), sample, train=False)['params']
+    if fc2_scale != 1:
+        params = {**params, 'fc2': jax.tree_util.tree_map(lambda p: fc2_scale * p, params['fc2'])}
+    return params
+
+
+def init_description(init, fc2_scale):
+    """`model.init`'s text: `INIT_DESCRIPTIONS[init]`, and the scale when not 1."""
+    text = INIT_DESCRIPTIONS[init]
+    return text if fc2_scale == 1 else f'{text}; fc2 kernel and bias x {fc2_scale:g} (CP2.5)'
 
 
 def flat_params(params):
@@ -600,6 +610,12 @@ def parse_args(argv):
     p.add_argument('--epochs', type=int, default=2, help='ref: epochs')
     p.add_argument('--seed', type=int, default=42)
     p.add_argument('--init', choices=INITS, default='haiku', help='initialisation (CP1.3)')
+    p.add_argument(
+        '--fc2-scale',
+        type=positive_float,
+        default=1.0,
+        help="fc2's initial kernel and bias times this (CP2.5's zero-output start)",
+    )
     p.add_argument('--data', type=Path, required=True, help='burgers_data_R10.mat')
     p.add_argument('--runs', type=Path, required=True, help='parent of the run directory')
     p.add_argument(
@@ -632,11 +648,25 @@ def parse_args(argv):
         p.error(f'--start: no file {args.start}')
     if args.start and args.init != 'haiku':
         p.error("--init with --start: the start file is the parameters (REF's are from haiku)")
+    if args.start and args.fc2_scale != 1:
+        p.error('--fc2-scale with --start: the start file is the parameters')
     if args.save_epochs and args.solver != 'ref':
         p.error('--save-epochs is for ref')
     if any(k > args.epochs for k in args.save_epochs):
         p.error(f'--save-epochs past --epochs {args.epochs}')
     return args
+
+
+def positive_float(text):
+    """`--fc2-scale`'s value: finite and > 0 (0 zeroes every inner gradient)."""
+    error = argparse.ArgumentTypeError(f'a finite number > 0, not {text!r}')
+    try:
+        value = float(text)
+    except ValueError:
+        raise error from None
+    if not (math.isfinite(value) and value > 0):
+        raise error
+    return value
 
 
 def positive_int(s):
@@ -668,9 +698,10 @@ def with_overrides(opts, sets):
 
 
 def run_name(args, unix_secs):
-    """The run directory's name: solver, a non-default initialisation, the overrides, the
-    start file, seed."""
+    """The run directory's name: solver, a non-default initialisation and fc2 scale, the
+    overrides, the start file, seed."""
     tags = [] if args.init == 'haiku' else [args.init]
+    tags += [] if args.fc2_scale == 1 else [f'fc2-{args.fc2_scale:g}']
     tags += [f'{k}-{v}' for k, v in args.set]
     if args.start:
         tags.append(f'from-{args.start.stem}')
@@ -863,7 +894,7 @@ def main(argv=None):
     assert xtr.shape == (N_TRAIN, S, 2) and xte.shape == (N_TEST, S, 2)
     dev = jax.device_put(dict(xtr=xtr, ytr=ytr, xte=xte, yte=yte), device)
 
-    params = init_params(args.seed, args.init)
+    params = init_params(args.seed, args.init, args.fc2_scale)
     if args.start:
         params = load_params(args.start, params)
     params = jax.device_put(params, device)
@@ -908,7 +939,9 @@ def main(argv=None):
             'library': 'flax.linen through petscml.jax.flax.FlaxModel (D9)',
             'gelu_approximate': GELU_APPROXIMATE,
             'param_count': PARAM_COUNT,
-            'init': f'from {args.start}' if args.start else INIT_DESCRIPTIONS[args.init],
+            'init': f'from {args.start}'
+            if args.start
+            else init_description(args.init, args.fc2_scale),
             'init_sha256': params_sha256(params),
             **({'start': str(args.start)} if args.start else {}),
         },

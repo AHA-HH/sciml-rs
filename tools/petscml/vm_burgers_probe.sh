@@ -10,6 +10,7 @@
 # (docs/replication/tasks/CP2.1.md): every solver at each seed, seed by seed.
 # CP1.4's LS-H (exact Hessian) is SOLVERS=ls-h (docs/replication/tasks/CP1.4.md).
 # SET ("KEY=VALUE ...", none) overrides pasc.py's PETSc options (CP2.2's ablations).
+# FC2_SCALE (1) scales fc2's initial kernel and bias (CP2.5's zero-output start).
 # START (none: a full-batch solver starts from REF's ref-epoch<K>.npz) and SAVE_EPOCHS
 # ("K ...", none: REF saves after those epochs) are CP1.2's hybrid.
 # Exit 0: every solver finished; 1: at least one failed (the others still ran).
@@ -40,7 +41,8 @@ for seed in ${SEEDS:-${SEED:-42}}; do
   for solver in ${SOLVERS:-tr-gn ls-gn l-bfgs ref}; do
     echo "== $solver seed $seed"
     if ! "$PY" "$HERE/burgers_fno.py" --solver "$solver" --steps "${STEPS:-10}" \
-      --epochs "${EPOCHS:-2}" --seed "$seed" --init "${INIT:-haiku}" ${sets[@]+"${sets[@]}"} \
+      --epochs "${EPOCHS:-2}" --seed "$seed" --init "${INIT:-haiku}" \
+      --fc2-scale "${FC2_SCALE:-1}" ${sets[@]+"${sets[@]}"} \
       --data "$DATA" --runs "$RUNS"; then
       echo "FAILED $solver seed $seed"
       status=1

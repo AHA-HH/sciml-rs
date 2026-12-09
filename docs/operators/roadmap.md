@@ -1,6 +1,6 @@
 # Neural operator library roadmap
 
-The tasks of `docs/design/neural-operator-library.md` (draft 0.1), Section 10, in the order
+The tasks of `docs/design/neural-operator-library.md` (draft 0.2), Section 10, in the order
 they are taken. The proposal is the full record: where a task's *Done when* and the
 proposal differ, the proposal wins. Progress is logged in `docs/operators/progress.md`;
 each task's plan is `docs/operators/tasks/<ID>.md`, written when it starts; each
@@ -63,7 +63,17 @@ CM1.8b done 2026-12-08 (the
 CM1.7g done 2026-12-08 (`fno_block_precision`: `BlockPrecision` on the spectral layer,
 2.0.0's cuda `half` and `mixed`, layer ≤ 9.6e-4 within 2e-3, FNO ≤ 5.7e-5 within 2e-4 (tightened
 2026-12-08); FNO outputs
-unchanged bit for bit). Next CM1.7h (`Trainer(mixed_precision=True)`, a VM timing).
+unchanged bit for bit). CM2.1's *Needs: M1* waived by the author 2026-12-08;
+CM2.1 split into CM2.1a–b; CM2.1a done 2026-12-08 (Tucker, CP and TT weights in
+`SpectralConv`, output and gradients within D3 of 2.0.0; FNO outputs unchanged bit for bit;
+one contraction and no second registry kind, both signed off 2026-12-08). M0's
+gate closed 2026-12-09 (`gates/M0.md`; the author's answers to its four questions: proposal
+draft 0.2, CM0.8 and the optional CM0.9 added, M0's F5, F10 and F3/F11 to the M1 gate's
+tidy). CM1.7h done 2026-12-09 (`TrainingConfig::mixed_precision`: per-epoch losses within
+6e-3 of f32's, 4.4e-3 on cuda; no speed-up at s = 64 on cuda or Metal; FNO outputs
+unchanged bit for bit); with it CM1.7 and every task of M1. Next: M1's gate
+(`/milestone-gate M1`, with M0's F5, F10 and F3/F11 as its tidy), and CM2.1b (TFNO in the
+FNO; no second kind, so CM0.8 need not come first).
 
 ## How to read this file
 
@@ -104,8 +114,16 @@ The proposal's Section 12. Recorded when the author takes them:
 
 ## M0: Foundations
 
-**Gate:** the stack is model-agnostic with the FNO unchanged; a fixture round trip works;
-the feature matrix is verified.
+**Gate (closed 2026-12-09):** the stack is model-agnostic with the FNO unchanged; a fixture
+round trip works; the feature matrix is verified. Report `docs/operators/gates/M0.md`.
+Signed off by the author 2026-12-09, all four recommendations accepted: Q1 the "not planned"
+rows (`mpu`, `web_utils`, the W&B helpers, `partialclass`) stay so; Q2 (a) datasets with
+the first operator that needs each, (b) the base transforms not planned, (c) `spectrum_2d`
+and the rank utilities not planned; Q3 the four corrections applied as proposal draft 0.2
+with an Appendix A line; Q4 CM0.8 "Connect the registry to the stack" (F2, F4, F1), placed
+before the first task that adds a second model kind (CM2.1b if TFNO gets its own kind, else
+CM2.2), F5, F10 and F3/F11 into the M1 gate's tidy, F7 and F8 as one optional test-only
+task (CM0.9).
 
 - [x] **CM0.1 Feature matrix at 2.0.0.** Fill `feature-matrix.md` from the tag's source
   (every public model, layer, loss, training feature and dataset, with its options and
@@ -355,7 +373,7 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     `tests/parity_losses_f64.rs` (`non_uniform_fd` ≤ 1.2e-15; Fourier `#[ignore]`d at 4.0e-7,
     Flex's f32 twiddles; the ridge case within 1e-9, signed off 2026-11-26); fixtures
     `derivatives_{f32,f64}` from `tools/parity/generate_losses.py`.
-- [ ] **CM1.7 Training features.** Incremental modes and resolution, AdamW as 2.0.0's,
+- [x] **CM1.7 Training features.** Incremental modes and resolution, AdamW as 2.0.0's,
   mixed precision, multigrid patching. *Needs:* CM0.3, CM1.5. AdamW's GaLore options take
   CM3.6's projector, and its refresh (CM3.6c's `with_refresh`) moves into the config the
   optimiser holds (CM3.6c code-quality review, F4). Split 2026-12-02 into CM1.7a–e:
@@ -441,7 +459,7 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     (`half` / `mixed`), 2.0.0's own from its f32 8.3e-4 and 4.5–4.8e-5. The whole FNO's
     bound tightened to 2e-4 on these fixtures, the layer's kept at 2e-3 (signed off
     2026-12-08, the PR's question 1).
-  - [ ] **CM1.7h `Trainer(mixed_precision=True)`**. `TrainingConfig`'s option:
+  - [x] **CM1.7h `Trainer(mixed_precision=True)`**. `TrainingConfig`'s option:
     the forward in f16 on f32 master weights (Burn has no autocast), loss and optimiser in
     f32, an optional static loss scale, `None` by default (signed off 2026-12-07; a dynamic
     scaler later if needed). Its VM step also reruns CM1.7g's `tools/parity/generate_precision.py`
@@ -449,7 +467,12 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
     `fno2d`'s kwargs from `generate.py`'s `CONFIGS` (CM1.7g's code-quality findings 3–4). *Done when:* a run trains, its
     per-epoch losses within a measured tolerance of f32's, the default unchanged bit for
     bit; one Poisson epoch timed on cuda, f32 against mixed. *Needs:* CM1.7g. *Machines:*
-    the VM.
+    the VM. Done 2026-12-09: plan and results `docs/operators/tasks/CM1.7h.md`;
+    `training/mixed_precision.rs`; tests `trainer/tests/mixed_precision.rs` (Flex ≤ 1.9e-3
+    within 6e-3); Poisson, 5 epochs: Metal ≤ 3.6e-3, cuda ≤ 4.4e-3, s/epoch on cuda 38.96
+    (f32), 41.17 (mixed), 38.81 (mixed, 2^10): no speed-up at s = 64. Not offered, follow-ups
+    if needed: batch norm under mixed precision (rejected: its running statistics are buffers
+    the f16 copy cannot cast), a dynamic loss scaler (signed off for later), bf16.
 - [x] **CM1.8 Training parity on the 2D Poisson baseline.** The protocol of proposal §5,
   2.0.0 configured to this crate's FNO and at its own defaults. *Needs:* CM1.5, D7.
   2.0.0's AdamW here keeps a complex weight's second moment per part (CM1.7a, signed off
@@ -493,11 +516,57 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
 
 The order of M2 and M3 is set at the M1 gate (D6).
 
-- [ ] **CM2.1 TFNO.** Tucker, CP and tensor-train factorised spectral weights, factorised
-  and reconstructed contractions, with gradient parity. *Needs:* M1. As the second
+- [ ] **CM0.8 Connect the registry to the stack.** The M0 gate's code-quality review
+  (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M0-gate.md`, local): CM0.3's
+  generic stack and CM0.4's registry never meet. (F2) one public generic reader,
+  `RunDir::model_config::<C>()`, the FNO-only reader retired, the kind check written once
+  (`registry.rs`), and resume (`examples/train/common.rs`) generic over the operator; (F4)
+  `OperatorConfig` moved into `models/operator.rs`, so the two modules no longer import each
+  other; (F1) `Model<R>` either implements `Operator`, after a spike shows the saved weights'
+  paths unchanged, or is removed until the second kind brings it back. *Done when:* the CM0.3
+  bit-identity check passes against `main`; old run directories load unchanged. *Needs:* M0.
+  Runs before the first task that adds a second model kind (CM2.1b if TFNO gets its own kind,
+  else CM2.2), the author's placement of 2026-12-09.
+- [ ] **CM0.9 (optional) Parity test tooling.** The M0 gate's review: (F7) the helpers
+  shared by `#[path]` includes (`tests/parity_common/` and its siblings, 32
+  `#[allow(dead_code)]` over 14 test files) moved into a dev-only test-support crate; (F8)
+  one fixture writer, `tools/parity/fixtures.py`, for `generate.py` and the other
+  generators (which import helpers from `generate_losses.py` today), writing and `--check`
+  separated (CM0.2's F1). *Done when:* the parity tests pass unedited in substance and
+  `--check` regenerates every fixture bit for bit. *Needs:* M0. Test code and Python only.
+
+- **CM2.1 TFNO.** Tucker, CP and tensor-train factorised spectral weights, factorised
+  and reconstructed contractions, with gradient parity. *Needs:* M1, waived by the author
+  2026-12-08 (no code dependency on CM1.7h; D6's order of M2 and M3 is otherwise kept for
+  the M1 gate). One contraction for both of 2.0.0's `implementation`s (reconstruct, then
+  the dense corner contraction; no `implementation` option; a direct factorised contraction
+  only if a benchmark shows it matters): the author's decision of 2026-12-08. As the second
   registered kind: its `ModelConfig` and `Model` variants, the MLflow export's arm
   (`tracking/builder`), and, if a run must load by name, `Model<R>` as a Burn `Module`
-  (CM0.4 review F4).
+  (CM0.4 review F4). Split 2026-12-08 (plan `docs/operators/tasks/CM2.1.md`):
+  - [x] **CM2.1a The factorised layer.** Tucker, CP and TT weights in `SpectralConv`
+    (`layers/spectral_convolution/factorized.rs`): tensorly's rank rule, tltorch's
+    initialisation, the reconstruction in corner order (D5). *Done when:* the layer against
+    2.0.0 fixtures (2D Tucker, CP, TT; 3D Tucker; `n_modes` below `max_n_modes`), output and
+    the gradient of every factor, within D3 in f32 (f64 `#[ignore]`d, Flex's f32 twiddles);
+    the ranks equal tensorly's on a table of shapes; `fno_bit_identity`'s dumps equal
+    `main`'s. *Needs:* CM1.2, CM0.5, M1 waived as above.
+    Done 2026-12-08: plan `docs/operators/tasks/CM2.1.md`;
+    `layers/spectral_convolution/factorized.rs` (`Factorization`, `FactorizedWeight`,
+    `tucker_ranks`, `cp_rank`, `tt_ranks`), `SpectralConv::new_factorized` /
+    `from_factorized`; parity `tests/parity_factorized{,_f64}.rs` (f32 outputs ≤ 6.6e-7,
+    gradients ≤ 1.1e-6; f64 `#[ignore]`d, 2.0e-7); fixtures `tools/parity/generate_factorized.py`.
+  - [ ] **CM2.1b TFNO in the FNO.** `FNOConfig::factorization` and `rank` (`None`: today's
+    FNO), 2.0.0's `TFNO` defaults as `FNOConfig::with_tfno_defaults` under kind `"fno"`:
+    no second registered kind, the author's decision of 2026-12-08 (the plan's question 2),
+    departing from this line's "second registered kind" above. *Done when:*
+    2.0.0's 2D `TFNO` against a fixture, output and gradients, within D3 in f32; FNO outputs
+    unchanged bit for bit. *Needs:* CM2.1a. Also CM2.1a's code-quality finding F2: one complex
+    tensor type for the layers and the optimisers (`optim::galore::ComplexTensor` moved to
+    `utils/`, with the products and reshape `factorized.rs` writes as tuple helpers), first,
+    in its own commit; and F6: the factorised parity helper's `tensor`, `rel_max` and
+    `to_corners` through the shared harness (`Fixture::data`, a host-array core of
+    `rel_max_error`, the per-axis roll of `centred_to_corners`).
 - [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1.
 - [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
 - **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1, waived by the

@@ -19,7 +19,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   docs/laplace3d/progress.md; each task's plan docs/laplace3d/tasks/<ID>.md. Constraint 1:
   every 2D output stays bit for bit identical.
 - Objective library (neural operators: `neuraloperator` 2.0.0 and beyond): proposal
-  docs/design/neural-operator-library.md (draft 0.1, 2026-11-11; D0, the draft as the
+  docs/design/neural-operator-library.md (draft 0.2, 2026-12-09, the M0 gate's corrections; D0, draft 0.1 as the
   plan, signed off 2026-11-24, and D1, the 2.0.0 tag), development wireframes in its §4;
   milestones M0–M4, tasks `CM<m>.<n>`, decisions D0–D8 in docs/operators/roadmap.md; feature matrix docs/operators/feature-matrix.md; log
   docs/operators/progress.md. Constraint 1: every existing FNO output stays bit for bit
@@ -161,7 +161,12 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `SpectralInit::NeuralopAuto`, 2.0.0's `init_std="auto"`, set by `with_neuralop_defaults`;
   since CM1.7g `BlockPrecision` (`Half`, `Mixed`, f16), `with_precision`, set by `FNOConfig`'s
   `fno_block_precision`: 2.0.0's half blocks, the FFTs in f32 around f16 rounding, parity
-  `tests/parity_precision.rs` on cuda fixtures from `tools/parity/generate_precision.py`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
+  `tests/parity_precision.rs` on cuda fixtures from `tools/parity/generate_precision.py`; since
+  CM2.1a `factorized.rs`: `Factorization` (Tucker, CP, TT), `FactorizedWeight` (an enum
+  `Module`, mode rows in corner order, `reconstruct`), tensorly's `tucker_ranks`, `cp_rank`,
+  `tt_ranks`, and `SpectralConv::new_factorized` / `from_factorized`, the forward reconstructing
+  then contracting as the dense layer; parity `tests/parity_factorized*.rs` on fixtures from
+  `tools/parity/generate_factorized.py`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
   2.0.0's `ChannelMlp`, `SkipKind`/`Skip<R>`, `AdaIn`; `layers/pointwise.rs`, the shared
   `conv1x1`; activations are Burn's `ActivationConfig`, instance and group norm Burn's;
   parity in `tests/parity_block_parts*.rs`; since CM1.3b `norm::{NormKind, Norm}`, the
@@ -219,7 +224,14 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   resolution on training batches with the decoder's points (`FlatDecoder::select_points`),
   the state in `checkpoint.bin`; the examples' `INCREMENTAL*` variables), `lbfgs` (optimisers CO2.1:
   `train_epoch_lbfgs`, one Burn `LBFGS::step` per epoch on the full batch, its closure Φ +
-  ½μ‖θ‖², for `OptimizerConfig::Lbfgs(LbfgsArm)`), `learner` (Burn `Learner` impls).
+  ½μ‖θ‖², for `OptimizerConfig::Lbfgs(LbfgsArm)`), `mixed_precision` (library CM1.7h:
+  2.0.0's `Trainer(mixed_precision=True)` as `TrainingConfig::mixed_precision`, a
+  `MixedPrecisionConfig` with an optional static `loss_scale`: each training forward in f16
+  through `half_forward_model` (the parameters cast inside the graph, so the backward reaches
+  the f32 master weights), the loss and the optimiser in f32, `unscale`; plain optimiser path,
+  one device; buffers (batch norm) rejected; the spectral layer runs an f16 input's FFTs in
+  f32; the examples' `MIXED_PRECISION=1`, `LOSS_SCALE`, run name `_mixed`), `learner` (Burn
+  `Learner` impls).
 - `optim/gauss_newton/` (Phase 10 T1, generic over any Burn `Module`; imports nothing from
   `models/` or `training/`): `ParamVec` (a model's float parameters as one vector, on
   the model's device without autodiff), `params` / `with_params`, `LeastSquares`
@@ -321,12 +333,19 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
 - `data/loaders/common` holds the loader tail shared by Darcy and Poisson: `Normalizers { x, y }`
   and `normalize_split_pair` (fit, encode, channel axis, cast; CONVENTIONS §10).
 - `data/catalogue` (ungated, loads nothing) names the dataset files: `BurgersFiles`,
-  `DarcyFiles`, and `PoissonSet { n, k }` for a Poisson dataset's split files
+  `DarcyFiles`, `NavierStokesFiles` (replication CP4.3: the N1200 and N5000 ν = 1e-3
+  files), and `PoissonSet { n, k }` for a Poisson dataset's split files
   (`poisson_n{n}_K{K}_{split}`); `STAGES` / `stage(n)` are the training stages and
   `GENERATED` the sets `generate_poisson` writes; in 3D `Poisson3dSet`, `GENERATED_3D`
   and `set_3d(n)` (3D CL4.2). Since 3D CL3.6a `PoissonSet` and `Poisson3dSet` are aliases
   of one `PoissonDataset<const D: usize>`. The loaders' callers and the generator
   take file names from here, not literals.
+- `data/loaders/navier_stokes` (replication CP4.3): `NavierStokesConfig` (the file's name,
+  `t_in` 10, `t_out` 40) and `load_navier_stokes`, Li et al.'s `fourier_3d.py` split of the
+  field `u` `[N, 64, 64, 50]`: train from the start, test from the end, inputs encoded and
+  repeated to `[n, 64, 64, 40, 10]`, targets physical; driven by
+  `examples/train/navier_stokes.rs` (`train_navier_stokes`, `FNO<5>`, 6,558,377 parameters:
+  `fourier_3d.py`'s 6,558,537 without its four unused batch norms, `tests/navier_stokes_fno.rs`).
 - `data/loaders/poisson/` is ungated: `mod.rs` (`PoissonConfig` with the learning grid `s`,
   unset meaning n − 1, and since Phase 5 T4 K, d and the split files with their sidecar
   commits, and since Phase 7 T1 an optional `subset`; `SidecarRecord`), `subset`
@@ -375,7 +394,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   (optimisers CO1.2) is no example but `mod common;` of `train_burgers`, `train_darcy` and
   `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
   `GN_*` variables over each example's `Literals`), `session` (new run or `--resume`),
-  `run_costs`; every item must be used by all four (no `dead_code` allows).
+  `run_costs`; every item must be used by all five, `train_navier_stokes` (replication
+  CP4.3) included (no `dead_code` allows). `examples/train/fourier_3d.rs` is no example
+  either: `mod fourier_3d;` of `train_navier_stokes`, `#[path]`-included by `tests/navier_stokes_fno.rs`.
   `examples/predict/poisson_score.rs` (library CM1.8a) is no example either: the scoring tail
   (`poisson_errors`, `evaluate`, `errors.json`) that `predict_poisson` and `poisson_parity`
   include with `#[path]`.
@@ -500,7 +521,14 @@ than trusting prose when checking how an API behaves.
   `TIME_BUDGET_S`; one device; run name `_lbfgs`; writes `lbfgs_steps.csv`).
   `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP on Adam's batch and cosine (the
   `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`,
-  `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`)
+  `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`. `MIXED_PRECISION=1` (library CM1.7h, every training
+  example) runs each training forward in f16 on f32 master weights, `LOSS_SCALE` its static
+  loss scale (e.g. `1024`; none by default); plain optimiser path, one device; run name
+  `_mixed`)
+- Train on Navier–Stokes (replication CP4.3; `fourier_3d.py` at PETScML's reference):
+  `OPTIMIZER=adamw cargo run --release --example train_navier_stokes`
+  (`NS_FILE`, `N_TRAIN`, `N_TEST`, `EPOCHS`, `SEED`; needs the file in `datasets/`; on
+  the Mac use Flex: Metal's GPU watchdog killed the first epoch, CP4.3's plan)
 - Training parity with 2.0.0 (library CM1.8): `train_poisson` takes `FNO_PRESET=neuralop`
   (`FNOConfig::with_neuralop_defaults`, run name `_neuralop`) and `OPTIMIZER=neuralop-adamw`
   (`_nadamw`); `cargo run --release --example poisson_parity -- export <out.npz> | predict

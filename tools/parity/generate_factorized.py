@@ -1,0 +1,135 @@
+"""Write the factorised spectral convolution fixtures from neuraloperator 2.0.0 (library CM2.1a).
+
+2.0.0's centred `SpectralConv` with `factorization` Tucker, CP or TT (tltorch's factorised
+tensors), under both `implementation`s: the output on the input, and the gradient of
+`sum(probe * output)` with respect to every parameter, `grad.<2.0.0 name>` (complex as
+`view_as_real`: the derivatives along the real and the imaginary part). The rest of the
+format is generate.py's (README.md); the f64 fixture casts the f32 model, as there.
+
+`factorized_ranks_f64.npz` holds tensorly's ranks for a table of shapes and rank arguments,
+the oracle of the crate's rank rule: per entry `i`, `<i>.shape`, `<i>.rank` (one element),
+`<i>.tucker`, `<i>.cp` (one element) and `<i>.tt`, all f64 (NpzFileReader's types).
+
+    uv run python generate_factorized.py
+"""
+
+import numpy as np
+import tensorly as tl
+import torch
+from generate import INPUT_SEED, MAX_BYTES, MAX_PARAMS, OUT, PREFIX, WEIGHT_SEED, json_text
+from neuralop.layers.spectral_convolution import SpectralConv
+
+PROBE_SEED = 2
+
+CONV2D = dict(in_channels=3, out_channels=4, n_modes=(8, 6))
+GRID2D = (2, 3, 24, 21)
+
+# name -> (kwargs, input shape)
+CASES = {
+    "factorized_tucker2d": (dict(CONV2D, factorization="tucker", rank=0.5, implementation="factorized"), GRID2D),
+    "factorized_tucker2d_reconstructed": (dict(CONV2D, factorization="tucker", rank=0.5, implementation="reconstructed"), GRID2D),
+    "factorized_cp2d": (dict(CONV2D, factorization="cp", rank=0.5, implementation="factorized"), GRID2D),
+    "factorized_cp2d_reconstructed": (dict(CONV2D, factorization="cp", rank=0.5, implementation="reconstructed"), GRID2D),
+    "factorized_tt2d": (dict(CONV2D, factorization="tt", rank=0.5, implementation="factorized"), GRID2D),
+    "factorized_tt2d_reconstructed": (dict(CONV2D, factorization="tt", rank=0.5, implementation="reconstructed"), GRID2D),
+    # An odd count on the shifted axis: the high corner's padded row.
+    "factorized_tucker2d_odd": (dict(CONV2D, n_modes=(7, 6), factorization="tucker", rank=0.5, implementation="factorized"), GRID2D),
+    "factorized_tucker3d": (
+        dict(in_channels=2, out_channels=3, n_modes=(6, 4, 4), factorization="tucker", rank=0.5, implementation="factorized"),
+        (2, 2, 12, 10, 9),
+    ),
+    "factorized_cp2d_max_modes": (
+        dict(in_channels=3, out_channels=4, n_modes=(6, 6), max_n_modes=(10, 8), factorization="cp", rank=0.5, implementation="factorized"),
+        GRID2D,
+    ),
+}
+
+# (shape, rank) for the rank table: the layer's weight shapes and the TFNO's.
+RANK_SHAPES = [(3, 4, 8, 4), (8, 8, 4, 3), (2, 3, 6, 4, 3), (32, 32, 24, 13), (64, 64, 16, 16, 9), (1, 1, 2, 1)]
+RANK_ARGS = [1.0, 0.5, 0.25, 0.1, 0.05, 0.01]
+
+
+def build(kwargs, shape, dtype):
+    torch.manual_seed(WEIGHT_SEED)
+    model = SpectralConv(**kwargs)
+    x = torch.randn(shape, generator=torch.Generator().manual_seed(INPUT_SEED))
+    if dtype == torch.float64:
+        for t in model.parameters():
+            t.data = t.data.to(torch.complex128 if t.is_complex() else torch.float64)
+        x = x.double()
+    return model, x
+
+
+def real(t):
+    return torch.view_as_real(t) if t.is_complex() else t
+
+
+def arrays(model, x):
+    y = model(x)
+    g = torch.randn(y.shape, generator=torch.Generator().manual_seed(PROBE_SEED)).to(y.dtype)
+    (g * y).sum().backward()
+    data = {"input": x.numpy(), "output": y.detach().numpy(), "probe": g.numpy()}
+    complex_names = []
+    for k, p in model.named_parameters():
+        if p.is_complex():
+            complex_names.append(k)
+        data[PREFIX + k] = real(p.detach()).numpy()
+        data["grad." + k] = real(p.grad).numpy()
+    return data, complex_names
+
+
+def ranks():
+    table = {}
+    for i, (shape, rank) in enumerate((s, r) for s in RANK_SHAPES for r in RANK_ARGS):
+        f = lambda v: np.asarray(v, dtype=np.float64).reshape(-1)  # noqa: E731
+        table[f"{i}.shape"] = f(shape)
+        table[f"{i}.rank"] = f(rank)
+        table[f"{i}.tucker"] = f(tl.tucker_tensor.validate_tucker_rank(shape, rank))
+        table[f"{i}.cp"] = f(tl.cp_tensor.validate_cp_rank(shape, rank))
+        table[f"{i}.tt"] = f(tl.tt_tensor.validate_tt_rank(shape, rank))
+    return table
+
+
+def main():
+    torch.use_deterministic_algorithms(True)
+    for name, (kwargs, shape) in CASES.items():
+        for dtype, dname in ((torch.float32, "f32"), (torch.float64, "f64")):
+            model, x = build(kwargs, shape, dtype)
+            data, complex_names = arrays(model, x)
+            want = np.dtype(np.float32 if dtype == torch.float32 else np.float64)
+            bad = {k: a.dtype for k, a in data.items() if a.dtype != want}
+            assert not bad, f"arrays not in {want}: {bad}"
+            n_params = sum(p.numel() * (2 if p.is_complex() else 1) for p in model.parameters())
+            assert n_params <= MAX_PARAMS, n_params
+            path = OUT / f"{name}_{dname}.npz"
+            np.savez(path, **data)
+            meta = {
+                "config": name,
+                "model": "SpectralConv",
+                "kwargs": kwargs,
+                "dtype": dname,
+                "weight_seed": WEIGHT_SEED,
+                "input_seed": INPUT_SEED,
+                "probe_seed": PROBE_SEED,
+                "input_shape": list(shape),
+                "ranks": model.weight.rank if not isinstance(model.weight.rank, tuple) else list(model.weight.rank),
+                "n_params_real": n_params,
+                "param_prefix": PREFIX,
+                "grad_prefix": "grad.",
+                "gradient": "d sum(probe * output) / d parameter, per real part (view_as_real)",
+                "complex_params": complex_names,
+                "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
+                "mode": "train mode (no dropout or norm in the layer), CPU, deterministic algorithms",
+                "versions": {"torch": torch.__version__, "tensorly": tl.__version__},
+            }
+            path.with_suffix(".json").write_text(json_text(meta))
+            size = path.stat().st_size
+            assert size <= MAX_BYTES, f"{path.name}: {size} bytes"
+            print(f"{path.name}: ranks {meta['ranks']}, P = {n_params}, {size} bytes")
+    table = ranks()
+    np.savez(OUT / "factorized_ranks_f64.npz", **table)
+    print(f"factorized_ranks_f64.npz: {len(table) // 5} entries")
+
+
+if __name__ == "__main__":
+    main()

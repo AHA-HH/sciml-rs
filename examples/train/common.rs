@@ -27,6 +27,10 @@
 //!   (2.0.0's `n_modes` and `max_n_modes`, the same on every axis; both required), and
 //!   replaces the FNO's modes and `max_modes`; `INCREMENTAL_RATES` (e.g. `4,2,1`)
 //!   subsamples the training batches, stepping every `INCREMENTAL_EPOCH_GAP` epochs (10).
+//! - Mixed precision (2.0.0's `Trainer(mixed_precision=True)`, library CM1.7h; on the plain
+//!   optimiser path, one device; the run name gains `_mixed`): `MIXED_PRECISION=1` runs
+//!   each training forward in f16 on the f32 master weights, `LOSS_SCALE` (e.g. `1024`) its
+//!   static loss scale (none by default; f16 loses small spectral gradients without one).
 
 use burn::{config::Config, tensor::Device};
 use sciml_rs::neural_operators::{
@@ -41,6 +45,7 @@ use sciml_rs::neural_operators::{
         },
         gn::training_passes,
         incremental::IncrementalAlgorithm,
+        mixed_precision::MixedPrecisionConfig,
     },
     utils::backend::backend_features,
 };
@@ -224,6 +229,27 @@ pub fn training_config(allowed: &[&str], seed: u64, lit: &Literals) -> TrainingC
         .with_optimizer(optimizer)
         .with_lr_schedule(lr_schedule)
         .with_adam_epochs(adam_epochs)
+        .with_mixed_precision(mixed_precision())
+}
+
+/// The mixed-precision training `MIXED_PRECISION=1` asks for, with `LOSS_SCALE` its static
+/// loss scale (library CM1.7h); `None` without it.
+///
+/// # Panics
+/// For a `LOSS_SCALE` that is not a positive finite number, or one without
+/// `MIXED_PRECISION=1`.
+fn mixed_precision() -> Option<MixedPrecisionConfig> {
+    let loss_scale = env_var::<f64>("LOSS_SCALE");
+    assert!(
+        loss_scale.is_none_or(|s| s.is_finite() && s > 0.0),
+        "LOSS_SCALE must be a positive number, got {loss_scale:?}"
+    );
+    let mixed = env_var::<u8>("MIXED_PRECISION") == Some(1);
+    assert!(
+        mixed || loss_scale.is_none(),
+        "LOSS_SCALE needs MIXED_PRECISION=1"
+    );
+    mixed.then(|| MixedPrecisionConfig::new().with_loss_scale(loss_scale))
 }
 
 /// The L-BFGS arm of `lit` with the `LBFGS_*` variables.
@@ -358,13 +384,20 @@ pub fn incremental(train_cfg: TrainingConfig, model_cfg: FNOConfig) -> (Training
     (train_cfg.with_incremental(Some(incremental)), model_cfg)
 }
 
-/// The run-name tag of incremental training: `_incr`, or empty.
-pub fn incremental_tag(train_cfg: &TrainingConfig) -> &'static str {
-    if train_cfg.incremental.is_some() {
+/// The run-name tags of the training options: `_incr` for incremental training, then
+/// `_mixed` for mixed precision (library CM1.7h); empty without them.
+pub fn option_tags(train_cfg: &TrainingConfig) -> String {
+    let incr = if train_cfg.incremental.is_some() {
         "_incr"
     } else {
         ""
-    }
+    };
+    let mixed = if train_cfg.mixed_precision.is_some() {
+        "_mixed"
+    } else {
+        ""
+    };
+    format!("{incr}{mixed}")
 }
 
 /// Epochs between checkpoints; the last epoch is always checkpointed (Phase 9 P2).

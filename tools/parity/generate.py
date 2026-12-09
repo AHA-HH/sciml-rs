@@ -358,17 +358,27 @@ def sidecar(name, dtype_name, model, x, complex_names):
         "complex_params": complex_names,
         "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
         "mode": "eval, torch.no_grad, CPU",
-        "versions": {
-            "python": platform.python_version(),
-            "neuraloperator": neuralop.__version__,
-            "torch": torch.__version__,
-            "tensorly": tensorly.__version__,
-            "tensorly-torch": tltorch.__version__,
-            "torch-harmonics": torch_harmonics.__version__,
-            "numpy": np.__version__,
-        },
-        "platform": f"{platform.system()} {platform.machine()}",
+        "versions": versions(),
+        "platform": platform_name(),
     }
+
+
+def versions():
+    """The sidecar's `versions`: Python and the libraries that make a fixture."""
+    return {
+        "python": platform.python_version(),
+        "neuraloperator": neuralop.__version__,
+        "torch": torch.__version__,
+        "tensorly": tensorly.__version__,
+        "tensorly-torch": tltorch.__version__,
+        "torch-harmonics": torch_harmonics.__version__,
+        "numpy": np.__version__,
+    }
+
+
+def platform_name():
+    """The sidecar's `platform`."""
+    return f"{platform.system()} {platform.machine()}"
 
 
 def write(path, name, dtype, data, meta):

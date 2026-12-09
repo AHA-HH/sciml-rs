@@ -13,10 +13,14 @@ use crate::neural_operators::{
         poisson::{PoissonConfig, load_poisson_uniform},
     },
     losses::data_losses::{LpLoss, Reduction},
-    training::{data_parallel, step::flatten_pair},
+    training::{
+        data_parallel,
+        step::{flatten_pair, forward_loss},
+    },
 };
 use burn::data::dataloader::DataLoaderBuilder;
 use burn::module::Module;
+use burn::optim::GradientsParams;
 use burn::store::ModuleSnapshot;
 use ndarray::{Array1, Array3, ArrayD};
 use ndarray_npy::NpzWriter;
@@ -27,6 +31,7 @@ mod components;
 mod gauss_newton;
 mod incremental;
 mod lbfgs;
+mod mixed_precision;
 mod optimizers;
 mod poisson;
 mod replicas;

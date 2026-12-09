@@ -118,6 +118,12 @@ Each epoch's end (every step for the full-batch solvers) logs, beside `test_metr
 merged options and the overrides go in `train_cfg.json`, the overrides in the run directory's
 name (`burgers_petscml_tr-gn_snes_tr_delta0-2_seed42_…`). `vm_cp2_2.sh` holds CP2.2's queues.
 
+`--fc2-scale c` (`FC2_SCALE` in the script; any solver, default 1) multiplies `fc2`'s initial
+kernel and bias by c > 0 after the draw, every other layer as drawn: CP2.5's zero-output
+start (H7). At 1 nothing changes (the draw, `init_sha256` and `model.init`); otherwise
+`model.init` says the scale and the run directory is `burgers_petscml_<solver>_fc2-<c>_seed<seed>_…`.
+`vm_cp2_5.sh` holds CP2.5's queues.
+
 The hybrid of Fig. 2 (CP1.2): `ref --save-epochs K ...` (`SAVE_EPOCHS="K ..."` in the
 script) writes REF's parameters after each epoch K to `ref-epoch<K>.npz` in its run directory
 (every leaf by name, f64); a full-batch solver with `--start <that file>` (`START=`) starts

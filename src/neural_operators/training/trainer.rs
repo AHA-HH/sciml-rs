@@ -6,7 +6,7 @@ use burn::{
     data::dataloader::DataLoader,
     lr_scheduler::{cosine::CosineAnnealingLrSchedulerConfig, step::StepLrSchedulerConfig},
     optim::{
-        AdamConfig, AdamWConfig, GradientsParams, LBFGS, ModuleOptimizer,
+        AdamConfig, AdamWConfig, LBFGS, ModuleOptimizer,
         decay::WeightDecayConfig,
         lr_scheduler::module_lr_scheduler::{ModuleLearningRate, ModuleLrScheduler},
     },
@@ -36,7 +36,8 @@ use crate::neural_operators::{
         data_parallel::{Peers, Replica, train_epoch_parallel},
         gn::train_epoch_gn,
         lbfgs::train_epoch_lbfgs,
-        step::{StepLoss, evaluate, forward_loss, squared_rel_l2},
+        mixed_precision::{self, MixedPrecisionConfig},
+        step::{StepLoss, evaluate, squared_rel_l2},
     },
 };
 
@@ -77,12 +78,25 @@ pub fn train_epoch<const R: usize, const RM1: usize, M: GridOperator<R>>(
     scheduler: &mut ModuleLrScheduler,
     decoder: Option<&FlatDecoder>,
 ) -> (M, EpochMeans) {
-    train_epoch_with_loss(model, loader, optim, scheduler, decoder, false, &|b| b)
+    let objective = BatchObjective {
+        squared_loss: false,
+        mixed_precision: None,
+    };
+    train_epoch_with_loss(model, loader, optim, scheduler, decoder, objective, &|b| b)
 }
 
-/// [`train_epoch`], back-propagating the batch mean of the squared relative L² (PETScML's
-/// eq. 6, optimisers CO1.1) instead of the summed relative L² when `squared_loss`; the
-/// means it reports are the same either way. Each batch goes through `prepare` first (an
+/// What [`train_epoch_with_loss`] back-propagates, and in which precision.
+struct BatchObjective<'a> {
+    /// The batch mean of the squared relative L² (PETScML's eq. 6, optimisers CO1.1)
+    /// instead of the summed relative L².
+    squared_loss: bool,
+    /// Each forward in f16 on the f32 master weights (library CM1.7h); `None` in f32.
+    mixed_precision: Option<&'a MixedPrecisionConfig>,
+}
+
+/// [`train_epoch`] with `objective`'s loss and precision
+/// ([`mixed_precision::forward_loss`], [`mixed_precision::gradients`]); the means it
+/// reports are the same either way. Each batch goes through `prepare` first (an
 /// incremental run's resolution, [`IncrementalState::prepare`], library CM1.7f).
 fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
     mut model: M,
@@ -90,7 +104,7 @@ fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
     optim: &mut ModuleOptimizer,
     scheduler: &mut ModuleLrScheduler,
     decoder: Option<&FlatDecoder>,
-    squared_loss: bool,
+    objective: BatchObjective<'_>,
     prepare: &dyn Fn(Batch<R, RM1>) -> Batch<R, RM1>,
 ) -> (M, EpochMeans) {
     let mut mse_sum_tensor = None;
@@ -112,9 +126,9 @@ fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
             l2_sum: l2,
             out,
             target,
-        } = forward_loss(&model, batch, decoder);
+        } = mixed_precision::forward_loss(&model, batch, decoder, objective.mixed_precision);
 
-        let objective = if squared_loss {
+        let loss = if objective.squared_loss {
             squared_rel_l2(out.clone(), target.clone())
         } else {
             l2.clone()
@@ -128,7 +142,7 @@ fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
         l2_sum_tensor = accumulate(l2_sum_tensor, l2_metric);
         n_batches += 1;
 
-        let grads = GradientsParams::from_grads(objective.backward(), &model);
+        let grads = mixed_precision::gradients(loss, &model, objective.mixed_precision);
 
         last_lr = scheduler.step();
 
@@ -454,6 +468,17 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
         components.incremental.is_empty() || components.replicas.is_empty(),
         "incremental training runs on one device (library CM1.7f)"
     );
+    assert!(
+        train_cfg.mixed_precision.is_none()
+            || (components.gn.is_none()
+                && components.lbfgs.is_none()
+                && components.replicas.is_empty()),
+        "mixed precision trains on the plain optimiser path, on one device (library CM1.7h)"
+    );
+    if train_cfg.mixed_precision.is_some() {
+        // rejects a model it cannot cast (batch norm's buffers) before the first epoch
+        let _ = mixed_precision::half_forward_model(&components.model);
+    }
     // evaluation tensors live on the inner device (model.valid())
     let eval_decoder = decoder.map(FlatDecoder::inner);
     let mut model = components.model;
@@ -535,7 +560,10 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
                         &mut components.optim,
                         &mut components.scheduler,
                         decoder.as_ref(),
-                        train_cfg.squared_loss(),
+                        BatchObjective {
+                            squared_loss: train_cfg.squared_loss(),
+                            mixed_precision: train_cfg.mixed_precision.as_ref(),
+                        },
                         &|b| incremental.prepare(b),
                     )
                 }

@@ -24,6 +24,19 @@ impl DarcyFiles {
     pub const TEST: &'static str = "piececonst_r421_N1024_smooth2.mat";
 }
 
+/// Li et al.'s ν = 1e-3 Navier–Stokes vorticity data, one `.mat` file under `datasets/`
+/// holding both splits (`load_navier_stokes`: train from the start, test from the end, so
+/// the two files' test sets differ; replication CP4.3).
+pub struct NavierStokesFiles;
+
+impl NavierStokesFiles {
+    /// 1,200 trajectories, the field `u` `[1200, 64, 64, 50]` only (sha256 `8a2d4f1e…fa51`).
+    pub const V1E3_N1200: &'static str = "ns_V1e-3_N1200_T50.mat";
+    /// 5,000 trajectories, the file PETScML's replication proposal names (§2.1; `a`, `u`
+    /// `[5000, 64, 64, 50]`, `t`); likely MAT v7.3, which `MatFileReader` does not read yet.
+    pub const V1E3_N5000: &'static str = "NavierStokes_V1e-3_N5000_T50.mat";
+}
+
 /// One Poisson dataset on disk, under `datasets/poisson/`, on the `D`-dimensional CGL grid:
 /// `n` CGL nodes per axis and the GRF truncation `k` (design §5.3; 3D proposal §3.3, D5).
 /// Its splits are files named by [`PoissonDataset::stem`], whose prefix carries the

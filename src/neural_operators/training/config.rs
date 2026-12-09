@@ -5,6 +5,7 @@ use burn::{config::Config, optim::LBFGSConfig};
 use crate::neural_operators::{
     optim::{adamw::NeuralopAdamWConfig, gauss_newton::GaussNewtonConfig, soap::SoapConfig},
     training::incremental::{IncrementalAlgorithm, IncrementalModes},
+    training::mixed_precision::MixedPrecisionConfig,
 };
 
 /// Which optimiser trains the model (Phase 10 T3).
@@ -170,6 +171,10 @@ pub struct TrainingConfig {
     /// Incremental training (library CM1.7f); `None` (the default, and every config before
     /// it) trains the model as built at the data's resolution.
     pub incremental: Option<IncrementalConfig>,
+    /// Mixed-precision training (library CM1.7h): the training forward in f16 on f32
+    /// master weights, the loss and the optimiser in f32, on the plain optimiser path and
+    /// one device. `None` (the default, and every config before it) trains in f32.
+    pub mixed_precision: Option<MixedPrecisionConfig>,
 }
 
 impl TrainingConfig {
@@ -368,6 +373,22 @@ mod tests {
         assert_eq!((modes.n_modes, modes.max_n_modes), (vec![4, 4], vec![8, 8]));
         let res = inc.resolution.expect("a resolution schedule");
         assert_eq!((res.subsampling_rates, res.epoch_gap), (vec![4, 2, 1], 10));
+    }
+
+    /// Library CM1.7h: an old config trains in f32; the option round-trips.
+    #[test]
+    fn mixed_precision_defaults_to_none_and_round_trips() {
+        let old = r#"{"epochs": 500, "batch_size": 20, "test_batch_size": 20,
+            "learning_rate": 0.001, "weight_decay": 0.0001, "min_lr": 1e-5, "seed": 42}"#;
+        let cfg = TrainingConfig::load_binary(old.as_bytes()).unwrap();
+        assert!(cfg.mixed_precision.is_none());
+        let cfg = cfg.with_mixed_precision(Some(
+            MixedPrecisionConfig::new().with_loss_scale(Some(1024.0)),
+        ));
+        let back: TrainingConfig =
+            TrainingConfig::load_binary(burn::config::config_to_json(&cfg).as_bytes()).unwrap();
+        let mixed = back.mixed_precision.expect("the option");
+        assert_eq!(mixed.loss_scale, Some(1024.0));
     }
 
     /// Optimisers CO3.3: a SOAP arm round-trips, and is no other arm.
