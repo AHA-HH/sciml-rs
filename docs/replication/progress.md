@@ -785,3 +785,51 @@ template:
   already weakened H7). Navier–Stokes' curvature moved to CP4.2's line (with F1–F2), signed off 2026-12-09 by the author: CP2.3's Done-when is met on Burgers; Navier–Stokes' curvature (and F1–F2, the shared PETScML start-up) moved to CP4.2's roadmap line.
 - Existing outputs: not touched.
 - Follow-ups: CP4.2's line (Navier–Stokes' curvature, F1–F2).
+
+## 2026-12-09: CP2.7 TR with the exact Hessian (TR-H), Mac part
+- Done: the task added to P2 at the author's request (the only solver in Fig. 1 not yet
+  run; the paper says the exact-Hessian variants of TR and LS stall longest).
+  `burgers_fno.py --solver tr-h`: `SECOND_ORDER['tr-h'] = ('tr', EXACT_PRODUCT)`, pasc.py's
+  `tr` with FlaxModel's exact product as PETScML's demos run `tr`; `uses_trial_log` opens
+  CP2.2's trial log for both trust regions, so TR-H's `steps.csv` has δ and ρ. Fig. 1 read
+  from the PDF's vector paths: TR's legend 5.3e-5 (curve minimum 5.2e-5), the curve ends at
+  599 epochs (about 1.9e5 oracle calls), D5's plateau about 6 epochs (4 → 10); cap 650
+  steps. Plan `docs/replication/tasks/CP2.7.md`.
+- Tests: `test_tr_h_is_tr_gn_with_the_exact_product` (the CLI value, the whole
+  `SECOND_ORDER` table, the trial log for `tr-gn` and `tr-h` only).
+- Checks: pytest 35 passed (uv environment at the lock's pins, CPU); `ruff format --check`
+  clean, `ruff check` the same 18 findings as `main`; `bash -n`. The first PETSc run on the
+  Mac: PETSc 3.25.6 and petsc4py built from PyPI's sources (host, MPICH), a 3-step CPU smoke
+  of `tr-h` and `tr-gn` at seed 42, both EXIT 0, TR-H with `gauss_newton: false`, the trial
+  log read on every step (one rejected trial), loss 1.053 → 0.310. Pending: the VM smoke
+  and the two 650-step runs (`haiku`, `he`), after CP4.1's probe at the author's go.
+- Decisions: D3 for TR-H, signed off 2026-12-09 (the author, through the orchestrator):
+  "D3's measures apply to TR-H as to LS-H (factor-2 band around 5.3e-5, the plateau reported
+  separately); D3's 2026-12-04 line 'TR with the exact Hessian is not added' recorded as
+  superseded."
+- Review: plan review PASS; code quality APPROVE with findings (F1, F3, F4 fixed: the
+  sentinel lookup, the trust-region wording; F2, an assert tying `uses_trial_log` to
+  `build_second_order`'s `key == 'tr'`, left: the test pins the pair). Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-replication-cp2-7.md` (git-ignored).
+- Existing outputs: none changed (the old table entries byte for byte, by the test; TR-GN's
+  smoke beside TR-H's).
+- Follow-ups: the VM runs and `docs/replication/results/CP2.7.md` (this task).
+
+## 2026-12-09: CP2.7 on the VM, results
+- Done: the smoke and two 650-step TR-H runs at seed 42 on the VM (A100, f64; by the
+  orchestrator at the author's go, from `ea5cd5b`), both EXIT 0, no unused options, about
+  1,940 s and 2.2 GB each. `docs/replication/results/CP2.7.md` and `CP2.7-table.md`
+  (`replication_plots` beside CP1.1's and CP1.3's TR-GN and CP1.4's LS-H). Haiku start: best
+  test 4.09e-5 against Fig. 1's 5.3e-5 (0.77, inside D3's band from epoch 181), loss 5.1e-12,
+  plateau 4 steps (Fig. 1 about 6). He start: best 2.60e-4 (4.9×, outside the band), loss
+  3.3e-11: it fits the training set as TR-GN-he does but generalises 2.6× worse; plateau 1.
+  No exact-Hessian stall from either start; negative curvature ends CG once in 1,300 steps.
+  Oracle calls at epoch 599 within 10% of Fig. 1's 1.9e5; 2× TR-GN's per epoch late on.
+- Checks: `replication_plots` (`CARGO_TARGET_DIR=~/sciml-rs-target/cp2-7`); the report's
+  numbers checked against the run files by an independent agent. After merging `origin/main`
+  (CP1.2's `tools/petscml/` changes): pytest and ruff on `tools/petscml/` (the PR lists them).
+- Decisions: D3's verdict for TR-H, signed off 2026-12-09 (the author, through the
+  orchestrator): "Haiku start, accuracy reproduced (4.09e-5, 0.77x of 5.3e-5), plateau not reproduced from our initialisation (4 steps against about 6, no long stall); He start, accuracy not reproduced (2.60e-4, 4.9x; a generalisation miss, the training loss as TR-GN-he's), plateau 1 step".
+- Existing outputs: not touched.
+- Follow-ups: none. The He start's generalisation gap is recorded, not pursued (as CP1.3's
+  for TR-GN-he).
