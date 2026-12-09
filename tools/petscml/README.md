@@ -81,6 +81,7 @@ loss and eq. 7's metric, one solver per process, f64:
 | `tr-gn` | SNES `newtontr`, Gauss–Newton | `demo/options/pasc.py`'s `tr` (δ₀ 0.2, δ ≤ 10; CG ≤ 100, LMVM(5) PC) |
 | `ls-gn` | SNES `newtonls`, Gauss–Newton | `pasc.py`'s `ls` (Eisenstat–Walker ν₀ 0.9, backtracking) |
 | `ls-h` | SNES `newtonls`, exact Hessian (CP1.4; FlaxModel's `gauss_newton = False`, as their demos' `ls`) | `pasc.py`'s `ls`, as `ls-gn` |
+| `tr-h` | SNES `newtontr`, exact Hessian (CP2.7; `gauss_newton = False`, as their demos' `tr`) | `pasc.py`'s `tr`, as `tr-gn` (δ and ρ from the same trial log) |
 | `l-bfgs` | TAO `blmvm` | `pasc.py`'s `l-bfgs` (history 30, Armijo) |
 
 The second-order settings are read from the pinned clone's `demo/options/pasc.py`, the
@@ -123,6 +124,33 @@ kernel and bias by c > 0 after the draw, every other layer as drawn: CP2.5's zer
 start (H7). At 1 nothing changes (the draw, `init_sha256` and `model.init`); otherwise
 `model.init` says the scale and the run directory is `burgers_petscml_<solver>_fc2-<c>_seed<seed>_…`.
 `vm_cp2_5.sh` holds CP2.5's queues.
+
+The hybrid of Fig. 2 (CP1.2): `ref --save-epochs K ...` (`SAVE_EPOCHS="K ..."` in the
+script) writes REF's parameters after each epoch K to `ref-epoch<K>.npz` in its run directory
+(every leaf by name, f64); a full-batch solver with `--start <that file>` (`START=`) starts
+from them instead of the seed's draw. The file must exist and hold this model's names and shapes
+(`--init` stays `haiku`, REF's draw); `train_cfg.json` records it as `model.start`, with its
+hash as `init_sha256`, and the run
+directory is named `burgers_petscml_<solver>_from-ref-epoch<K>_seed<seed>_…`. `vm_cp1_2.sh`
+holds CP1.2's queues.
+
+`curvature.py` (CP2.3, H5 and H7) gives the curvature at a point: k Lanczos steps (`--k`,
+default 100, CG's cap) with full reorthogonalisation, in f64, on the Gauss–Newton matrix
+(`gn`) and the exact Hessian (`hessian`) of eq. 6's loss on the full batch, from the
+gradient (the space CG works in) and from a seeded random vector (negative curvature the
+gradient misses). Each record, a JSON line in `--out`, has every Ritz value, the smallest
+and largest, the smallest positive, the count below zero and the start's Rayleigh quotient.
+The products are PETScML's (`flax.py`'s `_minibatch_hessian_mult_gn` and `_full`). File
+mode needs no PETSc and runs on any CPU (about 1 s a Gauss–Newton product, 2.5 s an exact
+one, on an M2 Pro): `--points init:42 init:42:he init:42:haiku:0.01 <run>/ref-epoch1.npz`
+(the driver's draw, or parameters saved by CP1.2's `--save-epochs`). Solver mode
+(`--solver tr-gn|ls-gn --steps n --points <one>`, the VM) runs the driver's PETScML solver and
+measures at iterations 0..n through PETScML's own Hessian `Mat`, which any PETScML model
+provides (Navier–Stokes' PyTorch one is the follow-up); at iteration 0 its gradient-start
+records carry `ritz_diff_rel`, how far our JAX products' Ritz values are from PETScML's, and
+the run exits 1 if it exceeds `--max-diff` (1e-8). `vm_cp2_3.sh`
+holds CP2.3's queues; `test_curvature.py` checks Lanczos and the products against explicit
+matrices.
 
 TR-GN's radius has no getter in PETSc 3.25.6, so `tr-gn` runs with `-info <run dir>/petsc_info.log:snes`
 and keeps PETSc's trial log, `petsc_info.log.0`, in its run directory: every trial, accepted or

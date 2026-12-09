@@ -385,6 +385,7 @@ def parse_args(argv):
         metavar='KEY=VALUE',
         help="a PETSc option over pasc.py's (full-batch solvers)",
     )
+    p.set_defaults(save_epochs=[])  # burgers_fno.ref_run's option, not offered here
     args = p.parse_args(argv)
     if args.smoke == (args.solver is not None):
         p.error('give --solver or --smoke')

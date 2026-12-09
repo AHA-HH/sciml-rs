@@ -643,6 +643,197 @@ template:
   `common::create_run` / `finish_run` for the five training examples' shared tail (a
   library-side follow-up, not replication's).
 
+## 2026-12-09: CP1.2 The hybrid, Mac part
+- Done: Fig. 2 read from the paper (k ∈ {0, 1, 10, 20, 80}; five panels, best test metric per
+  curve to about ±15 %, in the plan). `burgers_fno.py`: `--save-epochs K ...` (REF writes its
+  parameters after epoch K to `ref-epoch<K>.npz`, every leaf by name, f64), `--start <file>`
+  (a full-batch solver starts from them; names and shapes checked; `model.start` and the
+  start's hash as `init_sha256`; run name tag `from-ref-epoch<K>`); `START` and `SAVE_EPOCHS`
+  in `vm_burgers_probe.sh`; the queue `vm_cp1_2.sh` (smoke, ref, a: TR-GN and L-BFGS, b:
+  LS-GN, c: LS-H). Plan `docs/replication/tasks/CP1.2.md`. CP1.2's role recorded: no start of
+  ours plateaus (CP1.1, CP1.3, CP2.1, CP2.2, CP2.5), so it is Fig. 2's replication and
+  CP2.3's input, not H7's test.
+- Tests: `test_saved_params_load_bit_for_bit`, `test_load_params_refuses_another_model`,
+  `test_start_and_save_epochs_names_and_refusals`, `test_ref_saves_the_epochs_asked`; the
+  existing tests unchanged. After merging CP2.5 (#239): `--fc2-scale` other than 1 refused
+  with `--start` (the start file is the parameters), a case in the refusals test.
+- Checks: ran pytest (34 passed; uv environment at the lock's pins, CPU;
+  `CARGO_TARGET_DIR=~/sciml-rs-target/cp1-2` for the `replication_plots` test), `ruff format
+  --check` (clean), `ruff check` (the same 18 findings as `main`), `bash -n`, a dry run of
+  every queue and of the probe's default command line on a fake interpreter. Mac smoke (no
+  PETSc on the Mac): one AdamW epoch at REF's settings in plain Optax on the Burgers data
+  (test metric 1.026 → 0.0617, CP1.1's REF 0.060), saved and loaded into a fresh draw: same
+  hash and test metric. Pending: the VM smoke and queues (the PETSc path runs only there).
+- Decisions: the author, 2026-12-09: the *Needs* clause "the hybrid needs a plateau to
+  avoid" dropped (CP1.2 runs as Fig. 2's replication and CP2.3's input, not H7's test); LS-H
+  added as queue c. Both as recommended.
+- Review: plan review PASS (advisories fixed: a missing `--start` file refused in
+  `parse_args`, the plan's `model.start` wording, the epoch numbering of `ref-epoch<K>` against
+  `metrics.csv` stated; the GPU per queue is in the PR's commands); code quality APPROVE with
+  findings (F1 `save_files` built once, F2 `--init` refused with `--start` and `model.init`
+  "from <file>", F3, F4 the smoke stops if REF fails: fixed; F5, F6 notes). Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-replication-cp1-2.md` (git-ignored).
+- Existing outputs: unchanged; without the new options the draw, run name, config and probe
+  command line are today's (the default draw's hash test, the fixture byte for byte, the
+  probe's dry run).
+- Follow-ups: the VM runs and `docs/replication/results/CP1.2.md` (this task).
+
+## 2026-12-09: CP1.2 on the VM, results
+- Done: the smoke, `ref` and queues a, b, c at the author's go (the orchestrator): REF 80
+  epochs saving `ref-epoch{1,10,20,80}.npz`, then TR-GN, LS-GN, L-BFGS and LS-H from each, 16
+  runs, all EXIT 0 at their caps, no unused PETSc option. Each hybrid's initial test metric
+  equals REF's row for its epoch exactly; REF's rerun repeats CP1.1's to 4.2e-9 over 80
+  epochs. `docs/replication/results/CP1.2.md`: `replication_plots`' table with the k = 0 runs
+  (CP1.1, the L-BFGS rerun, CP1.4); best test metric against Fig. 2: within a factor 2 at 15
+  of 20 (solver, k), the other 5 (TR-GN k = 80, LS-GN k = 10 and 80, LS-H k = 10 and 80)
+  better by more than 2, none worse; no plateau at k ≥ 1 (Fig. 2 neither); relative to k = 0,
+  k = 1 gives LS-GN 0.81 and LS-H 0.54 (Fig. 2: 0.90, 0.62), k = 80 gives TR-GN 0.85, LS-GN
+  1.20, L-BFGS 1.20, LS-H 0.57 (Fig. 2: 2.09, 3.75, 1.22, 1.75); epochs to 1e-3 and 1e-4 on
+  Fig. 2's axis.
+- Tests: none new (no code).
+- Checks: `replication_plots` (release, `CARGO_TARGET_DIR=~/sciml-rs-target/cp1-2`) over 21
+  runs; the ratios and epoch counts from `train_cfg.json` and `metrics.csv`; the report's
+  numbers checked against the run files by an independent agent.
+- Decisions: the author, 2026-12-09, as recommended: D3's verdict for the hybrid,
+  "accuracy reproduced at every (solver, k); plateau not applicable at k ≥ 1; the short warm start's gain reproduced (LS-GN, LS-H), the long one's loss not (k = 80 hurts only LS-GN, by 20 %)".
+- Existing outputs: not touched.
+- Follow-ups: CP2.3 takes this with CP2.1's and CP2.5's evidence (its line).
+
+## 2026-12-09: CP2.3 The saddle and precision (H5–H7), Mac part
+- Done: `tools/petscml/curvature.py`: k Lanczos steps with full reorthogonalisation (f64,
+  host) on the Gauss–Newton matrix G and the exact Hessian H of eq. 6's loss on the full
+  batch, from the gradient (CG's space) and a seeded random vector; every Ritz value, the
+  smallest, largest, smallest positive, the negative count and the start's Rayleigh
+  quotient, as JSON lines. File mode (no PETSc; `jax_products`, PETScML's `flax.py`
+  products in JAX) at `init:<seed>[:<init>[:<c>]]` or a `.npz` of #245's format; solver mode
+  (VM) runs the driver's TR-GN or LS-GN and measures at iterations 0..n through PETScML's own
+  Hessian `Mat` (`petscml_products`, any PETScML model, so Navier–Stokes' too), exiting 1 if
+  iteration 0's Ritz values differ from `jax_products`' by more than 1e-8. `vm_cp2_3.sh`
+  (smoke, a, b, ref). Plan `docs/replication/tasks/CP2.3.md`.
+- Tests: `test_curvature.py`, 11: Lanczos against `eigvalsh` (full space, interlacing, an
+  invariant subspace), both products against explicit `jacfwd`/`jax.hessian` matrices
+  (1e-12), G PSD and H's λ_min found (1e-8), the summary, the records, the ordering-free
+  check, points, the `.npz` round trip, the CLI.
+- Checks: pytest 45 passed (`test_burgers_fno.py`'s 34 unchanged, and the 11; uv
+  environment at the lock's pins, CPU; `CARGO_TARGET_DIR=~/sciml-rs-target/cp2-3`);
+  `ruff format --check` and `ruff check` clean on the new files (the folder's same 18
+  findings as `main`); `bash -n` and a dry run of every queue on a fake interpreter. **The
+  Mac check** (M2 Pro CPU, JAX f64, k = 100, seed 42; `runs/mac-cp2-3/` in the main
+  checkout; about 1 s a G product, 2.5 s an H product):
+
+  | Start | loss | test | ‖g‖ | G max | G min (grad) | gᵀGg/gᵀg | H max | H min | H negative / 100 | gᵀHg/gᵀg |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | `haiku` | 1.053 | 1.026 | 1.22 | 31.1 | 6.1e-7 | 1.12 | 31.1 | −5.03 | 49 | 2.44 |
+  | `he` | 9.226 | 2.974 | 169 | 3,541 | 2.5e-3 | 2,398 | 3,660 | −809 | 48 | 2,798 |
+
+  G: no negative Ritz value; its smallest positive from a random start 1e-6 at both (G is
+  singular). H: the same λ_min from both starts; about half the Ritz values negative, the
+  most negative 16 % (`haiku`) and 22 % (`he`) of the largest. Along the gradient G and H
+  agree to a factor 2 (`haiku`) and 1.2 (`he`). **CP1.2's REF checkpoints** (plan VM run 3,
+  run on the Mac at the orchestrator's word, 2026-12-09; `runs/vm-cp1-2/runs/
+  burgers_petscml_ref_seed42_1796817518/ref-epoch{1,10,20,80}.npz`, `runs/mac-cp2-3/
+  mac-ref-k100.jsonl`):
+
+  | Point | loss | test | ‖g‖ | G max | G min (grad) | gᵀGg/gᵀg | H max | H min | H negative / 100 | gᵀHg/gᵀg |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | `haiku` start | 1.053 | 1.026 | 1.22 | 31.1 | 6.1e-7 | 1.12 | 31.1 | −5.03 | 49 | 2.44 |
+  | REF epoch 1 | 4.63e-3 | 0.0597 | 0.162 | 36.1 | 7.5e-6 | 30.3 | 36.2 | −0.218 | 42 | 30.4 |
+  | REF epoch 10 | 1.85e-4 | 0.0126 | 0.0278 | 34.1 | 1.2e-5 | 25.4 | 34.1 | −0.041 | 34 | 25.4 |
+  | REF epoch 20 | 8.49e-5 | 0.0087 | 0.0160 | 33.4 | 1.2e-5 | 21.7 | 33.4 | −0.025 | 30 | 21.7 |
+  | REF epoch 80 | 4.90e-5 | 0.0070 | 0.0258 | 29.4 | 6.0e-6 | 17.7 | 29.4 | −0.035 | 34 | 17.8 |
+
+  One REF epoch changes the local picture: H's most negative Ritz value falls from 16 % of
+  the largest to 0.6 % (then 0.07–0.12 %), and along the gradient G and H agree to 0.2 %
+  (a factor 2 at the start), the gradient now in the stiff directions (Rayleigh 30 of 36)
+  rather than the flat ones (1.1 of 31). The spectra's extremes barely move. Pending: the VM
+  queues a and b (the solvers' own first steps; the PR).
+- Decisions: question 1 signed off 2026-12-09 by the author: "TR-GN in f32 is dropped from
+  CP2.3 (f64 is the paper's setting; no stall for precision to explain)"; in the roadmap line. The larger-projection runs (H7's other test) skipped, signed off 2026-12-09 by the author: the larger-projection runs skipped, CP2.5 already weakened H7 (roadmap line, plan). The author's go for the smoke and queues a and b, 2026-12-09.
+- Review: plan review PASS (the Mac check recorded here; advisories fixed: PETSc objects
+  freed, PETSc's dtype asserted, the PyTorch path called unverified, CUDA's padded vector
+  noted for the random start). Code quality APPROVE with findings, no blockers: F3
+  (`--max-diff`), F4 (`Point(label, load)`), F5 (small items) fixed; F1 (the PETScML start-up
+  copied from `main`) and F2 (`dm._petscml_f`, `args.set = []`) are the plan's follow-up after
+  #245. Report `docs/code-quality/thermo-nuclear-review-2026-12-09-replication-cp2-3.md`
+  (git-ignored).
+- Existing outputs: not touched (new files; `burgers_fno.py` unchanged, its tests pass).
+- Follow-ups: the VM queues and `docs/replication/results/CP2.3.md` (this task); the
+  post-#245 refactor (the plan's "Follow-ups"); the Navier–Stokes hook after #247 merges.
+
+## 2026-12-09: CP2.3 on the VM, results
+- Done: the smoke and queues a (TR-GN) and b (LS-GN) at the author's go, by the orchestrator
+  (A100, GPU 0, `0f3ba6d`, done 16:11): iterations 0–8 from `init:42` and `init:42:he`,
+  k = 100; all `ALL DONE (status 0)`, no unused PETSc option; data in the main checkout's
+  `runs/vm-cp2-3/`. `docs/replication/results/CP2.3.md`: the per-step tables, the REF
+  checkpoints, and the verdicts. PETScML's products equal ours (`ritz_diff_rel` 2.6e-16 to
+  5.9e-16 at iteration 0; the GPU's iteration-0 values equal the Mac's). The measurement does
+  not perturb the solvers (losses equal CP2.1's to 1e-9 or better through the plateau, then
+  the reruns' known drift). H5 supported as the mechanism of our 1–3-step plateau: near the
+  `haiku` start the gradient lies in G's flat directions ((gᵀGg/gᵀg) / λ_max 3.6 %, 15 % after
+  TR-GN's first step) and G misjudges the curvature along it (H/G 2.18, then 0.25); both end
+  within the plateau (TR-GN step 2: 79 %, H/G 0.88; LS-GN step 1: 39 %, 0.90); `he` starts at
+  68 % with H/G 1.17 and a 1-step plateau; one REF epoch gives 84 % and 1.00 (CP1.2's hybrid
+  has no plateau). Negative curvature (16 % `haiku`, 22 % `he`) and small Ritz values (6e-7 in
+  g's space at `haiku`, 5e-6 to 3e-5 after) are everywhere and do not mark the plateau. H6:
+  the start sets the short plateau through H5; seeds do not (CP2.1); f32 dropped. H7 not
+  supported on Burgers (with CP2.1 and CP2.5; G at the start no nearer singular than at REF's
+  checkpoints). The `.npz` points now read through `bf.load_params` (#245 merged).
+- Tests: `test_curvature.py` 10 (the `.npz` round trip is `bf.load_params`' own test now).
+- Checks: pytest 48 passed (`test_burgers_fno.py` 38 at `main`, `test_curvature.py` 10); ruff: the folder's 18 findings, none new; the per-step numbers from the JSON lines; the trajectories
+  against `runs/vm-cp2-1/`'s `steps.csv`.
+- Decisions: the larger-projection runs skipped, signed off 2026-12-09 by the author (CP2.5
+  already weakened H7). Navier–Stokes' curvature moved to CP4.2's line (with F1–F2), signed off 2026-12-09 by the author: CP2.3's Done-when is met on Burgers; Navier–Stokes' curvature (and F1–F2, the shared PETScML start-up) moved to CP4.2's roadmap line.
+- Existing outputs: not touched.
+- Follow-ups: CP4.2's line (Navier–Stokes' curvature, F1–F2).
+
+## 2026-12-09: CP2.7 TR with the exact Hessian (TR-H), Mac part
+- Done: the task added to P2 at the author's request (the only solver in Fig. 1 not yet
+  run; the paper says the exact-Hessian variants of TR and LS stall longest).
+  `burgers_fno.py --solver tr-h`: `SECOND_ORDER['tr-h'] = ('tr', EXACT_PRODUCT)`, pasc.py's
+  `tr` with FlaxModel's exact product as PETScML's demos run `tr`; `uses_trial_log` opens
+  CP2.2's trial log for both trust regions, so TR-H's `steps.csv` has δ and ρ. Fig. 1 read
+  from the PDF's vector paths: TR's legend 5.3e-5 (curve minimum 5.2e-5), the curve ends at
+  599 epochs (about 1.9e5 oracle calls), D5's plateau about 6 epochs (4 → 10); cap 650
+  steps. Plan `docs/replication/tasks/CP2.7.md`.
+- Tests: `test_tr_h_is_tr_gn_with_the_exact_product` (the CLI value, the whole
+  `SECOND_ORDER` table, the trial log for `tr-gn` and `tr-h` only).
+- Checks: pytest 35 passed (uv environment at the lock's pins, CPU); `ruff format --check`
+  clean, `ruff check` the same 18 findings as `main`; `bash -n`. The first PETSc run on the
+  Mac: PETSc 3.25.6 and petsc4py built from PyPI's sources (host, MPICH), a 3-step CPU smoke
+  of `tr-h` and `tr-gn` at seed 42, both EXIT 0, TR-H with `gauss_newton: false`, the trial
+  log read on every step (one rejected trial), loss 1.053 → 0.310. Pending: the VM smoke
+  and the two 650-step runs (`haiku`, `he`), after CP4.1's probe at the author's go.
+- Decisions: D3 for TR-H, signed off 2026-12-09 (the author, through the orchestrator):
+  "D3's measures apply to TR-H as to LS-H (factor-2 band around 5.3e-5, the plateau reported
+  separately); D3's 2026-12-04 line 'TR with the exact Hessian is not added' recorded as
+  superseded."
+- Review: plan review PASS; code quality APPROVE with findings (F1, F3, F4 fixed: the
+  sentinel lookup, the trust-region wording; F2, an assert tying `uses_trial_log` to
+  `build_second_order`'s `key == 'tr'`, left: the test pins the pair). Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-replication-cp2-7.md` (git-ignored).
+- Existing outputs: none changed (the old table entries byte for byte, by the test; TR-GN's
+  smoke beside TR-H's).
+- Follow-ups: the VM runs and `docs/replication/results/CP2.7.md` (this task).
+
+## 2026-12-09: CP2.7 on the VM, results
+- Done: the smoke and two 650-step TR-H runs at seed 42 on the VM (A100, f64; by the
+  orchestrator at the author's go, from `ea5cd5b`), both EXIT 0, no unused options, about
+  1,940 s and 2.2 GB each. `docs/replication/results/CP2.7.md` and `CP2.7-table.md`
+  (`replication_plots` beside CP1.1's and CP1.3's TR-GN and CP1.4's LS-H). Haiku start: best
+  test 4.09e-5 against Fig. 1's 5.3e-5 (0.77, inside D3's band from epoch 181), loss 5.1e-12,
+  plateau 4 steps (Fig. 1 about 6). He start: best 2.60e-4 (4.9×, outside the band), loss
+  3.3e-11: it fits the training set as TR-GN-he does but generalises 2.6× worse; plateau 1.
+  No exact-Hessian stall from either start; negative curvature ends CG once in 1,300 steps.
+  Oracle calls at epoch 599 within 10% of Fig. 1's 1.9e5; 2× TR-GN's per epoch late on.
+- Checks: `replication_plots` (`CARGO_TARGET_DIR=~/sciml-rs-target/cp2-7`); the report's
+  numbers checked against the run files by an independent agent. After merging `origin/main`
+  (CP1.2's `tools/petscml/` changes): pytest and ruff on `tools/petscml/` (the PR lists them).
+- Decisions: D3's verdict for TR-H, signed off 2026-12-09 (the author, through the
+  orchestrator): "Haiku start, accuracy reproduced (4.09e-5, 0.77x of 5.3e-5), plateau not reproduced from our initialisation (4 steps against about 6, no long stall); He start, accuracy not reproduced (2.60e-4, 4.9x; a generalisation miss, the training loss as TR-GN-he's), plateau 1 step".
+- Existing outputs: not touched.
+- Follow-ups: none. The He start's generalisation gap is recorded, not pursued (as CP1.3's
+  for TR-GN-he).
+
 ## 2026-12-09: CP4.1 Navier–Stokes data and their driver, Mac part
 - Done: started on the author's decisions of 2026-12-09 (recorded in the roadmap and the plan):
   *Needs: P2's gate* waived (Navier–Stokes now the main test of the stall; CP2.3 and P2's gate
@@ -682,3 +873,22 @@ template:
 - Existing outputs: not touched (no crate file; Burgers' tests and default-draw hash pass).
 - Follow-ups: the VM probe (this task); F2, the shared PETScML run harness without JAX
   imports (CP4.2's roadmap line, before its runs); the catalogue's N5000 file name (a note).
+
+## 2026-12-09: CP4.1 on the VM, results
+- Done: the probe (ca6bd40/b781dc6, GPU 1): REF one epoch, 0.36 s a step, test 0.2296; L-BFGS
+  5 steps at chunk 50, 37.7 s a step, 7.2 s an oracle call, 0.5661 → 0.5620; TR-GN and LS-GN
+  out of memory at chunk 50 (one chunk's double backward, 1.6 GiB a sample), rerun at chunk 20:
+  TR-GN 0.5656, 0.5651, 0.5627, 0.5362, 0.5180 (δ 0.2, 0.4, 0.8, 1.6, 0.8; ρ 0.96, 1.01, 1.87,
+  1.71, 1.33), LS-GN 0.5661, 0.5627, 0.5615, 0.5602, 0.5334 (α 1, 0.5, 1, 0.25, 1), CG 1–4
+  iterations a step, 32 GiB torch and about 70 GB by `nvidia-smi`, 815–5,696 s a step. TR-GN's
+  step 5 (5,696 s): a trial at δ 3.2 rejected (ρ −35.5) and solved again at 0.8 (`petsc_info`),
+  so twice the calls (27), and from step 4 on its calls took 192–211 s against about 80 s
+  (cause not settled from the files; CP4.2's overnight TR-GN shows whether it was contention).
+  REF's 50 epochs (CP4.2's run): 44 s an epoch, best 0.0284 at epoch 50.
+- Full-run cost (C2): REF 500 epochs 6.1 h; TR-GN 150 steps 52 h without CG's growth, 210–260 h
+  with Burgers' 4–5×; LS-GN 200 steps 57 h, 230–280 h; L-BFGS 5,000 steps 42–53 h. D5's 24 h
+  cap binds for all but REF; at the probe's rate 24 h reaches Fig. 3's stall and its fall below
+  0.02, not the best values (table in the plan).
+- Checks: see the PR (pytest, ruff, the merge of `origin/main`).
+- Follow-ups: CP4.2's plan decides the caps against D5's 24 h (its roadmap line); the oracle
+  call's 2.4× slowdown checked on CP4.2's overnight TR-GN.
