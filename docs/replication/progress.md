@@ -668,9 +668,11 @@ template:
   the probe, the CPU smoke on 20 / 10 samples (test metric 0.5824 → 0.5810 in 5 AdamW steps).
   Pending: the VM probe (5 steps of each solver, s/step, memory, CG per step, the projection),
   at the author's go after CP1.2's queues.
-- Decisions: the waiver and D6's deferral (the author, 2026-12-09). Questions for sign-off: 1
-  the unused batch norms removed; 2 no conversion (the N1200 file is the split); 3 the DLPack
-  shim.
+- Decisions: the waiver and D6's deferral (the author, 2026-12-09). Signed off 2026-12-09 (the
+  author, through the orchestrator), all as recommended: "Q1 remove the four unused BatchNorm3d
+  before PETScML sees the model (6,558,377 trained, as CP4.3); Q2 no conversion, the N1200 file
+  with its hash and the equality to N5000's split recorded; Q3 the driver's protocol_dlpack
+  shim, PETScML's code not edited." CP4.2's roadmap note on 160 null directions superseded.
 - Review: plan review FAIL on one blocker (REF's legacy DLPack calls under jax 0.12.1), fixed
   by `protocol_dlpack` and its test; advisories fixed (the probe's `--set` to REF, device
   memory by `nvidia-smi`, the VM file, `--n-test 0`). Code quality APPROVE with findings: F1

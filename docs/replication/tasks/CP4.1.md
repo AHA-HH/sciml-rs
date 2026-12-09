@@ -282,6 +282,9 @@ The VM probe (above), at the author's go after CP1.2's queues.
    PETScML's `optax` module's `jdl` and `tdl` names (no edit to their code), recorded in
    `train_cfg.json`'s `model.changes`. Alternatives: pin an older JAX for the torch case (a
    second environment; jax 0.12.1 is D2's lock); patch PETScML's `optax.py` in the clone.
+
+**Signed off 2026-12-09 (the author, through the orchestrator):** "Q1 remove the four unused BatchNorm3d before PETScML sees the model (6,558,377 trained, as CP4.3); Q2 no conversion, the N1200 file with its hash and the equality to N5000's split recorded; Q3 the driver's protocol_dlpack shim, PETScML's code not edited."
+
 - Found in review, not this task's: the catalogue's `NavierStokesFiles::V1E3_N5000` names
   `NavierStokes_V1e-3_N5000_T50.mat` (CP4.3), while the author's file is
   `ns_V1e-3_N5000_T50.mat`. Nothing reads it now (the N1200 file is the data); a note for the

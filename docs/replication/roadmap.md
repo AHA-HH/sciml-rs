@@ -431,15 +431,19 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   stall, since its model is Li et al.'s published fourier_3d.py through PETScML's PyTorch
   backend (PyTorch's default initialisation, no reconstruction); CP2.3 and P2's gate continue
   in parallel"). Started 2026-12-09: `docs/replication/tasks/CP4.1.md` (the Mac part; the
-  VM probe pending).
+  VM probe pending). Signed off 2026-12-09 (the author): the four unused `BatchNorm3d` removed
+  before PETScML sees the model (6,558,377 trained, as CP4.3); no conversion, the N1200 file
+  (MAT v5, sha256 `8a2d4f1e…1fa51`) equal to the N5000 file's (MAT v7.3, `78b8d9e8…ee78`)
+  first 1,000 and last 200 samples bit for bit, `fourier_3d.py`'s split; REF's DLPack calls
+  in the protocol form by the driver's `protocol_dlpack`, PETScML's code not edited.
   *Machines:* the VM.
 - [ ] **CP4.2 Navier–Stokes in their code.** The four solvers at the published setting, to
   the end of their curves in Fig. 3 (REF about 500 epochs, TR-GN about 150, LS-GN about 200,
   L-BFGS about 5 × 10³) or 24 h, and P2's ablations that mattered. *Done when:*
   `docs/replication/results/CP4.2.md` with D3's verdicts and the plateau statistic.
-  `fourier_3d.py`'s four unused `BatchNorm3d(20)` (160 parameters, zero gradient) stay in
-  PETScML's model, so their Gauss–Newton matrix has 160 null directions there (damping or
-  the trust region handles them; a note for CP4.2's plan, from CP4.3's sign-off).
+  `fourier_3d.py`'s four unused `BatchNorm3d(20)` are removed before PETScML sees the model
+  (CP4.1's sign-off, 2026-12-09: `TorchModel` cannot handle a parameter without a gradient),
+  so no null directions from them (CP4.3's note on 160 null directions superseded).
   First (CP4.1's code review, F2): the PETScML run harness both drivers share (start, the
   monitor, train, finish; `_versions`) moved from `burgers_fno.py` into a module without
   JAX imports, so `navier_stokes_fno.py` stops importing the Flax driver; Burgers' outputs
