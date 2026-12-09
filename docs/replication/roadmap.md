@@ -42,11 +42,12 @@ shorter than Fig. 1's (from `haiku` in its order); the `haiku` start sits at ‖
 part not supported; GPU reruns not bit for bit; D6 deferred). CP2.2 done 2026-12-08 (TR-GN's δ from PETSc's `-info` trial log, CG values per
 accepted trial; 11 one-factor ablations, plateau 2–6 steps in every one: H1–H3 ruled
 out from CP1.1's start). CP2.6 added and done 2026-12-08 (`runs/` tidied, the pass rule
-beside the step; no output change). CP4.3 done 2026-12-08 (CP4.1 waived for the Rust code: the
+beside the step; no output change). CP2.5 done 2026-12-08 (`--fc2-scale`; 16 runs at c =
+1e-1 to 1e-4: plateau 1–4 steps, no stall at any c, the first step rebuilds `fc2`; H7
+weakened). CP4.3 done 2026-12-08 (CP4.1 waived for the Rust code: the
 Navier–Stokes loader, `fourier_3d.py` as `FNO<5>`, 6,558,377 parameters, its four unused
 batch norms signed off; `train_navier_stokes`, a 5-epoch smoke on Flex, Metal's watchdog
-killed it; the N5000 file's MAT format left to CP4.1). Next: CP2.5's Mac part, then
-CP1.2.
+killed it; the N5000 file's MAT format left to CP4.1). Next: CP1.2.
 
 ## How to read this file
 
@@ -356,7 +357,7 @@ only P3 can answer, listed (or none, and P3 closes empty).
     the original line's "runs of our G0 … where CO1.3's runs stop sooner" corrected by it). *Done when:* the comparison table (plateau, best test metric, steps, time,
     memory, both code bases) and H4's verdict, in `docs/replication/results/CP2.4.md`.
     *Needs:* CP2.4a, CP1.1, CP1.3. *Machines:* the Mac.
-- [ ] **CP2.5 The zero-output start (H7; added 2026-12-08, the author, D11).** H7 made to
+- [x] **CP2.5 The zero-output start (H7; added 2026-12-08, the author, D11).** H7 made to
   happen on purpose: TR-GN, LS-GN and L-BFGS at the published setting from starts with the
   output near zero, the last dense layer's (`fc2`'s) initial weights and bias scaled by
   c ∈ {1e-1, 1e-2, 1e-3, 1e-4}, every other layer as `haiku` (c = 0 exactly is excluded: it
@@ -368,7 +369,12 @@ only P3 can answer, listed (or none, and P3 closes empty).
   sits at, and the per-step norms through it, in `docs/replication/results/CP2.5.md`, with
   H7's evidence for CP2.3: a plateau at a test metric near 1 that REF passes and the
   second-order solvers do not supports H7; none at any c weakens it. *Needs:* CP2.1 (the
-  columns). *Machines:* the Mac (the flag, its tests), the VM (the runs).
+  columns). *Machines:* the Mac (the flag, its tests), the VM (the runs). Done 2026-12-08:
+  `docs/replication/results/CP2.5.md` (plan `docs/replication/tasks/CP2.5.md`). Plateau 1–4
+  steps at every c down to 1e-4 (TR-GN 3–4, LS-GN 1–3, L-BFGS 3–4, REF 1 epoch): H7
+  weakened. The first step goes almost wholly into `fc2`, whose own Jacobian (the features)
+  does not shrink with c; TR-GN's extra step at c ≤ 1e-2 is its δ₀ = 0.2 Cauchy step. The
+  seeds step not taken (no stall to test; reasons in the results).
 - [x] **CP2.6 Tidy `runs/` (the recorded follow-ups; added 2026-12-08, the author).** Done
   2026-12-08: `docs/replication/tasks/CP2.6.md`. `ObjectiveEvaluations` and `StepPasses`
   beside the step, `gn_steps::read_rows`, const-generic `read_columns`, `bad_row` and
