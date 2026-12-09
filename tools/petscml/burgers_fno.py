@@ -333,7 +333,7 @@ class OracleCounter:
         return raw
 
 
-# --- TR-GN's trials (CP2.2) ---------------------------------------------------------------------
+# --- The trust regions' trials (CP2.2) ---------------------------------------------------------
 
 # PETSc 3.25.6 keeps newtontr's radius private (no getter in C or petsc4py), but prints it:
 # every trial of SNESSolve_NEWTONTR, accepted or rejected, ends with this message (tr.c line
@@ -367,7 +367,7 @@ def tr_trials(lines):
 
 
 def tr_step(trials, solves, cg):
-    """A TR-GN step's row values from its trials (the last accepted, the others rejected) and
+    """A trust-region step's row values from its trials (the last accepted, the others rejected) and
     the KSP solves counted in it: δ and ρ of the accepted trial, the rejected trials as
     `backtracks`, and `cg`, the KSP's values after the step, which are the accepted trial's
     when it solved (its solve is the step's last); at the Cauchy point no CG values."""
@@ -383,7 +383,7 @@ def tr_step(trials, solves, cg):
 
 
 class TrialLog:
-    """TR-GN's trial log, `petsc_info.log.0` in the run directory (PETSc's `-info`, SNES
+    """A trust region's trial log, `petsc_info.log.0` in the run directory (PETSc's `-info`, SNES
     messages only, opened at PetscInitialize), and the KSP solves counted beside it: each
     step's `tr_step` values."""
 
@@ -588,7 +588,7 @@ SOLVERS = ('ref', *SECOND_ORDER)
 
 def uses_trial_log(solver):
     """Whether `solver` is a trust region (TR-GN, TR-H): its δ and ρ come from `TrialLog`."""
-    return SECOND_ORDER.get(solver, ('',))[0] == 'tr'
+    return solver in SECOND_ORDER and SECOND_ORDER[solver][0] == 'tr'
 
 
 def parse_args(argv):
@@ -807,7 +807,7 @@ def main(argv=None):
 
     rc.seed = args.seed
     rc.petsc_args = [sys.argv[0], '-use_gpu_aware_mpi', '0', '-options_left']
-    # made now: TR-GN's trial log opens in it when PETSc starts
+    # made now: a trust region's trial log opens in it when PETSc starts
     run_dir = args.runs / run_name(args, int(time.time()))
     run_dir.mkdir(parents=True)
     trial_log = TrialLog(run_dir) if uses_trial_log(args.solver) else None
