@@ -4,8 +4,9 @@
 
 use burn::prelude::*;
 use sciml_rs::neural_operators::optim::galore::{
-    ComplexTensor, GaLoreMatrix, GaLoreRank, GaLoreTensor, TensorGaLoreConfig,
+    GaLoreMatrix, GaLoreRank, GaLoreTensor, TensorGaLoreConfig,
 };
+use sciml_rs::neural_operators::utils::complex::ComplexTensor;
 
 use crate::parity_common::{Fixture, Take, assert_parity, take};
 

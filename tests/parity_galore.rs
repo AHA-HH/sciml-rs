@@ -9,7 +9,7 @@ mod parity_galore_common;
 use burn::prelude::*;
 use parity_common::{Fixture, Take, rel_max_error, take};
 use parity_galore_common::{config, run, run_up_to_phase};
-use sciml_rs::neural_operators::optim::galore::{ComplexTensor, tucker_factors};
+use sciml_rs::neural_operators::{optim::galore::tucker_factors, utils::complex::ComplexTensor};
 
 #[test]
 fn matrix_f32_matches_2_0_0() {

@@ -46,6 +46,7 @@
 //! [`soap`](super::soap); the complex ones are `complex_svd`'s (host, f64). Nothing here imports from `models/` or `training/`; the wiring
 //! into an optimiser is a later task (`docs/operators/tasks/CM3.6a.md`, "Wiring later").
 
+use crate::neural_operators::utils::complex::ComplexTensor;
 use burn::{config::Config, prelude::*};
 
 use super::SVD_SWEEPS;
@@ -110,8 +111,6 @@ impl GaLoreRank {
     }
 }
 
-pub use crate::neural_operators::utils::complex::ComplexTensor;
-
 mod sealed {
     pub trait Sealed {}
     impl<const D: usize> Sealed for burn::prelude::Tensor<D> {}
@@ -162,7 +161,7 @@ impl GaLoreMatrix for ComplexTensor<2> {
     }
 
     fn shape(&self) -> [usize; 2] {
-        self.re.dims()
+        self.dims()
     }
 }
 
