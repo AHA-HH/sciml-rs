@@ -61,7 +61,11 @@ the proposal's O2 corrections applied; CO2.4 (the flaky strong-Wolfe test) and C
 second-order arms tidy) added; CO4.1 to set D5's literals explicitly. O3 gate closed
 2026-12-09 (`docs/optimisers/gates/O3.md`): met; the proposal's O3 corrections applied;
 CO3.4 (the SOAP tidy) added; CO4.1's line records what #202 must take in from the four
-gates. O0–O3 closed: next for O4, CO2.4, then CO4.1 when the VM is free.
+gates. O0–O3 closed: next for O4, CO2.4, then CO4.1 when the VM is free. CO2.4 done
+2026-12-09: the strong-Wolfe test deterministic (shared weights at scale 1, no seed); its
+acceptance amended by the author (two pre-existing library flakes left to the library
+objective). Next for O4, CO4.1 when the VM is free; in `training/`, CO2.5 (with the `optim/`
+copies of the helper, item 7).
 
 ## How to read this file
 
@@ -320,7 +324,7 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   `models::fno::tests::grid::grid_controls_1d` (seen failing once) seeds the same RNG before
   a lazy init and checks the init's effect, so it likely shares the cause; it is the FNO's,
   left to the library objective.
-- [ ] **CO2.4 A deterministic strong-Wolfe test.** From the O2 gate (Q3, the author,
+- [x] **CO2.4 A deterministic strong-Wolfe test.** (`docs/optimisers/tasks/CO2.4.md`) From the O2 gate (Q3, the author,
   2026-12-09; review `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O2-gate.md`,
   F1, git-ignored). `training::lbfgs::tests::strong_wolfe_converges_on_a_small_problem`
   (CO2.1) failed once under parallel load (2026-12-04; passed here by replication's P0 gate,
@@ -330,7 +334,16 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   `tests/gauss_newton_common/`, merged where the test binaries allow), no `device.seed`, no
   assertion weakened. Confirm the cause first if it reproduces (forced inits, as CO2.3).
   First among the `training/` tidies. *Done when:* the cause stated; 50 consecutive full
-  `cargo test` runs pass. *Needs:* `training/` free. *Machines:* the Mac.
+  `cargo test` runs pass. *Needs:* `training/` free. *Machines:* the Mac. Acceptance amended,
+  signed off 2026-12-09 by the author: "the strong-Wolfe and L-BFGS tests pass in all 50 full
+  runs; the other failures (`mixed_losses_track_f32`, `step_changes_layer_0_only`) are
+  pre-existing", citing `main`'s CI runs 48341992158 and 47378672713; a separate library task
+  makes those two deterministic. Done 2026-12-09: the cause not reproduced (200 forced inits
+  pass); the test fails when five steps reach the tiny model's f32 floor, where no step lowers
+  Φ, so it now starts from the shared deterministic weights at scale 1 (from CO2.3's 0.3 it
+  reaches the floor every time), no `device.seed`. One in-crate helper,
+  `training/fixtures::deterministic_weights`. 50 full runs: the five L-BFGS tests passed in
+  all 50; 44 runs clean, 6 failed only the two library tests.
 - [ ] **CO2.5 The second-order arms tidy.** From the same review (Q4 (a)). (1) B1: one enum
   for the second-order arm in `TrainingComponents` and the checkpoint (e.g.
   `SecondOrder::{GaussNewton, Lbfgs}`), in place of two `Option`s in three places; the
@@ -339,7 +352,11 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   in `training/step.rs`. (4) F2: the pass counting named for both arms, its rule documented
   once. (5) F3: the two resume tests sharing one driver. (6) F5: D4's full-batch assert in
   `build_components`, before any run file; `train_components`' and `training_loop`'s docs
-  name L-BFGS rows; `Literals::lbfgs` a named struct. Outside O2's gate. *Done when:* the six
+  name L-BFGS rows; `Literals::lbfgs` a named struct. (7) From CO2.4's review (2.1): the
+  deterministic-weights helper's two `optim/` copies (`gauss_newton/step/tests.rs::deterministic`,
+  the inline weights in `gauss_newton/products.rs`'s tests) and `training/fixtures`'
+  `deterministic_weights` as one `#[cfg(test)]` helper beside `params` / `with_params`, its
+  0.3 named. Outside O2's gate. *Done when:* the seven
   items; constraint 1 shown (`tests/fno_bit_identity.rs`'s four dumps equal, `lbfgs_epoch`
   included). *Needs:* CO2.4; no other `training/` task open beside it. *Machines:* the Mac.
 
