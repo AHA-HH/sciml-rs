@@ -24,8 +24,9 @@ share its helper) independent of Flex's process-wide RNG, after finding why it f
   (`random_input`, `with_unit_lift_bias`, `rel_err`, `TOL`).
 - burn-flex 0.23.0-pre.2 `backend.rs`: `seed` replaces one `static SEED: Mutex<Option<FlexRng>>`;
   burn-core `module/param/base.rs`: parameters are initialised lazily, at the first `val()`.
-- #259 (CM1.9c, open): `training::fixtures::deterministic_weights`, the same fix for two
-  trainer tests (`0.3 sin(0.37 i + 0.2)`, optimisers CO2.3's wave).
+- `training::fixtures::deterministic_weights` (on `main` since #260, optimisers CO2.4:
+  `scale · sin(0.37 i + 0.2)`); #259 (CM1.9c, open) uses the same formula for two trainer
+  tests.
 
 ## Root cause (measured 2026-12-09, Flex, M2 Pro, debug)
 
@@ -49,15 +50,16 @@ from the tail (3).
 ## Changes
 
 `models/fno/tests/grid.rs` only: `check_grid_controls` builds the model with
-`0.3 sin(0.37 i + 0.2)` weights (through `optim::gauss_newton::{params, with_params}`, the
-formula of #259's `deterministic_weights`, inlined so as not to depend on #259) and the
-input `sin(1.3 i + 0.5)` (another frequency, so not a copy of the weights); no
-`device.seed`. `with_unit_lift_bias` still applies. No assertion or bound changes. The
-`SymmetricUniform` spectral init is dropped from this helper, as the fixed weights replace
-it.
+`training::fixtures::deterministic_weights(…, 0.3, …)` (on `main` since #260, which merged
+while this task started; the instruction not to depend on #259/#260 was about unmerged
+code, so `main`'s helper is used rather than a copy) and the input `sin(1.3 i + 0.5)`
+(another frequency, so not a copy of the weights); no `device.seed`. `with_unit_lift_bias`
+still applies. No assertion or bound changes. The `SymmetricUniform` spectral init is
+dropped from this helper, as the fixed weights replace it.
 
-Relation to #259: once both merge, the inlined weights can call
-`training::fixtures::deterministic_weights` (a line for CM1.9b's tidy).
+Relation to #259: independent. #259 touches `training/` and the operators docs, not
+`models/fno/tests/`; both use the same fixed-weights formula. #259 also adds a CM1.9d line
+to the roadmap (with *Needs:* CM1.9c); whichever merges second drops its copy of the line.
 
 ## Tests that prove it
 
