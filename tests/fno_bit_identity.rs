@@ -1,12 +1,12 @@
 //! Constraint 1 of the library objective (CM0.3): the FNO's outputs, bit for bit.
 //!
 //! Each case writes its results as raw bytes to `target/bit-identity/<case>.bin`. The
-//! file uses only names on `main` since optimisers CO2.1 (the generic stack of CM0.3, the
-//! L-BFGS arm), so `/verify` runs this same file on a `main` worktree and on the branch
+//! file uses only names already on `main`, so `/verify` runs this same file on a `main`
+//! worktree and on the branch
 //! and `cmp`s the dumps: the trusted path is `main`'s code. Here the test only checks that
 //! every case runs and is deterministic within the process (flex's bits need not agree
 //! across machines, so no golden values).
-//! Ignored by default (about 4 minutes in a debug build): run it with
+//! Ignored by default (slow in a debug build; 0.5 to 2 minutes in release on the M2 Pro): run it with
 //! `cargo test --release --test fno_bit_identity -- --ignored`.
 //! Files are compared by what they hold, not their bytes: Burnpack records each
 //! parameter's random `ParamId`, so even `main` never writes the same bytes twice. Wall
@@ -96,12 +96,10 @@ fn dump(case: &str, parts: Vec<Vec<u8>>) -> Vec<u8> {
 
 /// A fixed Phase 5 FNO forward: seeded weights, deterministic input `[4, 64, 64, 1]`.
 fn fixed_forward() -> Vec<u8> {
-    let device = Device::default();
-    device.seed(42);
-    let model: FNO<4> = phase5_model().init::<4>(&device);
-    let x: Vec<f32> = (0..4 * 64 * 64).map(|i| (i as f32 * 0.013).sin()).collect();
-    let x = Tensor::<4>::from_data(TensorData::new(x, [4, 64, 64, 1]), &device);
-    dump("forward", vec![tensor_bytes(model.forward(x))])
+    dump(
+        "forward",
+        vec![forward_bytes(&phase5_model(), [4, 64, 64, 1])],
+    )
 }
 
 /// `config`'s `FNO<R>` (seed 42) on a deterministic input of `shape`, channels last.
@@ -132,11 +130,7 @@ fn neuralop_forward() -> Vec<u8> {
     )
 }
 
-/// M1's other FNO options, one forward each (library CM1.9a): 1D with group norm,
-/// pre-activation, the soft-gating FNO skip, a linear channel-MLP skip, no lifting MLP,
-/// no grid, SiLU, the tanh stabiliser and domain padding; 2D separable under `max_modes`
-/// with instance norm and half-precision blocks; 2D with the identity
-/// FNO skip, per-layer resolution scaling and mixed precision; 3D at 2.0.0's defaults.
+/// M1's other FNO options over 2.0.0's defaults, one forward per config (library CM1.9a).
 fn sweep_forward() -> Vec<u8> {
     let small = |modes: Vec<usize>| {
         FNOConfig::new(modes, 2, 1)
@@ -144,6 +138,7 @@ fn sweep_forward() -> Vec<u8> {
             .with_n_layers(2)
             .with_neuralop_defaults()
     };
+    // 1D: the block options, the lifting and grid off, the stabiliser, domain padding.
     let one_d = small(vec![10])
         .with_norm(Some(NormKind::Group))
         .with_preactivation(Some(true))
@@ -158,11 +153,13 @@ fn sweep_forward() -> Vec<u8> {
         .with_activation(Some(Activation::Silu))
         .with_tanh_stabilizer(Some(true))
         .with_domain_padding(Some(vec![0.25]));
+    // 2D: separable weights under max_modes, instance norm, half-precision blocks.
     let separable = small(vec![6, 4])
         .with_separable(Some(true))
         .with_max_modes(Some(vec![8, 5]))
         .with_norm(Some(NormKind::Instance))
         .with_fno_block_precision(Some(BlockPrecision::Half));
+    // 2D: per-layer resolution scaling, mixed-precision blocks.
     let scaled = small(vec![4, 4])
         .with_fno_skip(Some(SkipKind::Identity))
         .with_resolution_scaling_factor(Some(vec![vec![1.5, 1.5], vec![1.0, 0.5]]))
@@ -173,6 +170,7 @@ fn sweep_forward() -> Vec<u8> {
             forward_bytes(&one_d, [2, 40, 2]),
             forward_bytes(&separable, [2, 16, 12, 2]),
             forward_bytes(&scaled, [2, 16, 16, 2]),
+            // 3D at 2.0.0's defaults.
             forward_bytes(&small(vec![4, 4, 3]), [2, 8, 8, 6, 2]),
         ],
     )

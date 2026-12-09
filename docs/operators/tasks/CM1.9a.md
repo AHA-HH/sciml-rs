@@ -52,13 +52,19 @@ None.
 
 ## Constraints and risks
 Test only: no output can change. The file uses only names on `main`, so `/verify` keeps
-running it on a `main` worktree. The release run takes about 30 s (was about 25 s).
+running it on a `main` worktree. The release run takes 28 s alone, 122 s beside another build (was about 25 s).
 
 ## Results (2026-12-09, Flex on the M2 Pro)
 `cargo test --release --test fno_bit_identity -- --ignored`: 1 passed (27.9 s). Dumps:
 `neuralop_forward` 64 kB, `sweep_forward` 7.2 kB (1,808 values: 80 + 384 + 576 + 768),
 `neuralop_epoch` 14.3 MB. On `main` (`daae7e2`, detached worktree,
 `~/sciml-rs-target/cm2-1-main`) the same file: all seven dumps `cmp`-equal.
+
+## Reviews
+Code quality: APPROVE with findings, A−. Fixed: 1 (`fixed_forward` through `forward_bytes`),
+2 (the module doc: names already on `main`), 3 (the stale debug timing dropped), 4 (the
+sweep's options as one comment per config, not a list repeated in prose). Left: 5, the
+`/verify` skill's description of the guard (a later docs change).
 
 ## Pending runs
 None.
