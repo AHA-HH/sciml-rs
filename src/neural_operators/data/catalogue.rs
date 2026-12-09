@@ -145,32 +145,137 @@ pub fn stage(n: usize) -> Result<PoissonSet, NoStage> {
 pub const GENERATED_LAPLACE_3D: [Laplace3dSet; 2] =
     [Laplace3dSet { n: 33, k: 16 }, Laplace3dSet { n: 65, k: 32 }];
 
-/// The error of [`set_3d`]: no 3D set has this n.
+/// The problem of a 3D set (3D CL5.1d): `train_poisson3d`'s `PROBLEM`, `poisson` or
+/// `laplace`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Problem3d {
+    /// −Δu = f, u = 0 on ∂Ω: the sets of [`GENERATED_3D`].
+    Poisson,
+    /// Δu = 0, u = g on ∂Ω: the sets of [`GENERATED_LAPLACE_3D`].
+    Laplace,
+}
+
+impl Problem3d {
+    /// Both problems.
+    pub const ALL: [Self; 2] = [Self::Poisson, Self::Laplace];
+
+    /// Its name, as `PROBLEM` takes it: `poisson` or `laplace`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Poisson => "poisson",
+            Self::Laplace => "laplace",
+        }
+    }
+
+    /// The prefix of its files and runs: `poisson3d` or `laplace3d`.
+    pub fn prefix(self) -> &'static str {
+        match self {
+            Self::Poisson => Poisson3dSet::PREFIX,
+            Self::Laplace => Laplace3dSet::PREFIX,
+        }
+    }
+
+    /// Its generated sets, in the order the generator writes them.
+    pub fn sets(self) -> [Dataset3d; 2] {
+        let of = |n, k| Dataset3d {
+            problem: self,
+            n,
+            k,
+        };
+        match self {
+            Self::Poisson => GENERATED_3D.map(|set| of(set.n, set.k)),
+            Self::Laplace => GENERATED_LAPLACE_3D.map(|set| of(set.n, set.k)),
+        }
+    }
+}
+
+impl std::str::FromStr for Problem3d {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, String> {
+        Self::ALL
+            .into_iter()
+            .find(|problem| problem.name() == s)
+            .ok_or_else(|| format!("expected poisson or laplace, got {s:?}"))
+    }
+}
+
+/// The error of [`Dataset3d::lookup`]: no 3D set of the problem has this n.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NoSet3d(pub usize);
+pub struct NoSet3d {
+    /// The n asked for.
+    pub n: usize,
+    /// The problem asked for.
+    pub problem: Problem3d,
+}
 
 impl fmt::Display for NoSet3d {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let ns: Vec<usize> = GENERATED_3D.iter().map(|set| set.n).collect();
+        let ns = self.problem.sets().map(|set| set.n);
         write!(
             f,
-            "no 3D Poisson set with n = {}; expected one of {ns:?}",
-            self.0
+            "no 3D {} set with n = {}; expected one of {ns:?}",
+            self.problem.name(),
+            self.n
         )
     }
 }
 
 impl std::error::Error for NoSet3d {}
 
-/// The 3D set in [`GENERATED_3D`] with `n` CGL nodes per axis: [`stage`] for 3D.
-///
-/// # Errors
-/// [`NoSet3d`], whose message names the sets' n, if there is none.
-pub fn set_3d(n: usize) -> Result<Poisson3dSet, NoSet3d> {
-    GENERATED_3D
-        .into_iter()
-        .find(|set| set.n == n)
-        .ok_or(NoSet3d(n))
+/// A generated 3D set of either problem (3D CL5.1d), so `train_poisson3d` and
+/// `predict_poisson3d` name a run's files through one value. Its files are those of
+/// [`Poisson3dSet`] or [`Laplace3dSet`] with the same n and K.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dataset3d {
+    /// The problem.
+    pub problem: Problem3d,
+    /// CGL nodes per axis.
+    pub n: usize,
+    /// The truncation K.
+    pub k: usize,
+}
+
+impl Dataset3d {
+    /// The generated set of `problem` with `n` nodes per axis.
+    ///
+    /// # Errors
+    /// [`NoSet3d`] if there is none.
+    pub fn lookup(problem: Problem3d, n: usize) -> Result<Self, NoSet3d> {
+        problem
+            .sets()
+            .into_iter()
+            .find(|set| set.n == n)
+            .ok_or(NoSet3d { n, problem })
+    }
+
+    /// The generated set one of whose [`SPLITS`] is the `.npz` file `file`, as a run's data
+    /// config records it, or `None`.
+    pub fn of_file(file: &str) -> Option<Self> {
+        Problem3d::ALL
+            .into_iter()
+            .flat_map(Problem3d::sets)
+            .find(|set| SPLITS.iter().any(|split| set.npz(split) == file))
+    }
+
+    /// The file stem of one split ([`PoissonDataset::stem`]).
+    pub fn stem(self, split: &str) -> String {
+        let (n, k) = (self.n, self.k);
+        match self.problem {
+            Problem3d::Poisson => Poisson3dSet { n, k }.stem(split),
+            Problem3d::Laplace => Laplace3dSet { n, k }.stem(split),
+        }
+    }
+
+    /// The `.npz` file of one split: `{stem}.npz`.
+    pub fn npz(self, split: &str) -> String {
+        format!("{}.npz", self.stem(split))
+    }
+
+    /// The `.json` sidecar of one split: `{stem}.json`.
+    pub fn json(self, split: &str) -> String {
+        format!("{}.json", self.stem(split))
+    }
 }
 
 #[cfg(test)]
@@ -230,11 +335,36 @@ mod tests {
     }
 
     #[test]
-    fn set_3d_finds_each_set_and_rejects_other_n() {
-        for set in GENERATED_3D {
-            assert_eq!(set_3d(set.n).unwrap(), set);
+    fn dataset_3d_lookup_and_files() {
+        let pairs = GENERATED_3D
+            .iter()
+            .map(|s| (Problem3d::Poisson, s.n, s.k, s.npz("test")));
+        let laplace = GENERATED_LAPLACE_3D
+            .iter()
+            .map(|s| (Problem3d::Laplace, s.n, s.k, s.npz("test")));
+        for (problem, n, k, npz) in pairs.chain(laplace) {
+            let set = Dataset3d::lookup(problem, n).unwrap();
+            assert_eq!((set.problem, set.n, set.k), (problem, n, k));
+            assert_eq!(set.npz("test"), npz);
+            assert!(set.json("train").starts_with(problem.prefix()));
+            for split in SPLITS {
+                assert_eq!(Dataset3d::of_file(&set.npz(split)), Some(set));
+            }
+            assert_eq!(problem.name().parse::<Problem3d>(), Ok(problem));
         }
-        let msg = set_3d(129).unwrap_err().to_string();
-        assert!(msg.contains("n = 129") && msg.contains("[33, 65]"), "{msg}");
+        assert_eq!(Dataset3d::of_file("poisson_n65_K32_test.npz"), None);
+        assert!("Laplace".parse::<Problem3d>().is_err());
+        let msg = Dataset3d::lookup(Problem3d::Laplace, 129)
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            msg,
+            "no 3D laplace set with n = 129; expected one of [33, 65]"
+        );
+        assert_eq!(
+            GENERATED_LAPLACE_3D.map(|set| set.n),
+            GENERATED_3D.map(|set| set.n),
+            "the 3D problems share their grids (plan test 5)"
+        );
     }
 }

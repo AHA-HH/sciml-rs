@@ -397,7 +397,7 @@ over i, j, the four edges) at rank 3 and apply to rank 3 only. §1 and §2 are a
 - Laplace (Δu = 0, u = g on ∂Ω; proposal §3.4, D6, D7). Faces are numbered f = 0, …, 5:
   x = −1, x = +1, y = −1, y = +1, z = −1, z = +1 (normal axis ⌊f / 2⌋, at −1 for even
   f). A face's two coordinates are the other two axes in ascending order, the first
-  indexed by k. g on face f is the 2D sine series Σ_{k,l=1}^{K} c_kl φ_k φ_l of §3.3's
+  indexed by k. g on face f is the 2D sine series Σ_{k,l=1}^{K} c_kl φ_k φ_l of design §3.3's
   2D GRF, so it vanishes on every edge.
 - Draw order: a sample's standard normals fill a block [6, K_MAX, K_MAX] from one
   ChaCha8 stream (stream 4, seeded by the sample's seed) in row-major order, face-major:
