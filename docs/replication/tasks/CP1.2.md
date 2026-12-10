@@ -148,7 +148,7 @@ Decides Fig. 2's replication (best metric per (solver, k)) and gives CP2.3 its i
 ## Pending runs
 None. The author's go 2026-12-09; the orchestrator ran the smoke, then `ref`, on GPU 1
 (tmux `cp1-2-pre`), then `b` and `c` on GPU 1 and `a` on GPU 0, all "ALL DONE (status 0)"
-by 14:58; the run directories and logs are in the main checkout's `runs/vm-cp1-2/`. Results:
+by 14:58; the run directories and logs are in the main checkout's `runs/1d_burgers_petscml_hybrid/`. Results:
 `docs/replication/results/CP1.2.md`.
 
 ## Open questions

@@ -27,7 +27,7 @@ plateau in 10 steps; initial test metric 1.026 against Fig. 1's about 2.5) means
 ## Read first
 - `docs/replication/tasks/CP0.2.md` (the probe, its "Pending runs"), `tools/petscml/README.md`,
   `vm_burgers_probe.sh`, `burgers_fno.py`.
-- The probe's runs: the main checkout's `runs/vm-cp0-2/` (`train_cfg.json`'s `initial`).
+- The probe's runs: the main checkout's `runs/1d_burgers_petscml_driver_smoke/` (`train_cfg.json`'s `initial`).
 - PETScML `a253a8bf` (cloned read-only to the scratchpad): `src/petscml/model.py`,
   `src/petscml/petsc/solver.py`, `demo/mnist.py`, `demo/deeponet_ic.py`.
 
@@ -101,7 +101,7 @@ plateau. Returns: `~/sciml-rs/logs/cp1-1.log` and the four run directories.
 
 ## Pending runs
 - **Done 2026-12-04** (`17ca9ba`, run by the orchestrator at the author's go; log and run
-  directories in the main checkout's `runs/vm-cp1-1/`): TR-GN and LS-GN 500 steps (SNES −5,
+  directories in the main checkout's `runs/1d_burgers_petscml_four_solvers/`): TR-GN and LS-GN 500 steps (SNES −5,
   the cap), REF 500 epochs, all EXIT 0, no unused options. Results in
   `docs/replication/results/CP1.1.md`.
 - **L-BFGS stopped at step 1,918 of 10⁴** (TAO −5, `TAO_DIVERGED_MAXFCN`). Cause: PETScML
@@ -114,7 +114,7 @@ plateau. Returns: `~/sciml-rs/logs/cp1-1.log` and the four run directories.
   2026-12-07** (run by the orchestrator at the author's go, from `main` `44f8bb5`, the
   worktree on `origin/main` rather than this branch, which had merged): 10⁴ steps, TAO −2
   (the cap), EXIT 0, no unused options, 623 s; best test metric 7.11e-5. Log and run
-  directory in the main checkout's `runs/vm-cp1-1/`; results in
+  directory in the main checkout's `runs/1d_burgers_petscml_four_solvers/`; results in
   `docs/replication/results/CP1.1.md`; follow-up branch `replication/cp1-1-lbfgs`. The
   commands as planned:
 

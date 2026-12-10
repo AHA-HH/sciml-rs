@@ -118,7 +118,7 @@ about 30–60 min. Decides D3's verdict for LS-H. Commands in "Pending runs".
 None. Both ran 2026-12-07 at the author's go (the orchestrator), from `f55f134`: the smoke
 EXIT 0 (0.28 s a step, 2,178 MiB); the run 650 steps to the cap (SNES −5), EXIT 0, 1,812 s,
 2,183 MiB. Results `docs/replication/results/CP1.4.md`; files in the main checkout's
-`runs/vm-cp1-4/`; the VM worktree removed. The commands as run:
+`runs/1d_burgers_petscml_ls_exact_hessian/`; the VM worktree removed. The commands as run:
 
 ```sh
 cd ~/sciml-rs && git fetch origin

@@ -5,7 +5,7 @@ the orchestrator, from `replication/cp4-1` at `ca6bd40` (CP4.1's driver,
 `tools/petscml/navier_stokes_fno.py` through `vm_navier_stokes_probe.sh`; PETScML `a253a8bf`,
 `pasc.py`'s options), seed 42, PyTorch's default initialisation (the same start in every run:
 initial test metric 0.5666, `train_cfg.json`'s `initial`), the N1200 file (CP4.1). Logs and run directories
-on the Mac in `~/Code/sciml-rs/runs/vm-cp4-2/`. Plan: `docs/replication/tasks/CP4.2.md`.
+on the Mac in `~/Code/sciml-rs/runs/2d_ns_petscml_four_solvers/`. Plan: `docs/replication/tasks/CP4.2.md`.
 Both GPUs ran at once, so the seconds share the host.
 
 TR-GN at δ₀ 0.2 (25 steps, GPU 1) and LS-GN (20 steps, GPU 0), still running, belong to
@@ -125,7 +125,7 @@ edge (8 steps against 6); TR-GN's (δ₀ 0.2) and LS-GN's are CP4.2b's.
 ## How the numbers were computed
 
 The trust-region table from `petsc_info.log.0`; Fig. 3's numbers from CP4.1's plan; the rest
-from each run directory by this script (`python3 cp4_2a_numbers.py ~/Code/sciml-rs/runs/vm-cp4-2/runs-cp4-2`;
+from each run directory by this script (`python3 cp4_2a_numbers.py ~/Code/sciml-rs/runs/2d_ns_petscml_four_solvers/runs-cp4-2`;
 REF's rows are its epoch ends, so its calls and seconds there are not REF's totals, which are
 `costs.json`'s):
 

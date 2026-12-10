@@ -170,7 +170,7 @@ Returns: the log and the four run directories.
 - The acceptance run, done 2026-12-03 on the VM (`47c10d7`, `vm_burgers_probe.sh`, seed 42,
   GPU 0, A100 80GB PCIe; run by the orchestrator at the author's go, with `env -i`, an
   explicit `PATH` and `bash -c` as CP0.1): **EXIT 0**, four complete run directories, now in
-  the main checkout's `runs/vm-cp0-2/` with `cp0-2.log`. Every solver stopped at its cap
+  the main checkout's `runs/1d_burgers_petscml_driver_smoke/` with `cp0-2.log`. Every solver stopped at its cap
   (SNES reason −5, TAO −2); PETSc reported no unused options.
 
   | Solver | Steps | s / step (first, with JIT) | Oracle calls | Peak memory (JAX) | Test metric after the run |

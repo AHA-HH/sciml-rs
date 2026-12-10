@@ -17,7 +17,7 @@ parallel. All three logs end `ALL DONE (status 0)`, every call `EXIT 0`, and PET
 no unused options. Every run stops at its cap: SNES −5 for TR-GN and LS-GN, TAO −2 for
 L-BFGS and REF. So the plan's risk, an early `snes_rtol` stop from a c-times-smaller first
 gradient, did not occur. Run directories and logs are in the main checkout's
-`runs/vm-cp2-5/` (`runs/`, `runs-smoke/`, `cp2-5-{smoke,a,b}.log`).
+`runs/1d_burgers_petscml_zero_output_start/` (`runs/`, `runs-smoke/`, `cp2-5-{smoke,a,b}.log`).
 
 The starts are as constructed. At every c, `initial` has these values:
 
@@ -169,11 +169,11 @@ the PR. The queue is ready if the author wants the step anyway (about 2 h, one G
 
 ## Reproduce
 
-From the main checkout (the runs are in `runs/vm-cp2-5/runs/`; the baselines in
-`runs/vm-cp2-1/runs/` and `runs/vm-cp1-1/`):
+From the main checkout (the runs are in `runs/1d_burgers_petscml_zero_output_start/runs/`; the baselines in
+`runs/1d_burgers_petscml_seeds/runs/` and `runs/1d_burgers_petscml_four_solvers/`):
 
 ```sh
-R=runs/vm-cp2-5/runs
+R=runs/1d_burgers_petscml_zero_output_start/runs
 cargo run --release --example replication_plots -- target/cp2-5.md \
   TR-GN@0.1=$R/burgers_petscml_tr-gn_fc2-0.1_seed42_1796748730 \
   TR-GN@0.01=$R/burgers_petscml_tr-gn_fc2-0.01_seed42_1796752537 \
@@ -191,10 +191,10 @@ cargo run --release --example replication_plots -- target/cp2-5.md \
   REF@0.01=$R/burgers_petscml_ref_fc2-0.01_seed42_1796756127 \
   REF@0.001=$R/burgers_petscml_ref_fc2-0.001_seed42_1796751641 \
   REF@0.0001=$R/burgers_petscml_ref_fc2-0.0001_seed42_1796755940 \
-  TR-GN@1=runs/vm-cp2-1/runs/burgers_petscml_tr-gn_seed42_1796730612 \
-  LS-GN@1=runs/vm-cp2-1/runs/burgers_petscml_ls-gn_seed42_1796731841 \
-  L-BFGS@1=runs/vm-cp2-1/runs/burgers_petscml_l-bfgs_seed42_1796737515 \
-  REF@1=runs/vm-cp1-1/burgers_petscml_ref_seed42_1796381174
+  TR-GN@1=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_tr-gn_seed42_1796730612 \
+  LS-GN@1=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_ls-gn_seed42_1796731841 \
+  L-BFGS@1=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_l-bfgs_seed42_1796737515 \
+  REF@1=runs/1d_burgers_petscml_four_solvers/burgers_petscml_ref_seed42_1796381174
 ```
 
 The plots go beside the table (`_test.png`, `_loss.png`; git-ignored). The per-step tables

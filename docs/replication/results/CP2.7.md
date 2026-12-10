@@ -10,7 +10,7 @@ TR-GN's), `gauss_newton: false`, oracle rule "objective 1, gradient 2, exact Hes
 directories' stamps; the He run was moved from GPU 1's queue, same command otherwise); GPU 1
 ran CP4.1's Navier–Stokes probe throughout, so the seconds share the host (the GPUs as the
 orchestrator reported them; the logs do not record them). Run directories and logs in the main checkout's
-`runs/vm-cp2-7/`. Plan: `docs/replication/tasks/CP2.7.md`.
+`runs/1d_burgers_petscml_tr_exact_hessian/`. Plan: `docs/replication/tasks/CP2.7.md`.
 
 - **Smoke** (5 steps): EXIT 0, 0.26 s a step after the first, 2,182 MiB.
 - **Haiku start** (650 steps, D5's cap): SNES −5 (the cap), EXIT 0; 1,946 s, 2.99 s a step,
@@ -94,12 +94,12 @@ about 1.9 × 10⁵ read from panel D: within 10%, unlike LS-H's twofold excess (
 
 ```sh
 cargo run --release --example replication_plots -- docs/replication/results/CP2.7-table.md \
-  TR-H=runs/vm-cp2-7/runs/burgers_petscml_tr-h_seed42_1796829395 \
-  TR-H-he=runs/vm-cp2-7/runs/burgers_petscml_tr-h_he_seed42_1796832696 \
-  TR-GN=runs/vm-cp1-1/burgers_petscml_tr-gn_seed42_1796378185 \
-  TR-GN-he=runs/vm-cp1-3/runs/burgers_petscml_tr-gn_he_seed42_1796638741 \
-  LS-H=runs/vm-cp1-4/runs/burgers_petscml_ls-h_seed42_1796639330
+  TR-H=runs/1d_burgers_petscml_tr_exact_hessian/runs/burgers_petscml_tr-h_seed42_1796829395 \
+  TR-H-he=runs/1d_burgers_petscml_tr_exact_hessian/runs/burgers_petscml_tr-h_he_seed42_1796832696 \
+  TR-GN=runs/1d_burgers_petscml_four_solvers/burgers_petscml_tr-gn_seed42_1796378185 \
+  TR-GN-he=runs/1d_burgers_petscml_fig1_start/runs/burgers_petscml_tr-gn_he_seed42_1796638741 \
+  LS-H=runs/1d_burgers_petscml_ls_exact_hessian/runs/burgers_petscml_ls-h_seed42_1796639330
 ```
 (run from the main checkout, whose `runs/` holds the directories; the logs
-`cp2-7-{smoke,haiku,he}.log` in `runs/vm-cp2-7/logs/`, the smoke's run directory in
-`runs/vm-cp2-7/runs-smoke/`). The curves' tables are from the runs' `steps.csv`.
+`cp2-7-{smoke,haiku,he}.log` in `runs/1d_burgers_petscml_tr_exact_hessian/logs/`, the smoke's run directory in
+`runs/1d_burgers_petscml_tr_exact_hessian/runs-smoke/`). The curves' tables are from the runs' `steps.csv`.

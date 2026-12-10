@@ -110,7 +110,7 @@ into this branch, then remove the worktree (`git -C ~/sciml-rs worktree remove -
 ## Pending runs
 None. The fixture run finished 2026-12-08 at `c571922` (the orchestrator, at the author's
 go; A100 GPU 1, torch 2.9.0+cu128, exit 0; log in the main checkout's
-`runs/vm-cm1-7g/cm1-7g.log`): 2.0.0's own error from its f32, `spectral_conv1d` half
+`runs/2d_poisson_neuralop_half_precision/cm1-7g.log`): 2.0.0's own error from its f32, `spectral_conv1d` half
 8.26e-4, mixed 8.33e-4; `fno2d` half 4.46e-5, mixed 4.76e-5. The VM worktree is removed.
 
 ## Results (2026-12-08, M2 Pro)

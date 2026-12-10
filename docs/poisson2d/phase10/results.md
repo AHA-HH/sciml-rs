@@ -68,7 +68,7 @@ matrix.
 Run after T5 and T6, on the same commit, with the overrides of #118
 (`GN_WEIGHT_DECAY`, `GN_CG_MAX_ITERS`, Adam's `WEIGHT_DECAY`). Base arm GN200-D (batch
 200, Hutchinson diagonal, CG cap 50, μ = 1e-4); each row changes what it names. Run
-directories under `runs/gauss_newton_followups/` (git-ignored).
+directories under `runs/2d_poisson_gauss_newton_followups/` (git-ignored).
 
 | run | change from GN200-D | seeds | budget | error 4 (fine) | final train L² | gap | updates | passes (fwd / bwd) | training time | peak memory |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -5,7 +5,7 @@ modes [12, 12], width 32, 4 layers, N = 1000, the 200 test samples. Every run is
 (one A100, cuda, f32, TF32 off by `cubek.toml`), Burn 0.23.0-pre.2, trained by
 `docs/optimisers/co0_1_runs.sh` and evaluated by `predict_poisson`. Error 3 is the coarse
 error on the learning grid, error 4 the fine-grid error on the CGL grid; the gap is final
-test L² minus final train L². Run directories: `runs/co0-1/` (git-ignored), mapped to run
+test L² minus final train L². Run directories: `runs/2d_poisson_optimisers_reference_arms/` (git-ignored), mapped to run
 specs by its `progress.txt`.
 
 **Status:** done 2026-11-27: stages 1–3, D1 signed off (cap 150). The two arms at a
@@ -14,7 +14,7 @@ recomputed from `errors.json`, `costs.json`, `metrics.csv` and `gn_steps.csv`).
 
 ## Runs counted
 
-19 run directories in `runs/co0-1/` count; `runs/co0-1/void/` (the long GN pair of
+19 run directories in `runs/2d_poisson_optimisers_reference_arms/` count; `runs/2d_poisson_optimisers_reference_arms/void/` (the long GN pair of
 2026-11-26 13:12 UTC that shared one directory, plan "Pending runs") does not.
 
 | stage | arm | seeds | runs | in the final tables |

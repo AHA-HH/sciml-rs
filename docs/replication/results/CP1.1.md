@@ -4,7 +4,7 @@ Runs of 2026-12-04 on the VM (A100 80GB PCIe, GPU 0, f64), `tools/petscml/burger
 through PETScML `a253a8bf` and PETSc 3.25.6 (CP0.1), seed 42, one shared initialisation
 (SHA-256 `ee364c50…`), commit `17ca9ba`; the L-BFGS rerun 2026-12-07 from `main` `44f8bb5`
 (the evaluation cap removed, below). Run directories and logs in the
-main checkout's `runs/vm-cp1-1/`. Plan: `docs/replication/tasks/CP1.1.md`.
+main checkout's `runs/1d_burgers_petscml_four_solvers/`. Plan: `docs/replication/tasks/CP1.1.md`.
 
 ## The table
 
@@ -166,10 +166,10 @@ Haiku `VarianceScaling` default on a layer we draw from `TruncatedNormal`. Testi
 
 ```sh
 cargo run --release --example replication_plots -- target/cp1-1.md \
-  TR-GN=runs/vm-cp1-1/burgers_petscml_tr-gn_seed42_1796378185 \
-  LS-GN=runs/vm-cp1-1/burgers_petscml_ls-gn_seed42_1796379624 \
-  L-BFGS=runs/vm-cp1-1/burgers_petscml_l-bfgs_seed42_1796638685 \
-  L-BFGS-capped=runs/vm-cp1-1/burgers_petscml_l-bfgs_seed42_1796380993 \
-  REF=runs/vm-cp1-1/burgers_petscml_ref_seed42_1796381174
+  TR-GN=runs/1d_burgers_petscml_four_solvers/burgers_petscml_tr-gn_seed42_1796378185 \
+  LS-GN=runs/1d_burgers_petscml_four_solvers/burgers_petscml_ls-gn_seed42_1796379624 \
+  L-BFGS=runs/1d_burgers_petscml_four_solvers/burgers_petscml_l-bfgs_seed42_1796638685 \
+  L-BFGS-capped=runs/1d_burgers_petscml_four_solvers/burgers_petscml_l-bfgs_seed42_1796380993 \
+  REF=runs/1d_burgers_petscml_four_solvers/burgers_petscml_ref_seed42_1796381174
 ```
 (the main checkout's `runs/`; the logs `cp1-1.log` and `cp1-1-lbfgs.log` beside them).
