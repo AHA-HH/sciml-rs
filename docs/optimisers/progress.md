@@ -697,7 +697,8 @@ template:
 - Adam and Gauss–Newton: unchanged bit for bit: `fno_bit_identity` (release) dumps
   `cmp`-equal to `main`'s (`5323068`), 4 of 4; the three configs and the run name of every
   training example byte for byte equal to `main`'s with no variable set, with `EPOCHS=2`,
-  and for Gauss–Newton, hybrid, L-BFGS, SOAP and AdamW cells (25 cells); the one
+  and for Gauss–Newton, hybrid, L-BFGS, SOAP and AdamW cells (21 cells; 4 more refused on
+  both, hybrid with `EPOCHS` by the moved guard); the one
   difference by design, `train_poisson` Gauss–Newton with `EPOCHS=7`, refused on `main`,
   now 7 epochs. `costs.json`'s `git_commit` is HEAD (`train_burgers`, `EPOCHS=1`).
 - Follow-ups: CO1.7 item 6 (`Session` a struct).
