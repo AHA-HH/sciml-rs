@@ -57,7 +57,7 @@ fn train_arms(arms: &[TrainingConfig]) -> Vec<(FNO<4>, Vec<EpochMetrics>)> {
         )
     };
     // CM1.9c: a fixed init, not Flex's process-wide RNG (the gap depends on it)
-    let first = deterministic_weights(build(&arms[0]).model, 0.3, &device);
+    let first = deterministic_weights(build(&arms[0]).model, TINY_WEIGHT_SCALE, &device);
     arms.iter()
         .map(|cfg| {
             let mut c = build(cfg);

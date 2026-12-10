@@ -2,7 +2,7 @@
 //! epoch, every [`GnStep`] field in its declared order (the Ritz pair as two columns,
 //! `ritz_min` and `ritz_max`), then the step's wall time. A `None` is an empty field.
 
-use super::{GN_STEPS_CSV, RunDir};
+use super::{GN_STEPS_CSV, RunDir, StepFilePasses};
 use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::path::Path;
@@ -22,17 +22,9 @@ pub struct GnStepRecord {
     pub wall_time_s: f64,
 }
 
-/// The passes `gn_steps.csv` records, summed over its rows
-/// ([`RunDir::gn_passes`](super::RunDir::gn_passes)).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GnPasses {
-    /// Forward passes of the optimiser's steps (each finite-difference J v as two).
-    pub forward: usize,
-    /// Backward passes of the optimiser's steps.
-    pub backward: usize,
-    /// Steps, one per row.
-    pub steps: usize,
-}
+/// The old name of [`StepFilePasses`](super::StepFilePasses), kept until optimisers CO1.9
+/// moves `examples/train/common.rs` to the new one.
+pub type GnPasses = super::StepFilePasses;
 
 const HEADER: &str = "epoch,step,phi_before,phi_after,grad_norm,step_norm,\
 predicted_reduction,actual_reduction,rho,lambda,lambda_next,accepted,accepted_iteration,\
@@ -75,20 +67,6 @@ pub(super) fn append_gn_step_row(path: impl AsRef<Path>, r: &GnStepRecord) -> io
         r.wall_time_s.to_string(),
     ];
     writeln!(file, "{}", fields.join(","))
-}
-
-/// The rows' summed `forward_passes` and `backward_passes`, and the row count.
-///
-/// # Errors
-/// I/O errors, and [`io::ErrorKind::InvalidData`] naming the line for a header without
-/// those columns or a field that is empty or does not parse.
-pub(super) fn sum_passes(path: impl AsRef<Path>) -> io::Result<GnPasses> {
-    let rows = csv::read_required_columns(path, ["forward_passes", "backward_passes"])?;
-    Ok(GnPasses {
-        forward: rows.iter().map(|[f, _]| f).sum(),
-        backward: rows.iter().map(|[_, b]| b).sum(),
-        steps: rows.len(),
-    })
 }
 
 /// What [`RunDir::curve`](super::RunDir::curve) reads of a `gn_steps.csv` row (replication
@@ -192,13 +170,14 @@ impl RunDir {
     /// # Errors
     /// If the file can't be read, lacks the pass columns or has a field that doesn't
     /// parse ([`io::ErrorKind::InvalidData`]).
-    pub fn gn_passes(&self) -> io::Result<Option<GnPasses>> {
+    pub fn gn_passes(&self) -> io::Result<Option<StepFilePasses>> {
         self.step_passes(GN_STEPS_CSV)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::csv::sum_passes;
     use super::*;
     use crate::neural_operators::optim::gauss_newton::CgStop;
 
@@ -265,7 +244,7 @@ mod tests {
         );
         let n = HEADER.split(',').count();
         assert!(lines[1..].iter().all(|l| l.split(',').count() == n));
-        let expected = GnPasses {
+        let expected = StepFilePasses {
             forward: 24,
             backward: 10,
             steps: 2,

@@ -98,9 +98,10 @@ fn gauss_newton_with_replicas_panics() {
 fn lbfgs_with_replicas_panics() {
     use crate::neural_operators::training::config::{LbfgsArm, OptimizerConfig};
     let arm = LbfgsArm::new(burn::optim::LBFGSConfig::new());
+    // the full batch of `parallel_components`' 7 samples (D4)
     let train_cfg = TrainingConfig::new()
         .with_epochs(1)
-        .with_batch_size(2)
+        .with_batch_size(7)
         .with_optimizer(Some(OptimizerConfig::Lbfgs(arm)));
     let device = Device::default().autodiff();
     let c = parallel_components(&train_cfg, &device, std::slice::from_ref(&device));
@@ -145,6 +146,7 @@ fn replicas_of_another_config_are_refused() {
     let arm = LbfgsArm::new(burn::optim::LBFGSConfig::new());
     let lbfgs = adam
         .clone()
+        .with_batch_size(7)
         .with_optimizer(Some(OptimizerConfig::Lbfgs(arm)));
     let device = Device::default().autodiff();
     let mut c = tiny_components(&lbfgs, 7, &device);

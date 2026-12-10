@@ -770,6 +770,41 @@ template:
 - Follow-ups: CO1.9 (F1, F2, F3, F5); CO2.5 item 8 (F8 of the O1 gate); `co1_4_runs.sh`
   (#195's branch) keeps its own `env -u` list until it sources `train_vars.sh`.
 
+## 2026-12-10: CO2.5 The second-order arms tidy
+- Done: the O2 gate review's B1–B3, F2, F3, F5, CO2.4's 2.1 and the O1 gate's F8, in
+  `training/`, `runs/` and `optim/gauss_newton/`'s tests. (1) `trainer::SecondOrder`
+  (`GaussNewton`, `Lbfgs` with its arm), `TrainingComponents::second_order`; `runs::SecondOrderState`,
+  `OperatorCheckpoint::second_order`, `CheckpointExtras::second_order`, the tail's positions
+  kept; one resume match (`resume_second_order`), one epoch dispatch match. (2) After
+  CM1.9b1's removal of `run_loop_with`, `StepSinks` replaced by one sink over
+  `runs::StepRow`, `RunDir::append_step`; `training_loop` the public wrapper that drops the
+  rows. (3) `step::batch_metrics`. (4) `runs::StepFilePasses` (was `GnPasses`) and
+  `sum_passes` in `runs/csv.rs`, `with_metrics_forwards` the rule once. (5)
+  `second_order_resumes_exactly`, the resume tests' one driver; `interrupt_at` writes step
+  rows. (6) D4 asserted in `build_components`; the docs name both step files. (7)
+  `optim::gauss_newton::deterministic_weights` and `TINY_WEIGHT_SCALE`. (8) One generic
+  half-residual helper; `assert_weights_within`. Scope change (the author, 2026-12-10):
+  `Literals::lbfgs` to CO1.9, no change in `examples/train/`. Plan `docs/optimisers/tasks/CO2.5.md`.
+- Tests: `second_order_state_keeps_its_tail_position` (the tail against `GaussNewtonState::to_bytes`
+  and Burn's `LBFGS::into_bytes`; a file with both refused), `resume_second_order_needs_one_kind`,
+  `lbfgs_mini_batches_panic_at_build`; the two replica panics now build L-BFGS with a full
+  batch (D4 fires first otherwise; what they test unchanged).
+- Checks: fmt, clippy (lib, examples, all targets, `datagen` all targets), `cargo doc` (no
+  warnings), `cargo test` (830 passed), `cargo test --features datagen`: all pass (this Mac,
+  flex). Metal not run (no tensor operation changed).
+- Decisions: Q1 and Q2 answered (a) by the author 2026-12-10: `runs::GnPasses` (unused, kept
+  as the author chose) and `gn::training_passes` until CO1.9; the fixtures wrapper until CO1.8.
+- Review: plan review PASS with advisories (the rustdoc links, the D4 doc's wording, the
+  changed mismatch message: fixed or recorded); code quality APPROVE with findings, no
+  blockers (the first-order arm's catch-all, the wrapper's follow-up, the pass rule's link,
+  `encode`'s match, doc reflow: fixed; `GnPasses` unused: kept by the author's answer; the
+  rule's home in `runs/`, the repeated names, the step-file literals: left).
+- Adam, Gauss–Newton, L-BFGS and SOAP: unchanged bit for bit: `fno_bit_identity` (release)
+  dumps of this branch `cmp`-equal to `main`'s (`32cc477`, its own file), 8 of 8,
+  `gauss_newton_epoch` and `lbfgs_epoch` included; checkpoint bytes by the layout test.
+- Follow-ups: CO1.9 items 5 and 6 (`Literals::lbfgs`; the old pass names); CO1.8's sentence
+  (the fixtures wrapper).
+
 ## 2026-12-10: CO1.9 The examples' common, second pass
 - Done: CO1.7's code-quality review F1, F2, F3, F5, and CO2.5's item 6 (moved here by the
   author, 2026-12-10), in `examples/train/` and `docs/optimisers/` only (and CLAUDE.md's
@@ -782,7 +817,8 @@ template:
   does not call `one_device_only` (only `replicas` and `build_components` do, after the data
   loads), so `train_poisson`'s assert stays before the data loads, its body
   `one_device_only()` (Q1 (a)). (5) `LbfgsLiterals`; `lbfgs` and `soap` take their own
-  literals, as `gauss_newton`. Plan `docs/optimisers/tasks/CO1.9.md`.
+  literals, as `gauss_newton`. (6) After CO2.5 merged: `passes` through
+  `StepFilePasses::with_metrics_forwards`. Plan `docs/optimisers/tasks/CO1.9.md`.
 - Tests: none new (examples carry none); the comparisons below.
 - Checks: fmt, clippy (lib, examples, all targets, `mlflow` all targets, `datagen` all
   targets), `cargo doc`, `cargo test` (827 passed), `cargo test --features datagen` (936
@@ -804,6 +840,4 @@ template:
   N = 50, `EPOCHS=1`, small caps (the plan): configs, `costs.json` and the step files equal
   but times. The one intended difference: `train_poisson`'s two-device refusal (cuda only,
   not run).
-- Follow-ups: CO1.10 (`passes` through CO2.5's `StepFilePasses::with_metrics_forwards`, the
-  retired `runs::GnPasses` and `gn::training_passes` deleted; `hybrid_adam_epochs` into the
-  Gauss–Newton literals), after CO2.5.
+- Follow-ups: CO1.10 (`hybrid_adam_epochs` into the Gauss–Newton literals).

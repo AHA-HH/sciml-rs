@@ -22,14 +22,7 @@ fn adamw_without_weight_decay_equals_adam() {
         &step_schedule_cfg(OptimizerConfig::Adam, 0.0),
         5,
     );
-    for ((name, a), (_, b)) in weights(&adamw).iter().zip(&weights(&adam)) {
-        for (x, y) in a.iter().zip(b) {
-            assert!(
-                (x - y).abs() <= 1e-6 * y.abs().max(1.0),
-                "{name}: {x} != {y}"
-            );
-        }
-    }
+    assert_weights_within(&adamw, &adam, 1e-6);
     let [(adamw, _), (adam, _)] = trained_pair(
         &step_schedule_cfg(OptimizerConfig::AdamW, 0.1),
         &step_schedule_cfg(OptimizerConfig::Adam, 0.1),
@@ -50,7 +43,7 @@ fn neuralop_adamw_trains_as_built() {
     let device = Device::default().autodiff();
     let build = |cfg: &TrainingConfig| {
         let mut c = tiny_components(cfg, 5, &device);
-        c.model = deterministic_weights(c.model, 0.3, &device);
+        c.model = deterministic_weights(c.model, TINY_WEIGHT_SCALE, &device);
         c
     };
     let mut by_hand = build(&adam_cfg);
@@ -110,7 +103,7 @@ fn soap_run_resumes_exactly() {
     interrupt_at(first, None, &run, 1, 2);
     let ck = run.checkpoint_of::<FNO<3>>(&device).unwrap().unwrap();
     assert_eq!(ck.state.next_epoch, 2);
-    assert!(ck.gn.is_none() && ck.lbfgs.is_none());
+    assert!(ck.second_order.is_none());
     run.truncate_metrics(ck.state.next_epoch).unwrap();
     let (resumed_model, _) = train_components(
         build(&train_cfg),
