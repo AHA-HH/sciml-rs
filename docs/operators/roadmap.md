@@ -74,7 +74,8 @@ tidy). CM1.7h done 2026-12-09 (`TrainingConfig::mixed_precision`: per-epoch loss
 unchanged bit for bit); with it CM1.7 and every task of M1. M1's gate closed 2026-12-09
 (`gates/M1.md`; the author's answers to its four questions: the three missing `FNO` options
 do not block, D6 signed off (M2 first, CM3.1's spike alongside on a waiver), the corrections
-applied, CM1.9a, CM1.9b and the optional CM2.8 added, M0's F5 into CM0.8). CM1.9d done
+applied, CM1.9a, CM1.9b and the optional CM2.8 added, M0's F5 into CM0.8). CM1.9c done 2026-12-09 (two flaky tests on
+fixed inits). CM1.9d done
 2026-12-09 (`grid_controls_*` on fixed weights; test code only). CM1.9a done 2026-12-10
 (`fno_bit_identity` dumps the neuralop preset, a sweep of M1's options and a `NeuralopAdamW`
 epoch; test code only). Next: CM2.1b.
@@ -553,6 +554,18 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   (find the cause, as CM1.9d did); a `wave_input` helper beside `random_input` in
   `models/fno/tests/mod.rs`; the `device.seed` calls whose tests do not depend on the draw
   (`grid.rs` `check_batch_rows_identical`, `reference.rs`) removed or noted.
+- [x] **CM1.9c Two flaky tests made deterministic.** The author's addition, 2026-12-09,
+  priority: `main`'s CI failed on `trainer::tests::mixed_precision::mixed_losses_track_f32`
+  (CM1.7h; run 48341992158, the gap 7.98e-3 against its bound 6e-3) and on
+  `incremental::tests::step_changes_layer_0_only` (CM1.7c/f; run 47378672713, the
+  `assert_ne` saw equal outputs), both through Flex's process-wide RNG (Burn's lazy init draws
+  from it, so the draws shift with test order and parallel load). Fixed as optimisers CO2.3
+  did: the trainer tests' `deterministic_weights` (`0.3 sin(0.37 i + 0.2)`), no
+  `device.seed`, no assertion loosened; test code only. *Done when:* each test passes in 50
+  consecutive runs of its binary under parallel load (`cargo test`, default threads) and
+  `fno_bit_identity`'s dumps are unchanged. *Needs:* M1. Done 2026-12-09 (`tasks/CM1.9c.md`):
+  `deterministic_weights` moved to `training/fixtures.rs`; both tests 50 of 50, the gap
+  5.6e-3 in every run.
 - [x] **CM1.9d `grid_controls_1d` made deterministic.** The author's addition, 2026-12-09, a
   follow-up beside CM1.9a and CM1.9c (#259): `models::fno::tests::grid::grid_controls_1d`
   asserts that wrong grids move the output by ≥ 1e-3, with weights and input drawn from
