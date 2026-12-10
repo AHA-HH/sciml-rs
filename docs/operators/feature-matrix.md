@@ -34,8 +34,8 @@ name lower-cased: `fno`, `tfno`, `sfno`, `localno`, `uqno`, `fnogno`, `gino`. `U
 | `GINO` (exported) | `models/gino.py` | – | missing | CM3.4 |
 | `FNOGNO` (exported) | `models/fnogno.py` | – | missing | CM3.4 |
 | `CODANO` (exported) | `models/codano.py` | – | missing | CM3.5 |
-| `BaseModel` (registry, saves init arguments) | `models/base_model.py` | `Operator` (`models/operator.rs`): config saved as `model_cfg.json` with its `kind` (`OperatorConfig::KIND`, `models/registry.rs`), `init`, `forward`; the name is `<M::Config as OperatorConfig>::KIND` (`Operator::NAME` retired, CM0.7) | have (infrastructure, no output to compare) | CM0.3, CM0.4, CM0.7 |
-| `get_model` (exported), `available_models` | `models/base_model.py` | `ModelConfig::from_json` (by `kind`, absent meaning the FNO) and `Model<R>::init` (`models/registry.rs`); `KINDS` | have (infrastructure, no output to compare) | CM0.4 |
+| `BaseModel` (registry, saves init arguments) | `models/base_model.py` | `Operator` (`models/operator.rs`): config saved as `model_cfg.json` with its `kind` (`OperatorConfig::KIND`, `models/operator.rs` since CM0.8), `init`, `forward`; the name is `<M::Config as OperatorConfig>::KIND` (`Operator::NAME` retired, CM0.7) | have (infrastructure, no output to compare) | CM0.3, CM0.4, CM0.7 |
+| `get_model` (exported), `available_models` | `models/base_model.py` | `ModelConfig::from_json` (by `kind`, absent meaning the FNO; `models/registry.rs`) and `RunDir::model_config::<C>()`; `KINDS`; no model built by name (`Model<R>` removed in CM0.8 until a second kind needs it) | have (infrastructure, no output to compare) | CM0.4, CM0.8 |
 
 ## Layers: spectral convolutions
 

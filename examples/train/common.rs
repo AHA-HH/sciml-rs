@@ -39,7 +39,7 @@
 
 use burn::{config::Config, tensor::Device};
 use sciml_rs::neural_operators::{
-    models::fno::{FNO, FNOConfig},
+    models::{fno::FNOConfig, operator::Operator},
     optim::gauss_newton::{GaussNewtonConfig, Preconditioner},
     optim::{adamw::NeuralopAdamWConfig, soap::SoapConfig},
     runs::{OperatorCheckpoint, RunCosts, RunDir},
@@ -415,15 +415,15 @@ pub fn option_tags(train_cfg: &TrainingConfig) -> String {
 /// Epochs between checkpoints; the last epoch is always checkpointed (Phase 9 P2).
 pub const CHECKPOINT_EVERY: usize = 25;
 
-/// A run's directory, model, training and data (`C`) configs, the checkpoint of a
-/// rank-`R` FNO it resumes from (`None` for a new run), and the commit the session started
+/// A run's directory, model (`M::Config`), training and data (`C`) configs, the checkpoint
+/// of an `M` it resumes from (`None` for a new run), and the commit the session started
 /// from ([`Measured::git_commit`]).
-pub type Session<const R: usize, C> = (
+pub type Session<M, C> = (
     RunDir,
-    FNOConfig,
+    <M as Operator>::Config,
     TrainingConfig,
     C,
-    Option<OperatorCheckpoint<FNO<R>>>,
+    Option<OperatorCheckpoint<M>>,
     String,
 );
 
@@ -434,14 +434,14 @@ pub type Session<const R: usize, C> = (
 ///
 /// # Panics
 /// As [`resume_dir`] and [`reopen`].
-pub fn session<const R: usize, C: Config>(
+pub fn session<M: Operator, C: Config>(
     device: &Device,
-    new_run: impl FnOnce() -> (RunDir, FNOConfig, TrainingConfig, C),
-) -> Session<R, C> {
+    new_run: impl FnOnce() -> (RunDir, M::Config, TrainingConfig, C),
+) -> Session<M, C> {
     let commit = git_commit();
     match resume_dir() {
         Some(dir) => {
-            let (run, model_cfg, train_cfg, data_cfg, ck) = reopen::<R, C>(&dir, device);
+            let (run, model_cfg, train_cfg, data_cfg, ck) = reopen::<M, C>(&dir, device);
             (run, model_cfg, train_cfg, data_cfg, Some(ck), commit)
         }
         None => {
@@ -468,27 +468,21 @@ fn resume_dir() -> Option<String> {
 }
 
 /// Reopens the run at `dir` with its saved configs (data config `C`) and its checkpoint
-/// of a rank-`R` FNO (on `device`), and truncates its `metrics.csv` (and `gn_steps.csv`)
+/// of an `M` (on `device`), and truncates its `metrics.csv` (and `gn_steps.csv`)
 /// to the checkpoint's epoch. The checkpoint counts this resume.
 ///
 /// # Panics
 /// If the run, a config or the checkpoint cannot be read, or the run has no checkpoint.
-fn reopen<const R: usize, C: Config>(
+fn reopen<M: Operator, C: Config>(
     dir: &str,
     device: &Device,
-) -> (
-    RunDir,
-    FNOConfig,
-    TrainingConfig,
-    C,
-    OperatorCheckpoint<FNO<R>>,
-) {
+) -> (RunDir, M::Config, TrainingConfig, C, OperatorCheckpoint<M>) {
     let run = RunDir::open(dir).unwrap_or_else(|e| panic!("could not open the run: {e}"));
     let model_cfg = run.model_config().unwrap_or_else(|e| panic!("{e}"));
     let train_cfg = run.training_config().unwrap_or_else(|e| panic!("{e}"));
     let dataset_cfg: C = run.data_config().unwrap_or_else(|e| panic!("{e}"));
     let mut ck = run
-        .checkpoint_of::<FNO<R>>(device)
+        .checkpoint_of::<M>(device)
         .unwrap_or_else(|e| panic!("could not read the checkpoint: {e}"))
         .unwrap_or_else(|| panic!("{dir} has no checkpoint to resume from"));
     ck.state.resumes += 1;
