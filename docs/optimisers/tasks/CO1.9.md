@@ -1,0 +1,66 @@
+# CO1.9 The examples' common, second pass
+
+Started 2026-12-10 on `optimisers/co1-9`. Roadmap: CO1.9 (from CO1.7's code-quality review,
+`docs/code-quality/thermo-nuclear-review-2026-12-10-optimisers-co1-7.md`, git-ignored).
+Proposal: §2 (constraint 1). Scope widened by the author (2026-12-10): CO2.5's
+"`Literals::lbfgs` a named struct" (its item 6) moves here; CO2.5's PR amends the roadmap.
+
+## Goal
+`examples/train/common` with one way to hand a run's configs over, `costs.json` built in one
+place, split by concern, and `train_poisson`'s one-device check settled.
+
+## Acceptance (roadmap *Done when*, verbatim)
+"the four items; constraint 1 shown as CO1.7 did." Items: (1) F1 `new_run`, `create_run` and
+`reopen` hand the configs over as a struct, not 4- and 5-tuples repacked into `Session`;
+(2) F2 `Measured` retired: `run_costs` split into the passes and the initial evaluation's
+time, `RunCosts` built once in `train_and_save`; (3) F5 `common.rs` split into
+`common/{mod,config,run}.rs`, after (1) and (2); (4) F3, the author's call on
+`train_poisson`'s one-device assert. Plus (5) `Literals::lbfgs` a named struct.
+
+## Read first
+`examples/train/common.rs`; the five training examples; `training/config.rs`
+(`validate`, `one_device_only`); `training/data_parallel.rs` (`replicas`).
+
+## Changes
+- (1) `create_run` and `reopen` each return a whole `Session` (each reads the commit first,
+  before any data loads, CO0.4); `session` picks one; the examples' `new_run` return a
+  `Session`. No tuples.
+- (2) `run_costs` and `Measured` replaced by `passes` (steps, forward, backward) and
+  `initial_eval_time_s`; `train_and_save` builds the one `RunCosts`.
+- (3) `common/mod.rs` (module docs, `env_var`, re-exports), `common/config.rs` (literals,
+  `Arm`, `training_config` and its helpers, `incremental`), `common/run.rs` (`create_run`,
+  `Session`, `session`, `reopen`, `Data`, `train_and_save`, the costs).
+- (4) The author's rule: delete the assert if `TrainingConfig::validate` (in `create_run`)
+  calls `one_device_only` before the data loads; else keep it, derived from `Arm`. It does
+  not (`one_device_only` runs only in `replicas` and `build_components`, after the data
+  loads), so the assert stays; Q1 below on its body.
+- (5) `Literals::lbfgs: Option<LbfgsLiterals>` (`arm`, `batch_size`).
+- No `src/` change. Conventions: none.
+
+## Tests that prove it
+Examples carry no tests. Constraint 1 as CO1.7: against `origin/main` (`32cc477`) in a second
+worktree, debug builds, `datasets/` linked: every example and every `OPTIMIZER` it takes
+(and unset, presets, subsets, mixed precision, incremental), the three configs byte for byte
+and the run name equal but for the stamp; refusals identical; one short Burgers or Poisson
+run (`EPOCHS=1`) `costs.json` equal but times and commit, and a resume. `fno_bit_identity`:
+no `src/` or `tests/` change, so its dumps cannot move; run anyway (release, `--ignored`).
+
+## Checks
+`/verify` (fmt, clippy lib/examples/all targets/`mlflow`/`datagen`, `cargo test`, `cargo
+doc`). Metal: not backend-sensitive.
+
+## VM runs
+None.
+
+## Constraints and risks
+Constraint 1: configs, names and `costs.json` unchanged. Runs beside CO2.5 (`training/`) and
+CM1.9b2 (`models/fno/`, `layers/`): no file shared.
+
+## Pending runs
+None.
+
+## Open questions
+- Q1 (to the orchestrator, 2026-12-10): item (4)'s body. "Derived from `Arm`" cannot see
+  incremental training (nor mixed precision, the squared loss). (a) recommended: the
+  library's own `one_device_only()`, checked before the data loads; (b) `Arm` plus
+  `incremental`. Taken: (a), pending the answer.
