@@ -1467,3 +1467,30 @@ template:
 - FNO: not touched (test code only; `fno_bit_identity`'s dumps equal `main`'s).
 - Matrix: the mixed-precision row's measured gap.
 - Follow-ups: CM1.9d (`grid_controls_1d`, 2 of 50 failed in the loop).
+
+## 2026-12-09: CM1.9d `grid_controls_1d` made deterministic
+- Done: `models/fno/tests/grid.rs`'s `check_grid_controls` (all four `grid_controls_*`) on
+  `training::fixtures::deterministic_weights` (0.3, on `main` since #260) and a fixed input
+  `sin(1.3 i + 0.5)`; no `device.seed`, no assertion or bound changed; test code only.
+  Root cause (`tasks/CM1.9d.md`): Flex's one process-wide RNG, reseeded and drawn from by
+  other tests in parallel, with Burn's lazy init drawing the weights at the first forward;
+  the bound itself holds for honoured seeds (0 of 400 fail, min 1.28e-3), but the `[0, 1)`
+  control's margin has a thin tail that interleaved, correlated draws push under 1e-3.
+- Tests: the four controls unedited but for the init; 50 runs of the lib binary before (47
+  distinct error sets, margin down to 1.19e-3) and after (50 of 50, the 22 errors identical
+  in every run, margin 1.16e-2).
+- Checks: ran `cargo fmt -- --check`, the four clippy runs (datagen's included),
+  `cargo test` (807 passed), `cargo doc --no-deps`, `fno_bit_identity` against `origin/main`
+  (the four dumps identical). Not run: `cargo test --features datagen` (no datagen code
+  touched; CI), Metal (test code on Flex).
+- Decisions: none.
+- Review: plan review FAIL on pending evidence only (now recorded; the `seed` count
+  corrected); code quality APPROVE with findings, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-cm1-9d.md`, local): F4 the
+  Results section, done; F1 and F3 to CM1.9b; F2 advisory; F5 the duplicate roadmap line
+  with #259, whichever merges second drops its copy.
+- FNO: not touched (test code only; `fno_bit_identity`'s dumps equal `main`'s).
+- Matrix: no row (test code only).
+- Follow-ups: in CM1.9b's line: `precision_spectrum_is_normalised_on_large_grids` (failed
+  once in the loop), a `wave_input` helper, the remaining draw-independent `device.seed`
+  calls.

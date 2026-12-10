@@ -40,8 +40,11 @@ fn with_layer_modes_equals_building_with_them() {
 fn step_changes_layer_0_only() {
     let device = Device::default();
     // CM1.9c: a fixed init; some of Flex's random ones made `other` equal `model`
-    let model: FNO<4> =
-        deterministic_weights(cfg(Some(vec![4, 5]), vec![2, 3]).init(&device), &device);
+    let model: FNO<4> = deterministic_weights(
+        cfg(Some(vec![4, 5]), vec![2, 3]).init(&device),
+        0.3,
+        &device,
+    );
     // 2.0.0's n_modes (4, 4), max (8, 5): stored [4, 3], ours [2, 3]
     let mut schedule = IncrementalModes::new(IncrementalAlgorithm::loss_gap(), &[4, 4], &[8, 5]);
     assert_eq!(schedule.max_modes(), vec![4, 5]);

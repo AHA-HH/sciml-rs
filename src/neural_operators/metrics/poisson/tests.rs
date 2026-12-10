@@ -785,3 +785,67 @@ fn nd_four_spatial_axes_panics() {
     let pred = ndarray::Array5::<f64>::zeros((1, 8, 8, 8, 8));
     poisson_errors_nd(pred.view(), u.view(), &Transfers::new(9));
 }
+
+// ---- Laplace (3D CL5.1d) ----
+
+#[test]
+fn laplace_boundary_offset_is_measured() {
+    // u_k = c_k (1 + xyz) on the CGL cube, g = u on ∂Ω: on each face g = c_k (1 ± pq) with
+    // ∬ (1 ± pq)² = 4 + 4/9 = 40/9, so ∯ g² dS = c_k² · 240/9 and max_∂Ω |g| = 2 c_k, both
+    // exact in Clenshaw–Curtis (degree 2 per axis ≤ n − 1)
+    let n = 9;
+    let c = 0.037;
+    let x = nodes(n);
+    let u = Array4::from_shape_fn((2, n, n, n), |(k, i, j, l)| {
+        (1.0 + k as f64) * (1.0 + x[i] * x[j] * x[l])
+    });
+    let transfers = Transfers::new(n);
+    let pred = transfers.to_uniform_all(u.view()) + c;
+    let e = laplace_errors_nd(pred.view(), u.view(), &transfers);
+    for k in 0..2 {
+        let scale = 1.0 + k as f64;
+        // T_uc reproduces degree 1 per axis, so û − g = c on ∂Ω: ∯ (û − g)² dS = 24 c²
+        assert_rel(e.boundary_max_ratio[k], c / (2.0 * scale), 1e-12, "ratio");
+        let rms = c / scale * (24.0_f64 * 9.0 / 240.0).sqrt();
+        assert_rel(e.boundary_rel_rms[k], rms, 1e-12, "rms");
+    }
+}
+
+#[test]
+fn laplace_errors_2_to_4_are_poissons() {
+    let n = 9;
+    let u = vanishing_u3(2, n) + 0.5;
+    let transfers = Transfers::with_s(n, 6);
+    let pred = transfers.to_uniform_all(u.view()) * 1.01;
+    let (p, l) = (
+        poisson_errors_nd(pred.view(), u.view(), &transfers),
+        laplace_errors_nd(pred.view(), u.view(), &transfers),
+    );
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    for (a, b) in [
+        (&p.transfer, &l.transfer),
+        (&p.model, &l.model),
+        (&p.total, &l.total),
+        (&p.u_norm, &l.u_norm),
+    ] {
+        assert_eq!(bits(a), bits(b));
+    }
+    assert_ne!(bits(&p.boundary_rel_rms), bits(&l.boundary_rel_rms));
+}
+
+// a Laplace run's evaluation is the 3D one but for the quoted error 1
+#[test]
+fn evaluate_laplace_3d_differs_only_in_error1() {
+    let e = synthetic(&[0.1, 0.3, 0.2, 0.3], 1e-5, 0.01);
+    let sidecar = sidecar(4, 1e-5);
+    let args = (&Transfers::with_s(65, 64), &last_epoch());
+    let three = evaluate_3d(&e, args.0, &sidecar, args.1, "Cpu".into(), vec![]);
+    let laplace = evaluate_laplace_3d(&e, args.0, &sidecar, args.1, "Cpu".into(), vec![]);
+    assert_eq!(laplace.record.error1, ERROR1_QUOTE_LAPLACE_3D);
+    let mut record = laplace.record.clone();
+    record.error1 = ERROR1_QUOTE_3D.to_string();
+    assert_eq!(format!("{record:?}"), format!("{:?}", three.record));
+    let report = laplace.to_string();
+    assert!(report.contains(ERROR1_QUOTE_LAPLACE_3D), "{report}");
+    assert!(!report.contains("poisson_plot"), "{report}");
+}
