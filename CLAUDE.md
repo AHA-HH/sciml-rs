@@ -217,7 +217,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `lr_schedule` (`None` the cosine, `LrSchedule::Step` halving every k epochs) and `loss`
   (`TrainLoss::SquaredRelL2`, PETScML's eq. 6, for the Adam path); since CO3.3
   `OptimizerConfig::Soap(SoapConfig)`, SOAP built in Adam's place, one device; since library
-  CM1.7a `OptimizerConfig::NeuralopAdamW(NeuralopAdamWConfig)`, 2.0.0's AdamW in Adam's place), `step` (`flatten_pair`, `forward_loss`,
+  CM1.7a `OptimizerConfig::NeuralopAdamW(NeuralopAdamWConfig)`, 2.0.0's AdamW in Adam's place;
+  since CM1.9b1 `TrainingConfig::validate`, the config's rules, and `one_device_only`), `step` (`flatten_pair`,
+  `forward_flat`, the one forward of the Adam loss and the GN residual, `forward_loss`,
   `evaluate`: the per-sample mean test loss), `trainer` (components, `train_epoch`,
   `training_loop` with its `EpochObserver<'_, M>`, `train`), `gn` (Phase 10 T3:
   `GridResidual`, any `GridOperator`'s Gauss–Newton residual, and `train_epoch_gn`, the epoch the loop
