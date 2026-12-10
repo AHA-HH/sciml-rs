@@ -1,4 +1,4 @@
-# CP4.2a The first Navier–Stokes runs: results (draft)
+# CP4.2a The first Navier–Stokes runs: results
 
 Runs of 2026-12-09 and 2026-12-10 on the VM (2× A100 80GB PCIe, f64), at the author's go, by
 the orchestrator, from `replication/cp4-1` at `ca6bd40` (CP4.1's driver,
@@ -8,9 +8,9 @@ initial test metric 0.5666, `train_cfg.json`'s `initial`), the N1200 file (CP4.1
 on the Mac in `~/Code/sciml-rs/runs/vm-cp4-2/`. Plan: `docs/replication/tasks/CP4.2.md`.
 Both GPUs ran at once, so the seconds share the host.
 
-**Draft:** TR-GN at δ₀ 0.2 (25 steps, GPU 1) and LS-GN (20 steps, GPU 0) are still running;
-their rows below are marked pending, and the TR-GN δ₀ 0.2 figures quoted come from the
-orchestrator's message of 2026-12-10, not yet from the run files.
+TR-GN at δ₀ 0.2 (25 steps, GPU 1) and LS-GN (20 steps, GPU 0), still running, belong to
+CP4.2b (the author, 2026-12-10): their rows below say so, and the TR-GN δ₀ 0.2 figures quoted
+come from the orchestrator's message of 2026-12-10, not from the run files.
 
 ## The runs
 
@@ -19,8 +19,8 @@ orchestrator's message of 2026-12-10, not yet from the run files.
 | REF, batch 10 | 0 | 50 epochs (5,000 steps) | 2,192 s | 0.37 (44 s an epoch) | 150 | 33,785 MiB | 0.2296 after epoch 1 → 0.0284 (best, epoch 50, still falling) |
 | L-BFGS, chunk 50 | 0 | 60 (the cap set) | 2,078 s (steps 1,807 s, the rest evaluation) | 30.1 | 262 | 53,237 MiB | 0.5666 → 0.1973 (best, step 60) |
 | TR-GN δ₀ 10, chunk 20 | 0 | 14 (stopped) | 50,428 s (14.0 h) | 3,767 | 420 | 71,600 MiB | 0.5666 → 0.1264 (best, step 14) |
-| TR-GN δ₀ 0.2, chunk 20 | 1 | 25 (pending) | | | | | 0.1848 at step 16 (orchestrator) |
-| LS-GN, chunk 20 | 0 | 20 (pending) | | | | | |
+| TR-GN δ₀ 0.2, chunk 20 | 1 | 25 (running; CP4.2b) | | | | | 0.1848 at step 16 (orchestrator) |
+| LS-GN, chunk 20 | 0 | 20 (running; CP4.2b) | | | | | |
 
 The δ₀ 10 run was stopped by the orchestrator after 14 steps, on the author's go, to free GPU
 0 for LS-GN; its log's `FAILED tr-gn`, `EXIT 1` and PETSc error 101 come from that stop.
@@ -36,13 +36,13 @@ above 0.56.
 |---|---|---|---|---|
 | REF | epoch 1 (< 1 epoch) | 0 epochs | 2 | 1 |
 | L-BFGS | step 16 (15 steps), 0.4861 | 8 | 30 | 6 |
-| TR-GN δ₀ 0.2 | step 6 (5 steps; orchestrator, pending the files) | pending | 15 | 5 |
+| TR-GN δ₀ 0.2 | step 6 (5 steps; orchestrator) | CP4.2b | 15 | 5 |
 | TR-GN δ₀ 10 | step 5 (4 steps), 0.4853 | 2 (0.56023, 0.56000) | – | – |
-| LS-GN | pending | pending | 6 | 1 |
+| LS-GN | CP4.2b | CP4.2b | 6 | 1 |
 
 So on Navier–Stokes, unlike Burgers, L-BFGS sits at the top: 8 steps against Fig. 3's 6
 epochs. TR-GN's time at the top is measured only at δ₀ 10 (2 steps, against Fig. 3's 5 at
-δ₀ 0.2); δ₀ 0.2's waits for its files. After the top, ours fall faster than Fig. 3's curves:
+δ₀ 0.2); δ₀ 0.2's is CP4.2b's, from its files. After the top, ours fall faster than Fig. 3's curves:
 L-BFGS below 0.5 at step 16 against epoch 30, TR-GN at step 5 (δ₀ 10; 6 at δ₀ 0.2 by the
 orchestrator's figure) against 15.
 
@@ -51,16 +51,16 @@ orchestrator's figure) against 15.
 H4 (proposal §5): a full-batch step is one epoch, so a plateau of N epochs is N steps. Fig. 3's
 x-axis is epochs. Two readings of a full-batch solver's epoch, compared like with like:
 - **A step is an epoch** (H4). Time at the top: L-BFGS 8 steps against 6 epochs; TR-GN not
-  yet comparable (δ₀ 10's 2 steps against Fig. 3's δ₀ 0.2 at 5; δ₀ 0.2's count pending).
+  yet comparable (δ₀ 10's 2 steps against Fig. 3's δ₀ 0.2 at 5; δ₀ 0.2's count is CP4.2b's).
   First below 0.5: L-BFGS step 16 against epoch 30; TR-GN step 5 at δ₀ 10 (6 at δ₀ 0.2, the
   orchestrator's figure) against 15. So under H4 L-BFGS's time at the top agrees with Fig. 3
   and both solvers fall below 0.5 about 2–3× sooner than Fig. 3's curves.
 - **An oracle call is an epoch** (each call one full pass over the 1,000 samples). First below
-  0.5: L-BFGS after 84 calls against 30; TR-GN after 68 calls at δ₀ 10 (δ₀ 0.2's pending)
+  0.5: L-BFGS after 84 calls against 30; TR-GN after 68 calls at δ₀ 10 (δ₀ 0.2's in CP4.2b)
   against 15. Further from Fig. 3 than the step reading, not closer.
 
 So H4 does not lengthen Fig. 3's plateau against ours: with a step as an epoch L-BFGS's stall at
-the top is reproduced (8 against 6); TR-GN's waits for δ₀ 0.2's files.
+the top is reproduced (8 against 6); TR-GN's is CP4.2b's (δ₀ 0.2's files).
 
 ## H1: the trust region's initial radius (TR-GN δ₀ 10)
 
@@ -77,7 +77,7 @@ the cap. From `petsc_info.log.0`:
 | 4 | 1.25 | 1.25 | 1.23 | accepted, δ → 2.5 | 0.5220 |
 | 5 | 2.5 | 0.795 | 1.03 | accepted | 0.4853 |
 
-Against δ₀ 0.2 (below 0.5 at step 6, the orchestrator's figure; its `petsc_info` pending),
+Against δ₀ 0.2 (below 0.5 at step 6, the orchestrator's figure; its `petsc_info` in CP4.2b),
 δ₀ 10 shortens D5's plateau by one step (4 against 5). The first step at δ = 10, 50× longer
 than δ₀ 0.2's, barely moves the test metric (0.5666 → 0.5602); the next trial, CG's solve
 inside the region (‖s‖ 5.67), raises φ (ρ −4.72), and the retry at δ 2.5 is poor (ρ 0.16),
@@ -87,8 +87,8 @@ so δ falls to 0.625 by step 3. From there steps 3–4 show H1's own signature (
 What this shows: long steps from the start are bad (ρ −4.72 at ‖s‖ 5.67, 0.16 at 2.5), so a
 large δ₀ cannot skip the ramp, and the ramp from 0.625 then runs as H1 describes. It does not
 show whether the Gauss–Newton model is poor at small radii as well (H5): the steps at δ ≤ 1.25
-have ρ near 1. CP4.2c's curvature measurement (H5 on Navier–Stokes) is the test. Whether δ₀
-0.2's ramp is the same as this one's from step 3 waits for its `petsc_info`.
+have ρ near 1. CP4.2b's curvature measurement (H5 on Navier–Stokes) is the test. Whether δ₀
+0.2's ramp is the same as this one's from step 3 is CP4.2b's, from its `petsc_info`.
 (The orchestrator's summary "ρ 0.16 at δ 10" is corrected here: ρ 0.16 is at δ 2.5, after the
 rejection at 10.)
 
@@ -118,9 +118,9 @@ call's cost alone is not the measure: a Gauss–Newton product's is.
 
 ## D3
 
-Not judged here (CP4.2c): no run reaches its legend's metric (REF 9.9e-3, TR-GN 4.5e-3,
+Not judged here (CP4.2b, at D5's 24 h cap, signed off 2026-12-10): no run reaches its legend's metric (REF 9.9e-3, TR-GN 4.5e-3,
 LS-GN 6.9e-3, L-BFGS 5.5e-3) yet. The plateau half of D3 is above: visible for L-BFGS at the top
-edge (8 steps against 6); TR-GN's waits for δ₀ 0.2's files, and LS-GN's for its run.
+edge (8 steps against 6); TR-GN's (δ₀ 0.2) and LS-GN's are CP4.2b's.
 
 ## How the numbers were computed
 
