@@ -66,7 +66,8 @@ sweep's additions). Dumps: `neuralop_forward` 64 kB, `sweep_forward` 14.3 kB (3,
 80 + 384 + 576 + 768 for the first four configs, 288 + 64 + 480 + 720 for the next four, 7 ×
 32 for the activations), `neuralop_epoch` 14.3 MB. On `main` (`daae7e2`, detached worktree,
 `~/sciml-rs-target/cm2-1-main`) the same file: all seven dumps `cmp`-equal, before and after
-the reviews' changes.
+the reviews' changes; again after merging `origin/main` (`f4abc30`, 2026-12-10, both sides
+25 s).
 
 ## Reviews
 Code quality: APPROVE with findings, A−. Fixed: 1 (`fixed_forward` through `forward_bytes`),
