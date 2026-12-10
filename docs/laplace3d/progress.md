@@ -617,3 +617,85 @@ template:
 - 2D: not touched (`CollocationSolver` unedited; A3's `solve` and `solve_full` unedited, so
   the 3D Poisson labels are unchanged; the existing tests unedited).
 - Follow-ups: CL5.1c's roadmap line (Q1, the label tolerance).
+
+## 2026-12-09: CL5.1c Laplace datasets and loader
+- Done: the 3D Laplace splits on the one generic split: `dataset::PoissonDim` is a split kind
+  (`type Dim`, `sample` → a `Sample` of input, label and check, `INPUT` a `PoissonField`,
+  `LABEL_CHECK_TOL`), `LabelCheckError` carries its bound; `pde/poisson/laplace_dataset3d`
+  (`Laplace3d`, `generate_laplace_3d`, `write_laplace_split_3d`, `LAPLACE_LABEL_CHECK_TOL`
+  1e-7); `laplace3d::blend` (D6's input); `catalogue::Laplace3dSet` (`PoissonDataset<3,
+  true>`, `laplace3d_n{n}_K{K}_{split}`) and `GENERATED_LAPLACE_3D`; `PoissonField::G` and
+  `load_laplace_uniform_3d` / `load_laplace_uniform_test_3d` (the shared loader with the
+  input field as an argument); `examples/generate/laplace3d.rs`. The n = 33 splits written
+  on the Mac (4 s; label check 4.6e-6 recorded, error 2 mean 5.6e-3), and on the author's go
+  the n = 65 splits on the Mac too (43 s, 4.39 GB + 879 MB; label check max 1.6e-8, worst
+  train seed 974, test seed 1,000,049, enforced at 1e-7; error 2 mean 1.8e-3).
+  CONVENTIONS version 4 (§12's Laplace statements). Plan
+  `docs/laplace3d/tasks/CL5.1c.md`, generation `docs/laplace3d/results/cl5-1c.md`.
+- Tests: `laplace3d_names`; `blend_equals_g_on_the_faces` (≤ 1e-15) and
+  `blend_is_linear_along_the_normal` (bit for bit, interior ignored);
+  `laplace_loader_reads_g` (the Poisson loader's datasets and normalizers bit for bit on the
+  same fields under `g`; each loader refuses the other's file by the missing field);
+  `generate_laplace_3d_matches_its_parts`, `label_check_enforces_the_laplace_bound`,
+  `write_and_load_round_trip`; `label_check_passes_at_n65` (ignored, release: 9.4e-9).
+- Checks: ran fmt, the three CI clippy jobs, `cargo clippy --all-targets`, `cargo doc` with
+  and without `datagen`, `cargo test` (803 passed), `cargo test --features datagen` (912
+  passed); after the last review fixes fmt, both all-targets clippy jobs and the touched
+  tests again; after the version bump the whole set again (below the PR). Not run: metal,
+  `gpu_parity` (no backend code). Pending: none.
+- Decisions: CL5.1b Q1 answered by the author 2026-12-09 (closed-form labels, A3's lifting
+  as the check at 1e-7 from n = 65). CONVENTIONS version 4 signed off by the author
+  2026-12-09 (as written, the max ratio included); n = 65 on the Mac (the author's go).
+- Review: plan review FAIL on one blocker, `poisson_pod`'s exhaustive match on
+  `PoissonField` (the datagen build), fixed with an unreachable `G` arm; advisories (the
+  missing field named, raw read-back of `g` and `u`, `norms.y`, two docs) fixed. Code
+  quality APPROVE with findings, A−: F1 (a named `Sample`, no mode flag) and F2 (`INPUT` a
+  `PoissonField`) fixed, nits fixed; F3 (renames) and F4 (one generator driver) to CL5.1d's
+  line; F5, F6 notes left.
+- 2D: unchanged bit for bit: the 2D generator does the same operations in the same order
+  (`Ix2::sample`), pinned by the unedited frozen D2 oracle tests; the oracle
+  `label_check_frozen` gains only the `tolerance` line its struct literal needs. The 2D
+  loader passes `PoissonField::F`. `poisson_pod` gains an unreachable arm. A new 2D sidecar
+  records `convention_version` 4 (metadata, outside D2, as at version 3).
+- Follow-ups: CL5.1d's line (F3, F4, `laplace_set_3d`); copying the n = 65 files to the VM
+  (the orchestrator, for CL5.1e).
+
+## 2026-12-09: CL5.1d Laplace training and prediction
+- Done: `train_poisson3d` trains a Laplace run with `PROBLEM=laplace` (run name
+  `laplace3d_fno_…`); a resumed run and `predict_poisson3d` take the problem from the run's
+  split files (`PoissonConfig::set_3d`). `catalogue::Problem3d` and `Dataset3d` (a generated
+  3D set of either problem). `metrics::poisson::laplace_errors_nd` (errors 2–4 as Poisson's;
+  error 5 against g = u on ∂Ω, relative to g in the face CC norm, and the max ratio,
+  CONVENTIONS §12) through the one per-sample loop and one face walk; `evaluate_laplace_3d`,
+  error 1 quoted from CL5.1b/c. CL4.3 review G3: `evaluate_core` takes one private kind (2D
+  with its plot directory, 3D, Laplace 3D), the `too_many_arguments` allow dropped. CL5.1c
+  review F3 (`SplitKind`, `PoissonSplit::input`) and F4 (`examples/generate/split3d.rs`, one
+  driver for both 3D generators; the wrappers `generate_3d`, `write_split_3d`,
+  `generate_laplace_3d`, `write_laplace_split_3d` retired for `dataset::generate_split` and
+  `write_split_files`). CONVENTIONS §12 "design §3.3's" (wording). The acceptance run: 2
+  epochs at n = 33 on Metal, 1,843 s; test L² 0.400, error 2 5.57e-3 (the sidecar's,
+  exactly), error 4 0.442, error 5 RMS 0.197, max ratio 0.312; both cross-checks pass. A
+  1-epoch 3D Poisson run through the same examples, evaluated (cross-checks pass). Plan
+  `docs/laplace3d/tasks/CL5.1d.md`, run `docs/laplace3d/results/cl5-1d.md`.
+- Tests: `laplace_boundary_offset_is_measured` (closed form, 1e-12),
+  `laplace_errors_2_to_4_are_poissons` (bit for bit), `evaluate_laplace_3d_differs_only_in_error1`,
+  `dataset_3d_lookup_and_files`, `set_3d_follows_the_source`; the existing metrics tests
+  unedited, the dataset tests on the generic functions.
+- Checks: see the PR (fmt, the CI clippy jobs, `cargo clippy --all-targets`, `cargo doc`,
+  `cargo test`, `cargo test --features datagen`). Not run: metal tests, `gpu_parity` (no
+  backend code). Pending: none.
+- Decisions: none.
+- Review: plan review PASS, six advisories (the Poisson run and its record, the `set_3d`
+  message, the grids' equality assert, the generator's kind–catalogue pairing fixed; the
+  CONVENTIONS Verification line and the Laplace verdict left to follow-ups and CL5.1e). Code
+  quality round 1 BLOCKED (the problem a bare `bool`; the wrappers duplicating the generic
+  functions), both fixed with S1, P1, P2, T1, T2; round 2 BLOCKED on `catalogue::set_3d`, dead
+  after `Dataset3d::lookup`, retired; round 3 APPROVED, advisories left (one fn-pointer
+  `match` in `predict_poisson3d`, `generate_sets::<K>(problem)`, n checked in
+  `PoissonConfig::set_3d`, the three `evaluate*` wrappers).
+- 2D: unchanged bit for bit: `poisson_errors`, `evaluate` and the record keep their values
+  (the D2 oracle tests and `nd_boundary_at_rank_two_matches_2d` unedited and passing); the
+  renames change no value.
+- Follow-ups: the roadmap's CL5.1d line (resume of a finished run; CONVENTIONS §12
+  Verification; CL4.3 G2); the Laplace boundary verdict compares error 5 relative to g with
+  error 4 relative to u (CL5.1e reads it).

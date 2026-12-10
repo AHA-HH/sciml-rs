@@ -8,9 +8,9 @@ the seed's initialisation:
 
 - `ref`: Optax AdamW (weight decay 1e-4), batch 20, lr 1e-3 halved every 100 epochs;
 - `tr-gn`, `ls-gn`: SNES `newtontr` and `newtonls` on PETScML's Gauss-Newton product,
-  `ls-h` (CP1.4): `newtonls` on the exact Hessian product, and `l-bfgs`: TAO `blmvm`, all
-  full batch, with the paper's options (`demo/options/pasc.py` of the pinned PETScML clone,
-  loaded from it).
+  `ls-h` (CP1.4) and `tr-h` (CP2.7): `newtonls` and `newtontr` on the exact Hessian product,
+  and `l-bfgs`: TAO `blmvm`, all full batch, with the paper's options (`demo/options/pasc.py`
+  of the pinned PETScML clone, loaded from it).
 
 Every step is written in the shared run layout (`docs/replication/roadmap.md`): a run
 directory with `train_cfg.json`, `metrics.csv`, `steps.csv` and `costs.json`.
@@ -237,6 +237,25 @@ def param_count(params):
     return sum(int(np.size(p)) for _, p in flat_params(params))
 
 
+def save_params(path, params):
+    """Every leaf of `params` under its `flat_params` name, f64, in an `.npz` (CP1.2)."""
+    np.savez(path, **{n: np.asarray(p, np.float64) for n, p in flat_params(params)})
+
+
+def load_params(path, like):
+    """Parameters saved by `save_params`, in `like`'s tree; `ValueError` unless the names and
+    shapes are `like`'s, so a file of another model cannot start a run."""
+    with np.load(path, allow_pickle=False) as f:
+        saved = {n: f[n] for n in f.files}
+    want = flat_params(like)
+    shapes = {n: np.shape(p) for n, p in want}
+    if {n: a.shape for n, a in saved.items()} != shapes:
+        raise ValueError(f'{path}: not the parameters of this model')
+    return jax.tree_util.tree_unflatten(
+        jax.tree_util.tree_structure(like), [jnp.asarray(saved[n]) for n, _ in want]
+    )
+
+
 def params_sha256(params):
     """SHA-256 of every parameter's name and f64 bytes, in name order."""
     h = hashlib.sha256()
@@ -333,7 +352,7 @@ class OracleCounter:
         return raw
 
 
-# --- TR-GN's trials (CP2.2) ---------------------------------------------------------------------
+# --- The trust regions' trials (CP2.2) ---------------------------------------------------------
 
 # PETSc 3.25.6 keeps newtontr's radius private (no getter in C or petsc4py), but prints it:
 # every trial of SNESSolve_NEWTONTR, accepted or rejected, ends with this message (tr.c line
@@ -367,7 +386,7 @@ def tr_trials(lines):
 
 
 def tr_step(trials, solves, cg):
-    """A TR-GN step's row values from its trials (the last accepted, the others rejected) and
+    """A trust-region step's row values from its trials (the last accepted, the others rejected) and
     the KSP solves counted in it: δ and ρ of the accepted trial, the rejected trials as
     `backtracks`, and `cg`, the KSP's values after the step, which are the accepted trial's
     when it solved (its solve is the step's last); at the Cauchy point no CG values."""
@@ -383,7 +402,7 @@ def tr_step(trials, solves, cg):
 
 
 class TrialLog:
-    """TR-GN's trial log, `petsc_info.log.0` in the run directory (PETSc's `-info`, SNES
+    """A trust region's trial log, `petsc_info.log.0` in the run directory (PETSc's `-info`, SNES
     messages only, opened at PetscInitialize), and the KSP solves counted beside it: each
     step's `tr_step` values."""
 
@@ -468,7 +487,9 @@ class Monitor:
     the next row's `phi_before` and `grad_norm`, at the step's incoming parameters, as
     `gn_steps.csv`). `info` carries the solver's quantities for the step
     (layout columns, and `direction_norm`, the search direction's norm, which makes `alpha`
-    ‖Δθ‖ / ‖d‖). `product`: the solver's Hessian product, for its cost."""
+    ‖Δθ‖ / ‖d‖). `product`: the solver's Hessian product, for its cost. `flatten`: the
+    parameters as one vector (JAX's `ravel_pytree` by default; the Navier-Stokes driver's
+    torch parameters pass their own)."""
 
     def __init__(
         self,
@@ -478,8 +499,10 @@ class Monitor:
         steps_per_epoch,
         clock=time.perf_counter,
         product=GN_PRODUCT,
+        flatten=None,
     ):
         self.writer, self.evaluate, self.clock = writer, evaluate, clock
+        self.flatten = flatten or (lambda p: ravel_pytree(p)[0])
         self.fraction, self.steps_per_epoch = fraction, steps_per_epoch
         self.product = product
         self.counter = OracleCounter()
@@ -491,7 +514,7 @@ class Monitor:
 
     def __call__(self, it, params, loss, grad_norm, info, log):
         t_in = self.clock()
-        flat = ravel_pytree(params)[0]
+        flat = self.flatten(params)
         if it == 0:
             self._prev = (flat, loss, grad_norm)
             self._t_last = self._t_epoch = self.clock()
@@ -574,14 +597,21 @@ class Monitor:
 # --- The PETScML run ---------------------------------------------------------------------------
 
 # The full-batch solvers: `pasc.py`'s option set and the Hessian product (LS-H is LS-GN's
-# options on the exact product, as PETScML's demos run `ls`; L-BFGS books none).
+# options on the exact product, as PETScML's demos run `ls`, TR-H TR-GN's as their `tr`;
+# L-BFGS books none).
 SECOND_ORDER = {
     'tr-gn': ('tr', GN_PRODUCT),
     'ls-gn': ('ls', GN_PRODUCT),
     'ls-h': ('ls', EXACT_PRODUCT),
+    'tr-h': ('tr', EXACT_PRODUCT),
     'l-bfgs': ('l-bfgs', GN_PRODUCT),
 }
 SOLVERS = ('ref', *SECOND_ORDER)
+
+
+def uses_trial_log(solver):
+    """Whether `solver` is a trust region (TR-GN, TR-H): its δ and ρ come from `TrialLog`."""
+    return solver in SECOND_ORDER and SECOND_ORDER[solver][0] == 'tr'
 
 
 def parse_args(argv):
@@ -607,9 +637,34 @@ def parse_args(argv):
         metavar='KEY=VALUE',
         help="a PETSc option over pasc.py's (full-batch solvers; CP2.2's ablations)",
     )
+    p.add_argument(
+        '--start',
+        type=Path,
+        help="full-batch solvers: start from REF's saved parameters (CP1.2's hybrid)",
+    )
+    p.add_argument(
+        '--save-epochs',
+        nargs='+',
+        type=positive_int,
+        default=[],
+        metavar='K',
+        help='ref: save the parameters after epoch K as ref-epoch<K>.npz (CP1.2)',
+    )
     args = p.parse_args(argv)
     if args.set and args.solver == 'ref':
         p.error('--set is for the full-batch solvers')
+    if args.start and args.solver == 'ref':
+        p.error('--start is for the full-batch solvers')
+    if args.start and not args.start.is_file():
+        p.error(f'--start: no file {args.start}')
+    if args.start and args.init != 'haiku':
+        p.error("--init with --start: the start file is the parameters (REF's are from haiku)")
+    if args.start and args.fc2_scale != 1:
+        p.error('--fc2-scale with --start: the start file is the parameters')
+    if args.save_epochs and args.solver != 'ref':
+        p.error('--save-epochs is for ref')
+    if any(k > args.epochs for k in args.save_epochs):
+        p.error(f'--save-epochs past --epochs {args.epochs}')
     return args
 
 
@@ -623,6 +678,19 @@ def positive_float(text):
     if not (math.isfinite(value) and value > 0):
         raise error
     return value
+
+
+def positive_int(s):
+    k = int(s)
+    if k < 1:
+        raise argparse.ArgumentTypeError(f'a positive integer, not {s}')
+    return k
+
+
+def save_files(epochs, steps_per_epoch):
+    """REF's `--save-epochs` as {monitor iteration: file name}: the call at iteration
+    K × `steps_per_epoch` holds the parameters after epoch K."""
+    return {k * steps_per_epoch: f'ref-epoch{k}.npz' for k in epochs}
 
 
 def petsc_option(kv):
@@ -642,10 +710,12 @@ def with_overrides(opts, sets):
 
 def run_name(args, unix_secs):
     """The run directory's name: solver, a non-default initialisation and fc2 scale, the
-    overrides, seed."""
+    overrides, the start file, seed."""
     tags = [] if args.init == 'haiku' else [args.init]
     tags += [] if args.fc2_scale == 1 else [f'fc2-{args.fc2_scale:g}']
     tags += [f'{k}-{v}' for k, v in args.set]
+    if args.start:
+        tags.append(f'from-{args.start.stem}')
     return '_'.join(['burgers_petscml', args.solver, *tags, f'seed{args.seed}', str(unix_secs)])
 
 
@@ -701,8 +771,14 @@ def build_ref(pl, args, model_def, xtr, ytr):
         to_device='jax',
     )
     model = pl.FlaxModel(model_def, loss_eq6, loader, stochastic=True, batches_per_step=1)
+    return ref_run(pl, args, model, N_TRAIN, REF_BATCH)
+
+
+def ref_run(pl, args, model, n_train, batch):
+    """REF's solver on a built PETScML `model` whose loader gives minibatches of `batch` of
+    `n_train` samples: Optax AdamW, lr 1e-3 halved every 100 epochs, weight decay 1e-4."""
     steps_per_epoch = model.epochsize
-    assert steps_per_epoch == N_TRAIN // REF_BATCH, steps_per_epoch
+    assert steps_per_epoch == n_train // batch, steps_per_epoch
     schedule = pl.optax.exponential_decay(
         REF_LR, REF_HALVING_EPOCHS * steps_per_epoch, 0.5, staircase=True
     )
@@ -713,21 +789,29 @@ def build_ref(pl, args, model_def, xtr, ytr):
     settings = {
         'optimizer': 'optax.adamw (b1 0.9, b2 0.999, eps 1e-8)',
         'weight_decay': REF_WEIGHT_DECAY,
-        'batch_size': REF_BATCH,
+        'batch_size': batch,
         'lr': f'optax.exponential_decay({REF_LR}, {REF_HALVING_EPOCHS} epochs, 0.5, staircase)',
         'epochs': args.epochs,
         'loader': 'petscml DataLoader(shuffle, seed) in a PreloadLoader',
     }
-    return Run(solver, steps_per_epoch, REF_BATCH / N_TRAIN, steps, settings, dict)
+    if args.save_epochs:
+        settings['saved'] = list(save_files(args.save_epochs, steps_per_epoch).values())
+    return Run(solver, steps_per_epoch, batch / n_train, steps, settings, dict)
 
 
 def build_second_order(pl, args, model_def, xtr, ytr, trial_log=None):
-    """TR-GN, LS-GN, LS-H (SNES) or L-BFGS (TAO), full batch, as `SECOND_ORDER`, with the
-    `--set` overrides; `trial_log`: TR-GN's `TrialLog`."""
+    """TR-GN, LS-GN, LS-H, TR-H (SNES) or L-BFGS (TAO), full batch, as `SECOND_ORDER`, with
+    the `--set` overrides; `trial_log`: a trust region's `TrialLog`."""
     full = pl.PreloadLoader([(xtr, ytr)], randomized=False, to_device='jax')
     model = pl.FlaxModel(model_def, loss_eq6, full, stochastic=False)
+    return second_order_run(pl, args, model, trial_log)
+
+
+def second_order_run(pl, args, model, trial_log=None):
+    """A full-batch solver (`SECOND_ORDER[args.solver]`) on a built PETScML `model`, with
+    `pasc.py`'s options and the `--set` overrides; `trial_log`: a trust region's `TrialLog`."""
     key, product = SECOND_ORDER[args.solver]
-    model.gauss_newton = product is GN_PRODUCT  # FlaxModel's default True
+    model.gauss_newton = product is GN_PRODUCT  # Flax/TorchModel's default True
     opts, overrides = with_overrides(_pasc_options(pl.petscml)[key], args.set)
     option_db = pl.PETSc.Options()
     for k, v in opts.items():
@@ -800,10 +884,10 @@ def main(argv=None):
 
     rc.seed = args.seed
     rc.petsc_args = [sys.argv[0], '-use_gpu_aware_mpi', '0', '-options_left']
-    # made now: TR-GN's trial log opens in it when PETSc starts
+    # made now: a trust region's trial log opens in it when PETSc starts
     run_dir = args.runs / run_name(args, int(time.time()))
     run_dir.mkdir(parents=True)
-    trial_log = TrialLog(run_dir) if args.solver == 'tr-gn' else None
+    trial_log = TrialLog(run_dir) if uses_trial_log(args.solver) else None
     if trial_log is not None:
         rc.petsc_args += trial_log.petsc_args
 
@@ -833,7 +917,10 @@ def main(argv=None):
     assert xtr.shape == (N_TRAIN, S, 2) and xte.shape == (N_TEST, S, 2)
     dev = jax.device_put(dict(xtr=xtr, ytr=ytr, xte=xte, yte=yte), device)
 
-    params = jax.device_put(init_params(args.seed, args.init, args.fc2_scale), device)
+    params = init_params(args.seed, args.init, args.fc2_scale)
+    if args.start:
+        params = load_params(args.start, params)
+    params = jax.device_put(params, device)
     assert param_count(params) == PARAM_COUNT, param_count(params)
     model_def = FNO1d(**INITS[args.init])
 
@@ -875,8 +962,11 @@ def main(argv=None):
             'library': 'flax.linen through petscml.jax.flax.FlaxModel (D9)',
             'gelu_approximate': GELU_APPROXIMATE,
             'param_count': PARAM_COUNT,
-            'init': init_description(args.init, args.fc2_scale),
+            'init': f'from {args.start}'
+            if args.start
+            else init_description(args.init, args.fc2_scale),
             'init_sha256': params_sha256(params),
+            **({'start': str(args.start)} if args.start else {}),
         },
         'loss': "PETScML's eq. 6 (mean squared relative L2)",
         'metric': "PETScML's eq. 7 (mean relative L2)",
@@ -892,7 +982,10 @@ def main(argv=None):
     def hook(_solver, it, p, loss, grad_norm):
         info = run.step_info() if it > 0 else {}
         monitor(it, p, loss, grad_norm, info, run.solver.dm.oracle_log)
+        if it in saves:
+            save_params(run_dir / saves[it], p)
 
+    saves = save_files(args.save_epochs, run.steps_per_epoch)
     run.solver.set_monitor(hook, with_solver=True, with_params=True, with_loss=True)
     run.solver.train(x0=params)
 

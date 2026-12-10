@@ -16,7 +16,7 @@
 //!
 //! The 3D splits ([`dataset3d`](super::dataset3d)) share this code: [`PoissonSplit`] and
 //! the generator, label check and writer behind [`generate`], [`label_check`] and
-//! [`write_split`] are generic over the [`PoissonDim`] of the field, 2D or 3D.
+//! [`write_split`] are generic over the [`SplitKind`] of the field, 2D or 3D.
 
 use ndarray::{Array, Array1, ArrayView, ArrayView1, ArrayView2, Axis, Dimension, Ix2};
 use ndarray_npy::NpzWriter;
@@ -34,7 +34,7 @@ use crate::CONVENTION_VERSION;
 use crate::neural_operators::chebyshev::{TRANSFER_DEGREE, Transfers, cc_rel_l2_error, nodes};
 use crate::neural_operators::data::catalogue::{PoissonDataset, PoissonSet};
 use crate::neural_operators::data::loaders::poisson::{
-    SidecarError2, SidecarLabelCheck, SidecarRecord,
+    PoissonField, SidecarError2, SidecarLabelCheck, SidecarRecord,
 };
 use crate::neural_operators::metrics::stats::ErrorStats;
 
@@ -67,7 +67,11 @@ impl SplitSpec {
     ///
     /// # Panics
     /// If `set.n < 3`.
-    pub fn of_set<const D: usize>(set: PoissonDataset<D>, base_seed: u64, count: usize) -> Self {
+    pub fn of_set<const D: usize, const LAPLACE: bool>(
+        set: PoissonDataset<D, LAPLACE>,
+        base_seed: u64,
+        count: usize,
+    ) -> Self {
         Self {
             n: set.n,
             k: (set.k != k_default(set.n)).then_some(set.k),
@@ -85,43 +89,59 @@ impl SplitSpec {
     }
 }
 
-/// The dimension of one sample's field, `Ix2` (design §5.1) or `Ix3` (3D proposal §6):
-/// the GRF, the solver and the file names of that dimension, for the one generator and
-/// writer. Every method takes and returns fields on the CGL grid of n nodes per axis,
-/// stored 'ij' or 'ijk' (CONVENTIONS §12); the GRF coefficients are `[K, K]` or `[K, K, K]`.
-/// Only `Ix2` and `Ix3` implement it. A batch `[N, n, ...]` is `Self::Larger`, and one of
-/// its samples is `Self` again.
-pub trait PoissonDim: Dimension<Larger: Dimension<Smaller = Self>> {
-    /// The GRF's α (design §3.3; 3D proposal §3.3).
+/// The kind of a split, for the one generator and writer: `Ix2` (2D Poisson, design §5.1),
+/// `Ix3` (3D Poisson, 3D proposal §6) or [`Laplace3d`](super::laplace_dataset3d::Laplace3d)
+/// (3D Laplace, 3D CL5.1c): the random data, the solver, the label and its check, and the
+/// file names of that kind. Every method takes and returns fields on the CGL grid of n
+/// nodes per axis, stored 'ij' or 'ijk' (CONVENTIONS §12). A sample is a `Self::Dim` array;
+/// a batch `[N, n, ...]` is `Self::Dim`'s `Larger`, and one of its samples is `Self::Dim`
+/// again.
+pub trait SplitKind {
+    /// The dimension of one sample's field, `Ix2` or `Ix3`.
+    type Dim: Dimension<Larger: Dimension<Smaller = Self::Dim>>;
+    /// The solver of a split: solver A or A3.
+    type Solver;
+    /// The GRF's α (design §3.3; 3D proposal §3.3, §3.4).
     const ALPHA: f64;
     /// The GRF's RNG stream, as the sidecar records it.
     const RNG: &'static str;
     /// The names of the node fields in the `.npz`, one per axis, each holding the CGL nodes.
     const AXES: &'static [&'static str];
-    /// The solver of a split: solver A or A3.
-    type Solver;
+    /// The input field: [`PoissonField::F`] (Poisson) or [`PoissonField::G`] (Laplace, D6).
+    const INPUT: PoissonField;
+    /// The label check's bound, enforced for n ≥ [`LABEL_CHECK_MIN_N`].
+    const LABEL_CHECK_TOL: f64;
 
     /// The GRF's truncation error ε_K.
     fn eps_k(k: usize) -> f64;
     /// The solver for n nodes per axis.
     fn solver(n: usize) -> Self::Solver;
-    /// The forcing coefficients of the sample with this seed, at truncation `k`.
-    fn forcing_coeffs(seed: u64, k: usize) -> Array<f64, Self>;
-    /// The sine series of coefficients `c` at the nodes `x` on every axis.
-    fn evaluate(c: ArrayView<f64, Self>, x: ArrayView1<f64>) -> Array<f64, Self>;
-    /// The exact solution's coefficients of the forcing coefficients `c`.
-    fn solution_coeffs(c: ArrayView<f64, Self>) -> Array<f64, Self>;
-    /// The solver's u for the forcing `f` on the whole grid, zero on the boundary.
-    fn solve(solver: &Self::Solver, f: ArrayView<f64, Self>) -> Array<f64, Self>;
+    /// The sample with this seed at truncation `k`, on the nodes `x` on every axis.
+    fn sample(solver: &Self::Solver, seed: u64, k: usize, x: ArrayView1<f64>) -> Sample<Self::Dim>;
     /// The catalogue's file stem of a split of n and K ([`PoissonDataset::stem`]).
     fn stem(n: usize, k: usize, split: &str) -> String;
 }
 
-impl PoissonDim for Ix2 {
+/// One sample of a split ([`SplitKind::sample`]), each field on the CGL grid.
+#[derive(Clone, Debug)]
+pub struct Sample<E: Dimension> {
+    /// The input field: the forcing f (Poisson) or D6's blend of g (Laplace).
+    pub input: Array<f64, E>,
+    /// The label: the solver's u (Poisson) or the exact u (Laplace).
+    pub label: Array<f64, E>,
+    /// The label check, ‖u_solved − u_exact‖ / ‖u_exact‖ in relative CC-L²
+    /// ([`cc_rel_l2_error`]).
+    pub check: f64,
+}
+
+impl SplitKind for Ix2 {
+    type Dim = Ix2;
+    type Solver = CollocationSolver;
     const ALPHA: f64 = ALPHA;
     const RNG: &'static str = RNG;
     const AXES: &'static [&'static str] = &["x", "y"];
-    type Solver = CollocationSolver;
+    const INPUT: PoissonField = PoissonField::F;
+    const LABEL_CHECK_TOL: f64 = LABEL_CHECK_TOL;
 
     fn eps_k(k: usize) -> f64 {
         eps_k(k)
@@ -129,52 +149,55 @@ impl PoissonDim for Ix2 {
     fn solver(n: usize) -> CollocationSolver {
         CollocationSolver::new(n, n)
     }
-    fn forcing_coeffs(seed: u64, k: usize) -> Array<f64, Ix2> {
-        forcing_coeffs(draw_xi(seed).view(), k)
-    }
-    fn evaluate(c: ArrayView2<f64>, x: ArrayView1<f64>) -> Array<f64, Ix2> {
-        evaluate(c, x, x)
-    }
-    fn solution_coeffs(c: ArrayView2<f64>) -> Array<f64, Ix2> {
-        solution_coeffs(c)
-    }
-    fn solve(solver: &CollocationSolver, f: ArrayView2<f64>) -> Array<f64, Ix2> {
-        solver.solve_full(f)
+    fn sample(solver: &CollocationSolver, seed: u64, k: usize, x: ArrayView1<f64>) -> Sample<Ix2> {
+        let c = forcing_coeffs(draw_xi(seed).view(), k);
+        let f = evaluate(c.view(), x, x);
+        let u = solver.solve_full(f.view());
+        let u_series = evaluate(solution_coeffs(c.view()).view(), x, x);
+        Sample {
+            check: cc_rel_l2_error(u.view(), u_series.view()),
+            input: f,
+            label: u,
+        }
     }
     fn stem(n: usize, k: usize, split: &str) -> String {
         PoissonSet { n, k }.stem(split)
     }
 }
 
-/// One generated split of dimension `D` (design §5.1; 3D proposal §6): [`Split`] in 2D,
-/// [`Split3d`](super::dataset3d::Split3d) in 3D.
+/// One generated split of kind `D` (design §5.1; 3D proposal §6): [`Split`] in 2D,
+/// [`Split3d`](super::dataset3d::Split3d) in 3D,
+/// [`LaplaceSplit3d`](super::laplace_dataset3d::LaplaceSplit3d) for 3D Laplace.
 #[derive(Clone, Debug)]
-pub struct PoissonSplit<D: PoissonDim> {
+pub struct PoissonSplit<D: SplitKind> {
     /// What was generated.
     pub spec: SplitSpec,
     /// The truncation K in effect ([`SplitSpec::truncation`]).
     pub k: usize,
-    /// The forcings, `[N, n, n]` or `[N, n, n, n]`, each sample stored 'ij' or 'ijk'
-    /// (CONVENTIONS §12).
-    pub f: Array<f64, D::Larger>,
-    /// The solver's solutions (A or A3), shaped as `f`, zero on the boundary.
-    pub u: Array<f64, D::Larger>,
+    /// The inputs, `[N, n, n]` or `[N, n, n, n]`, each sample stored 'ij' or 'ijk'
+    /// (CONVENTIONS §12): the forcings f (Poisson) or D6's blend of g (Laplace), written
+    /// under [`SplitKind::INPUT`].
+    pub input: Array<f64, <D::Dim as Dimension>::Larger>,
+    /// The labels, shaped as `input`: the solver's solutions (A or A3, zero on the boundary) for
+    /// Poisson, the exact solution for Laplace ([`Sample::label`]).
+    pub u: Array<f64, <D::Dim as Dimension>::Larger>,
     /// The ascending CGL nodes, `[n]`, on every axis; [`write_split`] stores them once per
     /// axis, as `x`, `y` (and `z`).
     pub x: Array1<f64>,
-    /// The label check ‖u_A − u_series‖ / ‖u_series‖ over the samples.
+    /// The label check ‖u_solved − u_exact‖ / ‖u_exact‖ over the samples.
     pub label_check: ErrorStats,
-    /// Whether [`LABEL_CHECK_TOL`] was enforced (n ≥ [`LABEL_CHECK_MIN_N`]).
+    /// Whether [`SplitKind::LABEL_CHECK_TOL`] was enforced (n ≥ [`LABEL_CHECK_MIN_N`]).
     pub label_check_enforced: bool,
-    /// Error 2, ‖T_uc(T_cu u_A) − u_A‖ / ‖u_A‖ over the samples.
+    /// Error 2, ‖T_uc(T_cu u) − u‖ / ‖u‖ of the label u over the samples.
     pub error2: ErrorStats,
     /// Wall time of the generation.
     pub wall_time: Duration,
 }
 
-impl<D: PoissonDim> PoissonSplit<D> {
+impl<D: SplitKind> PoissonSplit<D> {
     /// The file stem of the split named `name`: the catalogue's stem of its n and the K in
-    /// effect, `poisson_n{n}_K{K}_{name}` in 2D, `poisson3d_n{n}_K{K}_{name}` in 3D.
+    /// effect, `poisson_n{n}_K{K}_{name}` in 2D, `poisson3d_n{n}_K{K}_{name}` in 3D,
+    /// `laplace3d_n{n}_K{K}_{name}` for Laplace.
     pub fn stem(&self, name: &str) -> String {
         D::stem(self.spec.n, self.k, name)
     }
@@ -183,7 +206,9 @@ impl<D: PoissonDim> PoissonSplit<D> {
 /// One generated 2D split (design §5.1): f and u `[N, n, n]`, 'ij'.
 pub type Split = PoissonSplit<Ix2>;
 
-/// A sample whose label check exceeded [`LABEL_CHECK_TOL`] (design §5.1).
+/// A sample whose label check exceeded its bound (design §5.1): [`LABEL_CHECK_TOL`] for
+/// Poisson, [`LAPLACE_LABEL_CHECK_TOL`](super::laplace_dataset3d::LAPLACE_LABEL_CHECK_TOL)
+/// for Laplace.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LabelCheckError {
     /// The sample index i in its split.
@@ -192,8 +217,10 @@ pub struct LabelCheckError {
     pub seed: u64,
     /// CGL nodes per axis.
     pub n: usize,
-    /// The relative CC-L² discrepancy ‖u_A − u_series‖ / ‖u_series‖.
+    /// The relative CC-L² discrepancy ‖u_solved − u_exact‖ / ‖u_exact‖ ([`Sample::check`]).
     pub error: f64,
+    /// The bound it exceeded.
+    pub tolerance: f64,
 }
 
 impl fmt::Display for LabelCheckError {
@@ -201,8 +228,8 @@ impl fmt::Display for LabelCheckError {
         write!(
             f,
             "label check failed at n = {}: sample {} (seed {}) has relative CC-L² error \
-             {:e} against the exact series, above {LABEL_CHECK_TOL:e}",
-            self.n, self.sample, self.seed, self.error
+             {:e} against the exact series, above {:e}",
+            self.n, self.sample, self.seed, self.error, self.tolerance
         )
     }
 }
@@ -229,20 +256,21 @@ pub fn label_check(
     sample: usize,
     seed: u64,
 ) -> Result<f64, LabelCheckError> {
-    check_label(u_a, u_series, sample, seed)
+    check_label(u_a, u_series, sample, seed, LABEL_CHECK_TOL)
 }
 
-/// [`label_check`] in dimension `D`: [`cc_rel_l2_error`], then the rule of
-/// [`LABEL_CHECK_MIN_N`] and [`LABEL_CHECK_TOL`].
+/// [`label_check`] in dimension `E` with the bound `tolerance`: [`cc_rel_l2_error`], then
+/// the rule of [`LABEL_CHECK_MIN_N`].
 ///
 /// # Panics
 /// If the fields differ in shape, an axis differs from the first, or an axis has fewer
 /// than 2 nodes.
-pub(super) fn check_label<D: PoissonDim>(
-    u_a: ArrayView<f64, D>,
-    u_series: ArrayView<f64, D>,
+pub(super) fn check_label<E: Dimension>(
+    u_a: ArrayView<f64, E>,
+    u_series: ArrayView<f64, E>,
     sample: usize,
     seed: u64,
+    tolerance: f64,
 ) -> Result<f64, LabelCheckError> {
     let error = cc_rel_l2_error(u_a.view(), u_series);
     let n = u_a.shape()[0];
@@ -251,12 +279,25 @@ pub(super) fn check_label<D: PoissonDim>(
         "label_check: every axis must have n nodes, got {:?}",
         u_a.shape()
     );
-    if n >= LABEL_CHECK_MIN_N && (error.is_nan() || error > LABEL_CHECK_TOL) {
+    enforce(error, n, sample, seed, tolerance)
+}
+
+/// The rule of [`LABEL_CHECK_MIN_N`]: `error` (or NaN) above `tolerance` is an error for
+/// n ≥ that n. Returns `error`.
+fn enforce(
+    error: f64,
+    n: usize,
+    sample: usize,
+    seed: u64,
+    tolerance: f64,
+) -> Result<f64, LabelCheckError> {
+    if n >= LABEL_CHECK_MIN_N && (error.is_nan() || error > tolerance) {
         return Err(LabelCheckError {
             sample,
             seed,
             n,
             error,
+            tolerance,
         });
     }
     Ok(error)
@@ -279,7 +320,8 @@ pub fn generate(spec: &SplitSpec) -> Result<Split, LabelCheckError> {
     generate_split(spec)
 }
 
-/// [`generate`] in dimension `D`, the one generator of 2D and 3D splits.
+/// [`generate`] of kind `D`, the one generator of 2D and 3D Poisson and 3D Laplace splits:
+/// `D`'s [`Sample`]s, their checks enforced at `D`'s bound.
 ///
 /// # Errors
 /// [`LabelCheckError`] for the first sample whose label check fails, when
@@ -287,9 +329,7 @@ pub fn generate(spec: &SplitSpec) -> Result<Split, LabelCheckError> {
 ///
 /// # Panics
 /// As [`generate`].
-pub(super) fn generate_split<D: PoissonDim>(
-    spec: &SplitSpec,
-) -> Result<PoissonSplit<D>, LabelCheckError> {
+pub fn generate_split<D: SplitKind>(spec: &SplitSpec) -> Result<PoissonSplit<D>, LabelCheckError> {
     let start = Instant::now();
     let n = spec.n;
     assert!(spec.count > 0, "generate: count must be > 0");
@@ -300,7 +340,7 @@ pub(super) fn generate_split<D: PoissonDim>(
     let transfers = Transfers::new(n);
 
     // [N, n, ..., n]
-    let mut shape = D::Larger::default();
+    let mut shape = <D::Dim as Dimension>::Larger::default();
     shape.slice_mut().fill(n);
     shape[0] = spec.count;
     let mut f = Array::zeros(shape.clone());
@@ -316,11 +356,10 @@ pub(super) fn generate_split<D: PoissonDim>(
             .base_seed
             .checked_add(i as u64)
             .expect("generate: base_seed + i overflows u64");
-        let c = D::forcing_coeffs(seed, k);
-        f_i.assign(&D::evaluate(c.view(), x.view()));
-        u_i.assign(&D::solve(&solver, f_i.view()));
-        let u_series = D::evaluate(D::solution_coeffs(c.view()).view(), x.view());
-        label.push(check_label(u_i.view(), u_series.view(), i, seed)?);
+        let sample = D::sample(&solver, seed, k, x.view());
+        f_i.assign(&sample.input);
+        u_i.assign(&sample.label);
+        label.push(enforce(sample.check, n, i, seed, D::LABEL_CHECK_TOL)?);
         let round_trip = transfers.to_cheb(transfers.to_uniform(u_i.view()).view());
         err2.push(cc_rel_l2_error(round_trip.view(), u_i.view()));
     }
@@ -328,7 +367,7 @@ pub(super) fn generate_split<D: PoissonDim>(
     Ok(PoissonSplit {
         spec: spec.clone(),
         k,
-        f,
+        input: f,
         u,
         x,
         label_check: ErrorStats::of(&label),
@@ -360,13 +399,13 @@ pub fn write_split(
     write_split_files(dir, name, split, git_commit)
 }
 
-/// [`write_split`] in dimension `D`, the one writer of 2D and 3D splits: the files named by
-/// [`PoissonSplit::stem`], one node field per [`PoissonDim::AXES`], and the sidecar with
-/// `D`'s α, RNG and ε_K.
+/// [`write_split`] of kind `D`, the one writer of every split: the files named by
+/// [`PoissonSplit::stem`], the input under [`SplitKind::INPUT`], one node field per
+/// [`SplitKind::AXES`], and the sidecar with `D`'s α, RNG, ε_K and label-check bound.
 ///
 /// # Errors
 /// Any I/O error from creating `dir` or writing either file.
-pub(super) fn write_split_files<D: PoissonDim>(
+pub fn write_split_files<D: SplitKind>(
     dir: &Path,
     name: &str,
     split: &PoissonSplit<D>,
@@ -379,8 +418,9 @@ pub(super) fn write_split_files<D: PoissonDim>(
     let json_path = dir.join(format!("{stem}.json"));
 
     let mut npz = NpzWriter::new(File::create(&npz_path)?);
-    for (field, array) in [("f", &split.f), ("u", &split.u)] {
-        npz.add_array(field, array).map_err(io::Error::other)?;
+    for (field, array) in [(D::INPUT, &split.input), (PoissonField::U, &split.u)] {
+        npz.add_array(field.key(), array)
+            .map_err(io::Error::other)?;
     }
     // Every axis repeats x: the file format keeps each axis (design §5.1), and the loader
     // checks each against the CGL nodes.
@@ -410,7 +450,7 @@ pub(super) fn write_split_files<D: PoissonDim>(
             enforced: split.label_check_enforced,
             max: split.label_check.max,
             mean: split.label_check.mean,
-            tolerance: LABEL_CHECK_TOL,
+            tolerance: D::LABEL_CHECK_TOL,
         },
         n,
         rng: D::RNG.to_string(),
@@ -509,7 +549,7 @@ mod tests {
         assert_eq!(npz_path, dir.join("poisson_n17_K8_train.npz"));
 
         let mut reader = NpzFileReader::new(&npz_path).unwrap();
-        for (field, written) in [("f", &split.f), ("u", &split.u)] {
+        for (field, written) in [("f", &split.input), ("u", &split.u)] {
             let read = reader.read_field(field).unwrap();
             assert_eq!(read.shape(), &[2, 17, 17], "{field}");
             assert_eq!(read, written.clone().into_dyn(), "{field}");
@@ -652,7 +692,7 @@ mod tests {
         Ok(Split {
             spec: spec.clone(),
             k,
-            f,
+            input: f,
             u,
             x,
             label_check: ErrorStats::of(&label),
@@ -679,6 +719,7 @@ mod tests {
                 seed,
                 n,
                 error,
+                tolerance: LABEL_CHECK_TOL,
             });
         }
         Ok(error)
@@ -691,7 +732,7 @@ mod tests {
         let Split {
             spec,
             k,
-            f,
+            input: f,
             u,
             x,
             label_check,
@@ -710,7 +751,7 @@ mod tests {
         let (label_new, label_old) = (stats(label_check), stats(&old.label_check));
         let (err2_new, err2_old) = (stats(error2), stats(&old.error2));
         let fields: [(&str, &[f64], &[f64]); 5] = [
-            ("f", f.as_slice().unwrap(), old.f.as_slice().unwrap()),
+            ("f", f.as_slice().unwrap(), old.input.as_slice().unwrap()),
             ("u", u.as_slice().unwrap(), old.u.as_slice().unwrap()),
             ("x", x.as_slice().unwrap(), old.x.as_slice().unwrap()),
             ("label check [mean, max]", &label_new, &label_old),

@@ -1425,3 +1425,71 @@ template:
 - Matrix: the "–" rows' answers (Q2) and the legend.
 - Follow-ups: CM0.8 before the first second-kind task; CM0.9 (optional); the M1 gate's tidy
   (F5, F10, F3/F11).
+
+## 2026-12-09: M1 gate
+- Done: `docs/operators/gates/M1.md`. The gate met: 2.0.0's `FNO` at its defaults and every
+  option within D3 but three (`forward`'s per-layer `output_shape`, `complex_data`,
+  `channel_mlp_dropout`; the factorisations are CM2.1a–b); H1 and the aggregators (CM1.6a–b);
+  training parity on the 2D Poisson baseline (CM1.8b, +1.9 % and −3.4 %). Every M1 merge and
+  `main`'s latest five CI runs green; no pending runs (peak memory an optional rerun).
+- Tests: none (docs).
+- Checks: none ran (docs only; CI's `changes` filter skips its jobs). The report's facts
+  checked against their sources by an independent agent; five mismatches fixed.
+- Decisions: the author's answers of 2026-12-09, all four recommendations: Q1 the three
+  options do not block; Q2 D6 signed off, M2 first, CM3.1's spike alongside on a waiver;
+  Q3 proposal §5 and §7 (draft 0.2, Appendix A), the gate line and the matrix's rows; Q4
+  CM1.9a, CM1.9b and the optional CM2.8 added, M0's F5 into CM0.8.
+- Review: thermo-nuclear review of M1's whole diff, APPROVE with findings, grade B−, no
+  blockers (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M1-gate.md`,
+  local): `fno_bit_identity` covers none of M1's options (F1).
+- FNO: not touched.
+- Matrix: the `FNO` row's missing options with their tasks; `ComplexValued` to CM2.8; the
+  Darcy and Burgers dataset rows to the M0 gate's rule.
+- Follow-ups: CM1.9a before CM2.1b; CM1.9b after it; CM0.8 before CM2.2; CM2.8 optional.
+
+## 2026-12-09: CM1.9d `grid_controls_1d` made deterministic
+- Done: `models/fno/tests/grid.rs`'s `check_grid_controls` (all four `grid_controls_*`) on
+  `training::fixtures::deterministic_weights` (0.3, on `main` since #260) and a fixed input
+  `sin(1.3 i + 0.5)`; no `device.seed`, no assertion or bound changed; test code only.
+  Root cause (`tasks/CM1.9d.md`): Flex's one process-wide RNG, reseeded and drawn from by
+  other tests in parallel, with Burn's lazy init drawing the weights at the first forward;
+  the bound itself holds for honoured seeds (0 of 400 fail, min 1.28e-3), but the `[0, 1)`
+  control's margin has a thin tail that interleaved, correlated draws push under 1e-3.
+- Tests: the four controls unedited but for the init; 50 runs of the lib binary before (47
+  distinct error sets, margin down to 1.19e-3) and after (50 of 50, the 22 errors identical
+  in every run, margin 1.16e-2).
+- Checks: ran `cargo fmt -- --check`, the four clippy runs (datagen's included),
+  `cargo test` (807 passed), `cargo doc --no-deps`, `fno_bit_identity` against `origin/main`
+  (the four dumps identical). Not run: `cargo test --features datagen` (no datagen code
+  touched; CI), Metal (test code on Flex).
+- Decisions: none.
+- Review: plan review FAIL on pending evidence only (now recorded; the `seed` count
+  corrected); code quality APPROVE with findings, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-cm1-9d.md`, local): F4 the
+  Results section, done; F1 and F3 to CM1.9b; F2 advisory; F5 the duplicate roadmap line
+  with #259, whichever merges second drops its copy.
+- FNO: not touched (test code only; `fno_bit_identity`'s dumps equal `main`'s).
+- Matrix: no row (test code only).
+- Follow-ups: in CM1.9b's line: `precision_spectrum_is_normalised_on_large_grids` (failed
+  once in the loop), a `wave_input` helper, the remaining draw-independent `device.seed`
+  calls.
+
+## 2026-12-09: CM1.9a The bit-identity guard for M1's FNO
+- Done: `tests/fno_bit_identity.rs` dumps M1's FNO: `neuralop_forward` (the
+  `with_neuralop_defaults` FNO), `sweep_forward` (1D with group norm, pre-activation, the
+  soft-gating skip, a linear channel-MLP skip, no lifting MLP, no grid, SiLU, the tanh
+  stabiliser, domain padding; 2D separable under `max_modes`, instance norm, half precision;
+  2D with the identity skip, per-layer resolution scaling, mixed precision; 3D; batch norm,
+  no FNO skip, the MLP without its skip, projection 1.5; no channel MLP; 2D domain padding
+  with scaling; `forward_with_output_shape`; each of M1's other activations) and
+  `neuralop_epoch` (one epoch of the preset with `NeuralopAdamW`, saved, reloaded,
+  checkpointed, predicted). The M1 gate's F1, before CM2.1b (the author's order, Q4).
+- Tests: the file's own (each case runs, deterministic in the process).
+- Checks: fmt, clippy `--all-targets`, `cargo test` (the binary builds); the release run
+  on the branch and, the same file, on a `main` worktree: seven dumps `cmp` equal.
+- FNO: no source change.
+- Matrix: none.
+- Review: plan review PASS (its option gaps closed in the sweep); code quality APPROVE with
+  findings, A− (1–4 fixed; 5, the `/verify` skill's wording of the guard, left for a docs
+  change).
+- Follow-ups: none; CM2.1b (#249) resumes on these dumps.

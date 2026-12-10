@@ -19,12 +19,17 @@
 //! `chebyshev`'s any rank); in 3D error 5 runs over the six faces, √(∯ û² dS / 24) /
 //! √(∭ u² dV / 8) (CONVENTIONS §12).
 //!
+//! [`laplace_errors_nd`] gives the errors of a 3D Laplace run (3D CL5.1d): errors 2–4 as
+//! [`poisson_errors_nd`], and error 5 against the boundary data g = u on ∂Ω, relative to g:
+//! √(∯ (û − g)² dS) / √(∯ g² dS) and max_∂Ω |û − g| / max_∂Ω |g| (CONVENTIONS §12).
+//!
 //! [`check_error3`] cross-checks the mean error 3 against the run's last test_l2. Each
 //! error is summarised over the samples with [`ErrorStats`]. [`evaluate`] applies the
 //! evaluation policy, the worst sample, both cross-checks and the boundary verdict, and
 //! returns a [`PoissonEvaluation`]: the [`PoissonErrorsRecord`] a run's `errors.json`
 //! holds, with the report `predict_poisson` prints; [`evaluate_3d`] the same for a 3D run,
-//! the report `predict_poisson3d` prints (3D CL4.1).
+//! the report `predict_poisson3d` prints (3D CL4.1), and [`evaluate_laplace_3d`] for a 3D
+//! Laplace run (3D CL5.1d).
 //!
 //! Error 1 (the solver) needs the `datagen` feature and is quoted, not recomputed (design
 //! §12, decision 16). Everything here is ndarray and f64, built without `datagen`
@@ -58,10 +63,12 @@ pub struct PoissonErrors {
     /// ‖u‖ in the Clenshaw–Curtis norm, the denominator of errors 2 and 4 (design §12,
     /// decision 22: does a high error 4 come from a small ‖u‖?).
     pub u_norm: Vec<f64>,
-    /// Error 5, max ratio: max over ∂Ω of |û| / max over Ω of |u|, on the CGL nodes.
+    /// Error 5, max ratio: max over ∂Ω of |û| / max over Ω of |u|, on the CGL nodes; for
+    /// Laplace ([`laplace_errors_nd`]) max over ∂Ω of |û − g| / max over ∂Ω of |g|.
     pub boundary_max_ratio: Vec<f64>,
     /// Error 5, relative boundary RMS: in 2D √(∮ û² ds / 8) / √(∫∫ u² dA / 4), in 3D
-    /// √(∯ û² dS / 24) / √(∭ u² dV / 8) (CONVENTIONS §12).
+    /// √(∯ û² dS / 24) / √(∭ u² dV / 8); for Laplace √(∯ (û − g)² dS) / √(∯ g² dS)
+    /// (CONVENTIONS §12).
     pub boundary_rel_rms: Vec<f64>,
 }
 
@@ -111,7 +118,7 @@ pub fn poisson_errors(
         "poisson_errors: pred and u must be on the transfers' grids (s, n)"
     );
 
-    per_sample(pred, u, transfers)
+    per_sample(pred, u, transfers, Boundary::Zero)
 }
 
 /// [`poisson_errors`] for 2D or 3D fields (rank r = 2 or 3, the ranks CONVENTIONS §12
@@ -136,41 +143,77 @@ pub fn poisson_errors_nd<D: RemoveAxis>(
     u: ArrayView<f64, D>,
     transfers: &Transfers,
 ) -> PoissonErrors {
+    check_nd("poisson_errors_nd", &pred, &u, transfers);
+    per_sample(pred, u, transfers, Boundary::Zero)
+}
+
+/// The checks of [`poisson_errors_nd`] and [`laplace_errors_nd`], whose panics they are.
+/// `caller` names the function in the messages.
+fn check_nd<D: RemoveAxis>(
+    caller: &str,
+    pred: &ArrayView<f64, D>,
+    u: &ArrayView<f64, D>,
+    transfers: &Transfers,
+) {
     assert!(
         matches!(u.ndim(), 3 | 4),
-        "poisson_errors_nd: u must be [N, n, n] or [N, n, n, n] (two or three spatial axes), got {:?}",
+        "{caller}: u must be [N, n, n] or [N, n, n, n] (two or three spatial axes), got {:?}",
         u.shape()
     );
     assert_eq!(
         pred.ndim(),
         u.ndim(),
-        "poisson_errors_nd: pred has rank {} but u has rank {}",
+        "{caller}: pred has rank {} but u has rank {}",
         pred.ndim(),
         u.ndim()
     );
     let (np, nu) = (pred.len_of(Axis(0)), u.len_of(Axis(0)));
-    assert_eq!(
-        np, nu,
-        "poisson_errors_nd: pred has {np} samples but u has {nu}"
-    );
+    assert_eq!(np, nu, "{caller}: pred has {np} samples but u has {nu}");
     let (s, n) = (transfers.s(), transfers.n());
     assert!(
         pred.shape()[1..].iter().all(|&a| a == s) && u.shape()[1..].iter().all(|&a| a == n),
-        "poisson_errors_nd: pred {:?} and u {:?} must be on the transfers' grids (s, n) = ({s}, {n})",
+        "{caller}: pred {:?} and u {:?} must be on the transfers' grids (s, n) = ({s}, {n})",
         pred.shape(),
         u.shape()
     );
+}
 
-    per_sample(pred, u, transfers)
+/// The errors of a Laplace run (3D CL5.1d): errors 2–4 of [`poisson_errors_nd`], and error 5
+/// against the boundary data, g = u on ∂Ω (the label equals g there), relative to g in the
+/// face Clenshaw–Curtis norm: √(∯ (û − g)² dS) / √(∯ g² dS), and max_∂Ω |û − g| /
+/// max_∂Ω |g| (CONVENTIONS §12). Each face is weighted as in [`poisson_errors_nd`], a node
+/// on an edge or corner once per face that holds it.
+///
+/// `pred`, `u` and `transfers` as [`poisson_errors_nd`].
+///
+/// # Panics
+/// As [`poisson_errors_nd`].
+pub fn laplace_errors_nd<D: RemoveAxis>(
+    pred: ArrayView<f64, D>,
+    u: ArrayView<f64, D>,
+    transfers: &Transfers,
+) -> PoissonErrors {
+    check_nd("laplace_errors_nd", &pred, &u, transfers);
+    per_sample(pred, u, transfers, Boundary::Data)
+}
+
+/// What error 5 measures: û against 0 relative to u in Ω (Poisson, u = 0 on ∂Ω), or û
+/// against the boundary data g = u on ∂Ω relative to g (Laplace).
+#[derive(Clone, Copy)]
+enum Boundary {
+    Zero,
+    Data,
 }
 
 /// The errors of every sample, for [`poisson_errors`] and [`poisson_errors_nd`] after their
-/// checks: `pred: [N, s, …, s]` and `u: [N, n, …, n]`, two or three spatial axes. At rank 2
-/// it gives the bits of `poisson_errors` before 3D CL4.1 (the D2 oracle in the tests).
+/// checks: `pred: [N, s, …, s]` and `u: [N, n, …, n]`, two or three spatial axes, error 5 as
+/// `boundary` says. At rank 2 with [`Boundary::Zero`] it gives the bits of
+/// `poisson_errors` before 3D CL4.1 (the D2 oracle in the tests).
 fn per_sample<D: RemoveAxis>(
     pred: ArrayView<f64, D>,
     u: ArrayView<f64, D>,
     transfers: &Transfers,
+    boundary: Boundary,
 ) -> PoissonErrors {
     let w = clencurt(transfers.n());
     let ws = vec![w.view(); u.ndim() - 1];
@@ -190,7 +233,12 @@ fn per_sample<D: RemoveAxis>(
         let u_sq = cc_norm_sq(ui.view(), &ws);
         errors.u_norm.push(u_sq.sqrt());
         let max_u = ui.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
-        let (ratio, rms) = boundary_errors_nd(u_hat.view().into_dyn(), &w, u_sq, max_u);
+        let (ratio, rms) = match boundary {
+            Boundary::Zero => boundary_errors_nd(u_hat.view().into_dyn(), &w, u_sq, max_u),
+            Boundary::Data => {
+                boundary_data_errors(u_hat.view().into_dyn(), ui.view().into_dyn(), &w)
+            }
+        };
         errors.boundary_max_ratio.push(ratio);
         errors.boundary_rel_rms.push(rms);
     }
@@ -254,6 +302,10 @@ pub const ERROR1_QUOTE: &str =
 
 /// Error 1 of a 3D run, quoted from the 3D solver A3's results, as [`evaluate_3d`] records it.
 pub const ERROR1_QUOTE_3D: &str = "solver A3 floor <= 1e-12 from n = 33 (manufactured and sine-series closed forms, max norm and CC L2; 3D CL2.1)";
+
+/// Error 1 of a 3D Laplace run, as [`evaluate_laplace_3d`] records it: the labels are the
+/// closed form, checked against A3's discrete lifting (3D CL5.1b, CL5.1c).
+pub const ERROR1_QUOTE_LAPLACE_3D: &str = "labels: the closed-form harmonic extension (exact); A3 with the discrete lifting within 1e-7 CC L2 from n = 65 (max 1.6e-8 at n = 65; 3D CL5.1b, CL5.1c)";
 
 /// The error 2 cross-check against the test split's sidecar, from [`evaluate`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -405,8 +457,7 @@ pub fn evaluate(
         last,
         device,
         backend_features,
-        ERROR1_QUOTE,
-        Some(run_dir),
+        Kind::Poisson2d(run_dir),
     )
 }
 
@@ -431,15 +482,64 @@ pub fn evaluate_3d(
         last,
         device,
         backend_features,
-        ERROR1_QUOTE_3D,
-        None,
+        Kind::Poisson3d,
     )
 }
 
-/// [`evaluate`] and [`evaluate_3d`]: the record with error 1 quoted as `error1`, both
-/// cross-checks, and the run directory for the report's `poisson_plot` command
-/// (`plot_run_dir`, `None` for a 3D run).
-#[allow(clippy::too_many_arguments)]
+/// [`evaluate_3d`] for a 3D Laplace run, whose `errors` come from [`laplace_errors_nd`]
+/// (3D CL5.1d): the same record, with error 1 quoted as [`ERROR1_QUOTE_LAPLACE_3D`]. Its
+/// boundary verdict compares error 5, relative to g on ∂Ω, with error 4, relative to u in Ω.
+///
+/// # Panics
+/// As [`evaluate`].
+pub fn evaluate_laplace_3d(
+    errors: &PoissonErrors,
+    transfers: &Transfers,
+    sidecar: &SidecarRecord,
+    last: &EpochMetrics,
+    device: String,
+    backend_features: Vec<String>,
+) -> PoissonEvaluation {
+    evaluate_core(
+        errors,
+        transfers,
+        sidecar,
+        last,
+        device,
+        backend_features,
+        Kind::Laplace3d,
+    )
+}
+
+/// The run an evaluation is for: what its error 1 quotes, and for a 2D run the directory of
+/// the report's `poisson_plot` command (no example plots a 3D sample).
+#[derive(Clone, Copy)]
+enum Kind<'a> {
+    Poisson2d(&'a Path),
+    Poisson3d,
+    Laplace3d,
+}
+
+impl Kind<'_> {
+    fn error1(self) -> &'static str {
+        match self {
+            Self::Poisson2d(_) => ERROR1_QUOTE,
+            Self::Poisson3d => ERROR1_QUOTE_3D,
+            Self::Laplace3d => ERROR1_QUOTE_LAPLACE_3D,
+        }
+    }
+
+    fn plot_run_dir(self) -> Option<PathBuf> {
+        match self {
+            Self::Poisson2d(dir) => Some(dir.to_path_buf()),
+            Self::Poisson3d | Self::Laplace3d => None,
+        }
+    }
+}
+
+/// [`evaluate`], [`evaluate_3d`] and [`evaluate_laplace_3d`]: the record with error 1 quoted
+/// for `kind`, both cross-checks, and for a 2D run the directory of the report's
+/// `poisson_plot` command.
 fn evaluate_core(
     errors: &PoissonErrors,
     transfers: &Transfers,
@@ -447,8 +547,7 @@ fn evaluate_core(
     last: &EpochMetrics,
     device: String,
     backend_features: Vec<String>,
-    error1: &str,
-    plot_run_dir: Option<&Path>,
+    kind: Kind,
 ) -> PoissonEvaluation {
     let (n, s) = (transfers.n(), transfers.s());
     let n_test = errors.total.len();
@@ -502,7 +601,7 @@ fn evaluate_core(
         s,
         device,
         backend_features,
-        error1: error1.to_string(),
+        error1: kind.error1().to_string(),
         error2: e2,
         error2_sidecar: e2_sidecar,
         error2_compared: e2_rel_diff.is_some(),
@@ -523,7 +622,7 @@ fn evaluate_core(
         record,
         error2: e2_check,
         error3: e3_check,
-        plot_run_dir: plot_run_dir.map(Path::to_path_buf),
+        plot_run_dir: kind.plot_run_dir(),
     }
 }
 
@@ -621,15 +720,11 @@ fn boundary_errors_nd(
     max_u: f64,
 ) -> (f64, f64) {
     let r = u_hat.ndim();
-    let last = u_hat.len_of(Axis(0)) - 1;
     let face_ws = vec![w.view(); r - 1];
     let (mut surface, mut max_face) = (0.0, 0.0_f64);
-    for axis in 0..r {
-        for index in [0, last] {
-            let face = u_hat.index_axis(Axis(axis), index);
-            max_face = face.iter().fold(max_face, |m, v| m.max(v.abs()));
-            surface += cc_norm_sq(face, &face_ws);
-        }
+    for face in faces(&u_hat) {
+        max_face = face.iter().fold(max_face, |m, v| m.max(v.abs()));
+        surface += cc_norm_sq(face, &face_ws);
     }
     // 2r faces of area 2^(r − 1) each, against the volume 2^r: 8 and 4 in 2D, 24 and 8 in 3D
     let cube = 2.0_f64.powi(r as i32);
@@ -638,6 +733,29 @@ fn boundary_errors_nd(
         max_face / max_u,
         (surface / faces).sqrt() / (u_sq / cube).sqrt(),
     )
+}
+
+/// The 2r faces of `a: [n, …, n]`, axis by axis, at index 0 then n − 1: a node on an edge or
+/// corner is on every face that holds it.
+fn faces<'a>(a: &'a ArrayViewD<'_, f64>) -> impl Iterator<Item = ArrayViewD<'a, f64>> {
+    let last = a.len_of(Axis(0)) - 1;
+    (0..a.ndim()).flat_map(move |axis| [0, last].map(|index| a.index_axis(Axis(axis), index)))
+}
+
+/// Error 5 of a Laplace sample (see [`laplace_errors_nd`]): `(max ratio, relative boundary
+/// RMS)` of `u_hat` against the boundary data, `u`'s values on the faces, both `[n, …, n]` on
+/// the CGL grid, with Clenshaw–Curtis weights `w: [n]` on every axis.
+fn boundary_data_errors(u_hat: ArrayViewD<f64>, u: ArrayViewD<f64>, w: &Array1<f64>) -> (f64, f64) {
+    let face_ws = vec![w.view(); u.ndim() - 1];
+    let (mut diff_sq, mut g_sq, mut max_diff, mut max_g) = (0.0, 0.0, 0.0_f64, 0.0_f64);
+    for (face, g) in faces(&u_hat).zip(faces(&u)) {
+        let diff = &face - &g;
+        max_diff = diff.iter().fold(max_diff, |m, v| m.max(v.abs()));
+        max_g = g.iter().fold(max_g, |m, v| m.max(v.abs()));
+        diff_sq += cc_norm_sq(diff.view(), &face_ws);
+        g_sq += cc_norm_sq(g, &face_ws);
+    }
+    (max_diff / max_g, (diff_sq / g_sq).sqrt())
 }
 
 #[cfg(test)]

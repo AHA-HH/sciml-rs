@@ -71,9 +71,13 @@ gate closed 2026-12-09 (`gates/M0.md`; the author's answers to its four question
 draft 0.2, CM0.8 and the optional CM0.9 added, M0's F5, F10 and F3/F11 to the M1 gate's
 tidy). CM1.7h done 2026-12-09 (`TrainingConfig::mixed_precision`: per-epoch losses within
 6e-3 of f32's, 4.4e-3 on cuda; no speed-up at s = 64 on cuda or Metal; FNO outputs
-unchanged bit for bit); with it CM1.7 and every task of M1. Next: M1's gate
-(`/milestone-gate M1`, with M0's F5, F10 and F3/F11 as its tidy), and CM2.1b (TFNO in the
-FNO; no second kind, so CM0.8 need not come first).
+unchanged bit for bit); with it CM1.7 and every task of M1. M1's gate closed 2026-12-09
+(`gates/M1.md`; the author's answers to its four questions: the three missing `FNO` options
+do not block, D6 signed off (M2 first, CM3.1's spike alongside on a waiver), the corrections
+applied, CM1.9a, CM1.9b and the optional CM2.8 added, M0's F5 into CM0.8). CM1.9d done
+2026-12-09 (`grid_controls_*` on fixed weights; test code only). CM1.9a done 2026-12-10
+(`fno_bit_identity` dumps the neuralop preset, a sweep of M1's options and a `NeuralopAdamW`
+epoch; test code only). Next: CM2.1b.
 
 ## How to read this file
 
@@ -108,7 +112,7 @@ The proposal's Section 12. Recorded when the author takes them:
 | D3 | Output parity tolerance | rel. max error ≤ 1e-5 (f32), ≤ 1e-12 (f64), CPU | CM0.5 | CM1.1 | signed off 2026-11-25: as recommended (relative max error ≤ 1e-5 in f32, ≤ 1e-12 in f64, on the CPU); amended 2026-11-25 by the author (CM0.5, #148): the error is max |a − e| / max |e| over the tensor; f32 parity on the CPU suffices for M1 while Flex's f64 `rfft` uses f32 twiddles (`upstream/burn/flex-f64-fft-f32-twiddles`), each f64 test `#[ignore]`d with its measured error recorded |
 | D4 | Shape of the operator trait | trait with associated config and input type, generic | CM0.3 | CM0.3 | signed off 2026-11-24: option A as recommended (a generic trait with associated config and input types, static dispatch, no trait objects; `docs/operators/tasks/CM0.3.md`) |
 | D5 | Spectral weight layout | corners internally; convert at fixture load | – | CM1.2 | signed off 2026-11-25: A, as recommended (corners internally, CONVENTIONS §5 unchanged; 2.0.0's centred weights converted at fixture load, FFT norm and mode counts included). A centred layout may come later only as an opt-in option, off by default, in its own task, if a need (PyTorch checkpoint interchange) or a measured gain appears |
-| D6 | Order of M2 and M3 | at the M1 gate; default M2 first | M1 gate | CM2.1, CM3.1 | open |
+| D6 | Order of M2 and M3 | at the M1 gate; default M2 first | M1 gate | CM2.1, CM3.1 | signed off 2026-12-09 (M1 gate, Q2): M2 first, as recommended; CM3.1's spike may run beside M2 on a waiver; within M2 CM1.9a, CM2.1b, CM1.9b, CM0.8, CM2.2, CM2.6, CM2.7, then CM2.3 last |
 | D7 | Training-parity hardware | one A100 on the VM | – | CM1.8 | signed off 2026-11-27: as recommended, one A100 on the VM |
 | D8 | Fixture size | tiny models, under about 1 MB per fixture | CM0.2 | CM0.2 | signed off 2026-11-24: as recommended (tiny models, P ≲ 10⁴, under about 1 MB per fixture) |
 
@@ -190,8 +194,15 @@ task (CM0.9).
 
 ## M1: The FNO family
 
-**Gate:** 2.0.0's `FNO` with its defaults and every option passes output parity; H1 and
-the aggregators exist; one training-parity run on the 2D Poisson baseline.
+**Gate (closed 2026-12-09):** 2.0.0's `FNO` with its defaults and every option passes output parity; H1 and
+the aggregators exist; one training-parity run on the 2D Poisson baseline. Report
+`docs/operators/gates/M1.md`. Signed off by the author 2026-12-09, all four recommendations
+accepted: Q1 "every option" read as every option but `complex_data`, `forward`'s per-layer
+`output_shape` list and `channel_mlp_dropout`, which do not block (the last two into CM1.9b,
+`complex_data` the optional CM2.8 behind a spike); Q2 D6, M2 first, CM3.1's spike alongside
+on a waiver; Q3 the corrections applied (proposal §5 and §7, this line, the feature matrix);
+Q4 CM1.9a before CM2.1b, CM1.9b after it (M0's F10 and F3/F11, the review's F2, F10, F3,
+F12, F13), M0's F5 as a `SpectralLayers` hook in CM0.8.
 
 - [x] **CM1.1 Legacy spectral convolution parity.** 2.0.0's corner-layout layer against
   `SpectralConv`, 1D to 3D. *Needs:* CM0.5. Done 2026-11-25: plan
@@ -514,7 +525,47 @@ the aggregators exist; one training-parity run on the 2D Poisson baseline.
 
 ## M2: New building blocks
 
-The order of M2 and M3 is set at the M1 gate (D6).
+M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run beside M2.
+
+- [x] **CM1.9a The bit-identity guard for M1's FNO.** The M1 gate's code-quality review
+  (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M1-gate.md`, local), F1:
+  `tests/fno_bit_identity.rs` dumps only the Phase 5 FNO and default-config epochs, so none
+  of M1's options is checked bit for bit. Dump cases for the `with_neuralop_defaults` FNO
+  (forward and one epoch) and a sweep config (norms, channel MLP, `FNO<3>`, domain padding,
+  scaling), with `/verify` comparing them as the existing four. *Done when:* the new dumps
+  are byte-identical on two builds of `main` (two build directories) and the existing four
+  unchanged. *Needs:* M1. Test code only. Before CM2.1b (the author, 2026-12-09). Done
+  2026-12-10: `tasks/CM1.9a.md`.
+- [ ] **CM1.9b Tidy after M1.** The M1 gate's review and M0's carried items: (M0 F10) one
+  `step::forward_flat` for `training/gn.rs` and `step.rs` (the copies diverged in CM1.7h:
+  the targets' dtype cast is in one only); (M0 F3/F11) `StepSinks::none()` / `::gn(f)` in
+  place of `run_loop`, and one generic order `<M, R, RM1, ..>`; (F2) one
+  `TrainingConfig::validate` for the option rejections, `weight_decay` rejected where unused
+  (SOAP, `NeuralopAdamW`); (F10) the incremental schedules' checkpoint codec through serde;
+  (F3) `poisson_parity` reusing `train_poisson`'s data config; (F12) `FNOConfig` into
+  `models/fno/config.rs`; (F13) one activation type for the FNO and `ChannelMlp`; and the
+  M1 gate's Q1 options: `forward`'s per-layer `output_shape` list and
+  `channel_mlp_dropout`, each against a 2.0.0 fixture (dropout: `p = 0` bit for bit, and a
+  training step's mask statistics). *Done when:* the dumps (CM1.9a's included) equal
+  `main`'s and the parity tests pass unedited. *Needs:* CM1.9a, CM2.1b. Split by module if
+  over 1,000 lines. Also CM1.9d's follow-ups: `spectral_convolution::tests::
+  precision_spectrum_is_normalised_on_large_grids` failed once in CM1.9d's 50-run loop
+  (find the cause, as CM1.9d did); a `wave_input` helper beside `random_input` in
+  `models/fno/tests/mod.rs`; the `device.seed` calls whose tests do not depend on the draw
+  (`grid.rs` `check_batch_rows_identical`, `reference.rs`) removed or noted.
+- [x] **CM1.9d `grid_controls_1d` made deterministic.** The author's addition, 2026-12-09, a
+  follow-up beside CM1.9a and CM1.9c (#259): `models::fno::tests::grid::grid_controls_1d`
+  asserts that wrong grids move the output by ≥ 1e-3, with weights and input drawn from
+  Flex's process-wide RNG after `device.seed(13)`, and fails occasionally (CM1.9c's 50-run
+  loop: 2 of 50). Independent of #259; fixed weights from `main`'s `deterministic_weights`
+  (#260). *Done when:* the root cause recorded (seed, tolerance or a genuine
+  near-indistinguishable draw) before any threshold changes; the test passes in 50
+  consecutive runs of the lib test binary under parallel load (default threads), printing
+  the same errors in every run; and `fno_bit_identity`'s dumps unchanged. *Needs:* M1.
+  Test code only. Done 2026-12-09 (`tasks/CM1.9d.md`): the cause Flex's process-wide RNG
+  (47 distinct error sets in 50 runs before, margin down to 1.19e-3); the four
+  `grid_controls_*` on `deterministic_weights` and a fixed input, 50 of 50 with identical
+  errors, margin 1.16e-2. Follow-ups in CM1.9b.
 
 - [ ] **CM0.8 Connect the registry to the stack.** The M0 gate's code-quality review
   (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M0-gate.md`, local): CM0.3's
@@ -523,7 +574,10 @@ The order of M2 and M3 is set at the M1 gate (D6).
   (`registry.rs`), and resume (`examples/train/common.rs`) generic over the operator; (F4)
   `OperatorConfig` moved into `models/operator.rs`, so the two modules no longer import each
   other; (F1) `Model<R>` either implements `Operator`, after a spike shows the saved weights'
-  paths unchanged, or is removed until the second kind brings it back. *Done when:* the CM0.3
+  paths unchanged, or is removed until the second kind brings it back; (M0 F5, the author at
+  the M1 gate) the FNO's spectral hooks out of `Operator`: an FNO-side `SpectralLayers` trait
+  (`set_layer_modes`, `layer_spectral_weights`) reached through one defaulted hook,
+  `spectral_layers_mut() -> Option<&mut dyn SpectralLayers>`. *Done when:* the CM0.3
   bit-identity check passes against `main`; old run directories load unchanged. *Needs:* M0.
   Runs before the first task that adds a second model kind (CM2.1b if TFNO gets its own kind,
   else CM2.2), the author's placement of 2026-12-09.
@@ -621,6 +675,11 @@ The order of M2 and M3 is set at the M1 gate (D6).
   `autograd` method (derivatives with respect to point-cloud queries) moves to CM3.4.
 - [ ] **CM2.6 UQNO.** *Needs:* M1, CM1.6a (quantile loss).
 - [ ] **CM2.7 Divergence-free spectral projection.** *Needs:* M1.
+- [ ] **CM2.8 (optional) Complex data.** 2.0.0's `complex_data`: complex lifting and
+  projection, `ComplexValued`, `CGELU`, `ctanh`, the spectral layer on a complex input
+  (a full `cfft`). First a spike on complex arithmetic over paired real tensors (R2).
+  Taken only if an operator or dataset needs it (the author, M1 gate Q1, 2026-12-09).
+  *Needs:* M1.
 
 ## M3: The costly operators
 
