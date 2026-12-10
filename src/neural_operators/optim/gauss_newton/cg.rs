@@ -50,6 +50,23 @@ pub enum CgStop {
     ZeroRhs,
 }
 
+/// The inverse of `CgStop`'s `Debug` names, as `gn_steps.csv` writes them (replication
+/// CP4.6); the error names the text refused.
+impl std::str::FromStr for CgStop {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Ok(match s {
+            "Converged" => CgStop::Converged,
+            "Progress" => CgStop::Progress,
+            "MaxIters" => CgStop::MaxIters,
+            "NegativeCurvature" => CgStop::NegativeCurvature,
+            "ZeroRhs" => CgStop::ZeroRhs,
+            _ => return Err(format!("{s:?} is not a CgStop")),
+        })
+    }
+}
+
 /// One iterate [`cg`] kept for backtracking.
 #[derive(Clone, Debug)]
 pub struct CgIterate {
@@ -356,6 +373,18 @@ mod tests {
         nn::{Linear, LinearConfig},
         prelude::*,
     };
+
+    // replication CP4.6 (P2's gate F3): `gn_steps.csv` writes `{:?}` and reads it back
+    #[test]
+    fn cg_stop_parses_its_debug_names() {
+        use CgStop::*;
+        for stop in [Converged, Progress, MaxIters, NegativeCurvature, ZeroRhs] {
+            assert_eq!(format!("{stop:?}").parse::<CgStop>(), Ok(stop));
+        }
+        for bad in ["", "converged", "cauchy", "Converged "] {
+            assert!(bad.parse::<CgStop>().is_err(), "{bad:?}");
+        }
+    }
 
     /// A = H diag(λ) H with the Householder reflection H = I − 2wwᵀ/‖w‖²: symmetric with
     /// known eigenvalues λ and no zero entries. n = 8, the size of a `Linear(3, 2)`.
