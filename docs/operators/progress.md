@@ -1700,3 +1700,33 @@ template:
 - FNO: unchanged bit for bit (`fno_bit_identity`).
 - Matrix: the `ChannelMLP` row's activation.
 - Follow-ups: none.
+
+## 2026-12-10: CM1.9b3 The M1 gate's Q1 options
+- Done: `FNO::forward_with_layer_output_shapes` (2.0.0's `output_shape` list, one shape or
+  `None` per layer; `forward_with_output_shape` now the list `[None, …, Some(shape)]`);
+  `ChannelMlpConfig::dropout` and `BlockMlpConfig::dropout` (2.0.0's `channel_mlp_dropout`:
+  Burn's dropout after every layer, the last included, as 2.0.0's code, on only on an autodiff
+  device; `None` is 0, so saved configs load). Fixtures `fno2d_layer_shapes`, `fno2d_dropout`,
+  `channel_mlp_dropout1d` (a seeded 2.0.0 training step), `tfno2d_max_modes` (f32, f64) and
+  `tfno2d_odd` (f32).
+- Tests: `fno2d_layer_shapes` and `fno2d_dropout` within D3 (f32); the list's edge cases bit for
+  bit; `dropout_is_on_in_training` (the eval test not vacuous); the mask statistics against
+  2.0.0's step (kept entries × 2 within D3 on both sides, dropped fraction 0.481 against the
+  crate's 0.504, σ 0.011); `tfno2d_max_modes` output 6.3e-7, gradients ≤ 1.2e-6 (f64 ignored,
+  1.095e-9); `tfno2d_odd_under_max_modes_is_not_representable` (8.5e-4).
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`, `datagen
+  --all-targets`); `cargo doc --no-deps`; `cargo test` (841 passed); `cargo test --features
+  datagen` (950 passed); `fno_bit_identity` against `main`'s 433cb77: the eight dumps
+  identical; `generate.py --check`, `generate_factorized.py --check`. Not run: `--features
+  metal` (no op on a default path changed).
+- Decisions: question 1 for sign-off: an odd centred count under a larger `max_n_modes` is not
+  representable in the corners (2.0.0 keeps `m − 1` negative frequencies, the corners `m`):
+  (a, recommended) a recorded limit; (b) a CONVENTIONS §5 change.
+- Review: plan review PASS (advisories fixed or in the PR). Code quality APPROVE with findings,
+  grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-10-operators-cm1-9b3.md`, local): F1–F6
+  fixed.
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: the `FNO`, `TFNO` and `SpectralConv` rows.
+- Follow-ups: question 1; with (b), a task for the asymmetric odd count. CM1.9b ticked (all
+  four parts).

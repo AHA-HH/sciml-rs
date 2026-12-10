@@ -94,8 +94,11 @@ float as its bits; FNO outputs unchanged bit for bit). CM1.9b4 done 2026-12-10 (
 carrying its config; FNO outputs unchanged bit for bit). CM1.9b2 done 2026-12-10 (`FNOConfig` in
 `models/fno/config.rs`, one `Activation` in `layers/` for the FNO and `ChannelMlp`; the large-grid
 precision test's flake a draw in its bound's tail, 1 in 200, now on fixed weights; FNO outputs
-unchanged bit for bit).
-Next: CM1.9b3.
+unchanged bit for bit). CM1.9b3 done 2026-12-10 (`FNO::forward_with_layer_output_shapes`,
+`BlockMlpConfig::dropout`, each within D3 of 2.0.0 and the dropout's masks by their statistics;
+`tfno2d_max_modes` under `max_n_modes`; an odd centred count under a larger `max_n_modes` found not
+representable, a question for the author; FNO outputs unchanged bit for bit).
+CM1.9b done with it (all four parts). Next: CM2.2.
 
 ## How to read this file
 
@@ -554,10 +557,11 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   are byte-identical on two builds of `main` (two build directories) and the existing four
   unchanged. *Needs:* M1. Test code only. Before CM2.1b (the author, 2026-12-09). Done
   2026-12-10: `tasks/CM1.9a.md`.
-- [ ] **CM1.9b Tidy after M1.** The M1 gate's review and M0's carried items. Split
+- [x] **CM1.9b Tidy after M1.** The M1 gate's review and M0's carried items. Split
   2026-12-10 into CM1.9b1–b4, one PR each (the author's answers: b1 first, b2 and b3 after
   it, b4 after CO1.7 merges). Every part: *Done when* the dumps (CM1.9a's included) equal
-  `main`'s and the parity tests pass unedited, besides its own.
+  `main`'s and the parity tests pass unedited, besides its own. Done 2026-12-10 with CM1.9b3, the
+  last of its four parts.
 - [x] **CM1.9b1 The trainer tidy.** (M0 F10) one `step::forward_flat` for `training/gn.rs`
   and `step.rs` (the copies diverged in CM1.7h: the targets' dtype cast is in one only);
   (M0 F3/F11) `StepSinks::none()` / `::gn(f)` in place of `run_loop`, and one generic order
@@ -576,12 +580,13 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   (`grid.rs` `check_batch_rows_identical`, `reference.rs`) removed or noted. *Needs:*
   CM1.9b1. Done 2026-12-10: `tasks/CM1.9b2.md`; review
   `docs/code-quality/thermo-nuclear-review-2026-12-10-operators-cm1-9b2.md` (local).
-- [ ] **CM1.9b3 The M1 gate's Q1 options.** `forward`'s per-layer `output_shape` list and
+- [x] **CM1.9b3 The M1 gate's Q1 options.** `forward`'s per-layer `output_shape` list and
   `channel_mlp_dropout`, each against a 2.0.0 fixture (dropout: `p = 0` bit for bit, and a
   training step's mask statistics). CM2.1b's plan review, point 7: a second `TFNO` fixture
   with odd mode counts under `max_n_modes` (`tfno2d`'s counts are even, so odd counts and
   `with_modes` are shown only by CM2.1a's layer fixtures). Python in `tools/parity/` only.
-  *Needs:* CM1.9b1.
+  *Needs:* CM1.9b1. Done 2026-12-10: `tasks/CM1.9b3.md`; an odd centred count under a larger
+  `max_n_modes` is not representable in the corners (question 1 of its PR).
 - [x] **CM1.9b4 One Poisson stage config.** (F3) `poisson_parity` reusing `train_poisson`'s
   data config: one `PoissonConfig::for_stage` in `data/loaders/poisson`, called by
   `poisson_parity`, `train_poisson` and `train_poisson3d`; (F2, examples side)

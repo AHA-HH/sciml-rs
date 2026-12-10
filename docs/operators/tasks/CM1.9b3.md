@@ -54,7 +54,8 @@ a 2.0.0 fixture, and a second `TFNO` fixture with odd mode counts under `max_n_m
    `channel_mlp_dropout1d` (`ChannelMLP(4, hidden=4, n_layers=1, dropout=0.5)` in train
    mode, a seeded step, input (2, 4, 512)). `generate_factorized.py`: `tfno2d_odd`
    (`TFNO(n_modes=(7, 9), max_n_modes=(9, 12), hidden 8, n_layers 2)`, f32 and f64, output
-   and gradients).
+   and gradients); after the finding below also `tfno2d_max_modes` (`n_modes=(8, 9)`, the
+   same `max_n_modes`).
 4. `feature-matrix.md`: the `FNO` row's per-layer `output_shape` and `channel_mlp_dropout`.
 
 Conventions: none.
@@ -77,8 +78,9 @@ Conventions: none.
 - Per-layer edge cases (unit, `tests/parity_fno.rs`): a list of the wrong length panics; a
   list of `None`s equals `forward` bit for bit; `[None, None, Some(s)]` equals
   `forward_with_output_shape(s)` bit for bit.
-- `tfno2d_odd_{f32,f64}_matches_2_0_0` (`tests/parity_tfno*.rs`): output and every
-  gradient within D3.
+- `tfno2d_max_modes_f32_matches_2_0_0` (`tests/parity_tfno.rs`): output and every gradient
+  within D3; its f64 twin `#[ignore]`d as `tfno2d_f64` (f32-accurate). `tfno2d_odd`: see the
+  finding.
 - `fno_bit_identity` (release) against `origin/main`'s dumps: identical.
 
 ## Checks
@@ -104,6 +106,54 @@ None.
 
 None.
 
+## Finding: an odd centred count under `max_n_modes` (2026-12-10)
+
+`tfno2d_odd` fails D3 in f32 (output 8.501e-4). 2.0.0 slices its stored centred weight
+`[start // 2 : −start // 2]` (`start = max − n`), so `n_modes` 7 under a stored 9 keeps
+frequencies −3..3 (`m = 4` non-negative, `m − 1 = 3` negative). The crate's corners keep `m`
+on each side, −4..3. Without `max_n_modes` the −4 row is the conversion's zero row
+(`to_corners`), so output parity holds; sliced from a stored 9 it is a weight. Shown: with
+that row zeroed at load (a temporary harness edit, reverted) the output passes D3 and the
+failure moves to that factor's gradient (`factor_2`, 1.290e-2), as predicted. An even
+centred count under any `max_n_modes`, and an odd count on the last axis, are representable:
+`tfno2d_max_modes` (`n_modes=(8, 9)`, `max_n_modes=(9, 12)`) passes (f32: output 6.312e-7,
+gradients ≤ 1.218e-6). It is the dense layer's limit too (the same corners). The PR keeps
+`tfno2d_odd` as a test that it fails D3 (`tfno2d_odd_under_max_modes_is_not_representable`),
+beside D5's odd-extent limit.
+
+## Results
+
+- `fno2d_layer_shapes`, `fno2d_dropout`: within D3 (f32); the list's edge cases bit for bit.
+- `channel_mlp_dropout1d`: kept entries ×2 within D3 on both sides; dropped fraction 2.0.0
+  0.4812, crate 0.5037 in one run (σ 0.0110, N 4,096); plain device bit for bit.
+- `p = 0` bit for bit: `fno_bit_identity`'s dumps equal `main`'s (`neuralop_epoch` trains the
+  block MLPs on autodiff); `dropout_zero_is_bit_identical_in_training` shows `Some(0.0)` is
+  `None`.
+- Checks (Mac, M2 Pro, Flex): `cargo fmt -- --check`; clippy lib, `--examples`,
+  `--all-targets`, `datagen --all-targets`; `cargo doc --no-deps` (`-D warnings`); `cargo
+  test` 841 passed (before the review's removal of one tautological unit test);
+  `cargo test --features datagen` 950 passed; `fno_bit_identity`
+  (release) against `origin/main` 433cb77: the eight dumps identical; `generate.py --check`
+  and `generate_factorized.py --check` exit 0. Not run: `--features metal` (no op on a
+  default path changed).
+
 ## Open questions
 
-None yet.
+1. The odd centred count under `max_n_modes` (the finding): (a, recommended) a recorded
+   limit, as D5's odd extents: the feature matrix's `max_n_modes` cell, the failing test, and
+   no code change; (b) a follow-up task giving the corners 2.0.0's asymmetric odd count
+   (`m` non-negative, `m − 1` negative) through `with_modes`, a CONVENTIONS §5 change with a
+   `CONVENTION_VERSION` bump, for sign-off.
+
+## Reviews
+
+- Plan review: PASS. Advisories: (1) the two `p = 0` tests compared a model with itself: the
+  MLP's unit test removed, the FNO's kept as the `Some(0.0)`/`None` mapping, `fno_bit_identity`
+  cited as the evidence; (2) the tick before question 1: the PR stays a draft; (3), (4) as the
+  code review's F3, F6.
+- Code quality: APPROVE with findings, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-10-operators-cm1-9b3.md`, local): F1 one
+  `OutputShape` enum in the harness; F2 a `debug_assert!` on `layers_to`'s list; F3 no
+  dropout built at 0, the doc's reason corrected and `freeze`'s limit noted; F4 `tfno2d_odd`
+  f32 only; F5 `build` sets train mode; F6 the nits. All fixed; checks rerun (841, 950, the
+  dumps identical, both `--check`s).
