@@ -936,3 +936,27 @@ template:
   `docs/code-quality/thermo-nuclear-review-2026-12-10-replication-P2-gate.md` (git-ignored).
 - Existing outputs: not touched (docs only).
 - Follow-ups: CP4.2 (the long plateau, P3-a's oracle axis); CP4.6 before CP4.4; D6 at CP4.2.
+
+## 2026-12-10: CP4.2a The first Navier–Stokes runs
+- Done: plan `docs/replication/tasks/CP4.2.md`; CP4.2 split by the author into CP4.2a (these
+  runs, docs only) and CP4.2b (the runs to D5's 24 h cap, D3's verdicts, P2's ablations and H5
+  on Navier–Stokes); the shared harness (CP4.1's F2, CP2.3's F1–F2) folded into CP4.5.
+  `results/CP4.2a.md` from the runs on the Mac: REF 50 epochs (best 0.0284, still falling),
+  L-BFGS 60 steps (0.1973; below 0.5 at step 16 against Fig. 3's 30; 8 steps at the top
+  against 6), TR-GN δ₀ 10 (14 steps, stopped; below 0.5 at step 5 against δ₀ 0.2's 6; 0.1264).
+  H4: with a step as an epoch L-BFGS's time at the top agrees (8 against 6) and both fall below
+  0.5 2–3× sooner; TR-GN's time at the top is CP4.2b's (δ₀ 0.2's files). H1: δ₀ 10 shortens the
+  plateau by one step; long steps at the start are bad (ρ −4.72 at δ 10, 0.16 at δ 2.5), then
+  H1's ramp; H5 untested (CP4.2b). Cost: 612 s + 282 s a CG iteration; CG 34 at step 14, 3.0 h
+  a step. CP4.1's initial metric corrected to 0.5666.
+- Tests: none (docs).
+- Checks: link check; the numbers checked against the run files by an independent agent.
+- Decisions: signed off 2026-12-10 (the author, through the orchestrator): Q1 the split into
+  CP4.2a and CP4.2b, the harness to CP4.5; Q2 D5's 24 h cap kept, TR-GN's and LS-GN's D3
+  accuracy reading "not reached within the cap", the plateau judged in full.
+- Review: plan review FAIL (the initial metric, the 24 h step, §5/§7 citations, H1 and H4
+  overstated, the script missing), all fixed; advisories fixed (the fit, the cost per call,
+  question 2's basis, the status line). Code-quality review skipped (docs task).
+- Existing outputs: not touched.
+- Follow-ups: CP4.2b (TR-GN δ₀ 0.2 and LS-GN, running on the VM, are its first runs); CP4.5
+  takes CP4.1's F2 and CP2.3's F1–F2.

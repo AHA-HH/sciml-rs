@@ -56,7 +56,7 @@ steps or one REF epoch; H6 through H5, f32 dropped; H7 not supported; Navier–S
 moved to CP4.2). CP2.7 (TR-H, Fig. 1's pink curve) added 2026-12-09 by the author and done
 2026-12-09 (`--solver tr-h`; from Haiku's start best 4.09e-5 against the legend's 5.3e-5,
 plateau 4 steps; from He's 2.60e-4, 4.9×, outside D3's factor 2; no exact-Hessian stall from
-either start; D3's verdict signed off). CP4.1 started 2026-12-09, its *Needs: P2's gate* waived by the author (Navier–Stokes now the main test of the stall; CP2.3 and P2's gate in parallel): done 2026-12-09 (`navier_stokes_fno.py`; Fig. 3 read: TR-GN and L-BFGS stall 5–6 epochs at the top where REF and LS-GN do not; the N1200 file is the N5000 file's split, no conversion; the probe: REF one epoch, 0.37 s a step; L-BFGS 5 steps, 30–38 s a step; TR-GN and LS-GN 5 steps at chunk 20, about 1,000–1,250 s a step, about 69 GiB; so D5's 24 h cap binds for all but REF). **P1 closed 2026-12-10** (`gates/P1.md`; D12; the proposal at draft 0.3; D6 deferred until CP4.2; CP4.5, the driver's harness, added after CP4.2). **P2 closed 2026-12-10** (`gates/P2.md`; D13; the proposal at draft 0.4: H5 the cause of TR-GN's and LS-GN's 1–3-step plateau, H1 and H6 contribute, H2–H4 ruled out, H7 ruled out on Burgers with Navier–Stokes pending; Fig. 1's long plateau not reproduced on Burgers, so CP4.2 carries it; P3 stays open, CP3.1 after CP4.2 and CP4.4; CP4.6 added before CP4.4). Next: CP4.2; CP4.6 (the Mac, any time before CP4.4).
+either start; D3's verdict signed off). CP4.1 started 2026-12-09, its *Needs: P2's gate* waived by the author (Navier–Stokes now the main test of the stall; CP2.3 and P2's gate in parallel): done 2026-12-09 (`navier_stokes_fno.py`; Fig. 3 read: TR-GN and L-BFGS stall 5–6 epochs at the top where REF and LS-GN do not; the N1200 file is the N5000 file's split, no conversion; the probe: REF one epoch, 0.37 s a step; L-BFGS 5 steps, 30–38 s a step; TR-GN and LS-GN 5 steps at chunk 20, about 1,000–1,250 s a step, about 69 GiB; so D5's 24 h cap binds for all but REF). **P1 closed 2026-12-10** (`gates/P1.md`; D12; the proposal at draft 0.3; D6 deferred until CP4.2; CP4.5, the driver's harness, added after CP4.2). **P2 closed 2026-12-10** (`gates/P2.md`; D13; the proposal at draft 0.4: H5 the cause of TR-GN's and LS-GN's 1–3-step plateau, H1 and H6 contribute, H2–H4 ruled out, H7 ruled out on Burgers with Navier–Stokes pending; Fig. 1's long plateau not reproduced on Burgers, so CP4.2 carries it; P3 stays open, CP3.1 after CP4.2 and CP4.4; CP4.6 added before CP4.4). CP4.2 split 2026-12-10 (the author): CP4.2a, the first runs, done 2026-12-10 (`results/CP4.2a.md`: REF 50 epochs, L-BFGS 60 steps, TR-GN δ₀ 10 14 steps; H4's L-BFGS time at the top 8 steps against 6 epochs; δ₀ 10 shortens TR-GN's plateau by one step; a TR-GN step 3.0 h at step 14, CG 34); CP4.2b, the runs to D5's 24 h cap, open (TR-GN δ₀ 0.2 and LS-GN running on the VM); the shared harness folded into CP4.5. Next: CP4.2b; CP4.6 (the Mac, any time before CP4.4).
 
 ## How to read this file
 
@@ -141,7 +141,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D2 | Their environment | their latest commit; newest JAX and PETSc that install on the VM's aarch64 with CUDA, locked; CPU for Burgers if the GPU stack fails | – | CP0.1 | signed off 2026-12-03: as recommended |
 | D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend; a visible initial plateau for the second-order solvers | – | CP1.1, CP1.4, CP4.2 | signed off 2026-12-03: as recommended. Amended 2026-12-04 (the author): D3's acceptance also covers LS with the exact Hessian (LS-H, Fig. 1's cyan curve; CP1.4); TR with the exact Hessian is not added (superseded 2026-12-09, the author: D3's measures apply to TR-H, CP2.7, as to LS-H: the factor-2 band around 5.3e-5, the plateau reported separately). Verdicts (the author): REF, TR-GN, LS-GN 2026-12-04, L-BFGS (rerun) and LS-H 2026-12-07, each "accuracy reproduced; plateau not reproduced from our initialisation" (REF: met); the hybrid (CP1.2) 2026-12-09, "accuracy reproduced at every (solver, k); plateau not applicable at k ≥ 1; the short warm start's gain reproduced (LS-GN, LS-H), the long one's loss not (k = 80 hurts only LS-GN, by 20 %)"; TR-H (CP2.7) 2026-12-09, "Haiku start, accuracy reproduced (4.09e-5, 0.77x of 5.3e-5), plateau not reproduced from our initialisation (4 steps against about 6, no long stall); He start, accuracy not reproduced (2.60e-4, 4.9x; a generalisation miss, the training loss as TR-GN-he's), plateau 1 step" |
 | D4 | Seeds | P1 one shared initialisation; P2's ablations at that seed; the published setting at seeds 42–44 | – | CP1.1, CP2.1 | signed off 2026-12-03: as recommended |
-| D5 | Plateau thresholds and run caps | from the first step with test metric ≤ 1.1 to the first below 0.5; each run capped where its curve ends in their figure, or 24 h | – | CP0.3, CP1.1 | signed off 2026-12-03: as recommended |
+| D5 | Plateau thresholds and run caps | from the first step with test metric ≤ 1.1 to the first below 0.5; each run capped where its curve ends in their figure, or 24 h | – | CP0.3, CP1.1, CP4.2b | signed off 2026-12-03: as recommended. 2026-12-10 (the author, CP4.2a's Q2): the 24 h cap kept on Navier–Stokes, though it ends TR-GN near step 16–17 of Fig. 3's 146; TR-GN's and LS-GN's D3 accuracy then reads "not reached within the cap", the plateau judged in full |
 | D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits | – | – | signed off 2026-12-03: as recommended. P0's gate, 2026-12-07 (the author): the email not sent yet, no reply; it also reports PETScML's packaging bug (CP0.1's subpackages without `__init__.py`), from the author's account. Deferred 2026-12-08 (the author): "D6 deferred: the email is not sent until CP2.1 and CP2.5 report. We have the model (Li et al.'s FNO; counts 549,569 and 6,558,537 match), Haiku's initialisation and pasc.py's settings unchanged; their unpublished driver is asked for only if neither CP2.1's seeds nor CP2.5's zero-output start shows the stall. Found 2026-12-08: no FNO driver in any commit of gitlab.com/stefanozampini/petscml (main or develop); develop fixes the packaging and petsc4py 3.26 issues; the paper predates the first public commit (80717a49, 2024-05-30)." 2026-12-09 (the author, at CP4.1): "D6 is not sent: the email stays deferred, revisited only after CP4.2." P1's gate, 2026-12-10 (the author, D12): CP2.1 and CP2.5 reported without the stall, but the email is not sent: "The author decided on 2026-12-09: Burgers is replicated, and Navier-Stokes decides whether to investigate further"; D6 deferred by the author until the Navier–Stokes results (CP4.2). |
 | D7 | Our Navier–Stokes Gauss–Newton batch | from a memory probe; full batch if it fits | CP4.4 | CP4.4 | signed off 2026-12-03: as recommended (the batch itself is CP4.4's to propose) |
 | D8 | VM priority | P1–P2 before optimisers CO1.4 | – | – | signed off 2026-12-03: as recommended |
@@ -368,7 +368,7 @@ only P3 can answer, listed (or none, and P3 closes empty).
   the curvature along it (H/G 2.18, then 0.25); both end with the plateau, one REF epoch ends
   them (CP1.2), `he` starts without them; negative curvature (16–22 % of λ_max) and small Ritz
   values do not mark the plateau. H6: the start sets the short plateau through H5, f32
-  dropped. H7 not supported on Burgers. Navier–Stokes' curvature is CP4.2's (signed off 2026-12-09 by the author: CP2.3's Done-when is met on Burgers; Navier–Stokes' curvature (and F1–F2, the shared PETScML start-up) moved to CP4.2's roadmap line).
+  dropped. H7 not supported on Burgers. Navier–Stokes' curvature is CP4.2's (signed off 2026-12-09 by the author: CP2.3's Done-when is met on Burgers; Navier–Stokes' curvature (and F1–F2, the shared PETScML start-up) moved to CP4.2's roadmap line; 2026-12-10, the author: F1–F2 to CP4.5, the curvature to CP4.2b).
 - **CP2.4 Ours beside theirs (H4).** Split 2026-12-08 (counting first, then the
   comparison):
   - [x] **CP2.4a Our oracle calls by PETScML's whole rule.** Done 2026-12-08:
@@ -491,26 +491,32 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   first 1,000 and last 200 samples bit for bit, `fourier_3d.py`'s split; REF's DLPack calls
   in the protocol form by the driver's `protocol_dlpack`, PETScML's code not edited.
   *Machines:* the VM.
-- [ ] **CP4.2 Navier–Stokes in their code.** The four solvers at the published setting, to
-  the end of their curves in Fig. 3 (REF about 500 epochs, TR-GN about 150, LS-GN about 200,
-  L-BFGS about 5 × 10³) or 24 h, and P2's ablations that mattered. *Done when:*
+- [x] **CP4.2a Navier–Stokes in their code: the first runs** (CP4.2 split 2026-12-10 by the
+  author). Done 2026-12-10: `docs/replication/tasks/CP4.2.md`,
+  `docs/replication/results/CP4.2a.md`. REF 50 epochs (best 0.0284), L-BFGS 60 steps
+  (0.1973), TR-GN δ₀ 10 14 steps (0.1264, stopped); the plateau statistic against Fig. 3, H4's
+  check (L-BFGS 8 steps at the top against 6 epochs), H1's reading (δ₀ 10 shortens the plateau
+  by one step), the cost per step (612 s + 282 s a CG iteration; 3.0 h at step 14, CG 34). No
+  code. *Needs:* CP4.1. *Machines:* the VM.
+- [ ] **CP4.2b Navier–Stokes in their code: to the caps.** The four solvers at the published
+  setting, to the end of their curves in Fig. 3 (REF about 500 epochs, TR-GN about 150, LS-GN
+  about 200, L-BFGS about 5 × 10³) or D5's 24 h, and P2's ablations that mattered. *Done when:*
   `docs/replication/results/CP4.2.md` with D3's verdicts and the plateau statistic.
-  From CP4.1's probe: TR-GN and LS-GN at `--chunk 20` (50 runs out of memory); D5's 24 h binds
-  for TR-GN, LS-GN and L-BFGS (projected 52, 57 and 42–53 h without CG's growth), so the plan
-  states each cap against what D3 needs; it also checks whether TR-GN's oracle call stays near
-  80 s when alone (the probe's steps 4–5 took 192–211 s).
+  Caps (signed off 2026-12-10, the author): D5's 24 h kept for every run; it ends TR-GN near
+  step 16–17 (CP4.2a's cost), so TR-GN's and LS-GN's D3 accuracy reads "not reached within the
+  cap" with the metric reached, and the plateau is judged in full. Its first runs: TR-GN δ₀ 0.2
+  (25 steps, GPU 1) and LS-GN (20 steps, GPU 0), started for CP4.2a on CP4.1's code; it also
+  checks whether TR-GN's oracle call stays near 80 s when alone (CP4.1's probe: 192–211 s in
+  steps 4–5).
+  TR-GN and LS-GN at `--chunk 20` (50 runs out of memory).
   `fourier_3d.py`'s four unused `BatchNorm3d(20)` are removed before PETScML sees the model
   (CP4.1's sign-off, 2026-12-09: `TorchModel` cannot handle a parameter without a gradient),
   so no null directions from them (CP4.3's note on 160 null directions superseded).
-  First (CP4.1's code review, F2, with CP2.3's review F1–F2): the PETScML run harness both
-  drivers share (start, the monitor, train, finish, the evaluator; `_versions`; `Run.model`,
-  explicit `build_second_order` parameters) moved from `burgers_fno.py` into a module without
-  JAX imports, so `navier_stokes_fno.py` stops importing the Flax driver; Burgers' outputs
-  unchanged (its tests and the default draw's hash).
+  The shared harness (CP4.1's F2, CP2.3's F1–F2) is CP4.5's (the author, 2026-12-10).
   Also H5's evidence on Navier–Stokes (CP2.3's follow-up): `curvature.py`'s solver mode on
   their driver through PETScML's `Mat` (the PyTorch path unverified until then), at
   iterations 0–8 of TR-GN and LS-GN.
-  *Needs:* CP4.1. *Machines:* the VM. *Sign-off:* D3's verdict where a solver misses.
+  *Needs:* CP4.2a. *Machines:* the VM. *Sign-off:* D3's verdict where a solver misses.
 - [x] **CP4.3 Navier–Stokes in Rust: data and model.** Done 2026-12-08:
   `docs/replication/tasks/CP4.3.md`. A loader for the Navier–Stokes
   `.mat` (`data/loaders/`, a catalogue entry), normalised as `fourier_3d.py`; the
@@ -526,20 +532,23 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
 - [ ] **CP4.4 Our Navier–Stokes runs.** A memory probe of our Gauss–Newton step (D7's
   batch proposed from it; the 1,000 repeated inputs are 6.6 GB in f32, CP4.3), then our AdamW and Gauss–Newton at seeds 42–44, set beside
   CP4.2 on the four axes. *Done when:* `docs/replication/results/CP4.4.md`. *Needs:*
-  CP4.2, CP4.3. *Machines:* the VM. *Sign-off:* D7's batch.
+  CP4.2b, CP4.3. *Machines:* the VM. *Sign-off:* D7's batch.
 - [ ] **CP4.5 The driver's harness (P1's gate, Q4; added 2026-12-10, the author, as
   "CP2.8").** P1's milestone review (`gates/P1.md` §4), no output change: one `--start
   <spec>` in `burgers_fno.py` with `curvature.py`'s spec in place of `--init`, `--fc2-scale`
   and `--start`, run names byte-identical (B1); `tools/petscml/petscml_run.py` (the
   run-layout writer, the monitor, the log parser, the launcher) imported by `burgers_fno.py`,
-  `curvature.py` and CP4.1's Navier–Stokes driver, beyond what CP4.2 already shares (F2);
+  `curvature.py` and CP4.1's Navier–Stokes driver, so `navier_stokes_fno.py` imports no JAX
+  module (CP4.1's F2 and CP2.3's F1–F2, folded in 2026-12-10 by the author: start, the monitor,
+  train, finish, the evaluator, `_versions`, `Run.model`, explicit `build_second_order`
+  parameters);
   the solver table with its configure hooks (F4); `vm_env.sh` (F3); F6, F7; and from P2's
   gate (Q5, the author, 2026-12-10) its review's F4 (`curvature.py`'s `--solver` list from
   `SECOND_ORDER`), F5 (`Trial.cauchy` renamed `Trial.no_solve`) and P1's F5 (`parse_args`'
   checks folded into B1's `--start`). P0's findings 3
   and 4 closed as won't-do (no MLflow export of these runs; our Adam epochs have equal
   steps). *Done when:* the writer fixture byte for byte, the default draw's hash and a dry
-  run of every queue unchanged. *Needs:* CP4.2 (CP4.1's driver is changing now and CP4.2 is
+  run of every queue unchanged. *Needs:* CP4.2b (CP4.1's driver is changing now and CP4.2 is
   the main aim, the author). *Machines:* the Mac.
 - [ ] **CP4.6 Our oracle rule and `CgStop` in one place (P2's gate, Q5; added 2026-12-10,
   the author).** P2's milestone review (`gates/P2.md` §4), no output change: the rule that

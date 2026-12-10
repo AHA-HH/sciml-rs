@@ -301,7 +301,8 @@ sample in the double backward, × 20).
 | 5 | 0.5181 | 0.8 | 1.33 | 3 + 3 | 27 | 5,696 | 0.5334 | 1 | 4 | 14 | 1,402 |
 | all | | | | | 78 | 11,502 (2,300 a step) | | | | 59 | 5,072 (1,014 a step) |
 
-The initial test metric is 0.5661 (L-BFGS's first row, the same start), so in 5 steps
+The initial test metric is 0.5666 (`train_cfg.json`'s `initial`; corrected 2026-12-10 from
+0.5661, L-BFGS's first step), so in 5 steps
 TR-GN is at 0.518 and LS-GN at 0.533: both still at Fig. 3's top edge (0.56) or just under
 it, where Fig. 3 has TR-GN for 5 epochs and LS-GN for 1. CG stops after 1–4 iterations
 (TR-GN on the step length, LS-GN at its rtol), so the Gauss–Newton cost per step is set by
