@@ -72,8 +72,11 @@ once CO0.6 is merged. CO3.4 done 2026-12-10: a `soap_epoch` bit-identity case,
 `log_first_refresh` removed, stale text, the spike's fingerprint deleted, SOAP's Jacobi
 limit named; every dump equal to `main`'s. CO1.7 done 2026-12-10: the examples' run lifecycle and the
 optimiser (`Arm`) once in `common`, new AdamW runs named `_adamw`, the run scripts' variables
-from the sources; its item 4 moved to CO2.5 (Q1 (a)); CO1.9 (the second pass) added. Next in
-the examples, CO1.9; in `training/`, CO2.5 and CO1.8 after CM1.9b.
+from the sources; its item 4 moved to CO2.5 (Q1 (a)); CO1.9 (the second pass) added. CO2.5
+done 2026-12-10: the second-order arms tidy (one enum, one step sink, one metrics forward,
+the pass rule once, shared test helpers); `Literals::lbfgs` moved to CO1.9 by the author,
+the old pass names kept for CO1.9 and the fixtures wrapper for CO1.8. Next in the examples,
+CO1.9; in `training/`, CO1.8 after CM1.9b.
 
 ## How to read this file
 
@@ -379,7 +382,7 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   reaches the floor every time), no `device.seed`. One in-crate helper,
   `training/fixtures::deterministic_weights`. 50 full runs: the five L-BFGS tests passed in
   all 50; 44 runs clean, 6 failed only the two library tests.
-- [ ] **CO2.5 The second-order arms tidy.** From the same review (Q4 (a)). (1) B1: one enum
+- [x] **CO2.5 The second-order arms tidy.** (`docs/optimisers/tasks/CO2.5.md`) From the same review (Q4 (a)). (1) B1: one enum
   for the second-order arm in `TrainingComponents` and the checkpoint (e.g.
   `SecondOrder::{GaussNewton, Lbfgs}`), in place of two `Option`s in three places; the
   checkpoint bytes unchanged, shown. (2) B2: one `run_loop` over one step sink, retiring the
@@ -398,6 +401,13 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   a `tol` argument. Outside O2's gate. *Done when:* the eight
   items; constraint 1 shown (`tests/fno_bit_identity.rs`'s four dumps equal, `lbfgs_epoch`
   included). *Needs:* CO2.4; no other `training/` task open beside it. *Machines:* the Mac.
+  Done 2026-12-10: `SecondOrder` and `SecondOrderState` in place of the two `Option`s (the
+  tail's layout fixed by a test against Burn's own `LBFGS::into_bytes`); one `StepRow` sink,
+  `RunDir::append_step`; `step::batch_metrics`; `StepFilePasses::with_metrics_forwards`; one
+  resume driver; D4 asserted in `build_components`; one deterministic-weights helper,
+  `TINY_WEIGHT_SCALE`; item 2's remainder after CM1.9b1 (`StepSinks`). Q1 and Q2 (a), the
+  author: `GnPasses`, `gn::training_passes` and the fixtures wrapper kept for CO1.9 and
+  CO1.8. `fno_bit_identity`'s 8 dumps `cmp`-equal to `main`'s.
 
 ## O3: SOAP
 
