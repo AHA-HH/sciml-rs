@@ -365,7 +365,17 @@ fn check_objective_evaluations<M: Module, P: LeastSquares<M>>(
         // the counter's warm start before this step (it resets on step 0 itself)
         assert_eq!(evaluations.warm && s.step > 0, warm, "step {}", s.step);
         let recovered = evaluations.next(s.step, (&s).into());
-        assert_eq!(recovered, Some(counted), "step {}: {s:?}", s.step);
+        // gradient-like calls: one backward pass each, the adjoint check's left out
+        let gradient = s.backward_passes - usize::from(s.adjoint_error.is_some());
+        assert_eq!(
+            recovered,
+            Some(StepOracleCalls {
+                objective: counted,
+                gradient
+            }),
+            "step {}: {s:?}",
+            s.step
+        );
         reports.push(s);
     }
     reports
@@ -406,7 +416,8 @@ fn objective_evaluations_counts_the_steps_phi_evaluations() {
 }
 
 // what real steps here do not reach: a ZeroRhs step keeps the warm start, a record with too
-// few forward passes (the negative-curvature and restart cases are in `runs/curve.rs`)
+// few forward passes, negative curvature with the adjoint check (the restart case is in
+// `runs/curve.rs`)
 #[test]
 fn objective_evaluations_keeps_the_warm_start_through_zero_rhs() {
     let passes = |forward, backward, cg_iterations, cg_stop| StepPasses {
@@ -416,13 +427,26 @@ fn objective_evaluations_keeps_the_warm_start_through_zero_rhs() {
         cg_stop,
         adjoint_checked: false,
     };
+    let calls = |objective, gradient| {
+        Some(StepOracleCalls {
+            objective,
+            gradient,
+        })
+    };
     let mut e = ObjectiveEvaluations::default();
     // cold: 2 products (3, 1) and 1 evaluation (1, 0), after the gradient (1, 1)
-    assert_eq!(e.next(0, passes(8, 3, 2, CgStop::Converged)), Some(1));
-    assert_eq!(e.next(1, passes(1, 1, 0, CgStop::ZeroRhs)), Some(0));
+    assert_eq!(e.next(0, passes(8, 3, 2, CgStop::Converged)), calls(1, 3));
+    assert_eq!(e.next(1, passes(1, 1, 0, CgStop::ZeroRhs)), calls(0, 1));
     // still warm: 1 iteration and r₀, 2 products
-    assert_eq!(e.next(2, passes(8, 3, 1, CgStop::Converged)), Some(1));
+    assert_eq!(e.next(2, passes(8, 3, 1, CgStop::Converged)), calls(1, 3));
     assert_eq!(e.next(3, passes(6, 3, 1, CgStop::Converged)), None);
+    // still warm, negative curvature: r₀, 1 iteration and the last product (9, 3); the
+    // adjoint check (3, 1) is no oracle call; 1 evaluation; the gradient (1, 1)
+    let checked = StepPasses {
+        adjoint_checked: true,
+        ..passes(14, 5, 1, CgStop::NegativeCurvature)
+    };
+    assert_eq!(e.next(4, checked), calls(1, 4));
 }
 
 #[test]
