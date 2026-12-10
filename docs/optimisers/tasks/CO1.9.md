@@ -43,7 +43,15 @@ worktree, debug builds, `datasets/` linked: every example and every `OPTIMIZER` 
 (and unset, presets, subsets, mixed precision, incremental), the three configs byte for byte
 and the run name equal but for the stamp; refusals identical; one short Burgers or Poisson
 run (`EPOCHS=1`) `costs.json` equal but times and commit, and a resume. `fno_bit_identity`:
-no `src/` or `tests/` change, so its dumps cannot move; run anyway (release, `--ignored`).
+not run, as no `src/` or `tests/` file changes and the examples are not linked into it.
+
+Done 2026-12-10: 42 cells against `32cc477` (30 with configs byte for byte and names equal,
+12 refusals equal; none of them the two-device refusal, which needs cuda), every example and every `OPTIMIZER` it takes, seeds, presets, subsets,
+the `GN_*`, `LBFGS_*`, `SOAP_*` variables, mixed precision, incremental, `PROBLEM=laplace`.
+Burgers `EPOCHS=1` (release, flex): `costs.json` equal but times and commit, `metrics.csv`'s
+values equal; a resume (weights deleted first: both checkouts refuse to resume a finished
+run whose weights exist, `main`'s behaviour) gives `costs.json` equal, `resumes` 1. The
+two-device refusal cannot run on the Mac (`TRAIN_DEVICES` needs cuda): compiled only.
 
 ## Checks
 `/verify` (fmt, clippy lib/examples/all targets/`mlflow`/`datagen`, `cargo test`, `cargo
@@ -63,4 +71,9 @@ None.
 - Q1 (to the orchestrator, 2026-12-10): item (4)'s body. "Derived from `Arm`" cannot see
   incremental training (nor mixed precision, the squared loss). (a) recommended: the
   library's own `one_device_only()`, checked before the data loads; (b) `Arm` plus
-  `incremental`. Taken: (a), pending the answer.
+  `incremental`. Answered 2026-12-10 (the author, through the orchestrator): (a). The
+  "derived from `Arm`" variant was dropped because `Arm` does not cover incremental
+  training, mixed precision or the squared loss. The one intended difference from `main`:
+  the refusal reads the library's reason and ": unset TRAIN_DEVICES", and squared-loss and
+  mixed-precision runs with `TRAIN_DEVICES` are refused before the data loads, not after
+  (cuda only; not run on the Mac).

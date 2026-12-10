@@ -298,13 +298,13 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
 }
 
 /// The optimisation steps and the forward and backward passes of a run trained on `n_train`
-/// samples for `epochs` epochs (`metrics.csv`'s rows, every session's), for `costs.json`. Adam: every planned step (it takes no budget), one forward and
-/// one backward each. Gauss–Newton: the steps taken, from `gn_steps.csv`, every session's
-/// (a budget may stop it before the last epoch), plus a hybrid run's Adam steps, from the
-/// epochs. L-BFGS: one step per epoch, from `lbfgs_steps.csv`, its
-/// closure evaluations as passes (D7) plus one metrics forward per step, as Gauss–Newton's.
-/// SOAP: every step of the epochs (a budget may stop it), one forward
-/// and one backward each (D7).
+/// samples for `epochs` epochs (`metrics.csv`'s rows, every session's), for `costs.json`.
+/// Adam: every planned step (it takes no budget), one forward and one backward each.
+/// Gauss–Newton: the steps taken, from `gn_steps.csv`, every session's (a budget may stop it
+/// before the last epoch), plus a hybrid run's Adam steps, from the epochs. L-BFGS: one step
+/// per epoch, from `lbfgs_steps.csv`, its closure evaluations as passes (D7) plus one metrics
+/// forward per step, as Gauss–Newton's. SOAP: every step of the epochs (a budget may stop
+/// it), one forward and one backward each (D7).
 ///
 /// # Panics
 /// If a Gauss–Newton run's `gn_steps.csv` cannot be read, or it has none and no Adam

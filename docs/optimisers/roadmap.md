@@ -73,7 +73,11 @@ once CO0.6 is merged. CO3.4 done 2026-12-10: a `soap_epoch` bit-identity case,
 limit named; every dump equal to `main`'s. CO1.7 done 2026-12-10: the examples' run lifecycle and the
 optimiser (`Arm`) once in `common`, new AdamW runs named `_adamw`, the run scripts' variables
 from the sources; its item 4 moved to CO2.5 (Q1 (a)); CO1.9 (the second pass) added. Next in
-the examples, CO1.9; in `training/`, CO2.5 and CO1.8 after CM1.9b.
+the examples, CO1.9; in `training/`, CO2.5 and CO1.8 after CM1.9b. CO1.9 done 2026-12-10:
+`examples/train/common/` in `config.rs` and `run.rs`, a `Session` from `create_run` and
+`reopen`, `costs.json` built once, `LbfgsLiterals` (from CO2.5, the author, 2026-12-10), the
+one-device assert kept, its body `one_device_only()` (Q1 (a)); configs and run names equal to `main`'s in 42 cells. Next
+in `training/`, CO2.5 and CO1.8; CO1.10 after CO2.5.
 
 ## How to read this file
 
@@ -299,7 +303,7 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   four items; constraint 1 shown. *Needs:* no other `training/` task open beside it.
   *Machines:* the Mac.
 
-- [ ] **CO1.9 The examples' common, second pass.** From CO1.7's code-quality review
+- [x] **CO1.9 The examples' common, second pass.** (2026-12-10, `docs/optimisers/tasks/CO1.9.md`) From CO1.7's code-quality review
   (`docs/code-quality/thermo-nuclear-review-2026-12-10-optimisers-co1-7.md`, git-ignored).
   (1) F1: `new_run`, `create_run` and `reopen` hand the configs over as a struct, not 4- and
   5-tuples repacked into `Session`. (2) F2: `Measured` retired: `run_costs` split into the
@@ -307,8 +311,21 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   (3) F5: `common.rs` (about 900 lines) split into `common/{mod,config,run}.rs`, after (1)
   and (2). (4) F3, the author's call: `train_poisson`'s one-device assert (before the data
   loads) kept and derived from `Arm`, or deleted for the trainer's own, which also covers
-  mixed precision and the squared loss. *Done when:* the four items; constraint 1 shown as
-  CO1.7 did. *Needs:* CO1.7. *Machines:* the Mac.
+  mixed precision and the squared loss. (5) From CO2.5 (its item 6; the author, 2026-12-10):
+  `Literals::lbfgs` a named struct. *Done when:* the five items; constraint 1 shown as
+  CO1.7 did. *Needs:* CO1.7. *Machines:* the Mac. Done 2026-12-10: item 4 by the author's
+  rule: `validate` does not call `one_device_only` (only `replicas` and `build_components`
+  do, after the data loads), so the assert stays, its body `one_device_only()` (Q1 (a),
+  the author, 2026-12-10: `Arm` does not cover incremental training, mixed precision or the
+  squared loss);
+  configs and run names equal to `main`'s in 42 cells, `costs.json` equal on a Burgers run
+  and its resume.
+- [ ] **CO1.10 The examples' passes from CO2.5.** From CO1.9 (the orchestrator's note of
+  2026-12-10, and CO1.9's code-quality review F2). (1) `common`'s `passes` through CO2.5's
+  `StepFilePasses::with_metrics_forwards`, and the retired names `runs::GnPasses` and
+  `gn::training_passes` deleted. (2) `Literals::hybrid_adam_epochs` inside the Gauss–Newton
+  literals (CO1.7's F4). *Done when:* both items; constraint 1 shown as CO1.9 did.
+  *Needs:* CO2.5. *Machines:* the Mac.
 
 ## O2: L-BFGS
 
