@@ -274,6 +274,23 @@ fn incremental_modes_on_a_model_without_spectral_layers_panics() {
     );
 }
 
+/// CM0.8: the gradient criterion on a model without spectral layers names the missing
+/// layers (before CM0.8 it named a separable layer 0).
+#[test]
+#[should_panic(expected = "needs a model with spectral layers")]
+fn incremental_grad_criterion_on_a_model_without_spectral_layers_panics() {
+    use crate::neural_operators::models::operator::pointwise::{Pointwise, PointwiseConfig};
+    let modes = IncrementalModesConfig::new(IncrementalAlgorithm::grad(), vec![2], vec![4]);
+    let cfg = incremental_cfg(1, IncrementalConfig::new().with_modes(Some(modes)));
+    let _ = build_components::<Pointwise<3>, 3, 2, _>(
+        &PointwiseConfig::new(1),
+        &cfg,
+        tiny_dataset(4),
+        tiny_dataset(2),
+        &Device::default().autodiff(),
+    );
+}
+
 #[test]
 #[should_panic(expected = "not Gauss-Newton or L-BFGS")]
 fn incremental_with_gauss_newton_panics() {

@@ -58,7 +58,9 @@ hooks off the generic `Operator` trait, every output unchanged.
   calling `set_layer_modes`, so one body). `Operator` loses `try_with_layer_modes` and
   `layer_spectral_weights` and gains one defaulted hook,
   `spectral_layers_mut(&mut self) -> Option<&mut dyn SpectralLayers>` (`None`; the FNO:
-  `Some(self)`). `training/incremental.rs` goes through it, its panics unchanged.
+  `Some(self)`). `training/incremental.rs` goes through it, its panics unchanged but one: the gradient
+  criterion on a model without spectral layers now panics with the no-spectral-layers
+  message, not the separable one (a new `should_panic` test pins it; plan review A1).
 - No convention changes. No dependency changes. CLAUDE.md's Layout entries for
   `operator.rs`, `registry.rs` and `incremental` updated.
 
