@@ -131,7 +131,7 @@ pub struct FNOConfig {
     /// 2.0.0's `resolution_scaling_factor`, one factor per spatial axis for each layer
     /// (`n_layers` × `D`): layer `l` maps extent `s` to `round(s · r)` (half to even), its
     /// convolution by [`SpectralConv::forward_to`], its skips by
-    /// [`resample`]. Domain padding `d` is cropped as `round(d · r)` per side, `r` the product
+    /// [`resample`](crate::neural_operators::layers::resample::resample). Domain padding `d` is cropped as `round(d · r)` per side, `r` the product
     /// of the axis's factors over the layers, as 2.0.0; CONVENTIONS §3's [`FNOConfig::padding`]
     /// changes no extent (library CM1.5d). Scaling with
     /// [`FNOConfig::domain_padding`] works only in a one-layer FNO (as 2.0.0, whose crop fails

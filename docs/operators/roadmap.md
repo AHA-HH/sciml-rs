@@ -88,8 +88,11 @@ of a test-support crate (the author's answer); one fixture writer, `tools/parity
 every CPU generator's `--check` bit for bit; `generate_precision.py --check` pending on cuda). CM1.9b split into b1–b4 2026-12-10 (the author's
 answers). CM1.9b1 done 2026-12-10 (one `forward_flat`, one `run_loop`, one generic order,
 `TrainingConfig::validate` and `one_device_only`, the incremental schedules through serde, every
-float as its bits; FNO outputs unchanged bit for bit).
-Next: CM1.9b2 and CM1.9b3; CM1.9b4 after CO1.7.
+float as its bits; FNO outputs unchanged bit for bit). CM1.9b2 done 2026-12-10 (`FNOConfig` in
+`models/fno/config.rs`, one `Activation` in `layers/` for the FNO and `ChannelMlp`; the large-grid
+precision test's flake a draw in its bound's tail, 1 in 200, now on fixed weights; FNO outputs
+unchanged bit for bit).
+Next: CM1.9b3; CM1.9b4 after CO1.7.
 
 ## How to read this file
 
@@ -561,14 +564,15 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   `paired` helper for the resume panics. *Needs:* CM1.9a, CM2.1b. Done 2026-12-10:
   `tasks/CM1.9b1.md`; review
   `docs/code-quality/thermo-nuclear-review-2026-12-10-operators-cm1-9b1.md` (local).
-- [ ] **CM1.9b2 The FNO's config and activation.** (F12) `FNOConfig` into
+- [x] **CM1.9b2 The FNO's config and activation.** (F12) `FNOConfig` into
   `models/fno/config.rs`; (F13) one activation type for the FNO and `ChannelMlp`, moved to
   `layers/`. CM1.9d's follow-ups: `spectral_convolution::tests::
   precision_spectrum_is_normalised_on_large_grids` failed once in CM1.9d's 50-run loop
   (find the cause, as CM1.9d did); a `wave_input` helper beside `random_input` in
   `models/fno/tests/mod.rs`; the `device.seed` calls whose tests do not depend on the draw
   (`grid.rs` `check_batch_rows_identical`, `reference.rs`) removed or noted. *Needs:*
-  CM1.9b1.
+  CM1.9b1. Done 2026-12-10: `tasks/CM1.9b2.md`; review
+  `docs/code-quality/thermo-nuclear-review-2026-12-10-operators-cm1-9b2.md` (local).
 - [ ] **CM1.9b3 The M1 gate's Q1 options.** `forward`'s per-layer `output_shape` list and
   `channel_mlp_dropout`, each against a 2.0.0 fixture (dropout: `p = 0` bit for bit, and a
   training step's mask statistics). CM2.1b's plan review, point 7: a second `TFNO` fixture

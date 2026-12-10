@@ -12,7 +12,7 @@ mod resolution;
 mod spectral;
 
 use super::*;
-// The names the tests took from `mod.rs`'s imports before the config moved (CM1.9b2).
+// The layer types the FNO tests build configs with.
 use crate::neural_operators::data::host_float::HostFloat;
 use crate::neural_operators::layers::{
     embedding::GridEmbeddingNd,

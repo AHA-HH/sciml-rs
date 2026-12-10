@@ -1631,3 +1631,34 @@ template:
 - Matrix: none.
 - Follow-ups: CM1.9b4's line (`TrainingComponents` carrying its config, F1; `common.rs`'s
   asserts to `validate` and its decay written 0 under SOAP and `NeuralopAdamW`, Q5).
+
+## 2026-12-10: CM1.9b2 The FNO's config and activation
+- Done: (F12) `BlockMlpConfig`, `FNOConfig`, `PositionalEmbedding`, `impl FNOConfig` and
+  `coord_channels` moved unchanged into `models/fno/config.rs` (`mod.rs` 858 → 446 lines),
+  re-exported, so no path changes. (F13) `Activation` moved unchanged to `layers/activation.rs`
+  (re-exported as `models::fno::Activation`); `ChannelMlpConfig::activation` takes it in place
+  of Burn's `ActivationConfig` (default `Gelu`), the field `#[module(skip)]`: Burn's `Gelu`,
+  `Tanh` and `Relu` call the same `burn::tensor::activation` functions, and held no tensors, so
+  weights and checkpoints (Burnpack, by path) are unchanged; Burn's PReLU and other slopes are
+  no longer choosable. CM1.9d's follow-ups: `precision_spectrum_is_normalised_on_large_grids`'s
+  cause (unseeded draws; over 200 honoured seeds 1 over the 2e-3 bound, 2.45e-3 at seed 13, the
+  draws with a small f32 peak, f16's absolute error ~9e-4 in all) and its fix (fixed weights,
+  a mean-1 wave input, the bound unchanged); `wave_input` beside `random_input`; `device.seed`
+  removed from `check_batch_rows_identical`, `check_forward` and `gradients_match_reference`.
+- Tests: the precision test, Half 5.72e-4 and Mixed 5.58e-4, the same in 50 of 50 runs of the
+  lib binary under parallel load (622 passed in each); every other test unedited but
+  `tests/parity_common/block_parts.rs`'s call site (`Activation::Tanh`).
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`, `datagen
+  --all-targets`, `metal --all-targets`); `cargo doc --no-deps` (no warnings); `cargo test`
+  (824 passed); `cargo test --features datagen` (933 passed); `--features metal` the fno (81)
+  and layers (79) lib tests and `gpu_parity` (9); `fno_bit_identity` against `origin/main`
+  (5d20f32): the eight dumps identical.
+- Review: plan review PASS (two advisory notes, no change). Code quality APPROVE with findings,
+  grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-10-operators-cm1-9b2.md`, local): F1 (the
+  feature matrix's `ActivationConfig`) and F4 (a comment) fixed; F2 (the wave formula in two
+  test modules, mean 0 and mean 1) and F3 (`coord_channels` beside `PositionalEmbedding`) left,
+  in the PR text.
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: the `ChannelMLP` row's activation.
+- Follow-ups: none.
