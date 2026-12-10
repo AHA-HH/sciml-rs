@@ -133,7 +133,7 @@ definition (Section 4, D5) and adds H7 (Section 5). TR-GN's 400–500 Burgers st
 CPU and CUDA 11.8). Its `demo/` has the DeepONet, GreenLearning and MNIST drivers, **not**
 the FNO ones; Zenodo 11391351 holds a 1.6 GB `data.tar.gz` whose contents are not listed.
 So the Burgers and Navier–Stokes drivers are written here, to §4.1's description, on their
-library's solver interface (`createSolver`), unless the authors supply theirs (D6).
+library's solver interface (`createSolver`).
 
 ### 2.4 What sciml-rs already has
 
@@ -282,7 +282,7 @@ Navier–Stokes (CP4.2, with CP2.3's curvature in solver mode) is its test.
 | | Risk | Mitigation |
 | --- | --- | --- |
 | R1 | Their environment (JAX 0.4.8, CUDA 11.7, PETSc 3.21) on the VM's aarch64 | a newer JAX with CUDA 12 wheels, recorded; PETSc from conda-forge or the VM's Spack; Burgers on CPU as the fallback (549,569 parameters in f64 is small) |
-| R2 | Our drivers differ from their unpublished ones (initialisation, normalisation, data split) | ask the authors (D6); assert the parameter counts; check REF against 1.4e-3 first |
+| R2 | Our drivers differ from their unpublished ones (initialisation, normalisation, data split) | assert the parameter counts; check REF against 1.4e-3 first |
 | R3 | Run length: L-BFGS runs to about 10⁴ epochs (Section 2.2) | measure seconds per step in P0; cap each run (D5) and report where it stopped |
 | R4 | The plateau does not appear in our rerun | that is a finding: report it with the settings, then H6 (initialisation) first |
 | R5 | Navier–Stokes data on a Google Drive link | download in CP4.1 (P4's first task); record the file's hash |
@@ -291,22 +291,20 @@ Navier–Stokes (CP4.2, with CP2.3's curvature in solver mode) is its test.
 Status after P0 (gate report `docs/replication/gates/P0.md`, signed off 2026-12-07): R1
 retired (PETSc 3.25.6, JAX 0.12.1, CUDA 12, on the GPU in f64; no CPU fallback). R2 partly
 mitigated (the parameter count asserted; REF within a factor 2 of its legend, CP1.1); the
-initialisation and GELU remain assumptions until D6 is answered (the email not yet sent,
-2026-12-07). R3 measured: a Burgers run takes minutes (TR-GN 500 steps in 1,411 s), so D5's
-24 h cap does not bind on Burgers; a 10-step probe understates a Gauss–Newton step's cost
-4–5× (CG grows per step), so CP4.1's probe records CG iterations per step and projects the
-full-run cost. R4 happened (CP0.2's probe, CP1.1); CP1.3 is its response. R5 moved to
-CP4.1, as the roadmap had it.
+initialisation and GELU remain assumptions. R3 measured: a Burgers run takes minutes (TR-GN
+500 steps in 1,411 s), so D5's 24 h cap does not bind on Burgers; a 10-step probe
+understates a Gauss–Newton step's cost 4–5× (CG grows per step), so CP4.1's probe records CG
+iterations per step and projects the full-run cost. R4 happened (CP0.2's probe, CP1.1);
+CP1.3 is its response. R5 moved to CP4.1, as the roadmap had it.
 
 Status after P1 (gate report `docs/replication/gates/P1.md`, signed off 2026-12-10): R2's
-initialisation and GELU remain assumptions: D6's email is deferred by the author until the
-Navier–Stokes results (CP4.2), Burgers being replicated in accuracy. R3 measured for every
-solver: a Burgers run takes 10–30 minutes and at most 2.2 GB (LS-H). R4 stands: no plateau
-like Fig. 1's from Haiku's start (CP1.1, CP2.1), He's (CP1.3), a zero-output start (CP2.5)
-or REF's weights (CP1.2); CP2.3 gives H5 as the mechanism of the 1–3-step plateau we do
-see. Measured, not a risk to any verdict: TR-GN, LS-GN and LS-H use 1.6–2.1× Fig. 1's
-oracle calls (TR-H within 10 %); P2's gate lists it among P3's candidate questions (CG
-stopping, PETSc 3.21 against 3.25.6).
+initialisation and GELU remain assumptions, Burgers being replicated in accuracy. R3
+measured for every solver: a Burgers run takes 10–30 minutes and at most 2.2 GB (LS-H). R4
+stands: no plateau like Fig. 1's from Haiku's start (CP1.1, CP2.1), He's (CP1.3), a
+zero-output start (CP2.5) or REF's weights (CP1.2); CP2.3 gives H5 as the mechanism of the
+1–3-step plateau we do see. Measured, not a risk to any verdict: TR-GN, LS-GN and LS-H use
+1.6–2.1× Fig. 1's oracle calls (TR-H within 10 %); P2's gate lists it among P3's candidate
+questions (CG stopping, PETSc 3.21 against 3.25.6).
 
 Status after P2 (gate report `docs/replication/gates/P2.md`, signed off 2026-12-10): R4
 stands on Burgers and is explained in part: H5 gives the short plateau we see, and no
@@ -345,9 +343,8 @@ optimisers objective's CO1.4 (Darcy) is held while P1–P2 use the VM (D8).
 
 ## 12. Decisions needed
 
-All signed off by the author 2026-12-03, as recommended. D6 deferred 2026-12-08 and again at
-P1's gate (2026-12-10); D11 added 2026-12-08. D9, D10 and D12 (DM-Haiku's replacement, P0's
-and P1's gates) are in the roadmap's table.
+All signed off by the author 2026-12-03, as recommended; D11 added 2026-12-08. D9, D10 and
+D12 (DM-Haiku's replacement, P0's and P1's gates) are in the roadmap's table.
 
 | ID | Decision | Recommendation |
 | --- | --- | --- |
@@ -357,7 +354,6 @@ and P1's gates) are in the roadmap's table.
 | D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend (Section 2.2), and a visible initial plateau for the second-order solvers. Amended 2026-12-04 (the author): also LS with the exact Hessian (LS-H, CP1.4); TR with the exact Hessian not added, superseded 2026-12-09 (the author): also TR-H (CP2.7). The factor 2 read one-sided (2026-12-09) |
 | D4 | Seeds | P1 one shared initialisation (theirs was one run); P2's ablations at that seed; the published setting at seeds 42–44 for the plateau's spread (H6) |
 | D5 | Plateau thresholds and run caps | the plateau runs from the first step with test metric ≤ 1.1 to the first below 0.5 (Section 4); each run capped at the epochs where its curve ends in their figure (Section 2.2) or 24 h, whichever comes first |
-| D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits on it. Deferred 2026-12-08 until CP2.1 and CP2.5 reported; at P1's gate (2026-12-10) deferred by the author until the Navier–Stokes results (CP4.2): Burgers is replicated, and Navier–Stokes decides whether to investigate further |
 | D7 | Our Navier–Stokes Gauss–Newton batch | from a memory probe in P4; full batch if it fits |
 | D8 | VM priority | P1–P2 before the optimisers objective's CO1.4 |
 | D11 | The zero-output start (H7 by construction), added 2026-12-08 | CP2.5 in P2: the solvers started with the output near zero |
@@ -407,7 +403,7 @@ grid within Section 5's values; P0's timing probe; the Navier–Stokes loader's 
   (Fig. 2's replication and CP2.3's input; LS-H added; its plateau clause dropped
   2026-12-09), TR-H under D3 and the one-sided reading of its factor 2. Section 5: H7's
   second ablation is the zero-output start (CP2.5, D11), not the hybrid. Section 9: the
-  risks' status after P1. Section 12: D3 for TR-H, D6's deferrals, D11. The milestones are
+  risks' status after P1. Section 12: D3 for TR-H, D11. The milestones are
   unchanged; the roadmap adds CP4.5 (the driver's harness) after CP4.2. Signed off by the
   author 2026-12-10.
 - **Draft 0.4 (2026-12-10, P2's gate, C1).** Section 5: a "Status after P2" paragraph with

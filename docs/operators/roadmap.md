@@ -78,7 +78,9 @@ applied, CM1.9a, CM1.9b and the optional CM2.8 added, M0's F5 into CM0.8). CM1.9
 fixed inits). CM1.9d done
 2026-12-09 (`grid_controls_*` on fixed weights; test code only). CM1.9a done 2026-12-10
 (`fno_bit_identity` dumps the neuralop preset, a sweep of M1's options and a `NeuralopAdamW`
-epoch; test code only). Next: CM2.1b.
+epoch; test code only). CM2.1b done 2026-12-10 (`FNOConfig::factorization`, `rank`,
+`with_tfno_defaults` under kind `"fno"`: 2.0.0's 2D `TFNO`, output 2.9e-7, gradients ≤ 1.1e-6;
+`ComplexTensor` in `utils::complex`; FNO outputs unchanged bit for bit). Next: CM1.9b.
 
 ## How to read this file
 
@@ -553,7 +555,10 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   precision_spectrum_is_normalised_on_large_grids` failed once in CM1.9d's 50-run loop
   (find the cause, as CM1.9d did); a `wave_input` helper beside `random_input` in
   `models/fno/tests/mod.rs`; the `device.seed` calls whose tests do not depend on the draw
-  (`grid.rs` `check_batch_rows_identical`, `reference.rs`) removed or noted.
+  (`grid.rs` `check_batch_rows_identical`, `reference.rs`) removed or noted. Also CM2.1b's
+  plan review, point 7: a second `TFNO` fixture with odd mode counts under `max_n_modes`
+  (`tfno2d`'s counts are even, so odd counts and `with_modes` are shown only by CM2.1a's layer
+  fixtures).
 - [x] **CM1.9c Two flaky tests made deterministic.** The author's addition, 2026-12-09,
   priority: `main`'s CI failed on `trainer::tests::mixed_precision::mixed_losses_track_f32`
   (CM1.7h; run 48341992158, the gap 7.98e-3 against its bound 6e-3) and on
@@ -623,7 +628,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     `tucker_ranks`, `cp_rank`, `tt_ranks`), `SpectralConv::new_factorized` /
     `from_factorized`; parity `tests/parity_factorized{,_f64}.rs` (f32 outputs ≤ 6.6e-7,
     gradients ≤ 1.1e-6; f64 `#[ignore]`d, 2.0e-7); fixtures `tools/parity/generate_factorized.py`.
-  - [ ] **CM2.1b TFNO in the FNO.** `FNOConfig::factorization` and `rank` (`None`: today's
+  - [x] **CM2.1b TFNO in the FNO.** `FNOConfig::factorization` and `rank` (`None`: today's
     FNO), 2.0.0's `TFNO` defaults as `FNOConfig::with_tfno_defaults` under kind `"fno"`:
     no second registered kind, the author's decision of 2026-12-08 (the plan's question 2),
     departing from this line's "second registered kind" above. *Done when:*
@@ -633,7 +638,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     `utils/`, with the products and reshape `factorized.rs` writes as tuple helpers), first,
     in its own commit; and F6: the factorised parity helper's `tensor`, `rel_max` and
     `to_corners` through the shared harness (`Fixture::data`, a host-array core of
-    `rel_max_error`, the per-axis roll of `centred_to_corners`).
+    `rel_max_error`, the per-axis roll of `centred_to_corners`). Done 2026-12-10: `tasks/CM2.1b.md`.
 - [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1.
 - [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
 - **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1, waived by the
