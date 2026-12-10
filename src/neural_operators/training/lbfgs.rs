@@ -64,7 +64,7 @@ fn objective<M: GridOperator<R>, const R: usize, const RM1: usize>(
 /// The returned [`EpochMeans`] are those [`train_epoch`](super::trainer::train_epoch)
 /// reports, at the epoch's incoming parameters, as
 /// [`train_epoch_gn`](super::gn::train_epoch_gn) measures them (one extra forward,
-/// [`batch_metrics`](super::step::batch_metrics), without autodiff); `last_lr` is `arm.learning_rate`.
+/// `step::batch_metrics`, without autodiff); `last_lr` is `arm.learning_rate`.
 ///
 /// `model`, `loader` and `decoder` are on the autodiff device.
 ///

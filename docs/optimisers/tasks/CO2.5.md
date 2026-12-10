@@ -64,9 +64,9 @@ and the checkpoint bytes unchanged.
    same operations in the same order; both epochs call it.
 4. **F2.** `runs::StepFilePasses` (was `GnPasses`) and `sum_passes` moved to `runs/csv.rs`;
    `StepFilePasses::with_metrics_forwards`, the rule (the optimiser's passes plus one metrics
-   forward per step, `batch_metrics`) documented once for both epochs. Q1 to the orchestrator:
-   (a) `GnPasses` and `gn::training_passes` kept as alias and wrapper until CO1.9 switches
-   `examples/train/common.rs`, or (b) those three lines edited here.
+   forward per step, `batch_metrics`) documented once for both epochs. `GnPasses` and
+   `gn::training_passes` kept as alias and wrapper until CO1.9 switches
+   `examples/train/common.rs` (Q1 (a)).
 5. **F3.** `interrupt_at` takes the step sink; one driver for the straight, killed and resumed
    runs and the step-file comparison, used by both resume tests.
 6. **F5.** `build_components` asserts D4 (an L-BFGS batch covers the training set) before the
@@ -74,9 +74,8 @@ and the checkpoint bytes unchanged.
    `train_components` and `training_loop` name both step files.
 7. **2.1.** `#[cfg(test)] pub(crate) fn deterministic_weights(model, scale, phase, device)` in
    `optim/gauss_newton/param_vec.rs`, and `TINY_WEIGHT_SCALE = 0.3`; the step tests' and
-   `products.rs`' weights through it; Q2 to the orchestrator: (a) `fixtures::deterministic_weights`
-   a one-line wrapper at phase 0.2 (`models/fno/tests/grid.rs` untouched) or (b) every caller
-   on the one helper, `grid.rs` included.
+   `products.rs`' weights through it; `fixtures::deterministic_weights` a one-line wrapper at
+   phase 0.2, so `models/fno/tests/grid.rs` is untouched (Q2 (a)).
 8. **F8.** `gn.rs`'s two half-residual tests through one generic helper; the AdamW test's weight
    loop through the comparison `assert_same_weights` uses, with its tolerance as an argument.
 
@@ -88,7 +87,10 @@ No public behaviour changes; no convention, dependency or `examples/train/` chan
   then `LBFGS::into_bytes`'s bytes (the encoding `main` writes); with incremental, the three.
   The existing round-trip tests stay.
 - Both resume tests (Gauss–Newton, hybrid, L-BFGS) pass, bit for bit on flex, through the
-  shared driver; the mismatch panics keep their messages (`should_panic` tests).
+  shared driver; the mismatch panics name both sides (`resume_second_order_needs_one_kind`;
+  one text changes: a run without second-order state resumed from an L-BFGS checkpoint
+  said "the checkpoint has L-BFGS state the run does not", now "the run has no
+  second-order state but its checkpoint has L-BFGS").
 - `tests/fno_bit_identity.rs` (release): the dumps of `main` (`32cc477`, its own file) and of
   this branch (its file, `ck.second_order` in place of `ck.gn`) `cmp`-equal, every case
   (`gauss_newton_epoch`, `lbfgs_epoch`, `phase5_epoch`, `soap_epoch`, `neuralop_epoch`, the
@@ -115,4 +117,11 @@ tests). Lanes beside: CO1.9, CM1.9b2 (above).
 None.
 
 ## Open questions
-- Q1 (item 4) and Q2 (item 7), sent to the orchestrator 2026-12-10; going on with (a).
+None. Answered by the author 2026-12-10, through the orchestrator:
+- Q1 (item 4): (a). `StepFilePasses` and `with_metrics_forwards` added; `runs::GnPasses` a
+  type alias and `gn::training_passes` a one-line wrapper, each documented as retired by
+  CO1.9; CO1.9's roadmap line gains "switch common.rs to the new names and delete the two
+  old ones". No change in `examples/train/` (CO1.9 is splitting `common.rs`).
+- Q2 (item 7): (a). `training::fixtures::deterministic_weights` a one-line wrapper over the one
+  helper; `models/fno/tests/grid.rs` and the training callers untouched.
+- Item 2's remainder as recorded above.

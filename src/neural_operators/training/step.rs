@@ -135,8 +135,9 @@ pub(crate) fn forward_flat<const R: usize, const RM1: usize>(
 /// The metrics [`train_epoch`](crate::neural_operators::training::trainer::train_epoch)
 /// reports, for `batch` at `model`'s parameters, without autodiff: the measurement both
 /// second-order epochs (Gauss–Newton's per batch, L-BFGS's per epoch) spend one forward on
-/// (optimisers CO2.5). Returns the batch's summed relative L² and its mean squared error,
-/// each `[1]`.
+/// (optimisers CO2.5), counted in a run's passes by
+/// [`StepFilePasses::with_metrics_forwards`](crate::neural_operators::runs::StepFilePasses::with_metrics_forwards).
+/// Returns the batch's summed relative L² and its mean squared error, each `[1]`.
 ///
 /// `model` and `batch` are on the autodiff device; `decoder` is on the inner one
 /// ([`FlatDecoder::inner`]).

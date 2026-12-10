@@ -113,12 +113,11 @@ pub(super) fn encode(
     out.extend_from_slice(&(state.resumes as u64).to_le_bytes());
     out.extend_from_slice(&state.training_time_s.to_le_bytes());
     // the tail's positions: Gauss-Newton, L-BFGS, incremental
-    let (mut gn, mut lbfgs) = (None, None);
-    match extras.second_order {
-        Some(SecondOrderState::GaussNewton(state)) => gn = Some(state.to_bytes()),
-        Some(SecondOrderState::Lbfgs(record)) => lbfgs = Some(record.into_bytes()?.to_vec()),
-        None => {}
-    }
+    let (gn, lbfgs) = match extras.second_order {
+        Some(SecondOrderState::GaussNewton(state)) => (Some(state.to_bytes()), None),
+        Some(SecondOrderState::Lbfgs(record)) => (None, Some(record.into_bytes()?.to_vec())),
+        None => (None, None),
+    };
     let mut tail = vec![
         gn,
         lbfgs,

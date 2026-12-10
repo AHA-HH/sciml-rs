@@ -89,8 +89,9 @@ pub fn training_passes(p: &StepFilePasses) -> (usize, usize) {
 ///
 /// The returned [`EpochMeans`] are those [`train_epoch`](super::trainer::train_epoch)
 /// reports, at each batch's incoming parameters: one extra forward per batch
-/// ([`batch_metrics`], without autodiff) measures the baseline loss, and `last_lr` is the damping λ the next step
-/// will use (there is no learning rate). `epoch` labels the rows.
+/// (`step::batch_metrics`, without autodiff) measures the baseline loss, and `last_lr` is
+/// the damping λ the next step will use (there is no learning rate). `epoch` labels the
+/// rows.
 ///
 /// `model` and `loader` are on the autodiff device, and `decoder` too.
 ///

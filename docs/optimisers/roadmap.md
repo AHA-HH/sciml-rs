@@ -297,7 +297,11 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   paths, so `train_navier_stokes`'s Gauss–Newton runs keep working. `OPTIMIZER=adamw`'s
   step schedule stays (the PETScML preset, Q5 (d)). Outside O1's gate. *Done when:* the
   four items; constraint 1 shown. *Needs:* no other `training/` task open beside it.
-  *Machines:* the Mac.
+  *Machines:* the Mac. Also, from CO2.5 (Q2 (a), the author, 2026-12-10): every caller of
+  `training::fixtures::deterministic_weights` (the training tests,
+  `models/fno/tests/grid.rs`, and CM1.9b2's `layers/spectral_convolution/tests.rs`) on
+  `optim::gauss_newton::deterministic_weights` with its phase, and the wrapper deleted;
+  needs CM1.9b2 merged and `models/fno/`, `layers/` free.
 
 - [ ] **CO1.9 The examples' common, second pass.** From CO1.7's code-quality review
   (`docs/code-quality/thermo-nuclear-review-2026-12-10-optimisers-co1-7.md`, git-ignored).
@@ -307,8 +311,12 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   (3) F5: `common.rs` (about 900 lines) split into `common/{mod,config,run}.rs`, after (1)
   and (2). (4) F3, the author's call: `train_poisson`'s one-device assert (before the data
   loads) kept and derived from `Arm`, or deleted for the trainer's own, which also covers
-  mixed precision and the squared loss. *Done when:* the four items; constraint 1 shown as
-  CO1.7 did. *Needs:* CO1.7. *Machines:* the Mac.
+  mixed precision and the squared loss. (5) From CO2.5 (its item 6, moved here by the
+  author, 2026-12-10; the O2 gate review's §4, CO2.1's F10): `Literals::lbfgs` a named
+  struct, not `(LbfgsArm, usize)`, the `usize` the training-set size. (6) From CO2.5's
+  item 4 (Q1 (a)): `common.rs` on `StepFilePasses` and `with_metrics_forwards`, then
+  `runs::GnPasses` and `training::gn::training_passes` deleted. *Done when:* the six items;
+  constraint 1 shown as CO1.7 did. *Needs:* CO1.7; CO2.5 (for item 6). *Machines:* the Mac.
 
 ## O2: L-BFGS
 
@@ -379,7 +387,8 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   in `training/step.rs`. (4) F2: the pass counting named for both arms, its rule documented
   once. (5) F3: the two resume tests sharing one driver. (6) F5: D4's full-batch assert in
   `build_components`, before any run file; `train_components`' and `training_loop`'s docs
-  name L-BFGS rows; `Literals::lbfgs` a named struct. (7) From CO2.4's review (2.1): the
+  name L-BFGS rows; `Literals::lbfgs` a named struct moved to CO1.9 (the author, 2026-12-10:
+  this task stays out of `examples/train/`). (7) From CO2.4's review (2.1): the
   deterministic-weights helper's two `optim/` copies (`gauss_newton/step/tests.rs::deterministic`,
   the inline weights in `gauss_newton/products.rs`'s tests) and `training/fixtures`'
   `deterministic_weights` as one `#[cfg(test)]` helper beside `params` / `with_params`, its

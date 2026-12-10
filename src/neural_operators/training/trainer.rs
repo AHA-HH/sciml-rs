@@ -286,8 +286,10 @@ pub struct TrainingComponents<M, const R: usize, const RM1: usize> {
 ///
 /// If either dataset is empty, as `M::init`, or for a config [`TrainingConfig::validate`]
 /// rejects; for L-BFGS, if the batch size does not cover the training set (D4: one full
-/// batch per epoch), checked here, before the run writes any file. For incremental training: a mode schedule on a model without spectral layers
-/// (only the FNO has them), the gradient criterion on a separable layer 0, or as [`IncrementalState::start`].
+/// batch per epoch), checked here, before [`train_components`] writes `initial.json` or
+/// any epoch's row. For incremental training: a mode schedule on a model without spectral
+/// layers (only the FNO has them), the gradient criterion on a separable layer 0, or as
+/// [`IncrementalState::start`].
 pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>(
     model_cfg: &M::Config,
     train_cfg: &TrainingConfig,
@@ -549,7 +551,7 @@ fn run_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
                 )
             }
             // the first-order path, a hybrid run's Adam epochs included
-            (_, None) => {
+            (None | Some(SecondOrder::GaussNewton(_)), None) => {
                 let decoder = components.incremental.begin_epoch(epoch, decoder);
                 let incremental = &components.incremental;
                 train_epoch_with_loss(
@@ -684,10 +686,9 @@ pub fn train<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>
 /// the seconds it took, outside the printed total; a failed write warns. A second-order run
 /// appends each step's row ([`StepRow`]) to its step file, `gn_steps.csv` or
 /// `lbfgs_steps.csv` ([`RunDir::append_step`]); a failed append warns, as for
-/// `metrics.csv`. `also`, if
-/// given, is called after each epoch's line
-/// and row (live MLflow logging in `train_poisson`, Phase 8 T1). Returns the metrics of
-/// the epochs this call ran.
+/// `metrics.csv`. `also`, if given, is called after each epoch's line and row (live MLflow
+/// logging in `train_poisson`, Phase 8 T1). Returns the metrics of the epochs this call
+/// ran.
 ///
 /// # Panics
 ///
