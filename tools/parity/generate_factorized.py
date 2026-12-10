@@ -1,5 +1,5 @@
 """Write the factorised spectral convolution fixtures from neuraloperator 2.0.0 (library CM2.1a),
-and 2.0.0's whole `TFNO` (CM2.1b, `tfno2d`).
+and 2.0.0's whole `TFNO` (CM2.1b, `tfno2d`; CM1.9b3, `tfno2d_odd`).
 
 2.0.0's centred `SpectralConv` with `factorization` Tucker, CP or TT (tltorch's factorised
 tensors), under both `implementation`s: the output on the input, and the gradient of
@@ -50,8 +50,11 @@ CASES = {
     ),
     # CM2.1b: 2.0.0's whole `TFNO` at its defaults (Tucker, rank 0.1), Darcy-shaped.
     "tfno2d": (dict(n_modes=(8, 8), in_channels=1, out_channels=1, hidden_channels=8, n_layers=2), (2, 1, 32, 32)),
+    # CM1.9b3: odd counts (7 centred; 9, so 5 kept, on the last axis) under odd and even
+    # `max_n_modes`, so the whole model slices its stored weights (`with_modes`).
+    "tfno2d_odd": (dict(n_modes=(7, 9), max_n_modes=(9, 12), in_channels=1, out_channels=1, hidden_channels=8, n_layers=2), (2, 1, 32, 32)),
 }
-MODELS = {"tfno2d": TFNO}
+MODELS = {"tfno2d": TFNO, "tfno2d_odd": TFNO}
 
 # (shape, rank) for the rank table: the layer's weight shapes and the TFNO's.
 RANK_SHAPES = [(3, 4, 8, 4), (8, 8, 4, 3), (2, 3, 6, 4, 3), (32, 32, 24, 13), (64, 64, 16, 16, 9), (1, 1, 2, 1)]
