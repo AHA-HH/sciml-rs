@@ -254,8 +254,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   eigendecomposition (CO3.3; Burn's `svd` failed on rank-deficient factors), refreshes by a
   host f64 Householder QR, D9; M kept in the original space, V in the bases),
   `SoapState` (`RecordState` by hand: Burn's derive works only inside `burn-optim`) and
-  `Factor`; tests in `soap/tests.rs`; since CO3.3 `log_first_refresh` (the factors'
-  eigenvalue ratios at the first refresh, f64 Jacobi). The trainer builds it for
+  `Factor`; tests in `soap/tests.rs` (CO3.3's `log_first_refresh` removed in CO3.4; old
+  configs still load). The trainer builds it for
   `OptimizerConfig::Soap`.
 - `optim/adamw.rs` (library CM1.7a; imports nothing from `models/` or
   `training/`): `NeuralopAdamWConfig` (2.0.0's defaults: ε 1e-6, `correct_bias`, decay 0),
@@ -397,8 +397,7 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
 - `spikes/`: standalone packages, never built by CI: Phase 0 measurements, and
   `metal_diag` (op-by-op GPU vs Flex diagnostics behind `upstream/burn/*`; a non-default
   workspace member sharing the root's lock and Burn pin: `cargo test -p metal-diag-spike`),
-  and `linalg` (optimisers CO3.1: Burn's `qr` and `svd` at SOAP's sizes, and the
-  constraint 1 fingerprint; a member the same way:
+  and `linalg` (optimisers CO3.1: Burn's `qr` and `svd` at SOAP's sizes; a member the same way:
   `cargo run -p linalg-spike --release --bin linalg_check`), and `half` (library CM1.7e:
   Burn's f16 and bf16 on the FNO's operations against f32; a member the same way:
   `cargo run -p half-spike --release [--features metal]`; its cuda run `spikes/half/vm.sh`).
@@ -543,8 +542,8 @@ than trusting prose when checking how an API behaves.
   overridden by `LBFGS_HISTORY`, `LBFGS_MAX_ITER`, `LBFGS_MAX_EVAL`, `LBFGS_WEIGHT_DECAY`;
   `TIME_BUDGET_S`; one device; run name `_lbfgs`; writes `lbfgs_steps.csv`).
   `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP on Adam's batch and cosine (the
-  `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`,
-  `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`. `MIXED_PRECISION=1` (library CM1.7h, every training
+  `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`;
+  `TIME_BUDGET_S`; one device; run name `_soap`. `MIXED_PRECISION=1` (library CM1.7h, every training
   example) runs each training forward in f16 on f32 master weights, `LOSS_SCALE` its static
   loss scale (e.g. `1024`; none by default); plain optimiser path, one device; run name
   `_mixed`)

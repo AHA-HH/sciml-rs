@@ -179,7 +179,8 @@ members = [".", "spikes/fno3d_cost", "spikes/metal_diag", "spikes/transfer_floor
 default-members = ["."]
 
 [workspace.dependencies]
-# `linalg` (optimisers CO3.1): `qr` and `svd` for SOAP; leaves every existing output unchanged.
+# `linalg` (optimisers CO3.1): Burn's `svd`, for GaLore (`optim/galore.rs`); SOAP's linear
+# algebra is host code since CO3.3. Leaves every existing output unchanged.
 burn = { version = "=0.23.0-pre.2", features = ["autodiff", "linalg", "signal", "store", "train"] }
 
 [dependencies]

@@ -49,11 +49,11 @@
 //! writes `lbfgs_steps.csv`, one row per step.
 //!
 //! `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP in place of Adam, on Adam's batch
-//! and cosine, with the `SOAP_*` literals below (D6's starting point); `LEARNING_RATE`,
-//! `WEIGHT_DECAY` (SOAP's decoupled decay), `SOAP_FREQUENCY` and `SOAP_LOG_FIRST_REFRESH=1`
-//! override them. One device; the run name gains `_soap`, `TIME_BUDGET_S` stops it (the
-//! equal-time budget) and `EPOCHS` sets its cosine, which the comparison sets so the
-//! schedule completes at the budget (the author, 2026-12-02):
+//! and cosine, with the `SOAP_*` literals below (D6, signed off 2026-12-02); `LEARNING_RATE`,
+//! `WEIGHT_DECAY` (SOAP's decoupled decay) and `SOAP_FREQUENCY` override them. One device;
+//! the run name gains `_soap`, `TIME_BUDGET_S` stops it (the equal-time budget) and `EPOCHS`
+//! sets its cosine, which the comparison sets so the schedule completes at the budget (the
+//! author, 2026-12-02):
 //! OPTIMIZER=soap TIME_BUDGET_S=2952 EPOCHS=269 cargo run --release --no-default-features \
 //!     --features cuda --example train_poisson -- 0 129 64 42
 //!
@@ -213,8 +213,8 @@ const LBFGS_MAX_EVAL: Option<usize> = None;
 /// μ in the closure's Φ + ½μ‖θ‖² (D3, D13: 0 or 1e-4).
 const LBFGS_WEIGHT_DECAY: f64 = 0.0;
 
-// SOAP (`OPTIMIZER=soap`, optimisers CO3.3): D6's starting point, lr `LEARNING_RATE` on the
-// cosine and decoupled weight decay `WEIGHT_DECAY`, until CO3.3's pilot
+// SOAP (`OPTIMIZER=soap`, optimisers CO3.3): D6 (signed off 2026-12-02), lr `LEARNING_RATE`
+// on the cosine and decoupled weight decay `WEIGHT_DECAY`
 /// Adam's β₁ and β₂ in SOAP's bases, and the factors' rate (the reference's defaults).
 const SOAP_BETAS: (f32, f32) = (0.95, 0.95);
 /// Steps between basis refreshes, f (`SOAP_FREQUENCY`).
