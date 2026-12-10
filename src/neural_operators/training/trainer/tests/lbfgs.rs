@@ -60,7 +60,7 @@ fn lbfgs_smoke_run_resumes_exactly() {
     let decoder = FlatDecoder::new(&normalizers.y, &device);
     // killed in epoch 1 after its metrics row and its step's row, before its checkpoint
     let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run_loop_with(
+        run_loop(
             first,
             &train_cfg,
             Some(&decoder),
@@ -71,8 +71,8 @@ fn lbfgs_smoke_run_resumes_exactly() {
                 }
             },
             StepSinks {
-                gn: &mut |_| panic!("no Gauss-Newton step in an L-BFGS run"),
-                lbfgs: &mut |r| run.append_lbfgs_step(r).unwrap(),
+                gn: Box::new(|_| panic!("no Gauss-Newton step in an L-BFGS run")),
+                lbfgs: Box::new(|r| run.append_lbfgs_step(r).unwrap()),
             },
             Some((&run, 1)),
             None,

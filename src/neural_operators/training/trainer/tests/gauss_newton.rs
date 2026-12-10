@@ -120,7 +120,7 @@ fn gn_smoke_run_resumes_exactly(
                     panic!("simulated interruption in epoch 1");
                 }
             },
-            &mut |r| run.append_gn_step(r).unwrap(),
+            StepSinks::gn(|r| run.append_gn_step(r).unwrap()),
             Some((&run, 1)),
             None,
         )

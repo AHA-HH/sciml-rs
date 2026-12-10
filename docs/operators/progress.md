@@ -1596,3 +1596,38 @@ template:
   left, below).
 - Follow-ups: in the PR text: the format checks (dtype, D8's P bound) and the parameter count
   still per generator (F1); `tests/gauss_newton_f64.rs` keeps `mod flex_f64` (F4).
+
+## 2026-12-10: CM1.9b1 The trainer tidy
+- Done: CM1.9b split into b1–b4 (the author's answers Q1–Q4). (M0 F10) `step::forward_flat`,
+  the one forward, cast, flatten and decode of `forward_loss` and `GridResidual::residual`
+  (the GN residual gains CM1.7h's cast, f32 to f32). (M0 F3) `StepSinks::none()` / `::gn(f)`,
+  the `run_loop` wrapper gone, `run_loop_with` renamed `run_loop`. (M0 F11) every function and
+  struct of `training/` generic in `<M, R, RM1>`; no call site changed. (F2, library side)
+  `TrainingConfig::validate` (adam_epochs, incremental and mixed precision off GN/L-BFGS,
+  `every_epochs ≥ 1`, and new, `loss_scale` positive and finite), called by `build_components`
+  and the loop; `one_device_only` in place of the loop's six asserts and `replicas`' one.
+  (F10) the incremental schedules as Burn `Config` JSON, every float as its bit pattern; no
+  `SCIMLIN1` decoder (Q4: none of the Mac's 371 runs has an incremental config, the VM's runs
+  are not incremental); one `runs::paired` for the three resume mismatch panics, reworded.
+- Tests: `config::tests::validate_accepts_every_arm_and_names_each_rule`,
+  `one_device_only_names_the_option`, `incremental::tests::state_bytes_keep_nans`,
+  `state_bytes_keep_f64s_exact` (failed on the first serde version by one ulp),
+  `checkpoint::tests::paired_needs_both_or_neither` (new); every moved `#[should_panic]` and
+  the codec round-trip tests unedited; trainer tests: call sites only.
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`, `datagen
+  --all-targets`); `cargo doc --no-deps` (no warnings); `cargo test` (824 passed); `cargo test
+  --features datagen` (933 passed); `cargo test --features metal --lib
+  neural_operators::training` (84 passed); `fno_bit_identity` against the base fee93a8: the
+  eight dumps identical.
+- Decisions: Q1–Q4 (the split, b4 after CO1.7, library side only, no `SCIMLIN1` decoder) and
+  Q5–Q6 (no `weight_decay` rejection, the budget's arm rule stays in `common.rs`), the
+  author's, 2026-12-10, as recommended.
+- Review: plan review BLOCKED on one finding, the loss gap's f64s moved by an ulp through
+  serde_json (built without `float_roundtrip`): fixed by bit patterns and a test; its findings
+  2–6 fixed or recorded in the plan. Code quality APPROVE with findings, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-10-operators-cm1-9b1.md`, local): F2–F4,
+  F6–F8 fixed; F1 into CM1.9b4's line; F5 goes with F1.
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: none.
+- Follow-ups: CM1.9b4's line (`TrainingComponents` carrying its config, F1; `common.rs`'s
+  asserts to `validate` and its decay written 0 under SOAP and `NeuralopAdamW`, Q5).

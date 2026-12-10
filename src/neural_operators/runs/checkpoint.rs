@@ -178,6 +178,20 @@ pub(super) fn decode<M: Operator>(
     })
 }
 
+/// A run's optimiser or schedule state `run` and its checkpoint's `saved`, which a resume
+/// needs both or neither of: both as a pair, neither as `None`.
+///
+/// # Panics
+/// If exactly one is present, naming `what` (e.g. `"Gauss-Newton"`).
+pub(crate) fn paired<A, B>(run: Option<A>, saved: Option<B>, what: &str) -> Option<(A, B)> {
+    match (run, saved) {
+        (None, None) => None,
+        (Some(run), Some(saved)) => Some((run, saved)),
+        (Some(_), None) => panic!("the run has {what} state but its checkpoint has none"),
+        (None, Some(_)) => panic!("the checkpoint has {what} state the run does not"),
+    }
+}
+
 fn invalid(what: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what)
 }
@@ -282,6 +296,26 @@ mod tests {
         lr_scheduler::cosine::CosineAnnealingLrSchedulerConfig,
         optim::{AdamConfig, LBFGSConfig, ModuleOptimizer},
     };
+
+    /// CM1.9b1: a resume pairs a run's state with its checkpoint's, both or neither, and
+    /// names the state when one is missing.
+    #[test]
+    fn paired_needs_both_or_neither() {
+        assert_eq!(paired(Some(1), Some('a'), "x"), Some((1, 'a')));
+        assert_eq!(paired::<i32, char>(None, None, "x"), None);
+        let message = |run: Option<i32>, saved: Option<char>| {
+            let err = std::panic::catch_unwind(|| paired(run, saved, "L-BFGS")).unwrap_err();
+            err.downcast_ref::<String>().cloned().unwrap()
+        };
+        assert_eq!(
+            message(Some(1), None),
+            "the run has L-BFGS state but its checkpoint has none"
+        );
+        assert_eq!(
+            message(None, Some('a')),
+            "the checkpoint has L-BFGS state the run does not"
+        );
+    }
 
     /// Library CM1.7f: an incremental run's schedules round-trip, alone and after an
     /// L-BFGS record; a checkpoint without them reads `None`, and its bytes end where an

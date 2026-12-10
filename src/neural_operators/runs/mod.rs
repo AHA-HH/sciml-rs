@@ -44,6 +44,7 @@ mod lbfgs_steps;
 mod model;
 mod plots;
 
+pub(crate) use checkpoint::paired;
 pub use checkpoint::{CheckpointExtras, CheckpointState, OperatorCheckpoint};
 pub use costs::RunCosts;
 pub use curve::{CurvePoint, InitialPoint, RunCurve};

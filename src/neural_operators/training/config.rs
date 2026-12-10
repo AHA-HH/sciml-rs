@@ -8,6 +8,11 @@ use crate::neural_operators::{
     training::mixed_precision::MixedPrecisionConfig,
 };
 
+/// Mixed precision's rule, both a path rule ([`TrainingConfig::validate`]) and a device one
+/// ([`TrainingConfig::one_device_only`]).
+const MIXED_PATH: &str =
+    "mixed precision trains on the plain optimiser path, on one device (library CM1.7h)";
+
 /// Which optimiser trains the model (Phase 10 T3).
 #[derive(Config, Debug)]
 pub enum OptimizerConfig {
@@ -209,6 +214,77 @@ impl TrainingConfig {
         self.time_budget_s.is_some_and(|b| trained_s >= b)
     }
 
+    /// The rules a config must meet before any training (CM1.9b1, the M1 gate's F2), checked
+    /// by [`build_components`](crate::neural_operators::training::trainer::build_components)
+    /// and the training loop:
+    /// - `adam_epochs` (the Hybrid arm) needs Gauss–Newton and `0 < adam_epochs < epochs`:
+    ///   the run trains both optimisers, and 0 would leave the cosine with no steps;
+    /// - incremental training and mixed precision run on the plain optimiser path, not with
+    ///   Gauss–Newton or L-BFGS;
+    /// - a step schedule's `every_epochs` is at least 1;
+    /// - a mixed-precision `loss_scale` is positive and finite.
+    ///
+    /// The weight decay's owner and the time budget's arm are the examples' rules, not these
+    /// (the author's answers, 2026-12-10): a budget under Adam cuts its cosine short.
+    ///
+    /// # Errors
+    /// The first rule broken, as a message.
+    pub fn validate(&self) -> Result<(), String> {
+        let ensure = |ok: bool, message: &str| ok.then_some(()).ok_or(message.to_string());
+        let plain_path = self.gauss_newton().is_none() && self.lbfgs().is_none();
+        ensure(
+            self.adam_epochs
+                .is_none_or(|a| self.gauss_newton().is_some() && 0 < a && a < self.epochs),
+            "adam_epochs needs Gauss-Newton and 0 < adam_epochs < epochs",
+        )?;
+        ensure(
+            self.incremental.is_none() || plain_path,
+            "incremental training runs on the plain optimiser path, not Gauss-Newton or L-BFGS",
+        )?;
+        ensure(self.mixed_precision.is_none() || plain_path, MIXED_PATH)?;
+        ensure(
+            !matches!(self.lr_schedule, Some(LrSchedule::Step { every_epochs: 0 })),
+            "every_epochs must be at least 1",
+        )?;
+        match self.mixed_precision.as_ref().and_then(|m| m.loss_scale) {
+            Some(s) if !(s.is_finite() && s > 0.0) => Err(format!(
+                "loss_scale must be a positive finite number, got {s}"
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// Why this config trains on one device only, or `None` if it may train data-parallel:
+    /// Gauss–Newton, L-BFGS, SOAP, the squared loss, incremental training and mixed
+    /// precision each run on one device.
+    pub fn one_device_only(&self) -> Option<&'static str> {
+        [
+            (
+                self.gauss_newton().is_some(),
+                "Gauss-Newton trains on one device: data-parallel Gauss-Newton is out of scope",
+            ),
+            (
+                self.lbfgs().is_some(),
+                "L-BFGS trains on one device: data-parallel L-BFGS is out of scope",
+            ),
+            (
+                self.soap().is_some(),
+                "SOAP trains on one device: data-parallel SOAP is out of scope",
+            ),
+            (
+                self.squared_loss(),
+                "the squared loss trains on one device (optimisers CO1.1)",
+            ),
+            (
+                self.incremental.is_some(),
+                "incremental training runs on one device (library CM1.7f)",
+            ),
+            (self.mixed_precision.is_some(), MIXED_PATH),
+        ]
+        .into_iter()
+        .find_map(|(only, why)| only.then_some(why))
+    }
+
     /// The Gauss–Newton settings if this run trains with Gauss–Newton, else `None` (Adam).
     pub fn gauss_newton(&self) -> Option<&GaussNewtonConfig> {
         match &self.optimizer {
@@ -404,5 +480,131 @@ mod tests {
         assert_eq!((soap.precondition_frequency, soap.weight_decay), (50, 0.0));
         assert!(back.gauss_newton().is_none() && back.lbfgs().is_none());
         assert!(TrainingConfig::new().soap().is_none());
+    }
+
+    /// CM1.9b1 (F2): every arm's default config is valid; each rule names itself.
+    #[test]
+    fn validate_accepts_every_arm_and_names_each_rule() {
+        let gn = || Some(OptimizerConfig::GaussNewton(GaussNewtonConfig::new()));
+        let lbfgs = || Some(OptimizerConfig::Lbfgs(LbfgsArm::new(LBFGSConfig::new())));
+        let arms = [
+            None,
+            Some(OptimizerConfig::Adam),
+            Some(OptimizerConfig::AdamW),
+            gn(),
+            lbfgs(),
+            Some(OptimizerConfig::Soap(SoapConfig::new())),
+            Some(OptimizerConfig::NeuralopAdamW(NeuralopAdamWConfig::new())),
+        ];
+        for arm in arms {
+            assert_eq!(TrainingConfig::new().with_optimizer(arm).validate(), Ok(()));
+        }
+        let base = || TrainingConfig::new().with_epochs(10);
+        let hybrid = base().with_optimizer(gn()).with_adam_epochs(Some(5));
+        assert_eq!(hybrid.validate(), Ok(()));
+        let incremental = IncrementalConfig::new()
+            .with_resolution(Some(IncrementalResolutionConfig::new(vec![2, 1])));
+        let rejected = [
+            (
+                base().with_adam_epochs(Some(5)),
+                "adam_epochs needs Gauss-Newton",
+            ),
+            (
+                base().with_optimizer(gn()).with_adam_epochs(Some(10)),
+                "0 < adam_epochs < epochs",
+            ),
+            (
+                base().with_optimizer(gn()).with_adam_epochs(Some(0)),
+                "0 < adam_epochs < epochs",
+            ),
+            (
+                base()
+                    .with_optimizer(lbfgs())
+                    .with_incremental(Some(incremental.clone())),
+                "not Gauss-Newton or L-BFGS",
+            ),
+            (
+                base()
+                    .with_optimizer(gn())
+                    .with_mixed_precision(Some(MixedPrecisionConfig::new())),
+                "mixed precision trains on the plain optimiser path",
+            ),
+            (
+                base().with_lr_schedule(Some(LrSchedule::Step { every_epochs: 0 })),
+                "every_epochs must be at least 1",
+            ),
+        ];
+        for (cfg, message) in rejected {
+            let err = cfg.validate().expect_err(message);
+            assert!(err.contains(message), "{err:?} does not say {message:?}");
+        }
+        for scale in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            let mixed = MixedPrecisionConfig::new().with_loss_scale(Some(scale));
+            let err = base()
+                .with_mixed_precision(Some(mixed))
+                .validate()
+                .expect_err("a bad loss scale");
+            assert!(
+                err.contains("loss_scale must be a positive finite number"),
+                "{err}"
+            );
+        }
+        let fine = MixedPrecisionConfig::new().with_loss_scale(Some(1024.0));
+        assert_eq!(base().with_mixed_precision(Some(fine)).validate(), Ok(()));
+        // the examples' policy, not the library's (the author's answers Q5, Q6)
+        let soap = base()
+            .with_optimizer(Some(OptimizerConfig::Soap(SoapConfig::new())))
+            .with_weight_decay(1e-4);
+        assert_eq!(soap.validate(), Ok(()));
+        assert_eq!(base().with_time_budget_s(Some(0.0)).validate(), Ok(()));
+    }
+
+    /// CM1.9b1 (F2): the options that train on one device, each by its own message.
+    #[test]
+    fn one_device_only_names_the_option() {
+        assert_eq!(TrainingConfig::new().one_device_only(), None);
+        for arm in [Some(OptimizerConfig::AdamW), Some(OptimizerConfig::Adam)] {
+            assert_eq!(
+                TrainingConfig::new().with_optimizer(arm).one_device_only(),
+                None
+            );
+        }
+        let cases = [
+            (
+                TrainingConfig::new()
+                    .with_optimizer(Some(OptimizerConfig::GaussNewton(GaussNewtonConfig::new()))),
+                "Gauss-Newton trains on one device",
+            ),
+            (
+                TrainingConfig::new().with_optimizer(Some(OptimizerConfig::Lbfgs(LbfgsArm::new(
+                    LBFGSConfig::new(),
+                )))),
+                "L-BFGS trains on one device",
+            ),
+            (
+                TrainingConfig::new()
+                    .with_optimizer(Some(OptimizerConfig::Soap(SoapConfig::new()))),
+                "SOAP trains on one device",
+            ),
+            (
+                TrainingConfig::new().with_loss(Some(TrainLoss::SquaredRelL2)),
+                "the squared loss trains on one device",
+            ),
+            (
+                TrainingConfig::new().with_incremental(Some(IncrementalConfig::new())),
+                "incremental training runs on one device",
+            ),
+            (
+                TrainingConfig::new().with_mixed_precision(Some(MixedPrecisionConfig::new())),
+                "mixed precision trains on the plain optimiser path, on one device",
+            ),
+        ];
+        for (cfg, message) in cases {
+            let reason = cfg.one_device_only().expect(message);
+            assert!(
+                reason.contains(message),
+                "{reason:?} does not say {message:?}"
+            );
+        }
     }
 }

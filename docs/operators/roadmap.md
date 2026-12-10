@@ -85,8 +85,11 @@ generic model-config reader and resume, `OperatorConfig` beside `Operator`, `Mod
 the FNO's spectral hooks behind `SpectralLayers`; FNO outputs unchanged bit for bit). CM0.9 done 2026-12-10
 (test code and Python only: the parity helpers as `pub mod`, no `dead_code` allow, in place
 of a test-support crate (the author's answer); one fixture writer, `tools/parity/fixtures.py`,
-every CPU generator's `--check` bit for bit; `generate_precision.py --check` pending on cuda).
-Next: CM1.9b.
+every CPU generator's `--check` bit for bit; `generate_precision.py --check` pending on cuda). CM1.9b split into b1–b4 2026-12-10 (the author's
+answers). CM1.9b1 done 2026-12-10 (one `forward_flat`, one `run_loop`, one generic order,
+`TrainingConfig::validate` and `one_device_only`, the incremental schedules through serde, every
+float as its bits; FNO outputs unchanged bit for bit).
+Next: CM1.9b2 and CM1.9b3; CM1.9b4 after CO1.7.
 
 ## How to read this file
 
@@ -545,26 +548,44 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   are byte-identical on two builds of `main` (two build directories) and the existing four
   unchanged. *Needs:* M1. Test code only. Before CM2.1b (the author, 2026-12-09). Done
   2026-12-10: `tasks/CM1.9a.md`.
-- [ ] **CM1.9b Tidy after M1.** The M1 gate's review and M0's carried items: (M0 F10) one
-  `step::forward_flat` for `training/gn.rs` and `step.rs` (the copies diverged in CM1.7h:
-  the targets' dtype cast is in one only); (M0 F3/F11) `StepSinks::none()` / `::gn(f)` in
-  place of `run_loop`, and one generic order `<M, R, RM1, ..>`; (F2) one
-  `TrainingConfig::validate` for the option rejections, `weight_decay` rejected where unused
-  (SOAP, `NeuralopAdamW`); (F10) the incremental schedules' checkpoint codec through serde;
-  (F3) `poisson_parity` reusing `train_poisson`'s data config; (F12) `FNOConfig` into
-  `models/fno/config.rs`; (F13) one activation type for the FNO and `ChannelMlp`; and the
-  M1 gate's Q1 options: `forward`'s per-layer `output_shape` list and
-  `channel_mlp_dropout`, each against a 2.0.0 fixture (dropout: `p = 0` bit for bit, and a
-  training step's mask statistics). *Done when:* the dumps (CM1.9a's included) equal
-  `main`'s and the parity tests pass unedited. *Needs:* CM1.9a, CM2.1b. Split by module if
-  over 1,000 lines. Also CM1.9d's follow-ups: `spectral_convolution::tests::
+- [ ] **CM1.9b Tidy after M1.** The M1 gate's review and M0's carried items. Split
+  2026-12-10 into CM1.9b1–b4, one PR each (the author's answers: b1 first, b2 and b3 after
+  it, b4 after CO1.7 merges). Every part: *Done when* the dumps (CM1.9a's included) equal
+  `main`'s and the parity tests pass unedited, besides its own.
+- [x] **CM1.9b1 The trainer tidy.** (M0 F10) one `step::forward_flat` for `training/gn.rs`
+  and `step.rs` (the copies diverged in CM1.7h: the targets' dtype cast is in one only);
+  (M0 F3/F11) `StepSinks::none()` / `::gn(f)` in place of `run_loop`, and one generic order
+  `<M, R, RM1, ..>`; (F2, library side) one `TrainingConfig::validate` for the option
+  rejections and one one-device rule; (F10) the incremental schedules' checkpoint codec
+  through serde, no decoder for old incremental checkpoints (the author, 2026-12-10), one
+  `paired` helper for the resume panics. *Needs:* CM1.9a, CM2.1b. Done 2026-12-10:
+  `tasks/CM1.9b1.md`; review
+  `docs/code-quality/thermo-nuclear-review-2026-12-10-operators-cm1-9b1.md` (local).
+- [ ] **CM1.9b2 The FNO's config and activation.** (F12) `FNOConfig` into
+  `models/fno/config.rs`; (F13) one activation type for the FNO and `ChannelMlp`, moved to
+  `layers/`. CM1.9d's follow-ups: `spectral_convolution::tests::
   precision_spectrum_is_normalised_on_large_grids` failed once in CM1.9d's 50-run loop
   (find the cause, as CM1.9d did); a `wave_input` helper beside `random_input` in
   `models/fno/tests/mod.rs`; the `device.seed` calls whose tests do not depend on the draw
-  (`grid.rs` `check_batch_rows_identical`, `reference.rs`) removed or noted. Also CM2.1b's
-  plan review, point 7: a second `TFNO` fixture with odd mode counts under `max_n_modes`
-  (`tfno2d`'s counts are even, so odd counts and `with_modes` are shown only by CM2.1a's layer
-  fixtures).
+  (`grid.rs` `check_batch_rows_identical`, `reference.rs`) removed or noted. *Needs:*
+  CM1.9b1.
+- [ ] **CM1.9b3 The M1 gate's Q1 options.** `forward`'s per-layer `output_shape` list and
+  `channel_mlp_dropout`, each against a 2.0.0 fixture (dropout: `p = 0` bit for bit, and a
+  training step's mask statistics). CM2.1b's plan review, point 7: a second `TFNO` fixture
+  with odd mode counts under `max_n_modes` (`tfno2d`'s counts are even, so odd counts and
+  `with_modes` are shown only by CM2.1a's layer fixtures). Python in `tools/parity/` only.
+  *Needs:* CM1.9b1.
+- [ ] **CM1.9b4 One Poisson stage config.** (F3) `poisson_parity` reusing `train_poisson`'s
+  data config: one `PoissonConfig::for_stage` in `data/loaders/poisson`, called by
+  `poisson_parity`, `train_poisson` and `train_poisson3d`; (F2, examples side)
+  `common::training_config` calling `TrainingConfig::validate` in place of its own asserts;
+  `common.rs` writing 0 to `TrainingConfig::weight_decay` under SOAP and `NeuralopAdamW`
+  (the author's answer Q5, 2026-12-10: no library rejection, so old runs still resume; the
+  time budget's arm rule stays in `common.rs`, Q6); `TrainingComponents` carrying its
+  `TrainingConfig`, so `training_loop` drops its `train_cfg` argument and checks the config
+  once (CM1.9b1's code-quality review, F1: today `validate` and the one-device rule run in
+  `build_components` and again in the loop, on a config the caller passes twice).
+  *Needs:* CM1.9b1, CO1.7 (it edits `examples/train/`).
 - [x] **CM1.9c Two flaky tests made deterministic.** The author's addition, 2026-12-09,
   priority: `main`'s CI failed on `trainer::tests::mixed_precision::mixed_losses_track_f32`
   (CM1.7h; run 48341992158, the gap 7.98e-3 against its bound 6e-3) and on
