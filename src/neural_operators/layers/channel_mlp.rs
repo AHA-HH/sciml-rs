@@ -150,20 +150,6 @@ mod tests {
         assert_eq!(mlp.fcs[0].weight.dims(), [2, 3, 1]);
     }
 
-    /// Dropout 0 in training (the autodiff device) is no dropout, bit for bit.
-    #[test]
-    fn dropout_zero_is_the_identity_in_training() {
-        let device = Device::default().autodiff();
-        let mlp = ChannelMlpConfig::new(3, 2, 4).init(&device);
-        let x = Tensor::<3>::random([2, 3, 16], burn::tensor::Distribution::Default, &device);
-        let with_zero = ChannelMlp {
-            dropout: 0.0,
-            ..mlp.clone()
-        };
-        let values = |y: Tensor<3>| y.into_data().try_to_vec::<f32>().unwrap();
-        assert_eq!(values(with_zero.forward(x.clone())), values(mlp.forward(x)));
-    }
-
     #[test]
     #[should_panic(expected = "Dropout probability")]
     fn dropout_of_one_panics() {

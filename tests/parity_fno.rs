@@ -321,8 +321,9 @@ fn dropout_is_on_in_training() {
     assert!(err > D3_F32, "training forward within D3: {err:.3e}");
 }
 
-/// `p = 0` is no dropout, bit for bit, in training: `fno2d` with and without it on the
-/// autodiff device.
+/// `Some(0.0)` is `None` (no dropout), bit for bit, in training: `fno2d` with and without
+/// it on the autodiff device. That the default path itself is unchanged is
+/// `fno_bit_identity`'s (its `neuralop_epoch` trains the block MLPs on autodiff).
 #[test]
 fn dropout_zero_is_bit_identical_in_training() {
     let device = Device::default().autodiff();
