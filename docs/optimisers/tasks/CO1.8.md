@@ -79,3 +79,25 @@ squared loss it never used; resumed and existing runs read as before.
 None.
 
 ## Open questions
+1. Item 3, the weight decay's one owner. Built: `effective_weight_decay()`, the exhaustive
+   match that says which field supplies each arm's decay; no saved config changes. The
+   code-quality review (F1, F2) notes that it has no reader yet (the trainer, L-BFGS and the
+   optimiser configs read their own fields) and that new Gauss–Newton and L-BFGS configs
+   still record `WEIGHT_DECAY` in `weight_decay`, which those runs ignore (SOAP and 2.0.0's
+   AdamW record 0, Q5 of 2026-12-10). (a) Keep it as built (recommended: no behaviour change);
+   (b) also record 0 in `weight_decay` for new Gauss–Newton and L-BFGS runs in the examples,
+   so the field is only ever Adam's and AdamW's (a hybrid run keeps it, for its Adam epochs);
+   (c) (b) without the accessor, the rule in the docs alone.
+
+## Outcome
+- Items 1–5 done; the review fixes below. Constraint 1: `tests/fno_bit_identity.rs`'s 8 dumps
+  (release, flex, this Mac) `cmp`-equal to `main`'s (`ae7ca89`, its own worktree and target
+  directory), on the final HEAD.
+- Code-quality review (APPROVE with findings): F4 (`BatchObjective::loss` resolved once at
+  its two constructors), F6 (the enum's doc names `objective`) and F8 (a stale doc) fixed;
+  F1/F2 are question 1; F2's other half (decide `loss` in the examples' arm match instead of
+  clearing it) declined: `train_navier_stokes` and `RECIPE=petscml train_burgers` set `loss`
+  after `training_config`, and the roadmap keeps the rule in `training/`; F3 declined: the
+  "three ways" are three different predicates (the plain path, any Adam epoch, this epoch's
+  path); F5, F7, F9 minor, no change. Plan review PASS; its advisories (the variants' docs,
+  a doc sentence) fixed, its third is question 1.

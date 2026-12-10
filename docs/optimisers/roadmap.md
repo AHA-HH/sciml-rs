@@ -80,7 +80,10 @@ the old pass names kept for CO1.9 and the fixtures wrapper for CO1.8. CO1.9 done
 `reopen`, `costs.json` built once, `LbfgsLiterals` (from CO2.5, the author, 2026-12-10), the
 one-device assert kept, its body `one_device_only()` (Q1 (a)), the passes through
 `StepFilePasses::with_metrics_forwards`; configs and run names equal to `main`'s in 42 cells.
-Next in `training/`, CO1.8 after CM1.9b; in the examples, CO1.10.
+Next in `training/`, CO1.8 after CM1.9b; in the examples, CO1.10. CO1.8 done 2026-12-10: the
+training config tidy (one loss match, one per-sample relative L², the decay's owner named, the
+Adam path's settings cleared off it, the fixtures wrapper deleted); configs unchanged with no
+variable set; every dump equal to `main`'s. Next in the examples, CO1.10.
 
 ## How to read this file
 
@@ -295,7 +298,7 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   byte and run names equal to `main`'s in 30 cells (every example, every `OPTIMIZER` it
   takes; new AdamW names gain `_adamw`); `fno_bit_identity`'s 8 dumps `cmp`-equal;
   `costs.json` and a resume equal on short Burgers and Poisson runs.
-- [ ] **CO1.8 The training config tidy.** From the same review (Q5 (c)). (1) F2:
+- [x] **CO1.8 The training config tidy.** (2026-12-10, `docs/optimisers/tasks/CO1.8.md`) From the same review (Q5 (c)). (1) F2:
   `TrainLoss::objective`, retiring `TrainingConfig::squared_loss()`'s `bool` into
   `BatchObjective`. (2) F3: the squared-loss path's per-sample relative L² computed once,
   kept only if `tests/fno_bit_identity.rs`'s dumps stay equal, else dropped. (3) F4: one
@@ -308,7 +311,12 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   `training::fixtures::deterministic_weights` (the training tests,
   `models/fno/tests/grid.rs`, and CM1.9b2's `layers/spectral_convolution/tests.rs`) on
   `optim::gauss_newton::deterministic_weights` with its phase, and the wrapper deleted;
-  needs CM1.9b2 merged and `models/fno/`, `layers/` free.
+  needs CM1.9b2 merged and `models/fno/`, `layers/` free. Done 2026-12-10:
+  `TrainLoss::objective` on `StepLoss`'s one per-sample `rel`; `effective_weight_decay()`
+  (question 1 of the PR: whether new Gauss–Newton and L-BFGS configs also record 0 in
+  `weight_decay`); `without_unused_adam_settings()`, applied by the examples' `create_run`;
+  `TINY_WEIGHT_PHASE` and the wrapper deleted (CM1.9b3 touched neither caller's file).
+  `fno_bit_identity`'s 8 dumps `cmp`-equal to `main`'s.
 
 - [x] **CO1.9 The examples' common, second pass.** (2026-12-10, `docs/optimisers/tasks/CO1.9.md`) From CO1.7's code-quality review
   (`docs/code-quality/thermo-nuclear-review-2026-12-10-optimisers-co1-7.md`, git-ignored).
