@@ -43,7 +43,7 @@ fn neuralop_adamw_trains_as_built() {
     let device = Device::default().autodiff();
     let build = |cfg: &TrainingConfig| {
         let mut c = tiny_components(cfg, 5, &device);
-        c.model = deterministic_weights(c.model, TINY_WEIGHT_SCALE, &device);
+        c.model = deterministic_weights(c.model, TINY_WEIGHT_SCALE, TINY_WEIGHT_PHASE, &device);
         c
     };
     let mut by_hand = build(&adam_cfg);

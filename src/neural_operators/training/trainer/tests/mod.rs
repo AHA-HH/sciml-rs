@@ -3,10 +3,11 @@
 use super::*;
 use crate::neural_operators::data::host_oracle::{HostItems, OperatorBatcher};
 use crate::neural_operators::models::fno::{FNO, FNOConfig};
-use crate::neural_operators::training::config::{LrSchedule, OptimizerConfig, TrainLoss};
-use crate::neural_operators::training::fixtures::{
-    TINY_WEIGHT_SCALE, deterministic_weights, tiny_dataset, tiny_dataset_2d, tiny_model_cfg,
+use crate::neural_operators::optim::gauss_newton::{
+    TINY_WEIGHT_PHASE, TINY_WEIGHT_SCALE, deterministic_weights,
 };
+use crate::neural_operators::training::config::{LrSchedule, OptimizerConfig, TrainLoss};
+use crate::neural_operators::training::fixtures::{tiny_dataset, tiny_dataset_2d, tiny_model_cfg};
 use crate::neural_operators::{
     chebyshev::nodes,
     data::loaders::{

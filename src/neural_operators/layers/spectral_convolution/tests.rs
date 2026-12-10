@@ -535,11 +535,12 @@ fn half_factorised_2d_is_close_to_f32() {
 /// whose f32 output has a small peak (f16's absolute error is ~9e-4 in every draw).
 #[test]
 fn precision_spectrum_is_normalised_on_large_grids() {
-    use crate::neural_operators::training::fixtures::deterministic_weights;
+    use crate::neural_operators::optim::gauss_newton::{TINY_WEIGHT_PHASE, deterministic_weights};
     let device = Device::default();
     let full = deterministic_weights(
         SpectralConv::<4>::new_with_init(&device, 4, 4, &[8, 8], SpectralInit::Normal),
         0.3,
+        TINY_WEIGHT_PHASE,
         &device,
     );
     // Mean 1, as the draw N(1, 0.5) it replaces: each channel sums to ~65536 > f16's 65504.
