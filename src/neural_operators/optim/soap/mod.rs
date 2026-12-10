@@ -37,7 +37,9 @@ use super::{bias_corrections, ema};
 mod tests;
 
 /// SOAP's hyperparameters; the defaults are the reference implementation's. The learning
-/// rate is not here: Burn passes it to every step (the trainer's schedule).
+/// rate is not here: Burn passes it to every step (the trainer's schedule). β₁, β₂, ε and
+/// the decay are `f32`, widened with `f64::from` (0.95 enters as 0.949999988): frozen, as
+/// changing them to `f64` would change SOAP's outputs (constraint 1).
 #[derive(Config, Debug)]
 pub struct SoapConfig {
     /// Adam's β₁ (first moment).

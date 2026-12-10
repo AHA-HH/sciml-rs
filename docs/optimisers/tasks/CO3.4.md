@@ -30,8 +30,9 @@ included, unchanged bit for bit.
 2. F2: `SoapConfig::log_first_refresh`, `log_spectra`, `host::spectrum_summary` and its test
    removed; the `SOAP_LOG_FIRST_REFRESH` read in `examples/train/common.rs` and its doc lines
    (`common.rs`, `poisson.rs`), the assert in `training/config.rs`'s
-   `soap_arm_round_trips`, and `co0_1_runs.sh`'s setting. A test that a `train_cfg.json`
-   with `"log_first_refresh": false` still loads.
+   `soap_arm_round_trips`, and `co0_1_runs.sh`'s setting. A test that a CO3.3 `SoapConfig`
+   with `log_first_refresh` still loads (Burn's `Config` ignores unknown fields at every
+   level, so a whole `train_cfg.json` does too).
 3. F4: `Cargo.toml`'s `linalg` comment, `spikes/linalg/REPORT.md`'s D9 note,
    `examples/train/poisson.rs`'s "until CO3.3's pilot".
 4. F5: `spikes/linalg/src/bin/fingerprint.rs` deleted; the package description and the
@@ -54,7 +55,7 @@ No convention changes; no public API change but the removed field (a pilot diagn
 - Constraint 1: `cargo test --release --test fno_bit_identity -- --ignored` after item 1
   (this branch's code is `main`'s there) gives the baseline dumps; after every later item
   the dumps `cmp` equal to it, `soap_epoch` and the existing cases alike.
-- An old SOAP config with `log_first_refresh` loads (item 2).
+- An old `SoapConfig` with `log_first_refresh` loads (item 2).
 - SOAP's unit tests unedited but for the removed summary test.
 
 ## Checks
