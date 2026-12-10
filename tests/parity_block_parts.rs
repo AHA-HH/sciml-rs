@@ -2,8 +2,8 @@
 //! (D3: relative max error ≤ 1e-5). The f64 fixtures are `tests/parity_block_parts_f64.rs`.
 
 #[path = "parity_common/block_parts.rs"]
-mod block_parts;
-mod parity_common;
+pub mod block_parts;
+pub mod parity_common;
 
 use block_parts::*;
 use burn::prelude::*;

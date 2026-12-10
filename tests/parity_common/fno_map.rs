@@ -13,7 +13,6 @@ use crate::parity_common::{MapEntry, Take};
 
 /// 2.0.0's `FNOBlocks` defaults: GELU, the linear (bias-free) FNO skip, the channel MLP of
 /// expansion 0.5 with a soft-gating skip.
-#[allow(dead_code, reason = "each FNO-family binary uses part of this map")]
 pub fn block_defaults(c: FNOConfig) -> FNOConfig {
     c.with_activation(Some(Activation::Gelu))
         .with_fno_skip(Some(SkipKind::Linear))
@@ -21,7 +20,6 @@ pub fn block_defaults(c: FNOConfig) -> FNOConfig {
 }
 
 /// 2.0.0's `FNO` defaults for the lifting and projection: GELU, ratios 2, the unit grid.
-#[allow(dead_code, reason = "each FNO-family binary uses part of this map")]
 pub fn lift_defaults(c: FNOConfig) -> FNOConfig {
     let d = c.modes.len();
     c.with_activation(Some(Activation::Gelu))
@@ -31,7 +29,6 @@ pub fn lift_defaults(c: FNOConfig) -> FNOConfig {
 }
 
 /// `[B, C, s..]` → `[B, s.., C]`: a channels-first fixture tensor for the FNO.
-#[allow(dead_code, reason = "each FNO-family binary uses part of this map")]
 pub fn to_channels_last<const R: usize>(x: Tensor<R>) -> Tensor<R> {
     x.permute(core::array::from_fn(|i| match i {
         0 => 0,
@@ -41,7 +38,6 @@ pub fn to_channels_last<const R: usize>(x: Tensor<R>) -> Tensor<R> {
 }
 
 /// `[B, s.., C]` → `[B, C, s..]`, the inverse of [`to_channels_last`].
-#[allow(dead_code, reason = "each FNO-family binary uses part of this map")]
 pub fn to_channels_first<const R: usize>(x: Tensor<R>) -> Tensor<R> {
     x.permute(core::array::from_fn(|i| match i {
         0 => 0,
@@ -52,7 +48,6 @@ pub fn to_channels_first<const R: usize>(x: Tensor<R>) -> Tensor<R> {
 
 /// A map path built at run time. Test-only: leaked, so the harness's `&'static str`
 /// entries can be built in a loop.
-#[allow(dead_code, reason = "each FNO-family binary uses part of this map")]
 pub fn leak(path: String) -> &'static str {
     path.leak()
 }
@@ -61,7 +56,6 @@ pub fn leak(path: String) -> &'static str {
 /// crate's `fc0`, `lifting_out.0` (when `config`'s lifting ratio gives a second layer, as
 /// [`FNOConfig::init`] decides), `fc1`, `fc2`, under the Burn path prefix `to` (library
 /// CM1.4).
-#[allow(dead_code, reason = "each FNO-family binary uses part of this map")]
 pub fn lift_project(config: &FNOConfig, to: &str) -> Vec<MapEntry> {
     let mut layers = vec![
         ("lifting.fcs.0", "fc0"),
@@ -96,7 +90,6 @@ pub fn lift_project(config: &FNOConfig, to: &str) -> Vec<MapEntry> {
 /// the FNO skips, channel MLPs and their skips, and the norms (library CM1.3b). Burn names
 /// an enum module's parameters after the variant (`Linear`, `SoftGating`, `Group`, `AdaIn`,
 /// `Batch`).
-#[allow(dead_code, reason = "each FNO-family binary uses part of this map")]
 pub fn block_parts(options: &FNOConfig, to: &str) -> Vec<MapEntry> {
     let mut m = Vec::new();
     let skip = |m: &mut Vec<MapEntry>, from: String, to: String, kind: &Option<SkipKind>| {

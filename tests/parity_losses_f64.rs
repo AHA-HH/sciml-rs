@@ -4,12 +4,10 @@
 //! `rfft` uses f32 twiddles.
 
 #[cfg(feature = "flex")]
-mod flex_f64;
-// Each test binary uses part of the shared harness.
-#[allow(dead_code)]
-mod parity_common;
+pub mod flex_f64;
+pub mod parity_common;
 #[cfg(feature = "flex")]
-mod parity_losses_common;
+pub mod parity_losses_common;
 
 #[cfg(feature = "flex")]
 use flex_f64::flex_f64;

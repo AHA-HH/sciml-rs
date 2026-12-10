@@ -4,10 +4,10 @@
 //! reference would be f32-accurate (`tools/parity/generate.py`, `F32_ONLY`).
 
 #[path = "parity_common/fno_blocks.rs"]
-mod fno_blocks;
+pub mod fno_blocks;
 #[path = "parity_common/fno_map.rs"]
-mod fno_map;
-mod parity_common;
+pub mod fno_map;
+pub mod parity_common;
 
 use burn::prelude::*;
 use fno_blocks::*;
