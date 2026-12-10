@@ -530,11 +530,24 @@ fn half_factorised_2d_is_close_to_f32() {
 /// On a 256² grid (N = 65,536, above f16's largest finite value) the unnormalised spectrum of
 /// a field with mean 1 would overflow f16; 2.0.0 rounds the spectrum after its forward norm
 /// (÷ N), and so does the layer: finite, and as close to f32 as on a small grid.
+///
+/// Fixed weights and input (CM1.9b2): drawn, 1 draw in 200 put the error over 2e-3, those
+/// whose f32 output has a small peak (f16's absolute error is ~9e-4 in every draw).
 #[test]
 fn precision_spectrum_is_normalised_on_large_grids() {
+    use crate::neural_operators::training::fixtures::deterministic_weights;
     let device = Device::default();
-    let full = SpectralConv::<4>::new_with_init(&device, 4, 4, &[8, 8], SpectralInit::Normal);
-    let x = Tensor::<4>::random([1, 4, 256, 256], Distribution::Normal(1.0, 0.5), &device);
+    let full = deterministic_weights(
+        SpectralConv::<4>::new_with_init(&device, 4, 4, &[8, 8], SpectralInit::Normal),
+        0.3,
+        &device,
+    );
+    // Mean 1, as the draw N(1, 0.5) it replaces: each channel sums to ~65536 > f16's 65504.
+    let shape = [1, 4, 256, 256];
+    let values: Vec<f32> = (0..shape.iter().product::<usize>())
+        .map(|i| 1.0 + 0.5 * (1.3 * i as f32 + 0.5).sin())
+        .collect();
+    let x = Tensor::<4>::from_data(burn::tensor::TensorData::new(values, shape), &device);
     let e = full.clone().forward(x.clone());
     for precision in [BlockPrecision::Half, BlockPrecision::Mixed] {
         let a = full
@@ -544,6 +557,7 @@ fn precision_spectrum_is_normalised_on_large_grids() {
         let v = a.clone().into_data().try_to_vec::<f32>().unwrap();
         assert!(v.iter().all(|v| v.is_finite()), "{precision:?}: not finite");
         let err = rel_max_error(a, e.clone());
+        println!("{precision:?} on 256²: {err:e} from f32");
         assert!(err <= 2e-3, "{precision:?}: {err:.2e} from f32");
     }
 }
