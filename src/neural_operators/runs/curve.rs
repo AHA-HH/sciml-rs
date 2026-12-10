@@ -112,8 +112,9 @@ struct SharedTrainConfig {
 /// that counts them (CP2.6, CP4.6); this reader applies only the weights.
 /// **`cg_stop`** is a column of both `gn_steps.csv` and the shared `steps.csv`, with two
 /// vocabularies: [`CgStop`](crate::neural_operators::optim::gauss_newton::CgStop)'s names in
-/// ours, PETSc's KSP converged reasons or `cauchy` in the shared layout's. This reader
-/// ignores the shared column, and refuses a `gn_steps.csv` value that is not a `CgStop`.
+/// ours, PETSc's `KSP.ConvergedReason` names (or the raw integer) or `cauchy` in the
+/// shared layout's. This reader ignores the shared column, and refuses a `gn_steps.csv`
+/// value that is not a `CgStop`.
 /// The loss is 2 Φ after the epoch's last Gauss–Newton step (eq. 6 when μ = 0; Φ includes
 /// ½μ‖θ‖² otherwise); Adam epochs have none, since our `metrics.csv` holds the MSE.
 /// Adam epochs share `costs.json`'s `optimisation_steps` left after the Gauss–Newton steps
@@ -326,7 +327,7 @@ impl RunDir {
                 }
                 None => {
                     adam_done += 1;
-                    oracle_calls += 2.0;
+                    oracle_calls += ORACLE_WEIGHTS.gradient;
                     None
                 }
             };

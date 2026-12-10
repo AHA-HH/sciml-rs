@@ -110,7 +110,9 @@ pub(super) struct GnStepRow {
 /// # Errors
 /// I/O errors, and [`io::ErrorKind::InvalidData`] naming the line for a header without one
 /// of the columns, a field that does not parse, an empty field other than `adjoint_error`,
-/// or a `cg_stop` that is not a [`CgStop`](crate::neural_operators::optim::gauss_newton::CgStop) as the writer prints it.
+/// or a `cg_stop` that is not a [`CgStop`] as the writer prints it.
+///
+/// [`CgStop`]: crate::neural_operators::optim::gauss_newton::CgStop
 pub(super) fn read_rows(path: impl AsRef<Path>) -> io::Result<Vec<GnStepRow>> {
     let names = [
         "epoch",
