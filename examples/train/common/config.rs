@@ -216,6 +216,7 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
     );
     // allowed only with its literals (Arm::allowed)
     let gn_lit = || lit.gn.as_ref().expect("Gauss-Newton's literals");
+    let lbfgs_lit = || lit.lbfgs.as_ref().expect("L-BFGS's literals");
     // SOAP's and 2.0.0's AdamW's decay is their optimiser config's: the field records 0 (the
     // author's answer Q5, 2026-12-10)
     let (optimizer, lr_schedule, adam_epochs, weight_decay) = match arm {
@@ -253,13 +254,16 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
             )
         }
         Arm::Lbfgs => (
-            Some(OptimizerConfig::Lbfgs(lbfgs(lit))),
+            Some(OptimizerConfig::Lbfgs(lbfgs(lbfgs_lit()))),
             None,
             None,
             weight_decay,
         ),
         Arm::Soap => (
-            Some(OptimizerConfig::Soap(soap(lit, weight_decay))),
+            Some(OptimizerConfig::Soap(soap(
+                lit.soap.as_ref().expect("SOAP's literals"),
+                weight_decay,
+            ))),
             None,
             None,
             0.0,
@@ -284,12 +288,10 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
         time_budget_s.is_none_or(|b| b.is_finite() && b > 0.0),
         "TIME_BUDGET_S must be a positive number of seconds, got {time_budget_s:?}"
     );
-    let batch_size = match (arm, &lit.lbfgs) {
-        (Arm::GaussNewton | Arm::Hybrid, _) => {
-            env_var("GN_BATCH_SIZE").unwrap_or(gn_lit().batch_size)
-        }
-        (Arm::Lbfgs, Some(l)) => l.batch_size,
-        _ => lit.batch_size,
+    let batch_size = match arm {
+        Arm::GaussNewton | Arm::Hybrid => env_var("GN_BATCH_SIZE").unwrap_or(gn_lit().batch_size),
+        Arm::Lbfgs => lbfgs_lit().batch_size,
+        Arm::Adam | Arm::AdamW | Arm::Soap | Arm::NeuralopAdamW => lit.batch_size,
     };
     assert!(batch_size > 0, "GN_BATCH_SIZE must be positive");
     // the Adam half must match the Adam reruns' steps for hybrid_adam_epochs to be half
@@ -335,13 +337,8 @@ fn mixed_precision() -> Option<MixedPrecisionConfig> {
 }
 
 /// The L-BFGS arm of `lit` with the `LBFGS_*` variables.
-fn lbfgs(lit: &Literals) -> LbfgsArm {
-    let arm = lit
-        .lbfgs
-        .as_ref()
-        .expect("OPTIMIZER=lbfgs needs the example's L-BFGS literals")
-        .arm
-        .clone();
+fn lbfgs(lit: &LbfgsLiterals) -> LbfgsArm {
+    let arm = lit.arm.clone();
     let history_size = env_var("LBFGS_HISTORY").unwrap_or(arm.lbfgs.history_size);
     let max_iter = env_var("LBFGS_MAX_ITER").unwrap_or(arm.lbfgs.max_iter);
     // unset and without a literal, Burn's ⌊1.25 max_iter⌋
@@ -366,13 +363,10 @@ fn lbfgs(lit: &Literals) -> LbfgsArm {
     }
 }
 
-/// The SOAP arm of `lit` with the `SOAP_*` variables and decoupled weight decay
+/// The SOAP arm `soap` with the `SOAP_*` variables and decoupled weight decay
 /// `weight_decay` (`WEIGHT_DECAY`, D13).
-fn soap(lit: &Literals, weight_decay: f32) -> SoapConfig {
-    let soap = lit
-        .soap
-        .clone()
-        .expect("OPTIMIZER=soap needs the example's SOAP literals");
+fn soap(soap: &SoapConfig, weight_decay: f32) -> SoapConfig {
+    let soap = soap.clone();
     let frequency = env_var("SOAP_FREQUENCY").unwrap_or(soap.precondition_frequency);
     assert!(frequency > 0, "SOAP_FREQUENCY must be positive");
     soap.with_precondition_frequency(frequency)

@@ -198,7 +198,8 @@ impl Data {
 /// `parallel` (`train_poisson`'s `TRAIN_DEVICES`; empty for one device), checkpointing
 /// every [`CHECKPOINT_EVERY`] epochs, with `also` called after each epoch beside the
 /// printout and `metrics.csv`; then writes the plot, the normalisers, the weights and
-/// `costs.json` ([`passes`], [`initial_eval_time_s`]), prints "run written to" and the path, and returns the run.
+/// `costs.json` ([`passes`], [`initial_eval_time_s`]), prints "run written to" and the path,
+/// and returns the run.
 ///
 /// The recorded training time includes building the model, optimiser and loaders, so it is
 /// slightly above the "total training time" the trainer prints from its own clock; after a
@@ -256,12 +257,14 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
     );
     let training_time_s = prior_time_s + train_start.elapsed().as_secs_f64();
 
-    let (steps, forward_passes, backward_passes) = passes(&run, &train_cfg, n_train);
+    // every epoch's metrics, the earlier sessions' included
+    let metrics = run.metrics().expect("could not read metrics.csv");
+    let (steps, forward_passes, backward_passes) = passes(&run, &train_cfg, n_train, metrics.len());
     let costs = RunCosts {
         dataset_train_wall_time_s: dataset_wall_time_s.map(|(train, _)| train),
         dataset_test_wall_time_s: dataset_wall_time_s.map(|(_, test)| test),
         load_time_s,
-        training_time_s: training_time_s - initial_eval_time_s(&run, resumes),
+        training_time_s: training_time_s - initial_eval_time_s(&run, resumes == 0),
         inference_time_s: None,
         host_to_device_bytes_train: train_bytes,
         host_to_device_bytes_test: test_bytes,
@@ -282,8 +285,6 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
         backward_passes: Some(backward_passes),
     };
 
-    // every epoch's metrics, the earlier sessions' included
-    let metrics = run.metrics().expect("could not read metrics.csv");
     run.save_plot(&metrics);
     if let Some(normalizers) = &normalizers {
         run.save_normalizers(normalizers)
@@ -297,26 +298,29 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
 }
 
 /// The optimisation steps and the forward and backward passes of a run trained on `n_train`
-/// samples, for `costs.json`. Adam: every planned step (it takes no budget), one forward and
+/// samples for `epochs` epochs (`metrics.csv`'s rows, every session's), for `costs.json`. Adam: every planned step (it takes no budget), one forward and
 /// one backward each. Gauss–Newton: the steps taken, from `gn_steps.csv`, every session's
 /// (a budget may stop it before the last epoch), plus a hybrid run's Adam steps, from the
-/// epochs `metrics.csv` holds. L-BFGS: one step per epoch, from `lbfgs_steps.csv`, its
+/// epochs. L-BFGS: one step per epoch, from `lbfgs_steps.csv`, its
 /// closure evaluations as passes (D7) plus one metrics forward per step, as Gauss–Newton's.
-/// SOAP: every step of the epochs `metrics.csv` holds (a budget may stop it), one forward
+/// SOAP: every step of the epochs (a budget may stop it), one forward
 /// and one backward each (D7).
 ///
 /// # Panics
-/// If a Gauss–Newton run's `metrics.csv` or `gn_steps.csv` cannot be read, or it has no
-/// `gn_steps.csv` and no Adam epochs; if a SOAP run's `metrics.csv` cannot be read; if an
-/// L-BFGS run's `lbfgs_steps.csv` is missing or cannot be read.
-fn passes(run: &RunDir, train_cfg: &TrainingConfig, n_train: usize) -> (usize, usize, usize) {
+/// If a Gauss–Newton run's `gn_steps.csv` cannot be read, or it has none and no Adam
+/// epochs; if an L-BFGS run's `lbfgs_steps.csv` is missing or cannot be read.
+fn passes(
+    run: &RunDir,
+    train_cfg: &TrainingConfig,
+    n_train: usize,
+    epochs: usize,
+) -> (usize, usize, usize) {
     match Arm::of(train_cfg) {
         Arm::Adam | Arm::AdamW | Arm::NeuralopAdamW => {
             let steps = train_cfg.total_steps(n_train);
             (steps, steps, steps)
         }
         Arm::Soap => {
-            let epochs = run.metrics().expect("could not read metrics.csv").len();
             let steps = epochs * train_cfg.steps_per_epoch(n_train);
             (steps, steps, steps)
         }
@@ -329,7 +333,6 @@ fn passes(run: &RunDir, train_cfg: &TrainingConfig, n_train: usize) -> (usize, u
             (p.steps, forward, backward)
         }
         Arm::GaussNewton | Arm::Hybrid => {
-            let epochs = run.metrics().expect("could not read metrics.csv").len();
             let adam_epochs = (0..epochs).filter(|&e| train_cfg.adam_epoch(e)).count();
             let adam = adam_epochs * train_cfg.steps_per_epoch(n_train);
             let p = run.gn_passes().expect("could not read gn_steps.csv");
@@ -347,19 +350,19 @@ fn passes(run: &RunDir, train_cfg: &TrainingConfig, n_train: usize) -> (usize, u
 
 /// The time of a fresh run's pre-training evaluation, the `eval_time_s` of `initial.json`,
 /// which `training_time_s` leaves out (replication CP0.4b; the author, 2026-12-04); 0 for a
-/// resumed session (`resumes` > 0), which evaluates nothing before training and whose
+/// resumed session (`fresh` false), which evaluates nothing before training and whose
 /// checkpoint's time is the loop's. If that file cannot be read, a warning and 0: the
 /// evaluation stays in (replication CP1.5).
-fn initial_eval_time_s(run: &RunDir, resumes: usize) -> f64 {
-    match resumes {
+fn initial_eval_time_s(run: &RunDir, fresh: bool) -> f64 {
+    match fresh {
         // its write only warns, so its read does too: costs.json is still written
-        0 => run.initial().unwrap_or_else(|e| {
+        true => run.initial().unwrap_or_else(|e| {
             eprintln!(
                 "warning: could not read initial.json ({e}); training_time_s includes the initial evaluation"
             );
             None
         }),
-        _ => None,
+        false => None,
     }
     .and_then(|p| p.eval_time_s)
     .unwrap_or(0.0)

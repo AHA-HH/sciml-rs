@@ -23,8 +23,8 @@
 //! - `WEIGHT_DECAY`: Adam's, AdamW's, SOAP's and 2.0.0's AdamW's (decoupled) weight decay. Under
 //!   SOAP and 2.0.0's AdamW it is the optimiser config's, and `train_cfg.json`'s
 //!   `weight_decay` is 0 (library CM1.9b4).
-//! - `LEARNING_RATE`: the initial learning rate of Adam, AdamW, SOAP and 2.0.0's AdamW (and of a hybrid
-//!   run's Adam epochs; Gauss–Newton and L-BFGS ignore it).
+//! - `LEARNING_RATE`: the initial learning rate of Adam, AdamW, SOAP and 2.0.0's AdamW (and
+//!   of a hybrid run's Adam epochs; Gauss–Newton and L-BFGS ignore it).
 //! - `SOAP_FREQUENCY` (steps between basis refreshes): SOAP's setting.
 //! - `TIME_BUDGET_S`: with Gauss–Newton, L-BFGS or SOAP, stop after the first epoch that ends at
 //!   or over that many seconds of training (`TrainingConfig::time_budget_s`).
@@ -42,7 +42,6 @@
 //!   optimiser path, one device; the run name gains `_mixed`): `MIXED_PRECISION=1` runs
 //!   each training forward in f16 on the f32 master weights, `LOSS_SCALE` (e.g. `1024`) its
 //!   static loss scale (none by default; f16 loses small spectral gradients without one).
-
 //!
 //! Since optimisers CO1.9 in two parts: [`config`] (the literals, [`Arm`] and the training
 //! configuration) and [`run`] (the run's lifecycle and `costs.json`).
