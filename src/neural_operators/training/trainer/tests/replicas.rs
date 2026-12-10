@@ -133,3 +133,21 @@ fn squared_loss_with_replicas_panics() {
     let c = parallel_components(&train_cfg, &device, std::slice::from_ref(&device));
     let _ = training_loop(c, None, &mut |_, _| {}, None, None);
 }
+
+/// The loop checks the replicas against the components' own config (library CM1.9b4):
+/// replicas made under Adam, attached to L-BFGS components, are refused, not trained on
+/// one device in silence.
+#[test]
+#[should_panic(expected = "data-parallel L-BFGS is out of scope")]
+fn replicas_of_another_config_are_refused() {
+    use crate::neural_operators::training::config::{LbfgsArm, OptimizerConfig};
+    let adam = TrainingConfig::new().with_epochs(1).with_batch_size(2);
+    let arm = LbfgsArm::new(burn::optim::LBFGSConfig::new());
+    let lbfgs = adam
+        .clone()
+        .with_optimizer(Some(OptimizerConfig::Lbfgs(arm)));
+    let device = Device::default().autodiff();
+    let mut c = tiny_components(&lbfgs, 7, &device);
+    c.replicas = data_parallel::replicas(&tiny_dataset(7), std::slice::from_ref(&device), &adam);
+    let _ = training_loop(c, None, &mut |_, _| {}, None, None);
+}
