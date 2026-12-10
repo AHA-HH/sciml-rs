@@ -20,7 +20,9 @@
 //!   epochs, optimisers CO0.1), AdamW halves its rate every `EPOCHS / 5`, and they cap
 //!   Gauss–Newton and L-BFGS, which `TIME_BUDGET_S` stops; not with `hybrid`, whose Adam
 //!   epochs are a literal chosen against the `EPOCHS` literal.
-//! - `WEIGHT_DECAY`: Adam's, AdamW's, SOAP's and 2.0.0's AdamW's (decoupled) weight decay.
+//! - `WEIGHT_DECAY`: Adam's, AdamW's, SOAP's and 2.0.0's AdamW's (decoupled) weight decay. Under
+//!   SOAP and 2.0.0's AdamW it is the optimiser config's, and `train_cfg.json`'s
+//!   `weight_decay` is 0 (library CM1.9b4).
 //! - `LEARNING_RATE`: the initial learning rate of Adam, AdamW, SOAP and 2.0.0's AdamW (and of a hybrid
 //!   run's Adam epochs; Gauss–Newton and L-BFGS ignore it).
 //! - `SOAP_FREQUENCY` (steps between basis refreshes): SOAP's setting.
@@ -241,7 +243,8 @@ impl Arm {
 /// batch size or `GN_CG_MAX_ITERS` of 0, a `GN_PRECONDITIONER` but `none` and `hutchinson`,
 /// epochs (`EPOCHS` or `lit.epochs`) of 0, AdamW with epochs not a multiple of 5, `hybrid`
 /// with `EPOCHS` set or with a `GN_BATCH_SIZE` other than `lit.batch_size`, an `LBFGS_*` of
-/// 0 or a negative or non-finite `LBFGS_WEIGHT_DECAY`, or a `SOAP_FREQUENCY` of 0.
+/// 0 or a negative or non-finite `LBFGS_WEIGHT_DECAY`, a `SOAP_FREQUENCY` of 0, or a
+/// config [`TrainingConfig::validate`] rejects (a `LOSS_SCALE` not positive and finite).
 pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
     assert!(
         lit.plain_arms
@@ -349,32 +352,46 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
         learning_rate.is_finite() && learning_rate > 0.0,
         "LEARNING_RATE must be a positive number, got {learning_rate}"
     );
-    TrainingConfig::new()
-        .with_epochs(epochs)
-        .with_time_budget_s(time_budget_s)
-        .with_batch_size(batch_size)
-        .with_learning_rate(learning_rate)
-        .with_weight_decay(weight_decay)
-        .with_min_lr(lit.min_lr)
-        .with_seed(seed)
-        .with_optimizer(optimizer)
-        .with_lr_schedule(lr_schedule)
-        .with_adam_epochs(adam_epochs)
-        .with_mixed_precision(mixed_precision())
+    // their decay is their optimiser config's; the field would record an unused value
+    // (the author's answer Q5, 2026-12-10)
+    let weight_decay = match arm {
+        Arm::Soap | Arm::NeuralopAdamW => 0.0,
+        _ => weight_decay,
+    };
+    validated(
+        TrainingConfig::new()
+            .with_epochs(epochs)
+            .with_time_budget_s(time_budget_s)
+            .with_batch_size(batch_size)
+            .with_learning_rate(learning_rate)
+            .with_weight_decay(weight_decay)
+            .with_min_lr(lit.min_lr)
+            .with_seed(seed)
+            .with_optimizer(optimizer)
+            .with_lr_schedule(lr_schedule)
+            .with_adam_epochs(adam_epochs)
+            .with_mixed_precision(mixed_precision()),
+    )
+}
+
+/// `cfg`, if [`TrainingConfig::validate`] accepts it: checked before the run directory is
+/// created (library CM1.9b4).
+///
+/// # Panics
+/// With `validate`'s message.
+fn validated(cfg: TrainingConfig) -> TrainingConfig {
+    cfg.validate().unwrap_or_else(|e| panic!("{e}"));
+    cfg
 }
 
 /// The mixed-precision training `MIXED_PRECISION=1` asks for, with `LOSS_SCALE` its static
 /// loss scale (library CM1.7h); `None` without it.
 ///
 /// # Panics
-/// For a `LOSS_SCALE` that is not a positive finite number, or one without
-/// `MIXED_PRECISION=1`.
+/// For a `LOSS_SCALE` without `MIXED_PRECISION=1` (its value is
+/// [`TrainingConfig::validate`]'s rule).
 fn mixed_precision() -> Option<MixedPrecisionConfig> {
     let loss_scale = env_var::<f64>("LOSS_SCALE");
-    assert!(
-        loss_scale.is_none_or(|s| s.is_finite() && s > 0.0),
-        "LOSS_SCALE must be a positive number, got {loss_scale:?}"
-    );
     let mixed = env_var::<u8>("MIXED_PRECISION") == Some(1);
     assert!(
         mixed || loss_scale.is_none(),
@@ -464,7 +481,8 @@ fn gauss_newton(seed: u64, lit: &GnLiterals) -> GaussNewtonConfig {
 /// # Panics
 /// For an `INCREMENTAL` other than `loss-gap` and `grad`, or without both mode counts; for
 /// mode counts or `INCREMENTAL_RATES` entries that do not parse; as
-/// `IncrementalModes::new`.
+/// `IncrementalModes::new`; for a schedule [`TrainingConfig::validate`] rejects with
+/// `train_cfg` (Gauss–Newton or L-BFGS).
 pub fn incremental(train_cfg: TrainingConfig, model_cfg: FNOConfig) -> (TrainingConfig, FNOConfig) {
     let algorithm = std::env::var("INCREMENTAL").ok().map(|a| match a.as_str() {
         "loss-gap" => IncrementalAlgorithm::loss_gap(),
@@ -510,7 +528,10 @@ pub fn incremental(train_cfg: TrainingConfig, model_cfg: FNOConfig) -> (Training
     let incremental = IncrementalConfig::new()
         .with_modes(modes)
         .with_resolution(resolution);
-    (train_cfg.with_incremental(Some(incremental)), model_cfg)
+    (
+        validated(train_cfg.with_incremental(Some(incremental))),
+        model_cfg,
+    )
 }
 
 /// The run-name tags of the training options: `_incr` for incremental training, then
