@@ -47,7 +47,7 @@ use sciml_rs::neural_operators::{
         CgConfig, CgStop, GaussNewton, GaussNewtonConfig, GaussNewtonState, GnStep, LeastSquares,
         ParamVec, Preconditioner, adjoint_error, cg, hutchinson_diagonal, jvp, params, vjp,
     },
-    runs::RunDir,
+    runs::{RunDir, SecondOrderState},
     training::{config::OptimizerConfig, gn::GridResidual},
     utils::backend::{backend_features, git_commit},
 };
@@ -224,7 +224,9 @@ fn main() {
         .checkpoint_of::<FNO<4>>(&device)
         .unwrap_or_else(|e| panic!("checkpoint: {e}"))
         .unwrap_or_else(|| panic!("{}: no checkpoint.bin", dir.display()));
-    let state = ck.gn.expect("the checkpoint has no Gauss–Newton state");
+    let Some(SecondOrderState::GaussNewton(state)) = ck.second_order else {
+        panic!("the checkpoint has no Gauss–Newton state");
+    };
     let model = ck.model;
 
     let data_cfg: PoissonConfig = run

@@ -130,15 +130,11 @@ use burn::{
 };
 use common::{Arm, Data, GnLiterals, Literals};
 use sciml_rs::neural_operators::{
-    chebyshev::TRANSFER_DEGREE,
     data::{
         catalogue::{PoissonSet, stage},
         loaders::{
             base_dataset::DatasetConfig,
-            poisson::{
-                DatasetSource, PoissonConfig, SidecarRecord, SplitSource, SubsetConfig,
-                load_poisson_uniform,
-            },
+            poisson::{PoissonConfig, SidecarRecord, SubsetConfig, load_poisson_uniform},
         },
     },
     models::fno::{FNO, FNOConfig},
@@ -293,25 +289,17 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     );
 
     let (train_sidecar, test_sidecar) = (sidecar(&set, "train"), sidecar(&set, "test"));
-    let split = |split: &str, sidecar: &SidecarRecord| {
-        SplitSource::new(set.npz(split), sidecar.git_commit.clone())
-    };
-
     let subset = subset_seed.map(|seed| SubsetConfig::draw(seed, train_sidecar.count, n_train));
-    let dataset_cfg = PoissonConfig::new(
+    let dataset_cfg = PoissonConfig::for_stage(
         DatasetConfig {
             n_train,
             n_test: N_TEST,
         },
-        n,
+        s,
+        |split| set.npz(split),
+        &train_sidecar,
+        &test_sidecar,
     )
-    .with_s(Some(s))
-    .with_source(Some(DatasetSource::new(
-        k,
-        TRANSFER_DEGREE,
-        split("train", &train_sidecar),
-        split("test", &test_sidecar),
-    )))
     .with_subset(subset);
 
     let model_cfg = FNOConfig::new(vec![modes; 2], 1, 1)

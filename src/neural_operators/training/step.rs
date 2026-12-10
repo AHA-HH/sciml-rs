@@ -132,6 +132,36 @@ pub(crate) fn forward_flat<const R: usize, const RM1: usize>(
     (out, target)
 }
 
+/// The metrics [`train_epoch`](crate::neural_operators::training::trainer::train_epoch)
+/// reports, for `batch` at `model`'s parameters, without autodiff: the measurement both
+/// second-order epochs (Gauss–Newton's per batch, L-BFGS's per epoch) spend one forward on
+/// (optimisers CO2.5), counted in a run's passes by
+/// [`StepFilePasses::with_metrics_forwards`](crate::neural_operators::runs::StepFilePasses::with_metrics_forwards).
+/// Returns the batch's summed relative L² and its mean squared error, each `[1]`.
+///
+/// `model` and `batch` are on the autodiff device; `decoder` is on the inner one
+/// ([`FlatDecoder::inner`]).
+///
+/// # Panics
+///
+/// If the output has more than one channel ([`flatten_pair`]).
+pub(crate) fn batch_metrics<const R: usize, const RM1: usize>(
+    model: &impl GridOperator<R>,
+    batch: &Batch<R, RM1>,
+    decoder: Option<&FlatDecoder>,
+) -> (Tensor<1>, Tensor<1>) {
+    let plain = Batch {
+        inputs: batch.inputs.clone().inner(),
+        targets: batch.targets.clone().inner(),
+    };
+    let StepLoss {
+        l2_sum,
+        out,
+        target,
+    } = forward_loss(&model.valid(), plain, decoder);
+    (l2_sum, (out - target).powf_scalar(2.0).mean())
+}
+
 /// Mean relative L² per sample of `model` over every batch of `loader`: the test loss
 /// that training reports as `test_l2` (`LpLoss::new(2, Sum)` summed over the
 /// batches, divided by the loader's sample count).

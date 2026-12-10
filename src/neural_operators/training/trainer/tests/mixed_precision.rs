@@ -57,12 +57,12 @@ fn train_arms(arms: &[TrainingConfig]) -> Vec<(FNO<4>, Vec<EpochMetrics>)> {
         )
     };
     // CM1.9c: a fixed init, not Flex's process-wide RNG (the gap depends on it)
-    let first = deterministic_weights(build(&arms[0]).model, 0.3, &device);
+    let first = deterministic_weights(build(&arms[0]).model, TINY_WEIGHT_SCALE, &device);
     arms.iter()
         .map(|cfg| {
             let mut c = build(cfg);
             c.model = first.clone();
-            training_loop(c, cfg, None, &mut |_, _| {}, None, None)
+            training_loop(c, None, &mut |_, _| {}, None, None)
         })
         .collect()
 }
@@ -222,7 +222,7 @@ fn mixed_precision_rejects_gauss_newton() {
         )))
         .with_mixed_precision(Some(MixedPrecisionConfig::new()));
     let c = tiny_components(&cfg, 4, &Device::default().autodiff());
-    training_loop(c, &cfg, None, &mut |_, _| {}, None, None);
+    training_loop(c, None, &mut |_, _| {}, None, None);
 }
 
 /// Batch norm's running statistics are buffers, which the f16 copy cannot cast (the master
@@ -249,5 +249,5 @@ fn training_rejects_batch_norm_up_front() {
         smooth_dataset_2d(4, 100),
         &Device::default().autodiff(),
     );
-    training_loop(c, &cfg, None, &mut |_, _| {}, None, None);
+    training_loop(c, None, &mut |_, _| {}, None, None);
 }

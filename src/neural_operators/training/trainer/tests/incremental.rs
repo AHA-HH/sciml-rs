@@ -81,7 +81,6 @@ fn incremental_modes_follow_the_schedule() {
         let mut seen = Vec::new();
         training_loop(
             components,
-            &train_cfg,
             None,
             &mut |m, model: &FNO<4>| {
                 let weights = model.layer_spectral_weights(0).unwrap();
@@ -137,13 +136,8 @@ fn incremental_resolution_is_training_on_subsampled_data() {
         &device,
     );
     let initial = coarse.model.clone();
-    let (coarse_model, coarse_metrics) = train_built(
-        coarse,
-        Some(&coarse_normalizer),
-        &plain_cfg,
-        &device,
-        &mut |_, _| {},
-    );
+    let (coarse_model, coarse_metrics) =
+        train_built(coarse, Some(&coarse_normalizer), &device, &mut |_, _| {});
 
     let run = |rates: Vec<usize>| {
         let train_cfg =
@@ -154,7 +148,7 @@ fn incremental_resolution_is_training_on_subsampled_data() {
                 ))));
         let mut c = tiny_components(&train_cfg, 5, &device);
         c.model = initial.clone();
-        train_built(c, Some(&normalizer), &train_cfg, &device, &mut |_, _| {})
+        train_built(c, Some(&normalizer), &device, &mut |_, _| {})
     };
     let train_bits = |m: &[EpochMetrics]| {
         m.iter()
@@ -214,37 +208,21 @@ fn incremental_run_resumes_bit_for_bit() {
     first.model = whole.model.clone();
 
     let straight = RunDir::create(&root, "straight").unwrap();
-    let (straight_model, _) = train_components(
-        whole,
-        None,
-        &train_cfg,
-        &device,
-        &straight,
-        Some(2),
-        None,
-        None,
-    );
+    let (straight_model, _) =
+        train_components(whole, None, &device, &straight, Some(2), None, None);
 
     let run = RunDir::create(&root, "resumed").unwrap();
     save_tiny_configs(&run, &model_cfg, &train_cfg);
     // killed in epoch 4, resumed after epoch 3: inside the second round (epochs 3, 4, 5)
-    interrupt_at(first, &train_cfg, None, &run, 2, 4);
+    interrupt_at(first, None, &run, 2, 4);
     let ck = run.checkpoint_of::<FNO<4>>(&device).unwrap().unwrap();
     assert_eq!(ck.state.next_epoch, 4);
     let schedules = ck.incremental.as_ref().expect("the schedules");
     assert_eq!(schedules.modes.as_ref().unwrap().n_modes(), &[3, 2]);
     assert_eq!(schedules.resolution.as_ref().unwrap().rate(), 1);
     run.truncate_metrics(ck.state.next_epoch).unwrap();
-    let (resumed_model, _) = train_components(
-        build(),
-        None,
-        &train_cfg,
-        &device,
-        &run,
-        Some(2),
-        Some(ck),
-        None,
-    );
+    let (resumed_model, _) =
+        train_components(build(), None, &device, &run, Some(2), Some(ck), None);
 
     assert_same_metrics(&run.metrics().unwrap(), &straight.metrics().unwrap());
     assert_same_weights(&resumed_model, &straight_model);

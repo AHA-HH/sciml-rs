@@ -8,8 +8,9 @@
 //! `LBFGS::to_record`'s Burnpack bytes), an incremental run's schedules (library CM1.7f,
 //! [`IncrementalState::to_bytes`]). Trailing absent ones are left out and an earlier absent
 //! one is written empty (none of the three is ever empty), so an Adam checkpoint has no tail
-//! and files written before each section decode unchanged. A short or overlong file is an
-//! error, never a panic.
+//! and files written before each section decode unchanged. The first two are one
+//! [`SecondOrderState`] (optimisers CO2.5): a file never holds both. A short or overlong
+//! file, or one with both, is an error, never a panic.
 
 use super::{CHECKPOINT, CHECKPOINT_TMP, RunDir};
 use burn::optim::{ModuleOptimizer, lr_scheduler::module_lr_scheduler::ModuleLrScheduler};
@@ -19,7 +20,7 @@ use std::io;
 use burn::{
     lr_scheduler::LrSchedulerRecord,
     module::Module,
-    optim::{LBFGS, OptimizerRecord},
+    optim::OptimizerRecord,
     store::{BurnpackStore, ModuleSnapshot},
     tensor::{Bytes, Device},
 };
@@ -56,21 +57,37 @@ pub struct OperatorCheckpoint<M> {
     pub optim: OptimizerRecord,
     /// The cosine schedule's position (`current_iter`).
     pub scheduler: LrSchedulerRecord,
-    /// The Gauss–Newton state of a Gauss–Newton run, `None` for an Adam run.
-    pub gn: Option<GaussNewtonState>,
-    /// The L-BFGS record of an L-BFGS run (`LBFGS::load_record` takes it), else `None`.
-    pub lbfgs: Option<OptimizerRecord>,
+    /// A Gauss–Newton or L-BFGS run's state (optimisers CO2.5: one of the two), else `None`.
+    pub second_order: Option<SecondOrderState>,
     /// The schedules of an incremental run (library CM1.7f), else `None`.
     pub incremental: Option<IncrementalState>,
 }
 
+/// The state of a second-order run's optimiser (optimisers CO2.5): a run trains with at
+/// most one, so a checkpoint holds at most one.
+pub enum SecondOrderState {
+    /// A Gauss–Newton run's state (Phase 10 T3), its section first in the tail.
+    GaussNewton(GaussNewtonState),
+    /// An L-BFGS run's record (optimisers CO2.1; `LBFGS::to_record`, which
+    /// `LBFGS::load_record` takes), its section second in the tail.
+    Lbfgs(OptimizerRecord),
+}
+
+impl SecondOrderState {
+    /// The optimiser's name, for messages: `"Gauss-Newton"` or `"L-BFGS"`.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::GaussNewton(_) => "Gauss-Newton",
+            Self::Lbfgs(_) => "L-BFGS",
+        }
+    }
+}
+
 /// The optional sections of a checkpoint, each `None` for a run without it.
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 pub struct CheckpointExtras<'a> {
-    /// A Gauss–Newton run's state (Phase 10 T3).
-    pub gn: Option<&'a GaussNewtonState>,
-    /// An L-BFGS run's optimiser (optimisers CO2.1).
-    pub lbfgs: Option<&'a LBFGS>,
+    /// A second-order run's optimiser state.
+    pub second_order: Option<SecondOrderState>,
     /// An incremental run's schedules (library CM1.7f).
     pub incremental: Option<&'a IncrementalState>,
 }
@@ -95,12 +112,15 @@ pub(super) fn encode(
     out.extend_from_slice(&(state.next_epoch as u64).to_le_bytes());
     out.extend_from_slice(&(state.resumes as u64).to_le_bytes());
     out.extend_from_slice(&state.training_time_s.to_le_bytes());
+    // the tail's positions: Gauss-Newton, L-BFGS, incremental
+    let (gn, lbfgs) = match extras.second_order {
+        Some(SecondOrderState::GaussNewton(state)) => (Some(state.to_bytes()), None),
+        Some(SecondOrderState::Lbfgs(record)) => (None, Some(record.into_bytes()?.to_vec())),
+        None => (None, None),
+    };
     let mut tail = vec![
-        extras.gn.map(GaussNewtonState::to_bytes),
-        extras
-            .lbfgs
-            .map(|l| l.into_bytes().map(|b| b.to_vec()))
-            .transpose()?,
+        gn,
+        lbfgs,
         extras.incremental.map(IncrementalState::to_bytes),
     ];
     // decode reads an empty blob as an absent section
@@ -157,12 +177,18 @@ pub(super) fn decode<M: Operator>(
         return Err(invalid("trailing bytes after the checkpoint").into());
     }
     tail.resize(3, None);
-    let gn = tail[0]
-        .map(|b| GaussNewtonState::from_bytes(b, device))
-        .transpose()?;
-    let lbfgs = tail[1]
-        .map(|b| OptimizerRecord::from_bytes(Bytes::from_bytes_vec(b.to_vec())))
-        .transpose()?;
+    let second_order = match (tail[0], tail[1]) {
+        (None, None) => None,
+        (Some(b), None) => Some(SecondOrderState::GaussNewton(GaussNewtonState::from_bytes(
+            b, device,
+        )?)),
+        (None, Some(b)) => Some(SecondOrderState::Lbfgs(OptimizerRecord::from_bytes(
+            Bytes::from_bytes_vec(b.to_vec()),
+        )?)),
+        (Some(_), Some(_)) => {
+            return Err(invalid("both Gauss-Newton and L-BFGS state in the checkpoint").into());
+        }
+    };
     let incremental = tail[2].map(IncrementalState::from_bytes).transpose()?;
 
     let mut model = M::init(model_cfg, device);
@@ -172,8 +198,7 @@ pub(super) fn decode<M: Operator>(
         model,
         optim: OptimizerRecord::from_bytes(optim)?,
         scheduler: LrSchedulerRecord::from_bytes(scheduler)?,
-        gn,
-        lbfgs,
+        second_order,
         incremental,
     })
 }
@@ -339,7 +364,7 @@ mod tests {
         incremental.modes = Some(modes);
         incremental.resolution = Some(resolution);
         let lbfgs = LBFGSConfig::new().init();
-        let bytes = |extras| {
+        let bytes = |extras: CheckpointExtras<'_>| {
             encode(
                 &CheckpointState::default(),
                 &model,
@@ -351,14 +376,15 @@ mod tests {
         };
         let read = |b: &[u8]| decode::<FNO<4>>(b, &cfg, &device).unwrap();
 
-        for lbfgs in [None, Some(&lbfgs)] {
+        for with_lbfgs in [false, true] {
             let ck = read(&bytes(CheckpointExtras {
-                lbfgs,
+                second_order: with_lbfgs.then(|| SecondOrderState::Lbfgs(lbfgs.to_record())),
                 incremental: Some(&incremental),
-                ..Default::default()
             }));
-            assert!(ck.gn.is_none());
-            assert_eq!(ck.lbfgs.is_some(), lbfgs.is_some());
+            assert_eq!(
+                ck.second_order.as_ref().map(SecondOrderState::name),
+                with_lbfgs.then_some("L-BFGS")
+            );
             let state = ck.incremental.expect("the schedules");
             assert_eq!(state.to_bytes(), incremental.to_bytes());
         }
@@ -371,5 +397,61 @@ mod tests {
         // two empty sections, then the schedules, after the same three records
         let tail = 8 + 8 + 8 + incremental.to_bytes().len();
         assert_eq!(with.len(), adam.len() + tail);
+    }
+
+    /// Optimisers CO2.5: the second-order state keeps `main`'s layout. After the three
+    /// records, a Gauss–Newton checkpoint's tail is one blob, `GaussNewtonState::to_bytes`;
+    /// an L-BFGS one is an empty blob, then `LBFGS::into_bytes` (what CO2.1 wrote); each
+    /// decodes to its variant. A tail holding both is refused.
+    #[test]
+    fn second_order_state_keeps_its_tail_position() {
+        use crate::neural_operators::optim::gauss_newton::{GaussNewton, GaussNewtonConfig};
+        use burn::optim::LBFGSConfig;
+        let device = Device::default();
+        let cfg = FNOConfig::new(vec![3], 1, 1)
+            .with_hidden_channels(4)
+            .with_n_layers(1);
+        let model: FNO<3> = cfg.init::<3>(&device);
+        let optim: ModuleOptimizer = AdamConfig::new().init();
+        let scheduler = CosineAnnealingLrSchedulerConfig::new(1e-3, 10)
+            .init()
+            .unwrap();
+        let bytes = |second_order| {
+            encode(
+                &CheckpointState::default(),
+                &model,
+                optim.to_record(),
+                scheduler.to_record(),
+                CheckpointExtras {
+                    second_order,
+                    incremental: None,
+                },
+            )
+            .unwrap()
+        };
+        let adam = bytes(None);
+        let blob = |b: &[u8]| [&(b.len() as u64).to_le_bytes()[..], b].concat();
+
+        let gn = GaussNewton::new(GaussNewtonConfig::new()).state().clone();
+        let gn_bytes = gn.to_bytes();
+        let with_gn = bytes(Some(SecondOrderState::GaussNewton(gn)));
+        assert_eq!(with_gn[adam.len()..], blob(&gn_bytes)[..]);
+
+        let lbfgs = LBFGSConfig::new().init();
+        let lbfgs_bytes = lbfgs.into_bytes().unwrap().to_vec();
+        let with_lbfgs = bytes(Some(SecondOrderState::Lbfgs(lbfgs.to_record())));
+        assert_eq!(
+            with_lbfgs[adam.len()..],
+            [blob(&[]), blob(&lbfgs_bytes)].concat()[..]
+        );
+
+        let read = |b: &[u8]| decode::<FNO<3>>(b, &cfg, &device);
+        let name = |b: &[u8]| read(b).unwrap().second_order.map(|s| s.name());
+        assert_eq!(name(&adam), None);
+        assert_eq!(name(&with_gn), Some("Gauss-Newton"));
+        assert_eq!(name(&with_lbfgs), Some("L-BFGS"));
+        let both = [&with_gn[..], &blob(&lbfgs_bytes)].concat();
+        let err = read(&both).err().expect("both states refused").to_string();
+        assert!(err.contains("both Gauss-Newton and L-BFGS"), "{err}");
     }
 }

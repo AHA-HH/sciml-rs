@@ -250,16 +250,8 @@ mod tests {
             1,
         );
         run.save_configs(&model_cfg, &train_cfg, &data_cfg).unwrap();
-        let (model, metrics) = train_components(
-            components,
-            None,
-            &train_cfg,
-            &device,
-            &run,
-            Some(1),
-            None,
-            None,
-        );
+        let (model, metrics) =
+            train_components(components, None, &device, &run, Some(1), None, None);
         assert_eq!(metrics.len(), 2);
         assert!(metrics.iter().all(|m| m.test_l2.is_finite()));
         run.save_weights(&model).unwrap();

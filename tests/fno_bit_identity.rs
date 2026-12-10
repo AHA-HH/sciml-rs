@@ -36,7 +36,7 @@ use sciml_rs::neural_operators::{
         gauss_newton::{GaussNewtonConfig, params},
         soap::SoapConfig,
     },
-    runs::{EpochMetrics, RunDir},
+    runs::{EpochMetrics, RunDir, SecondOrderState},
     training::{
         config::{LbfgsArm, OptimizerConfig, TrainingConfig},
         trainer::{build_components, train_components},
@@ -265,7 +265,6 @@ fn one_epoch(
     let (model, metrics) = train_components(
         components,
         Some(&y_norm),
-        train_cfg,
         &device,
         &run,
         Some(1),
@@ -282,14 +281,17 @@ fn one_epoch(
     let resumed = ck.model;
     let state = [ck.state.next_epoch, ck.state.resumes].map(|v| v as u64);
     // its fields, not `to_bytes`, which records the random `ParamId`s
-    let gn_state = ck.gn.map_or_else(Vec::new, |g| {
-        let mut b = g.lambda.to_le_bytes().to_vec();
-        b.extend(g.step.to_le_bytes());
-        if let Some(w) = &g.warm_start {
-            b.extend(tensor_bytes(w.to_flat()));
+    let gn_state = match ck.second_order {
+        Some(SecondOrderState::GaussNewton(g)) => {
+            let mut b = g.lambda.to_le_bytes().to_vec();
+            b.extend(g.step.to_le_bytes());
+            if let Some(w) = &g.warm_start {
+                b.extend(tensor_bytes(w.to_flat()));
+            }
+            b
         }
-        b
-    });
+        Some(SecondOrderState::Lbfgs(_)) | None => Vec::new(),
+    };
     let predict = |m: &FNO<4>| {
         let p = predict_host::<4>(m, inputs.view(), 1, &plain);
         f32_bytes(&p.iter().map(|&v| v as f32).collect::<Vec<_>>())

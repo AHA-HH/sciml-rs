@@ -1632,6 +1632,44 @@ template:
 - Follow-ups: CM1.9b4's line (`TrainingComponents` carrying its config, F1; `common.rs`'s
   asserts to `validate` and its decay written 0 under SOAP and `NeuralopAdamW`, Q5).
 
+## 2026-12-10: CM1.9b4 One Poisson stage config
+- Done: (F3) `PoissonConfig::for_stage(base, s, file, train, test)` in `data/loaders/poisson`,
+  n and K from the sidecars (which must agree), d `TRANSFER_DEGREE`, each split's commit its
+  sidecar's; `poisson_parity`, `train_poisson` and `train_poisson3d` build their configs with
+  it. (F2, examples side) `TrainingConfig::validate` in `common::create_run`, on the final
+  config before the run directory exists, in place of `common.rs`'s duplicate `LOSS_SCALE`
+  assert; incremental with Gauss–Newton or L-BFGS now fails before the directory is made.
+  (Q5) `train_cfg.json`'s `weight_decay` 0 under SOAP and `NeuralopAdamW`, from the arm match;
+  their optimiser configs keep `WEIGHT_DECAY`. (F1, F5) `TrainingComponents` carries its
+  config (private `cfg`, set by `build_components` after `validate`); `training_loop`,
+  `run_loop` and `train_components` drop `train_cfg` (the last loses its
+  `too_many_arguments` allow); the loop's second `validate` goes, its one-device check stays,
+  against `components.cfg`.
+- Tests: `data::loaders::poisson::tests::for_stage_reads_the_sidecars`,
+  `for_stage_rejects_sidecars_of_two_sets`, `trainer::tests::replicas::
+  replicas_of_another_config_are_refused` (fails with the guard removed); every other test
+  edited at its call only. Examples on the Mac (Flex, release), against `main`'s build: the
+  saved data, model and train configs of seven invocations (2D default, 2D subset N 500,
+  SOAP, neuralop-adamw, mixed precision, 3D Poisson, 3D Laplace) identical but
+  `weight_decay` 1e-4 → 0 under SOAP and neuralop-adamw; `poisson_parity export` the same
+  bytes; `LOSS_SCALE=-1` and `INCREMENTAL` with `gauss-newton` panic with `validate`'s
+  messages and leave no run directory.
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`, `datagen
+  --all-targets`); `cargo test` (827 passed); `cargo test --features datagen` (936 passed);
+  `cargo doc --no-deps`; `fno_bit_identity` (release) against `main`'s 5d20f32: the eight
+  dumps identical. Not run: `--features metal` (no tensor op changed).
+- Decisions: none new (Q5 and Q6 of 2026-12-10 applied).
+- Review: plan review PASS (two advisories, in the PR text). Code quality BLOCKED, grade B
+  (F1: the one-device check dropped while `replicas` is a public field) → APPROVE with
+  findings, grade A− (r2): F1–F5, F7 fixed in round 1; r2's N1 (a test for the guard) and
+  N2 (a closure name) fixed; F6 (`common.rs` at 921 lines) left.
+- FNO: unchanged bit for bit (`fno_bit_identity`, the dumps against `main`'s).
+- Matrix: none.
+- Follow-ups: in the PR text: `TrainingConfig::weight_decay` is unused under Gauss–Newton
+  and L-BFGS too; `NeuralopAdamW`'s decay still goes through f32 (1.0000000475e-4);
+  `TrainingComponents::with_replicas` once a second caller attaches replicas; split
+  `common.rs`'s argument parsing if it grows (F6).
+
 ## 2026-12-10: CM1.9b2 The FNO's config and activation
 - Done: (F12) `BlockMlpConfig`, `FNOConfig`, `PositionalEmbedding`, `impl FNOConfig` and
   `coord_channels` moved unchanged into `models/fno/config.rs` (`mod.rs` 858 → 446 lines),

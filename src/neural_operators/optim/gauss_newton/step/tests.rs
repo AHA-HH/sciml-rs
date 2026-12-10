@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::neural_operators::optim::gauss_newton::products::residual_and_gradient;
+use crate::neural_operators::optim::gauss_newton::{TINY_WEIGHT_SCALE, deterministic_weights};
 use burn::nn::{Linear, LinearConfig};
 
 fn wave(n: usize, phase: f64) -> Vec<f64> {
@@ -16,13 +17,6 @@ fn tensor(values: &[f64], device: &Device) -> Tensor<1> {
 
 fn host(t: Tensor<1>) -> Vec<f64> {
     t.into_data().convert::<f64>().try_to_vec::<f64>().unwrap()
-}
-
-/// `model` with deterministic weights `scale · sin(0.37 i + phase)`.
-fn deterministic<M: Module>(model: M, scale: f64, phase: f64, device: &Device) -> M {
-    let p = params(&model);
-    let values: Vec<f64> = wave(p.numel(), phase).iter().map(|x| scale * x).collect();
-    with_params(model, &p.from_flat_like(tensor(&values, device)))
 }
 
 /// Inputs `[n, d_in]`, targets `[n, d_out]`.
@@ -116,7 +110,12 @@ fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Vec<f64> {
 #[test]
 fn one_step_solves_linear_least_squares() {
     let device = Device::default().autodiff();
-    let model = deterministic(LinearConfig::new(3, 2).init(&device), 0.3, 0.2, &device);
+    let model = deterministic_weights(
+        LinearConfig::new(3, 2).init(&device),
+        TINY_WEIGHT_SCALE,
+        0.2,
+        &device,
+    );
     let data = linear_data(6, &device);
     let m = 12;
 
@@ -172,7 +171,7 @@ impl Mlp {
             a: LinearConfig::new(1, 8).init(device),
             b: LinearConfig::new(8, 1).init(device),
         };
-        deterministic(model, 0.5, 0.4, device)
+        deterministic_weights(model, 0.5, 0.4, device)
     }
 }
 
@@ -254,7 +253,7 @@ fn gauss_newton_beats_gradient_descent_on_a_nonlinear_fit() {
 #[test]
 fn hutchinson_matches_the_explicit_diagonal_within_sampling_error() {
     let device = Device::default().autodiff();
-    let model = deterministic(LinearConfig::new(3, 2).init(&device), 0.4, 0.9, &device);
+    let model = deterministic_weights(LinearConfig::new(3, 2).init(&device), 0.4, 0.9, &device);
     let data = linear_data(5, &device);
     let m = 10;
     let probes = 2000;
@@ -326,7 +325,12 @@ impl LeastSquares<Linear> for QuarterJvp {
 #[test]
 fn a_step_is_rejected_when_no_cg_iterate_lowers_phi() {
     let device = Device::default().autodiff();
-    let model = deterministic(LinearConfig::new(3, 2).init(&device), 0.3, 0.2, &device);
+    let model = deterministic_weights(
+        LinearConfig::new(3, 2).init(&device),
+        TINY_WEIGHT_SCALE,
+        0.2,
+        &device,
+    );
     let before = params(&model).to_flat().into_data();
     let mut gn = GaussNewton::new(
         GaussNewtonConfig::new()
@@ -401,7 +405,12 @@ fn objective_evaluations_counts_the_steps_phi_evaluations() {
     assert!(reports.iter().any(|s| s.adjoint_error.is_none()));
 
     // rejected steps evaluate every kept iterate (more than one evaluation)
-    let model = deterministic(LinearConfig::new(3, 2).init(&device), 0.3, 0.2, &device);
+    let model = deterministic_weights(
+        LinearConfig::new(3, 2).init(&device),
+        TINY_WEIGHT_SCALE,
+        0.2,
+        &device,
+    );
     let mut gn = GaussNewton::new(
         GaussNewtonConfig::new()
             .with_lambda_init(1e-10)
