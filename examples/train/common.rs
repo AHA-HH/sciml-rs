@@ -10,6 +10,11 @@
 //!   `lbfgs` (L-BFGS on the full batch, optimisers CO2.1), `soap` (SOAP on Adam's path,
 //!   the cosine, optimisers CO3.3), or `neuralop-adamw` (2.0.0's AdamW at its defaults on
 //!   Adam's path, the cosine, library CM1.8a); each example names those it takes.
+//! - `EPOCHS`: the epochs (`TrainingConfig::epochs`; saved, so `--resume` keeps them). Adam's,
+//!   SOAP's and 2.0.0's AdamW's cosine spans them (Adam at a longer budget is Adam given more
+//!   epochs, optimisers CO0.1), AdamW halves its rate every `EPOCHS / 5`, and they cap
+//!   Gauss–Newton and L-BFGS, which `TIME_BUDGET_S` stops; not with `hybrid`, whose Adam
+//!   epochs are a literal chosen against the `EPOCHS` literal.
 //! - `WEIGHT_DECAY`: Adam's, AdamW's, SOAP's and 2.0.0's AdamW's (decoupled) weight decay.
 //! - `LEARNING_RATE`: the initial learning rate of Adam, AdamW, SOAP and 2.0.0's AdamW (and of a hybrid
 //!   run's Adam epochs; Gauss–Newton and L-BFGS ignore it).
@@ -47,7 +52,7 @@ use sciml_rs::neural_operators::{
         incremental::IncrementalAlgorithm,
         mixed_precision::MixedPrecisionConfig,
     },
-    utils::backend::backend_features,
+    utils::backend::{backend_features, git_commit},
 };
 use std::fmt::Display;
 use std::str::FromStr;
@@ -88,7 +93,7 @@ pub struct GnLiterals {
 
 /// An example's training literals, before the environment overrides them.
 pub struct Literals {
-    /// Epochs, at least 1; under AdamW, a multiple of 5.
+    /// Epochs (`EPOCHS`), at least 1; under AdamW, a multiple of 5.
     pub epochs: usize,
     /// Adam's and AdamW's batch size.
     pub batch_size: usize,
@@ -121,9 +126,9 @@ pub struct Literals {
 /// `GN_WEIGHT_DECAY`, a `LEARNING_RATE` not positive and finite, a `TIME_BUDGET_S` without
 /// Gauss–Newton, L-BFGS or SOAP or not positive and finite, a
 /// batch size or `GN_CG_MAX_ITERS` of 0, a `GN_PRECONDITIONER` but `none` and `hutchinson`,
-/// `lit.epochs` of 0, AdamW with `lit.epochs` not a multiple of 5, `hybrid` without
-/// `lit.hybrid_adam_epochs` or with a `GN_BATCH_SIZE` other than `lit.batch_size`, `lbfgs`
-/// without `lit.lbfgs`, an `LBFGS_*` of 0 or a negative or non-finite
+/// epochs (`EPOCHS` or `lit.epochs`) of 0, AdamW with epochs not a multiple of 5, `hybrid`
+/// with `EPOCHS` set, without `lit.hybrid_adam_epochs` or with a `GN_BATCH_SIZE` other than
+/// `lit.batch_size`, `lbfgs` without `lit.lbfgs`, an `LBFGS_*` of 0 or a negative or non-finite
 /// `LBFGS_WEIGHT_DECAY`, `soap` without `lit.soap`, or a `SOAP_FREQUENCY` of 0.
 pub fn training_config(allowed: &[&str], seed: u64, lit: &Literals) -> TrainingConfig {
     let name = std::env::var("OPTIMIZER").unwrap_or_else(|_| "adam".to_string());
@@ -132,7 +137,9 @@ pub fn training_config(allowed: &[&str], seed: u64, lit: &Literals) -> TrainingC
         "OPTIMIZER must be one of {}, got {name:?}",
         allowed.join(", ")
     );
-    assert!(lit.epochs > 0, "EPOCHS must be positive");
+    let epochs_var = env_var("EPOCHS");
+    let epochs = epochs_var.unwrap_or(lit.epochs);
+    assert!(epochs > 0, "EPOCHS must be positive");
     let weight_decay = env_var("WEIGHT_DECAY").unwrap_or(lit.weight_decay);
     assert!(
         weight_decay.is_finite() && weight_decay >= 0.0,
@@ -142,12 +149,11 @@ pub fn training_config(allowed: &[&str], seed: u64, lit: &Literals) -> TrainingC
         "adam" => (None, None, None),
         "adamw" => {
             assert!(
-                lit.epochs.is_multiple_of(5),
+                epochs.is_multiple_of(5),
                 "OPTIMIZER=adamw halves the rate every epochs / 5: epochs must be a multiple \
-                 of 5, got {}",
-                lit.epochs
+                 of 5, got {epochs}"
             );
-            let every_epochs = lit.epochs / 5;
+            let every_epochs = epochs / 5;
             (
                 Some(OptimizerConfig::AdamW),
                 Some(LrSchedule::Step { every_epochs }),
@@ -159,14 +165,20 @@ pub fn training_config(allowed: &[&str], seed: u64, lit: &Literals) -> TrainingC
             None,
             None,
         ),
-        "hybrid" => (
-            Some(OptimizerConfig::GaussNewton(gauss_newton(seed, &lit.gn))),
-            None,
-            Some(
-                lit.hybrid_adam_epochs
-                    .expect("OPTIMIZER=hybrid needs the example's hybrid_adam_epochs"),
-            ),
-        ),
+        "hybrid" => {
+            assert!(
+                epochs_var.is_none(),
+                "EPOCHS is not for OPTIMIZER=hybrid: its Adam epochs are fixed against the literal"
+            );
+            (
+                Some(OptimizerConfig::GaussNewton(gauss_newton(seed, &lit.gn))),
+                None,
+                Some(
+                    lit.hybrid_adam_epochs
+                        .expect("OPTIMIZER=hybrid needs the example's hybrid_adam_epochs"),
+                ),
+            )
+        }
         "lbfgs" => (Some(OptimizerConfig::Lbfgs(lbfgs(lit))), None, None),
         "soap" => (
             Some(OptimizerConfig::Soap(soap(lit, weight_decay))),
@@ -219,7 +231,7 @@ pub fn training_config(allowed: &[&str], seed: u64, lit: &Literals) -> TrainingC
         "LEARNING_RATE must be a positive number, got {learning_rate}"
     );
     TrainingConfig::new()
-        .with_epochs(lit.epochs)
+        .with_epochs(epochs)
         .with_time_budget_s(time_budget_s)
         .with_batch_size(batch_size)
         .with_learning_rate(learning_rate)
@@ -403,19 +415,22 @@ pub fn option_tags(train_cfg: &TrainingConfig) -> String {
 /// Epochs between checkpoints; the last epoch is always checkpointed (Phase 9 P2).
 pub const CHECKPOINT_EVERY: usize = 25;
 
-/// A run's directory, model, training and data (`C`) configs, and the checkpoint of a
-/// rank-`R` FNO it resumes from (`None` for a new run).
+/// A run's directory, model, training and data (`C`) configs, the checkpoint of a
+/// rank-`R` FNO it resumes from (`None` for a new run), and the commit the session started
+/// from ([`Measured::git_commit`]).
 pub type Session<const R: usize, C> = (
     RunDir,
     FNOConfig,
     TrainingConfig,
     C,
     Option<OperatorCheckpoint<FNO<R>>>,
+    String,
 );
 
 /// The run to train: with `--resume <dir>` as the first arguments, that run reopened from
 /// its checkpoint on `device` ([`reopen`]); otherwise `new_run()`, a new run whose configs
-/// it has saved.
+/// it has saved. The commit is read first, before any data loads: the checkout may move
+/// during the run (CO0.4).
 ///
 /// # Panics
 /// As [`resume_dir`] and [`reopen`].
@@ -423,14 +438,15 @@ pub fn session<const R: usize, C: Config>(
     device: &Device,
     new_run: impl FnOnce() -> (RunDir, FNOConfig, TrainingConfig, C),
 ) -> Session<R, C> {
+    let commit = git_commit();
     match resume_dir() {
         Some(dir) => {
             let (run, model_cfg, train_cfg, data_cfg, ck) = reopen::<R, C>(&dir, device);
-            (run, model_cfg, train_cfg, data_cfg, Some(ck))
+            (run, model_cfg, train_cfg, data_cfg, Some(ck), commit)
         }
         None => {
             let (run, model_cfg, train_cfg, data_cfg) = new_run();
-            (run, model_cfg, train_cfg, data_cfg, None)
+            (run, model_cfg, train_cfg, data_cfg, None, commit)
         }
     }
 }
@@ -505,7 +521,7 @@ pub struct Measured {
     pub num_params: usize,
     /// Times the run was resumed.
     pub resumes: usize,
-    /// The commit the session started from, read before training.
+    /// The commit the session started from ([`session`]'s).
     pub git_commit: String,
 }
 
