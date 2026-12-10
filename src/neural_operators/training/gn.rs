@@ -144,31 +144,41 @@ pub fn train_epoch_gn<M: GridOperator<R>, const R: usize, const RM1: usize>(
 mod tests {
     use super::*;
     use crate::neural_operators::{
-        data::{device_batcher::device_loader, transforms::normalizers::UnitGaussianNormalizer},
+        data::{
+            dataset::OperatorDataset, device_batcher::device_loader,
+            transforms::normalizers::UnitGaussianNormalizer,
+        },
         losses::data_losses::{LpLoss, Reduction},
         models::fno::FNOConfig,
         training::fixtures::{tiny_dataset, tiny_dataset_2d, tiny_model_cfg},
         training::step::flatten_pair,
     };
 
-    /// Optimisers CO1.2: the same identity on a rank-3 (Burgers-shaped) batch, without a
-    /// decoder, as Burgers trains in physical units.
-    #[test]
-    fn half_squared_residual_is_the_mean_squared_relative_error_rank_3() {
+    /// ½‖r‖² over `data`'s one batch of 5 is (1/2B) Σᵢ eᵢ², eᵢ the per-sample relative L²
+    /// of `LpLoss` with `Reduction::None` on the output decoded with `decoder`, to
+    /// round-off; r has `n_points` entries per sample.
+    fn assert_half_squared_residual_is_mean_squared_error<const R: usize, const RM1: usize>(
+        model: &impl GridOperator<R>,
+        data: &OperatorDataset<f64>,
+        decoder: Option<&FlatDecoder>,
+        n_points: usize,
+    ) {
         let device = Device::default().autodiff();
-        let data = tiny_dataset(5);
-        let model = tiny_model_cfg().init::<3>(&device);
-        let batch = device_loader::<3, 2, _>(&data, &device, 5, None)
+        let batch = device_loader::<R, RM1, _>(data, &device, 5, None)
             .iter()
             .next()
             .expect("one batch")
             .expect("dataset error");
 
-        let r = GridResidual::<3, 2>::new(None).residual(&model, &batch);
-        assert_eq!(r.dims(), [5 * 8]);
+        let r = GridResidual::<R, RM1>::new(decoder).residual(model, &batch);
+        assert_eq!(r.dims(), [5 * n_points]);
         let half: f64 = 0.5 * r.inner().powf_scalar(2.0).sum().into_scalar::<f64>();
 
-        let (out, target) = flatten_pair::<3, 2>(model.forward(batch.inputs), batch.targets);
+        let (out, target) = flatten_pair::<R, RM1>(model.forward(batch.inputs), batch.targets);
+        let out = match decoder {
+            Some(d) => d.decode(out),
+            None => out,
+        };
         let e = LpLoss::new(2, Reduction::None).rel(out, target);
         let expected = e.inner().powf_scalar(2.0).sum().into_scalar::<f64>() / (2.0 * 5.0);
         assert!(
@@ -177,8 +187,20 @@ mod tests {
         );
     }
 
-    /// ½‖r‖² over a batch is (1/2B) Σᵢ eᵢ², eᵢ the per-sample relative L² of `LpLoss`
-    /// with `Reduction::None`, to round-off, with a decoder.
+    /// Optimisers CO1.2: the identity on a rank-3 (Burgers-shaped) batch, without a
+    /// decoder, as Burgers trains in physical units.
+    #[test]
+    fn half_squared_residual_is_the_mean_squared_relative_error_rank_3() {
+        let model = tiny_model_cfg().init::<3>(&Device::default().autodiff());
+        assert_half_squared_residual_is_mean_squared_error::<3, 2>(
+            &model,
+            &tiny_dataset(5),
+            None,
+            8,
+        );
+    }
+
+    /// The identity on a rank-4 (Darcy-shaped) batch, with a decoder.
     #[test]
     fn half_squared_residual_is_the_mean_squared_relative_error() {
         let device = Device::default().autodiff();
@@ -188,22 +210,11 @@ mod tests {
             .with_n_layers(1)
             .init::<4>(&device);
         let decoder = FlatDecoder::new(&UnitGaussianNormalizer::fit(data.targets()), &device);
-        let batch = device_loader::<4, 3, _>(&data, &device, 5, None)
-            .iter()
-            .next()
-            .expect("one batch")
-            .expect("dataset error");
-
-        let r = GridResidual::<4, 3>::new(Some(&decoder)).residual(&model, &batch);
-        assert_eq!(r.dims(), [5 * 16]);
-        let half: f64 = 0.5 * r.inner().powf_scalar(2.0).sum().into_scalar::<f64>();
-
-        let (out, target) = flatten_pair::<4, 3>(model.forward(batch.inputs), batch.targets);
-        let e = LpLoss::new(2, Reduction::None).rel(decoder.decode(out), target);
-        let expected = e.inner().powf_scalar(2.0).sum().into_scalar::<f64>() / (2.0 * 5.0);
-        assert!(
-            (half - expected).abs() <= 1e-5 * expected,
-            "{half} != {expected}"
+        assert_half_squared_residual_is_mean_squared_error::<4, 3>(
+            &model,
+            &data,
+            Some(&decoder),
+            16,
         );
     }
 }

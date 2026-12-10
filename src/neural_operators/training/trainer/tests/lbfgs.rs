@@ -24,7 +24,11 @@ fn lbfgs_smoke_run_resumes_exactly() {
         .with_test_batch_size(2)
         .with_optimizer(Some(OptimizerConfig::Lbfgs(arm)));
     let device = Device::default().autodiff();
-    let init = deterministic_weights(fixture.components(&train_cfg, &device).model, 0.3, &device);
+    let init = deterministic_weights(
+        fixture.components(&train_cfg, &device).model,
+        TINY_WEIGHT_SCALE,
+        &device,
+    );
 
     let straight =
         second_order_resumes_exactly(&fixture, &dir, &train_cfg, &init, "lbfgs_steps.csv");

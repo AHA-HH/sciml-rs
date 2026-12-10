@@ -8,8 +8,9 @@
 //! `LBFGS::to_record`'s Burnpack bytes), an incremental run's schedules (library CM1.7f,
 //! [`IncrementalState::to_bytes`]). Trailing absent ones are left out and an earlier absent
 //! one is written empty (none of the three is ever empty), so an Adam checkpoint has no tail
-//! and files written before each section decode unchanged. A short or overlong file is an
-//! error, never a panic.
+//! and files written before each section decode unchanged. The first two are one
+//! [`SecondOrderState`] (optimisers CO2.5): a file never holds both. A short or overlong
+//! file, or one with both, is an error, never a panic.
 
 use super::{CHECKPOINT, CHECKPOINT_TMP, RunDir};
 use burn::optim::{ModuleOptimizer, lr_scheduler::module_lr_scheduler::ModuleLrScheduler};

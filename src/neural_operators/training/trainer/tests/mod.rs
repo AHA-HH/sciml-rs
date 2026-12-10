@@ -5,7 +5,7 @@ use crate::neural_operators::data::host_oracle::{HostItems, OperatorBatcher};
 use crate::neural_operators::models::fno::{FNO, FNOConfig};
 use crate::neural_operators::training::config::{LrSchedule, OptimizerConfig, TrainLoss};
 use crate::neural_operators::training::fixtures::{
-    deterministic_weights, tiny_dataset, tiny_dataset_2d, tiny_model_cfg,
+    TINY_WEIGHT_SCALE, deterministic_weights, tiny_dataset, tiny_dataset_2d, tiny_model_cfg,
 };
 use crate::neural_operators::{
     chebyshev::nodes,
@@ -341,22 +341,31 @@ fn assert_same_metrics(a: &[EpochMetrics], b: &[EpochMetrics]) {
 }
 
 /// Bit for bit on flex; on the fused GPU backends to a relative 1e-5 (see
-/// `device_loaders_train_identically_to_host_loaders`).
+/// `device_loaders_train_identically_to_host_loaders`), [`assert_weights_within`].
 fn assert_same_weights<const R: usize>(a: &FNO<R>, b: &FNO<R>) {
-    let exact = exact_backend();
+    if !exact_backend() {
+        assert_weights_within(a, b, 1e-5);
+        return;
+    }
+    let (a, b) = (weights(a), weights(b));
+    assert_eq!(a.len(), b.len());
+    let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    for ((name, a), (_, b)) in a.iter().zip(&b) {
+        assert_eq!(bits(a), bits(b), "{name}");
+    }
+}
+
+/// Every weight of `a` within `tol` of `b`'s, relative to the larger of |b| and 1, on any
+/// backend (optimisers CO2.5: the one comparison loop of the trainer tests).
+fn assert_weights_within<const R: usize>(a: &FNO<R>, b: &FNO<R>, tol: f32) {
     let (a, b) = (weights(a), weights(b));
     assert_eq!(a.len(), b.len());
     for ((name, a), (_, b)) in a.iter().zip(&b) {
-        if exact {
-            let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
-            assert_eq!(bits(a), bits(b), "{name}");
-        } else {
-            for (x, y) in a.iter().zip(b) {
-                assert!(
-                    (x - y).abs() <= 1e-5 * y.abs().max(1.0),
-                    "{name}: {x} != {y}"
-                );
-            }
+        for (x, y) in a.iter().zip(b) {
+            assert!(
+                (x - y).abs() <= tol * y.abs().max(1.0),
+                "{name}: {x} != {y}"
+            );
         }
     }
 }

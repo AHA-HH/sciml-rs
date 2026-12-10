@@ -1,7 +1,7 @@
 use super::*;
 use crate::neural_operators::models::fno::FNO;
 use crate::neural_operators::models::fno::FNOConfig;
-use crate::neural_operators::training::fixtures::deterministic_weights;
+use crate::neural_operators::training::fixtures::{TINY_WEIGHT_SCALE, deterministic_weights};
 
 fn cfg(max: Option<Vec<usize>>, modes: Vec<usize>) -> FNOConfig {
     FNOConfig::new(modes, 1, 1)
@@ -42,7 +42,7 @@ fn step_changes_layer_0_only() {
     // CM1.9c: a fixed init; some of Flex's random ones made `other` equal `model`
     let model: FNO<4> = deterministic_weights(
         cfg(Some(vec![4, 5]), vec![2, 3]).init(&device),
-        0.3,
+        TINY_WEIGHT_SCALE,
         &device,
     );
     // 2.0.0's n_modes (4, 4), max (8, 5): stored [4, 3], ours [2, 3]
