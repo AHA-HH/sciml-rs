@@ -3,11 +3,13 @@
 //! analogue of `neuraloperator`'s `get_model`. A `model_cfg.json` without `kind` (every run
 //! before CM0.4) reads as [`DEFAULT_KIND`], the FNO.
 //!
-//! Static dispatch, as for the [`Operator`] trait (D4): [`ModelConfig`] and [`Model`] are
-//! enums with one variant per kind, so adding a kind is a compile error at every `match`
-//! on them. [`KINDS`] and [`ModelConfig::from_json`]'s arms are kept by hand; a test
-//! round-trips every variant through both. Rank stays a compile-time parameter
-//! (`Model<R>`).
+//! Static dispatch, as for the [`Operator`](crate::neural_operators::models::operator::Operator)
+//! trait (D4): [`ModelConfig`] is an enum with one variant per kind, so adding a kind is a
+//! compile error at every `match` on it. [`KINDS`] and [`ModelConfig::from_json`]'s arms are
+//! kept by hand; a test round-trips every variant through both. A model enum built by name
+//! (CM0.4's `Model<R>`) was removed in CM0.8: Burn's derived `Module` on an enum puts the
+//! variant name in every parameter path (`Fno.…`), so it could not load the saved weights; a
+//! second kind that needs dispatch by name brings it back with a remap of those paths.
 
 // see `models/fno/mod.rs`: Burn's `#[derive(Config)]` writes `field: field`
 #![allow(clippy::redundant_field_names)]
@@ -17,30 +19,15 @@ use std::{error::Error, path::Path};
 use burn::{
     config::Config,
     serde::{Deserialize, Serialize},
-    tensor::{Device, Tensor},
 };
 
-use crate::neural_operators::models::{
-    fno::{FNO, FNOConfig},
-    operator::Operator,
-};
+use crate::neural_operators::models::{fno::FNOConfig, operator::OperatorConfig};
 
 /// The kind a `model_cfg.json` without a `kind` field reads as.
 pub const DEFAULT_KIND: &str = FNOConfig::KIND;
 
 /// Every registered kind, in the order of [`ModelConfig`]'s variants.
 pub const KINDS: &[&str] = &[FNOConfig::KIND];
-
-/// The config of a registered operator: its [`KIND`](OperatorConfig::KIND) is the name the
-/// registry knows it by and the `kind` written to `model_cfg.json`.
-pub trait OperatorConfig: Config + Clone {
-    /// The registry name, one of [`KINDS`].
-    const KIND: &'static str;
-}
-
-impl OperatorConfig for FNOConfig {
-    const KIND: &'static str = "fno";
-}
 
 /// A model config of any registered kind, as read from `model_cfg.json`.
 #[derive(Clone, Debug)]
@@ -79,42 +66,36 @@ impl ModelConfig {
     /// If the file can't be read, or as [`from_json`](Self::from_json); the message starts
     /// with the path.
     pub fn load(path: &Path) -> Result<Self, Box<dyn Error>> {
-        std::fs::read_to_string(path)
-            .map_err(Box::<dyn Error>::from)
-            .and_then(|json| Self::from_json(&json))
-            .map_err(|e| format!("{}: {e}", path.display()).into())
+        read(path, Self::from_json)
     }
 }
 
-/// An operator of any registered kind on rank-`R` channels-last tensors, built by name
-/// from a [`ModelConfig`].
-#[derive(Debug)]
-pub enum Model<const R: usize> {
-    /// [`FNO`].
-    Fno(FNO<R>),
+/// A `model_cfg.json` as `C`, after checking that its kind ([`kind_of`]) is `C`'s.
+///
+/// # Errors
+/// If `json` doesn't parse, its kind isn't [`C::KIND`](OperatorConfig::KIND), or it doesn't
+/// parse as `C`.
+pub(crate) fn config_of<C: OperatorConfig>(json: &str) -> Result<C, Box<dyn Error>> {
+    let kind = kind_of(json)?;
+    if kind != C::KIND {
+        return Err(format!("a model of kind `{kind}`, not `{}`", C::KIND).into());
+    }
+    Ok(C::load_binary(json.as_bytes())?)
 }
 
-impl<const R: usize> Model<R> {
-    /// A freshly initialised operator of `config`'s kind on `device` ([`Operator::init`]).
-    ///
-    /// # Panics
-    /// As the kind's `init` (the FNO: if `modes.len() != R - 2`).
-    pub fn init(config: &ModelConfig, device: &Device) -> Self {
-        match config {
-            ModelConfig::Fno(c) => Self::Fno(FNO::init(c, device)),
-        }
-    }
-
-    /// The operator applied to `x`, `[B, *spatial, C]` in, `[B, *spatial, C_out]` out
-    /// (CONVENTIONS §1).
-    ///
-    /// # Panics
-    /// As the kind's `forward`.
-    pub fn forward(&self, x: Tensor<R>) -> Tensor<R> {
-        match self {
-            Self::Fno(m) => Operator::forward(m, x),
-        }
-    }
+/// The `model_cfg.json` at `path`, parsed by `parse`; an error's message starts with the
+/// path.
+///
+/// # Errors
+/// If the file can't be read, or as `parse`.
+pub(crate) fn read<T>(
+    path: &Path,
+    parse: impl FnOnce(&str) -> Result<T, Box<dyn Error>>,
+) -> Result<T, Box<dyn Error>> {
+    std::fs::read_to_string(path)
+        .map_err(Box::<dyn Error>::from)
+        .and_then(|json| parse(&json))
+        .map_err(|e| format!("{}: {e}", path.display()).into())
 }
 
 /// A `model_cfg.json`'s kind: its `kind` field, or [`DEFAULT_KIND`] without one.
@@ -124,13 +105,13 @@ fn kind_of(json: &str) -> Result<String, Box<dyn Error>> {
 
 /// The `kind` field alone; every other field is ignored.
 #[derive(Config, Debug)]
-pub(crate) struct KindField {
+struct KindField {
     kind: Option<String>,
 }
 
 impl KindField {
     /// The kind, or [`DEFAULT_KIND`] without one.
-    pub(crate) fn kind(self) -> String {
+    fn kind(self) -> String {
         self.kind.unwrap_or_else(|| DEFAULT_KIND.to_string())
     }
 }
@@ -159,13 +140,9 @@ impl<C: OperatorConfig> Config for Tagged<C> {}
 
 #[cfg(test)]
 mod tests {
-    use burn::{config::config_to_json, module::Module, tensor::TensorData};
+    use burn::config::config_to_json;
 
     use super::*;
-
-    fn values<const D: usize>(t: Tensor<D>) -> Vec<f32> {
-        t.into_data().try_to_vec::<f32>().unwrap()
-    }
 
     fn fno_cfg() -> FNOConfig {
         FNOConfig::new(vec![2], 1, 1)
@@ -225,26 +202,16 @@ mod tests {
         assert_eq!(err.to_string(), "unknown model kind `uno`; registered: fno");
     }
 
+    /// The one kind check: `C`'s kind parses as `C`, a missing kind as the FNO, any other
+    /// kind (registered or not) is the mismatch error.
     #[test]
-    fn model_builds_by_name_and_forwards_as_the_fno() {
-        let device = Device::default();
-        let json = r#"{"kind": "fno", "modes": [2, 2], "hidden_channels": 4,
-            "data_channels": 1, "out_channels": 1, "n_layers": 1}"#;
-        let Model::Fno(built) = Model::<4>::init(&ModelConfig::from_json(json).unwrap(), &device);
-        // the same weights in a directly built FNO (Flex's RNG is process-wide, so two
-        // seeded inits are not compared; see `models/operator.rs`)
-        let direct: FNO<4> = FNOConfig::load_binary(json.as_bytes())
-            .unwrap()
-            .init(&device)
-            .load_record(built.clone().into_record());
-        let x = Tensor::<4>::from_data(
-            TensorData::new(
-                (0..2 * 8 * 8).map(|i| i as f32 / 64.0).collect(),
-                [2, 8, 8, 1],
-            ),
-            &device,
-        );
-        let model = Model::Fno(built);
-        assert_eq!(values(model.forward(x.clone())), values(direct.forward(x)));
+    fn config_of_checks_the_kind_once() {
+        let tagged = config_to_json(&Tagged::new(&fno_cfg()));
+        let c: FNOConfig = config_of(&tagged).unwrap();
+        assert_eq!(config_to_json(&c), config_to_json(&fno_cfg()));
+        let plain: FNOConfig = config_of(&config_to_json(&fno_cfg())).unwrap();
+        assert_eq!(config_to_json(&plain), config_to_json(&fno_cfg()));
+        let err = config_of::<FNOConfig>(&tagged.replacen("\"fno\"", "\"uno\"", 1)).unwrap_err();
+        assert_eq!(err.to_string(), "a model of kind `uno`, not `fno`");
     }
 }

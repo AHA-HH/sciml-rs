@@ -126,7 +126,7 @@ fn main() {
     println!("device: {device:?}");
 
     let (run, model_cfg, train_cfg, dataset_cfg, resume) =
-        common::session::<4, DarcyConfig>(&device, new_run);
+        common::session::<FNO<4>, DarcyConfig>(&device, new_run);
 
     let datasets = Path::new(env!("CARGO_MANIFEST_DIR")).join("datasets");
     let train_path = datasets.join(DarcyFiles::TRAIN);

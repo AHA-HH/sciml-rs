@@ -20,12 +20,12 @@ use ndarray::{ArrayD, Axis, IxDyn};
 
 use crate::neural_operators::{
     data::{batcher::Batch, transforms::normalizers::FlatDecoder},
-    models::operator::Operator,
+    models::{fno::SpectralLayers, operator::Operator},
     training::config::{IncrementalModesConfig, TrainingConfig},
     utils::bytes::{LeReader, invalid},
 };
 
-/// Why a mode schedule cannot run on a model: its hooks are `None`.
+/// Why a mode schedule cannot run on a model: it has no spectral layers.
 const NO_SPECTRAL_LAYERS: &str = "the incremental mode schedule needs a model with spectral layers";
 const SEPARABLE: &str = "the gradient criterion needs a non-separable spectral layer 0";
 
@@ -198,7 +198,7 @@ impl IncrementalModes {
 
     /// [`IncrementalModes::update`] with layer 0's weight on the host: the corners' real
     /// parts, then their imaginary ones, each `[in, out, stored..]` (as
-    /// [`Operator::layer_spectral_weights`]
+    /// [`SpectralLayers::layer_spectral_weights`]
     /// gives them). The loss gap ignores `parts`.
     ///
     /// # Panics
@@ -235,18 +235,18 @@ impl IncrementalModes {
     }
 
     /// [`IncrementalModes::update_host`] on `model`'s spectral layer 0, through
-    /// [`Operator`]'s hooks: the model with layer 0's modes set to
+    /// [`Operator::spectral_layers_mut`]: the model with layer 0's modes set to
     /// [`IncrementalModes::modes`]. Only the gradient criterion copies the weight to the host.
     ///
     /// # Panics
-    /// For a model whose hooks are `None` (no spectral layers); for the gradient criterion on
+    /// For a model without spectral layers; for the gradient criterion on
     /// a separable layer (2.0.0's `weight[:, j]` then indexes a mode axis, which depends on
     /// the layout); as the hook, e.g. [`FNO::with_layer_modes`](crate::neural_operators::models::fno::FNO::with_layer_modes)
     /// when the halved last axis exceeds the stored count (2.0.0 then indexes past its
     /// weight).
-    pub fn step<M: Operator>(&mut self, model: M, loss: f64) -> M {
+    pub fn step<M: Operator>(&mut self, mut model: M, loss: f64) -> M {
         let weights = if self.reads_weights() {
-            model.layer_spectral_weights(0).expect(SEPARABLE)
+            layer_0_weights(&mut model)
         } else {
             Vec::new()
         };
@@ -473,12 +473,12 @@ impl IncrementalState {
     ///
     /// # Panics
     /// Before any training: with Gauss–Newton or L-BFGS (2.0.0's schedules run on the plain
-    /// optimiser path); for a mode schedule on a model whose hooks are `None`, with the
+    /// optimiser path); for a mode schedule on a model without spectral layers, with the
     /// gradient criterion on a separable layer 0, or whose maximum modes exceed layer 0's
     /// stored ones; as [`IncrementalModes::new`] and [`IncrementalResolution::new`].
     pub fn start<M: Operator>(
         train_cfg: &TrainingConfig,
-        model: M,
+        mut model: M,
         spatial: &[usize],
     ) -> (M, Self) {
         let Some(cfg) = &train_cfg.incremental else {
@@ -493,7 +493,7 @@ impl IncrementalState {
             None => model,
             Some(schedule) => {
                 if schedule.reads_weights() {
-                    model.layer_spectral_weights(0).expect(SEPARABLE);
+                    layer_0_weights(&mut model);
                 }
                 // the maximum must fit the stored weight now, not when the modes reach it
                 let _ = with_modes(model.clone(), &schedule.max_modes());
@@ -748,14 +748,31 @@ impl IncrementalState {
     }
 }
 
+/// `model`'s spectral layers.
+///
+/// # Panics
+/// If it has none.
+fn spectral_layers<M: Operator>(model: &mut M) -> &mut dyn SpectralLayers {
+    model.spectral_layers_mut().expect(NO_SPECTRAL_LAYERS)
+}
+
+/// `model`'s spectral layer 0 on the host ([`SpectralLayers::layer_spectral_weights`]).
+///
+/// # Panics
+/// If it has no spectral layers, or layer 0 is separable.
+fn layer_0_weights<M: Operator>(model: &mut M) -> Vec<ArrayD<f32>> {
+    spectral_layers(model)
+        .layer_spectral_weights(0)
+        .expect(SEPARABLE)
+}
+
 /// `model` with spectral layer 0 keeping `modes`.
 ///
 /// # Panics
-/// If the model's hook is `None`; as the hook.
-fn with_modes<M: Operator>(model: M, modes: &[usize]) -> M {
+/// If it has no spectral layers; as [`SpectralLayers::set_layer_modes`].
+fn with_modes<M: Operator>(mut model: M, modes: &[usize]) -> M {
+    spectral_layers(&mut model).set_layer_modes(0, modes);
     model
-        .try_with_layer_modes(0, modes)
-        .expect(NO_SPECTRAL_LAYERS)
 }
 
 /// The row-major flat indices of the points [`IncrementalResolution::regularize`] keeps on a

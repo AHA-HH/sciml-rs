@@ -7,13 +7,21 @@
 //! static dispatch, no trait objects. Saving and loading need nothing here: every Burn
 //! [`Module`] saves to Burnpack, and every [`Config`](burn::config::Config) to JSON.
 
-use burn::{module::Module, tensor::Device, tensor::Tensor};
-use ndarray::{ArrayD, IxDyn};
+use burn::{config::Config, module::Module, tensor::Device, tensor::Tensor};
 
-use crate::neural_operators::models::{
-    fno::{FNO, FNOConfig},
-    registry::OperatorConfig,
-};
+use crate::neural_operators::models::fno::{FNO, FNOConfig, SpectralLayers};
+
+/// The config of an [`Operator`]: its [`KIND`](OperatorConfig::KIND) is the name the
+/// registry (`models::registry`, CM0.4) knows it by and the `kind` written to
+/// `model_cfg.json`. Here beside the trait since CM0.8.
+pub trait OperatorConfig: Config + Clone {
+    /// The registry name, one of `registry::KINDS`.
+    const KIND: &'static str;
+}
+
+impl OperatorConfig for FNOConfig {
+    const KIND: &'static str = "fno";
+}
 
 /// A neural operator: a Burn [`Module`] built from its [`Config`](Operator::Config) and
 /// run on its [`Input`](Operator::Input).
@@ -32,26 +40,9 @@ pub trait Operator: Module {
     /// The operator applied to `x`.
     fn forward(&self, x: Self::Input) -> Self::Output;
 
-    /// The operator with spectral layer `layer` keeping `modes` per spatial axis (counted
-    /// as [`FNOConfig::modes`]), the weights unchanged: the incremental mode schedule's hook
-    /// (library CM1.7f). `None`, the default, for an operator without spectral layers.
-    ///
-    /// # Panics
-    /// As the implementation, e.g. [`FNO::with_layer_modes`].
-    fn try_with_layer_modes(self, layer: usize, modes: &[usize]) -> Option<Self>
-    where
-        Self: Sized,
-    {
-        let _ = (layer, modes);
-        None
-    }
-
-    /// Spectral layer `layer`'s weight on the host, for the incremental gradient criterion
-    /// (library CM1.7f): each corner's real part, then each imaginary part, `[in, out,
-    /// stored..]` in f32. `None`, the default, for an operator without such a layer, or a
-    /// separable one.
-    fn layer_spectral_weights(&self, layer: usize) -> Option<Vec<ArrayD<f32>>> {
-        let _ = layer;
+    /// The operator's spectral layers, for the incremental mode schedule (library CM1.7f;
+    /// CM0.8). `None`, the default, for an operator without them.
+    fn spectral_layers_mut(&mut self) -> Option<&mut dyn SpectralLayers> {
         None
     }
 }
@@ -84,32 +75,9 @@ impl<const R: usize> Operator for FNO<R> {
         FNO::forward(self, x)
     }
 
-    /// [`FNO::with_layer_modes`].
-    fn try_with_layer_modes(self, layer: usize, modes: &[usize]) -> Option<Self> {
-        Some(self.with_layer_modes(layer, modes))
-    }
-
-    /// Layer `layer`'s corners; `None` for a separable layer.
-    ///
-    /// # Panics
-    /// If there is no Fourier layer `layer`.
-    fn layer_spectral_weights(&self, layer: usize) -> Option<Vec<ArrayD<f32>>> {
-        let conv = self.layer(layer);
-        if conv.is_separable() {
-            return None;
-        }
-        let host = |t: &Tensor<R>| {
-            ArrayD::from_shape_vec(IxDyn(&t.dims()), t.to_data().iter::<f32>().collect())
-                .expect("a tensor's values fill its shape")
-        };
-        let corners = conv.corner_weights();
-        Some(
-            corners
-                .iter()
-                .map(|(re, _)| host(re))
-                .chain(corners.iter().map(|(_, im)| host(im)))
-                .collect(),
-        )
+    /// The FNO itself.
+    fn spectral_layers_mut(&mut self) -> Option<&mut dyn SpectralLayers> {
+        Some(self)
     }
 }
 
@@ -127,8 +95,7 @@ pub(crate) mod pointwise {
         tensor::{Device, Tensor},
     };
 
-    use super::Operator;
-    use crate::neural_operators::models::registry::OperatorConfig;
+    use super::{Operator, OperatorConfig};
 
     /// [`Pointwise`]'s hyperparameters.
     #[derive(Config, Debug)]
@@ -194,18 +161,21 @@ mod tests {
     /// here: Flex's RNG is process-wide, so another test drawing in parallel changes the
     /// weights. `tests/fno_bit_identity.rs` shows it: its runs build through `M::init`
     /// and match `main`.)
-    /// Library CM1.7f: the incremental hooks are `None` on an operator without spectral
-    /// layers; on the FNO they are `with_layer_modes` and the corners, re then im.
+    /// Library CM1.7f, CM0.8: no spectral layers on an operator without them; on the FNO,
+    /// `set_layer_modes` is `with_layer_modes` and the weights are the corners, re then im.
     #[test]
-    fn spectral_hooks_default_to_none_and_reach_the_fno() {
+    fn spectral_layers_default_to_none_and_reach_the_fno() {
         let device = Device::default();
-        let pointwise = <Pointwise<3> as Operator>::init(&PointwiseConfig::new(1), &device);
-        assert!(pointwise.layer_spectral_weights(0).is_none());
-        assert!(pointwise.try_with_layer_modes(0, &[1]).is_none());
+        let mut pointwise = <Pointwise<3> as Operator>::init(&PointwiseConfig::new(1), &device);
+        assert!(pointwise.spectral_layers_mut().is_none());
 
         let cfg = tiny_model_cfg().with_max_modes(Some(vec![3]));
         let fno = <FNO<3> as Operator>::init(&cfg, &device);
-        let parts = fno.layer_spectral_weights(0).expect("an FNO's layer 0");
+        let mut hooked = fno.clone();
+        let layers = hooked
+            .spectral_layers_mut()
+            .expect("an FNO's spectral layers");
+        let parts = layers.layer_spectral_weights(0).expect("an FNO's layer 0");
         let corners = fno.layer(0).corner_weights();
         assert_eq!(parts.len(), 2 * corners.len());
         let host = |t: &Tensor<3>| values(t.clone());
@@ -217,17 +187,18 @@ mod tests {
             parts[1].iter().copied().collect::<Vec<_>>(),
             host(&corners[0].1)
         );
+        layers.set_layer_modes(0, &[3]);
         let x = Tensor::<3>::from_data(
             TensorData::new((0..16).map(|i| (i as f32 * 0.3).sin()).collect(), [2, 8, 1]),
             &device,
         );
-        let hooked = fno.clone().try_with_layer_modes(0, &[3]).unwrap();
         assert_eq!(
             values(hooked.forward(x.clone())),
             values(fno.with_layer_modes(0, &[3]).forward(x))
         );
-        let separable = <FNO<3> as Operator>::init(&cfg.with_separable(Some(true)), &device);
-        assert!(separable.layer_spectral_weights(0).is_none());
+        let mut separable = <FNO<3> as Operator>::init(&cfg.with_separable(Some(true)), &device);
+        let layers = separable.spectral_layers_mut().unwrap();
+        assert!(layers.layer_spectral_weights(0).is_none());
     }
 
     #[test]

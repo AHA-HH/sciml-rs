@@ -194,7 +194,7 @@ fn main() {
     let git_commit = git_commit();
     let device = Device::default().autodiff();
     let (run, model_cfg, train_cfg, dataset_cfg, resume) =
-        common::session::<5, PoissonConfig>(&device, || new_run(&device));
+        common::session::<FNO<5>, PoissonConfig>(&device, || new_run(&device));
     let set = dataset_cfg.set_3d().unwrap_or_else(|e| panic!("{e}"));
 
     let train_path = datasets().join(set.npz("train"));

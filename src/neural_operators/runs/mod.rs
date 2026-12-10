@@ -353,7 +353,10 @@ mod tests {
 
         let data: DarcyConfig = opened.data_config().unwrap();
         assert_eq!(data.s(), data_config().s());
-        assert_eq!(opened.model_config().unwrap().modes, model_config().modes);
+        assert_eq!(
+            opened.model_config::<FNOConfig>().unwrap().modes,
+            model_config().modes
+        );
         assert_eq!(
             opened.training_config().unwrap().seed,
             TrainingConfig::new().seed
@@ -581,7 +584,7 @@ mod tests {
         assert!(!json.contains("kind"));
 
         let opened = RunDir::open(run.path()).unwrap();
-        assert_eq!(opened.model_config().unwrap().padding, Some(2));
+        assert_eq!(opened.model_config::<FNOConfig>().unwrap().padding, Some(2));
         let ModelConfig::Fno(any) = opened.any_model_config().unwrap();
         assert_eq!(any.modes, model_config().modes);
         let loaded: FNO<4> = opened.load_model(&device).unwrap();
@@ -622,7 +625,7 @@ mod tests {
         let json = std::fs::read_to_string(&path).unwrap();
 
         std::fs::write(&path, json.replacen('{', "{\"kind\": \"pointwise\",", 1)).unwrap();
-        let err = run.model_config().unwrap_err().to_string();
+        let err = run.model_config::<FNOConfig>().unwrap_err().to_string();
         assert!(
             err.ends_with("a model of kind `pointwise`, not `fno`"),
             "{err}"

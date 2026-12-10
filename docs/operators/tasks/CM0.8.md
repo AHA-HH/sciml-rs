@@ -111,5 +111,7 @@ None.
 
 ## Open questions
 
-1. (Asked 2026-12-10, before implementing) Touching `models/fno/mod.rs` and
-   `examples/train/poisson.rs`, which #249 also edits, in hunks apart from its own.
+1. Touching `models/fno/mod.rs` and `examples/train/poisson.rs`, which #249 also edits,
+   in hunks apart from its own. Answered 2026-12-10, the author: go ahead, as recommended;
+   whichever of CM0.8 and #249 merges second resolves by merging `origin/main`. Branch (a)
+   for F1 noted.
