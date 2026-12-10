@@ -180,7 +180,7 @@ fn main() {
     println!("device: {device:?}");
 
     let (run, model_cfg, train_cfg, dataset_cfg, resume, git_commit) =
-        common::session::<3, BurgersConfig>(&device, new_run);
+        common::session::<FNO<3>, BurgersConfig>(&device, new_run);
 
     // Automatically finds the path for the Burgers dataset as long as the file is in
     // the datasets folder at the repository root

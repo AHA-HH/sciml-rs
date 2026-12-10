@@ -121,7 +121,7 @@ fn main() {
     println!("device: {device:?}");
 
     let (run, model_cfg, train_cfg, dataset_cfg, resume, git_commit) =
-        common::session::<5, NavierStokesConfig>(&device, new_run);
+        common::session::<FNO<5>, NavierStokesConfig>(&device, new_run);
 
     let data_path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("datasets")

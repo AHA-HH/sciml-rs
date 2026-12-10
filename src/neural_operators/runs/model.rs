@@ -19,9 +19,8 @@ use crate::neural_operators::{
         transforms::normalizers::{NormalizerRecord, UnitGaussianNormalizer},
     },
     models::{
-        fno::FNOConfig,
-        operator::Operator,
-        registry::{KindField, ModelConfig, OperatorConfig, Tagged},
+        operator::{Operator, OperatorConfig},
+        registry::{self, ModelConfig, Tagged},
     },
     training::config::TrainingConfig,
 };
@@ -73,17 +72,19 @@ impl RunDir {
     /// as `M::Config`, or `model_weights.bpk` can't be read or doesn't fit the
     /// architecture.
     pub fn load_model<M: Operator>(&self, device: &Device) -> Result<M, Box<dyn Error>> {
-        let mut model = M::init(&self.model_config_of()?, device);
+        let mut model = M::init(&self.model_config()?, device);
         model.load_from(&mut BurnpackStore::from_file(self.path.join(WEIGHTS_STEM)))?;
         Ok(model)
     }
 
-    /// The model's architecture, from `model_cfg.json`.
+    /// The model's architecture, from `model_cfg.json`, as `C` (for example
+    /// `run.model_config::<FNOConfig>()`); a file without `kind` is the FNO's (CM0.4).
     ///
     /// # Errors
-    /// If the file can't be read or parsed, or isn't an FNO's.
-    pub fn model_config(&self) -> Result<FNOConfig, Box<dyn Error>> {
-        self.model_config_of()
+    /// If the file can't be read or parsed, or is of another kind than `C`'s; the message
+    /// starts with the path.
+    pub fn model_config<C: OperatorConfig>(&self) -> Result<C, Box<dyn Error>> {
+        registry::read_model_cfg(&self.path.join(MODEL_CFG), registry::config_of)
     }
 
     /// The model's architecture, from `model_cfg.json`, of whichever registered kind it
@@ -93,21 +94,6 @@ impl RunDir {
     /// If the file can't be read or parsed, or its kind isn't registered.
     pub fn any_model_config(&self) -> Result<ModelConfig, Box<dyn Error>> {
         ModelConfig::load(&self.path.join(MODEL_CFG))
-    }
-
-    /// `model_cfg.json` as `C`, after checking that its kind is `C`'s.
-    pub(super) fn model_config_of<C: OperatorConfig>(&self) -> Result<C, Box<dyn Error>> {
-        let kind = self.load_config::<KindField>(MODEL_CFG)?.kind();
-        if kind != C::KIND {
-            let path = self.path.join(MODEL_CFG);
-            return Err(format!(
-                "{}: a model of kind `{kind}`, not `{}`",
-                path.display(),
-                C::KIND
-            )
-            .into());
-        }
-        self.load_config(MODEL_CFG)
     }
 
     /// The training config, from `train_cfg.json`.

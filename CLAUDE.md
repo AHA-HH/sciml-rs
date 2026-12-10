@@ -144,16 +144,21 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `-D warnings` rejects an undocumented public item.
 
 ## Layout
-- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNOConfig, FNO, `Activation`: ReLU, or GELU since optimisers CO1.1; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`),
+- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNOConfig, FNO, `Activation`: ReLU, or GELU since optimisers CO1.1; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
+  since library CM0.8 `spectral_layers.rs`: `SpectralLayers` (`set_layer_modes`,
+  `layer_spectral_weights`), the FNO's incremental hooks, and `FNO::with_layer_modes`),
   `models/operator.rs` (library CM0.3, D4: `Operator`, the trait every model implements for
   the training stack, with associated `Config`, `Input` and `Output` (its name is the config's
-  `OperatorConfig::KIND`; `NAME` retired in CM0.7);
+  `OperatorConfig::KIND`; `NAME` retired in CM0.7; `OperatorConfig` here since CM0.8, and
+  one defaulted hook `spectral_layers_mut`, `None` but on the FNO);
   `GridOperator<R>`, rank-R tensors in and out, which `training/`, `runs` and
   `predict_host` are generic over; since CM0.6 the generic names only: `train::<FNO<R>, …>`,
   `build_components`, `RunDir::load_model`, `checkpoint_of`, `OperatorCheckpoint<M>`),
-  `models/registry.rs` (library CM0.4: `OperatorConfig::KIND`, the `kind` written first in
-  `model_cfg.json`, absent meaning `"fno"`; `ModelConfig` and `Model<R>`, one enum variant
-  per kind, built by name; `RunDir::any_model_config`),
+  `models/registry.rs` (library CM0.4: the `kind` written first in `model_cfg.json`, absent
+  meaning `"fno"`; `ModelConfig`, one enum variant per kind; `RunDir::any_model_config`;
+  since CM0.8 `config_of`, the one kind check behind `RunDir::model_config::<C>()`, the one
+  model-config reader (the FNO-only one retired); `Model<R>` removed in CM0.8: Burn's enum
+  `Module` puts the variant in every parameter path),
   `models/predict.rs` (`predict_host`: batched inference to host f64, any rank, any
   `GridOperator`), `layers/spectral_convolution/`
   (SpectralConv, SpectralInit; since library CM1.2 `new_separable` and `with_modes`, modes
@@ -222,8 +227,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `training_loop` for `TrainingConfig::incremental` (`IncrementalConfig`) through
   `IncrementalState` (`start`, `resume`, `begin_epoch`, `prepare`, `end_epoch`; tests in
   `incremental/tests.rs`, the trainer's in `trainer/tests/incremental.rs`), the mode
-  schedule (`IncrementalModes::step`, `step_fno` retired) through `Operator`'s hooks
-  `try_with_layer_modes` and `layer_spectral_weights` (`None` but on the FNO), the
+  schedule (`IncrementalModes::step`, `step_fno` retired) through
+  `Operator::spectral_layers_mut` (CM0.8: `SpectralLayers`, `None` but on the FNO), the
   resolution on training batches with the decoder's points (`FlatDecoder::select_points`),
   the state in `checkpoint.bin`; the examples' `INCREMENTAL*` variables), `lbfgs` (optimisers CO2.1:
   `train_epoch_lbfgs`, one Burn `LBFGS::step` per epoch on the full batch, its closure Φ +

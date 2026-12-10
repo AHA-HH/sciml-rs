@@ -80,7 +80,9 @@ fixed inits). CM1.9d done
 (`fno_bit_identity` dumps the neuralop preset, a sweep of M1's options and a `NeuralopAdamW`
 epoch; test code only). CM2.1b done 2026-12-10 (`FNOConfig::factorization`, `rank`,
 `with_tfno_defaults` under kind `"fno"`: 2.0.0's 2D `TFNO`, output 2.9e-7, gradients ≤ 1.1e-6;
-`ComplexTensor` in `utils::complex`; FNO outputs unchanged bit for bit). CM0.9 done 2026-12-10
+`ComplexTensor` in `utils::complex`; FNO outputs unchanged bit for bit). CM0.8 done 2026-12-10 (one
+generic model-config reader and resume, `OperatorConfig` beside `Operator`, `Model<R>` removed,
+the FNO's spectral hooks behind `SpectralLayers`; FNO outputs unchanged bit for bit). CM0.9 done 2026-12-10
 (test code and Python only: the parity helpers as `pub mod`, no `dead_code` allow, in place
 of a test-support crate (the author's answer); one fixture writer, `tools/parity/fixtures.py`,
 every CPU generator's `--check` bit for bit; `generate_precision.py --check` pending on cuda).
@@ -589,7 +591,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   `grid_controls_*` on `deterministic_weights` and a fixed input, 50 of 50 with identical
   errors, margin 1.16e-2. Follow-ups in CM1.9b.
 
-- [ ] **CM0.8 Connect the registry to the stack.** The M0 gate's code-quality review
+- [x] **CM0.8 Connect the registry to the stack.** The M0 gate's code-quality review
   (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M0-gate.md`, local): CM0.3's
   generic stack and CM0.4's registry never meet. (F2) one public generic reader,
   `RunDir::model_config::<C>()`, the FNO-only reader retired, the kind check written once
@@ -602,7 +604,14 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   `spectral_layers_mut() -> Option<&mut dyn SpectralLayers>`. *Done when:* the CM0.3
   bit-identity check passes against `main`; old run directories load unchanged. *Needs:* M0.
   Runs before the first task that adds a second model kind (CM2.1b if TFNO gets its own kind,
-  else CM2.2), the author's placement of 2026-12-09.
+  else CM2.2), the author's placement of 2026-12-09. Done 2026-12-10: plan
+  `docs/operators/tasks/CM0.8.md`; `RunDir::model_config::<C>()` (`registry::config_of`, the
+  one kind check), `examples/train/common.rs`'s `session::<M, C>`, `OperatorConfig` in
+  `models/operator.rs`; F1 branch (a), `Model<R>` removed (Burn's derived enum `Module` enters
+  the variant, `Fno.`, into every parameter path, so no saved run would load); `SpectralLayers`
+  (`models/fno/spectral_layers.rs`) behind `Operator::spectral_layers_mut`. FNO outputs
+  unchanged bit for bit (`fno_bit_identity`'s four dumps); pre-CM0.4 runs load and predict
+  unchanged (`burgers_resolution`, `poisson_matrix` on 8 runs, against the base commit).
 - [x] **CM0.9 (optional) Parity test tooling.** The M0 gate's review: (F7) the helpers
   shared by `#[path]` includes (`tests/parity_common/` and its siblings, 32
   `#[allow(dead_code)]` over 14 test files) moved into a dev-only test-support crate; (F8)
@@ -646,7 +655,15 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     in its own commit; and F6: the factorised parity helper's `tensor`, `rel_max` and
     `to_corners` through the shared harness (`Fixture::data`, a host-array core of
     `rel_max_error`, the per-axis roll of `centred_to_corners`). Done 2026-12-10: `tasks/CM2.1b.md`.
-- [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1.
+- [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1. As the second
+  registered kind (CM0.8's follow-up): a model built by name needs a `Module` whose parameter
+  paths match the kind's own saved weights (Burn's derived enum `Module` prefixes the
+  variant, `Fno.`), by a path remap at load or a hand-written `Module`; or none, if every
+  reader stays generic over `M: Operator`. Then also whether `any_model_config` (one caller,
+  `tracking/builder`) still earns its place (CM0.8's code-quality F-C). And, as the second
+  spectral model, `SpectralLayers` moved out of `models/fno/` into `models/operator.rs` or a
+  `models/spectral.rs`, the FNO keeping its impl (CM0.8's code-quality F-A; the author,
+  2026-12-10: kept FNO-side until then).
 - [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
 - **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1, waived by the
   author 2026-12-02 (no code dependency on CM1.7 or CM1.8; D6's order of M2 and M3 is

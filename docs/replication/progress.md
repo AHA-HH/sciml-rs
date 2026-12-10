@@ -956,3 +956,25 @@ template:
 - Existing outputs: not touched.
 - Follow-ups: CP4.2b (TR-GN δ₀ 0.2 and LS-GN, running on the VM, are its first runs); CP4.5
   takes CP4.1's F2 and CP2.3's F1–F2.
+
+## 2026-12-10: CP4.6 Our oracle rule and `CgStop` in one place
+- Done: plan and record `docs/replication/tasks/CP4.6.md`. P2's gate F1: `ObjectiveEvaluations::next`
+  returns `StepOracleCalls` (objective evaluations and gradient-like calls), a const-assert
+  in `optim/gauss_newton/step.rs` pins every pass kind's backward cost, and
+  `runs/curve.rs` keeps only `ORACLE_WEIGHTS` (objective 1, gradient 2, as Python's). F3:
+  `CgStop: FromStr`; `gn_steps.csv`'s reader parses `cg_stop` like any column, its error
+  now `line N: could not parse cg_stop`. F2: `RunCurve`'s docs name the two `cg_stop`
+  vocabularies (the roadmap's sentence was added at P2's close).
+- Tests: `cg_stop_parses_its_debug_names`; the step tests check both counts, real steps and
+  hand cases (negative curvature with the adjoint check added).
+- Checks: fmt, clippy (lib, examples, all targets, datagen all targets), `cargo test`,
+  `cargo test --features datagen`, `cargo doc`: all pass. `replication_plots` on all 383
+  run directories and CP0.3's command, `main` against the branch: identical (thread ids
+  aside). `fno_bit_identity` dumps `cmp` equal. Metal not run (host-side counting only).
+- Decisions: none (D13's Q5 created the task).
+- Review: plan review PASS; code quality APPROVE with findings, fixed but two kept
+  (`OracleWeights` a struct; the real-step gradient count not independent of the rule).
+  Report `docs/code-quality/thermo-nuclear-review-2026-12-10-replication-cp4-6.md`
+  (git-ignored).
+- Existing outputs: unchanged; two error texts changed (the plan's record).
+- Follow-ups: none new; CP4.4 compares these counts with theirs.

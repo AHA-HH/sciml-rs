@@ -265,7 +265,7 @@ impl RunDir {
             return Ok(None);
         }
         let bytes = std::fs::read(&path)?;
-        decode(&bytes, &self.model_config_of()?, device)
+        decode(&bytes, &self.model_config()?, device)
             .map(Some)
             .map_err(|e| format!("{}: {e}", path.display()).into())
     }

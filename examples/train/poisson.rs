@@ -427,7 +427,7 @@ fn main() {
     let devices = train_devices();
     let device = devices[0].clone();
     let (run, model_cfg, train_cfg, dataset_cfg, resume, git_commit) =
-        common::session::<4, PoissonConfig>(&device, || new_run(&device));
+        common::session::<FNO<4>, PoissonConfig>(&device, || new_run(&device));
     let one_device = train_cfg.gauss_newton().is_some()
         || train_cfg.lbfgs().is_some()
         || train_cfg.soap().is_some()
