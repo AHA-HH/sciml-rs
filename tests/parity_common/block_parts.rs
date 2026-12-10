@@ -6,13 +6,12 @@
 
 use burn::{
     module::Param,
-    nn::{
-        GroupNorm, GroupNormConfig, InstanceNorm, InstanceNormConfig, activation::ActivationConfig,
-    },
+    nn::{GroupNorm, GroupNormConfig, InstanceNorm, InstanceNormConfig},
     prelude::*,
     store::ModuleSnapshot,
 };
 use sciml_rs::neural_operators::layers::{
+    activation::Activation,
     channel_mlp::{ChannelMlp, ChannelMlpConfig},
     norm::{AdaIn, AdaInConfig},
     skip::{Skip, SkipKind},
@@ -48,7 +47,7 @@ pub fn channel_mlp1d(p: Precision, device: &Device) -> f64 {
 pub fn channel_mlp3d(p: Precision, device: &Device) -> f64 {
     let mlp = ChannelMlpConfig::new(3, 5, 4)
         .with_n_layers(3)
-        .with_activation(ActivationConfig::Tanh)
+        .with_activation(Activation::Tanh)
         .init(device);
     run::<_, 5>("channel_mlp3d", p, mlp, FCS, device, ChannelMlp::forward)
 }

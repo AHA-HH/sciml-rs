@@ -12,8 +12,15 @@ mod resolution;
 mod spectral;
 
 use super::*;
+// The names the tests took from `mod.rs`'s imports before the config moved (CM1.9b2).
 use crate::neural_operators::data::host_float::HostFloat;
+use crate::neural_operators::layers::{
+    embedding::GridEmbeddingNd,
+    skip::SkipKind,
+    spectral_convolution::{BlockPrecision, Factorization, SpectralInit},
+};
 use burn::tensor::Distribution;
+use burn::{config::Config, tensor::activation::relu};
 use ndarray::{Array1, ArrayD, Dimension, IxDyn};
 
 /// max |a - b| relative to max(1, max |b|).
