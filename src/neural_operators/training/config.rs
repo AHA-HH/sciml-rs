@@ -402,7 +402,6 @@ mod tests {
             TrainingConfig::load_binary(burn::config::config_to_json(&cfg).as_bytes()).unwrap();
         let soap = back.soap().expect("a SOAP arm");
         assert_eq!((soap.precondition_frequency, soap.weight_decay), (50, 0.0));
-        assert!(!soap.log_first_refresh);
         assert!(back.gauss_newton().is_none() && back.lbfgs().is_none());
         assert!(TrainingConfig::new().soap().is_none());
     }

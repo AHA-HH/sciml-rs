@@ -18,8 +18,7 @@
 //! - `WEIGHT_DECAY`: Adam's, AdamW's, SOAP's and 2.0.0's AdamW's (decoupled) weight decay.
 //! - `LEARNING_RATE`: the initial learning rate of Adam, AdamW, SOAP and 2.0.0's AdamW (and of a hybrid
 //!   run's Adam epochs; Gauss–Newton and L-BFGS ignore it).
-//! - `SOAP_FREQUENCY` (steps between basis refreshes) and `SOAP_LOG_FIRST_REFRESH=1` (print
-//!   the factors' eigenvalue ratios at the first refresh): SOAP's settings.
+//! - `SOAP_FREQUENCY` (steps between basis refreshes): SOAP's setting.
 //! - `TIME_BUDGET_S`: with Gauss–Newton, L-BFGS or SOAP, stop after the first epoch that ends at
 //!   or over that many seconds of training (`TrainingConfig::time_budget_s`).
 //! - `LBFGS_HISTORY`, `LBFGS_MAX_ITER`, `LBFGS_MAX_EVAL` (closure evaluations per step,
@@ -303,9 +302,7 @@ fn soap(lit: &Literals, weight_decay: f32) -> SoapConfig {
         .expect("OPTIMIZER=soap needs the example's SOAP literals");
     let frequency = env_var("SOAP_FREQUENCY").unwrap_or(soap.precondition_frequency);
     assert!(frequency > 0, "SOAP_FREQUENCY must be positive");
-    let log = env_var::<u8>("SOAP_LOG_FIRST_REFRESH").map_or(soap.log_first_refresh, |v| v == 1);
     soap.with_precondition_frequency(frequency)
-        .with_log_first_refresh(log)
         .with_weight_decay(weight_decay)
 }
 

@@ -61,12 +61,6 @@ pub struct SoapConfig {
     /// SOAP Adam.
     #[config(default = 10000)]
     pub max_precond_dim: usize,
-    /// At each parameter's first refresh (step `precondition_frequency`; a run resumed past
-    /// it prints nothing), print every factor's extreme eigenvalues and their ratio to
-    /// stdout (optimisers CO3.3: the pilot's check of D9's f32 factors); changes no
-    /// arithmetic. A pilot diagnostic, to be removed once D6 and D9 are settled.
-    #[config(default = false)]
-    pub log_first_refresh: bool,
 }
 
 impl SoapConfig {
@@ -172,9 +166,6 @@ impl Optimizer for Soap {
             }
         }
         if state.step % c.precondition_frequency == 0 {
-            if c.log_first_refresh && state.step == c.precondition_frequency {
-                log_spectra(&state);
-            }
             refresh(&mut state);
         }
         (tensor, Some(state))
@@ -276,31 +267,17 @@ fn refresh<const D: usize>(state: &mut SoapState<D>) {
     }
 }
 
-/// Prints, for each factor of `state`, its dimension, size and the extreme eigenvalues
-/// of Lₖ (f64, from the f32 factor) with their ratio (`inf` when the smallest is not
-/// positive), and how many eigenvalues lie above f32's floor n·ε·λ_max with the ratio of
-/// λ_max to the smallest of those: an early factor is a sum of few outer products, so its
-/// rank, not f32, bounds it.
-fn log_spectra<const D: usize>(state: &SoapState<D>) {
-    let shape = state.moment_2.dims();
-    for (k, f) in state.factors.iter().enumerate() {
-        let Some(f) = f else { continue };
-        let (max, min, resolved, min_resolved) =
-            host::spectrum_summary(host::symmetric_eigen(host::read(&f.gram)).0);
-        let ratio = |lo: f64| if lo > 0.0 { max / lo } else { f64::INFINITY };
-        let n = f.gram.dims()[0];
-        println!(
-            "soap first refresh: shape {shape:?} dim {k} (size {n}): eigenvalues {max:.3e} .. {min:.3e}, ratio {:.3e}; above f32 floor {resolved}/{n}, ratio {:.3e}",
-            ratio(min),
-            ratio(min_resolved)
-        );
-    }
-}
-
-/// SOAP's host arithmetic, in f64: the first basis, the refreshes and the logged spectra.
+/// SOAP's host arithmetic, in f64: the first basis and the refreshes.
 mod host {
     use burn::{prelude::*, tensor::TensorData};
     use ndarray::{Array1, Array2, ArrayViewMut2, Axis, s};
+
+    /// Jacobi sweeps [`symmetric_eigen`] makes at most. At the limit it stops without a
+    /// panic (unlike GaLore's `JACOBI_SWEEPS`, which must match tensorly): its V is still
+    /// orthogonal, so SOAP's basis stays valid, and the next refresh's power step and QR
+    /// improve it. Jacobi converges quadratically, so SOAP's factors (at most 128 here) need
+    /// far fewer.
+    const EIGEN_SWEEPS: usize = 100;
 
     /// A matrix to the host, in f64.
     pub(super) fn read(t: &Tensor<2>) -> Array2<f64> {
@@ -350,14 +327,13 @@ mod host {
 
     /// The eigenvalues of symmetric `a`, unordered, and their eigenvectors as the columns of
     /// V (A = V diag(λ) Vᵀ), by cyclic Jacobi rotations until the off-diagonal is negligible
-    /// against the diagonal. After 100 sweeps it stops where it is: V is then still
-    /// orthogonal (a product of rotations) but may not diagonalise A fully; Jacobi converges
-    /// quadratically, so SOAP's factors (at most 128 here) need far fewer. A zero row and
-    /// column are left alone, so any rank works.
+    /// against the diagonal. After [`EIGEN_SWEEPS`] sweeps it stops where it is: V is then
+    /// still orthogonal (a product of rotations) but may not diagonalise A fully. A zero row
+    /// and column are left alone, so any rank works.
     pub(super) fn symmetric_eigen(mut a: Array2<f64>) -> (Vec<f64>, Array2<f64>) {
         let n = a.nrows();
         let mut v = Array2::<f64>::eye(n);
-        for _ in 0..100 {
+        for _ in 0..EIGEN_SWEEPS {
             let off: f64 = (0..n)
                 .flat_map(|p| (p + 1..n).map(move |q| (p, q)))
                 .map(|(p, q)| a[[p, q]] * a[[p, q]])
@@ -393,17 +369,6 @@ mod host {
             }
         }
         ((0..n).map(|i| a[[i, i]]).collect(), v)
-    }
-
-    /// Of the eigenvalues `eig` of an n × n f32 factor: the largest, the smallest, how many
-    /// exceed n · ε_f32 · max(largest, 0), and the smallest of those.
-    pub(super) fn spectrum_summary(eig: Vec<f64>) -> (f64, f64, usize, f64) {
-        let max = eig.iter().copied().fold(f64::MIN, f64::max);
-        let min = eig.iter().copied().fold(f64::MAX, f64::min);
-        let floor = eig.len() as f64 * f64::from(f32::EPSILON) * max.max(0.0);
-        let resolved: Vec<f64> = eig.into_iter().filter(|&e| e > floor).collect();
-        let min_resolved = resolved.iter().copied().fold(max, f64::min);
-        (max, min, resolved.len(), min_resolved)
     }
 
     /// Q of the Householder QR of a square matrix: orthogonal even when the matrix is
