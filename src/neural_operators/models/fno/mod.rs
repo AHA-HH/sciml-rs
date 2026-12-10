@@ -199,7 +199,7 @@ impl<const R: usize> FNO<R> {
     /// # Panics
     /// As [`FNO::forward`], and for AdaIN without an embedding.
     pub fn forward_with_embedding(&self, x: Tensor<R>, embedding: Option<Tensor<1>>) -> Tensor<R> {
-        self.forward_full(x, embedding, None)
+        self.forward_full(x, embedding, &[])
     }
 
     /// [`FNO::forward`] with the last layer's output on the spatial extents `output_shape`
@@ -211,19 +211,46 @@ impl<const R: usize> FNO<R> {
     /// [`FNOConfig::domain_padding`] (2.0.0 finds no crop for a shape it did not compute) or
     /// [`FNOConfig::padding`] (its crop keeps the extents the layers give the unpadded input).
     pub fn forward_with_output_shape(&self, x: Tensor<R>, output_shape: &[usize]) -> Tensor<R> {
+        let mut shapes = vec![None; self.conv.len()];
+        if let Some(last) = shapes.last_mut() {
+            *last = Some(output_shape);
+        }
+        self.forward_with_layer_output_shapes(x, &shapes)
+    }
+
+    /// [`FNO::forward`] with each layer's output on the spatial extents of its entry in
+    /// `shapes`, `None` keeping the layer's own (its [`FNOConfig::resolution_scaling_factor`],
+    /// else its input's): 2.0.0's `forward(x, output_shape=…)` with a list (library CM1.9b3).
+    /// `[B, spatial.., data_channels]` → `[B, last shape.., out_channels]`.
+    ///
+    /// # Panics
+    /// As [`FNO::forward_with_output_shape`], and if `shapes` has not one entry per layer.
+    pub fn forward_with_layer_output_shapes(
+        &self,
+        x: Tensor<R>,
+        shapes: &[Option<&[usize]>],
+    ) -> Tensor<R> {
+        assert_eq!(
+            shapes.len(),
+            self.conv.len(),
+            "one output shape per layer: {} for {} layers",
+            shapes.len(),
+            self.conv.len()
+        );
         assert!(
             self.domain_padding.is_empty() && self.padding == 0,
             "an output shape with domain padding or padding is not supported"
         );
-        self.forward_full(x, None, Some(output_shape))
+        self.forward_full(x, None, shapes)
     }
 
-    /// The forward of [`FNO::forward_with_embedding`] and [`FNO::forward_with_output_shape`].
+    /// The forward of [`FNO::forward_with_embedding`] and
+    /// [`FNO::forward_with_layer_output_shapes`]; `shapes` empty is no output shape.
     fn forward_full(
         &self,
         x: Tensor<R>,
         embedding: Option<Tensor<1>>,
-        output_shape: Option<&[usize]>,
+        shapes: &[Option<&[usize]>],
     ) -> Tensor<R> {
         let dims = x.dims();
         let data_channels =
@@ -257,7 +284,7 @@ impl<const R: usize> FNO<R> {
             x = Self::pad_spatial(x, pads);
         }
 
-        x = self.layers_to(x, embedding, output_shape);
+        x = self.layers_to(x, embedding, shapes);
 
         if padded {
             x = x.slice(self.crop_ranges(dims, pads));
@@ -283,23 +310,23 @@ impl<const R: usize> FNO<R> {
     /// If the norm is AdaIN and `embedding` is `None`; as [`SpectralConv::forward`] if the
     /// modes do not fit the grid.
     pub fn fourier_layers(&self, x: Tensor<R>, embedding: Option<Tensor<1>>) -> Tensor<R> {
-        self.layers_to(x, embedding, None)
+        self.layers_to(x, embedding, &[])
     }
 
-    /// [`FNO::fourier_layers`], each layer's output on its scaled extents
-    /// ([`FNOConfig::resolution_scaling_factor`]), the last one's on `output_shape` if given.
+    /// [`FNO::fourier_layers`], layer `i`'s output on `shapes[i]` if given (`shapes` empty or
+    /// shorter: none), else on its scaled extents ([`FNOConfig::resolution_scaling_factor`]).
     fn layers_to(
         &self,
         mut x: Tensor<R>,
         embedding: Option<Tensor<1>>,
-        output_shape: Option<&[usize]>,
+        shapes: &[Option<&[usize]>],
     ) -> Tensor<R> {
         let embedding = embedding.as_ref();
-        let n = self.conv.len();
-        for idx in 0..n {
+        for idx in 0..self.conv.len() {
             let dims = x.dims();
-            let out: Vec<usize> = match (output_shape, self.scaling.get(idx)) {
-                (Some(shape), _) if idx + 1 == n => shape.to_vec(),
+            let out: Vec<usize> = match (shapes.get(idx).copied().flatten(), self.scaling.get(idx))
+            {
+                (Some(shape), _) => shape.to_vec(),
                 (_, Some(factors)) => dims[2..]
                     .iter()
                     .zip(factors)

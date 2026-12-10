@@ -10,12 +10,14 @@ use burn::{
     Tensor,
     config::Config,
     module::Module,
-    nn::conv::{Conv1d, Conv1dConfig},
+    nn::{
+        DropoutConfig,
+        conv::{Conv1d, Conv1dConfig},
+    },
     tensor::Device,
 };
 
-/// Hyperparameters of a [`ChannelMlp`]. 2.0.0's `ChannelMLP` without its dropout (default
-/// 0, and a no-op in evaluation).
+/// Hyperparameters of a [`ChannelMlp`], 2.0.0's `ChannelMLP`.
 #[derive(Config, Debug)]
 pub struct ChannelMlpConfig {
     /// Channels in.
@@ -31,11 +33,16 @@ pub struct ChannelMlpConfig {
     /// erf form, is [`Activation::Gelu`].
     #[config(default = "Activation::Gelu")]
     pub activation: Activation,
+    /// Dropout probability after every layer, the last included (2.0.0's `dropout`, default
+    /// 0; library CM1.9b3): Burn's [`Dropout`](burn::nn::Dropout), on only on an autodiff device (training).
+    #[config(default = 0.0)]
+    pub dropout: f64,
 }
 
 /// 2.0.0's `ChannelMLP` on channels-first `[B, C, s_1..s_D]` tensors of any rank: `n_layers`
 /// pointwise convolutions with bias, `in → hidden → … → hidden → out`, the activation after
-/// every layer but the last. Built by [`ChannelMlpConfig::init`].
+/// every layer but the last, and the dropout after every layer. Built by
+/// [`ChannelMlpConfig::init`].
 #[derive(Module, Debug)]
 pub struct ChannelMlp {
     /// The layers, as 2.0.0's `fcs`: `Conv1d` of kernel size 1, weight `[out, in, 1]`.
@@ -43,15 +50,20 @@ pub struct ChannelMlp {
     /// Not a parameter.
     #[module(skip)]
     activation: Activation,
+    /// The dropout probability; not a `Dropout` field, whose training flag is a `Param` and
+    /// would add a record entry to every saved MLP.
+    #[module(skip)]
+    dropout: f64,
 }
 
 impl ChannelMlpConfig {
     /// Builds a [`ChannelMlp`] on `device`, with Burn's default `Conv1d` initialisation.
     ///
     /// # Panics
-    /// If `n_layers` is 0.
+    /// If `n_layers` is 0, or `dropout` is not in [0, 1) ([`DropoutConfig::init`]).
     pub fn init(&self, device: &Device) -> ChannelMlp {
         assert!(self.n_layers > 0, "a channel MLP needs at least one layer");
+        DropoutConfig::new(self.dropout).init();
         let width = |i: usize| match i {
             0 => self.in_channels,
             i if i == self.n_layers => self.out_channels,
@@ -62,6 +74,7 @@ impl ChannelMlpConfig {
                 .map(|i| Conv1dConfig::new(width(i), width(i + 1), 1).init(device))
                 .collect(),
             activation: self.activation.clone(),
+            dropout: self.dropout,
         }
     }
 }
@@ -73,10 +86,12 @@ impl ChannelMlp {
     /// If the input's channel axis (1) is not `in_channels` wide.
     pub fn forward<const R: usize>(&self, mut x: Tensor<R>) -> Tensor<R> {
         let (last, hidden) = self.fcs.split_last().expect("at least one layer");
+        // The identity at 0 or off autodiff, so the default MLP's computation is unchanged.
+        let dropout = DropoutConfig::new(self.dropout).init();
         for fc in hidden {
-            x = self.activation.apply(conv1x1(fc, x));
+            x = dropout.forward(self.activation.apply(conv1x1(fc, x)));
         }
-        conv1x1(last, x)
+        dropout.forward(conv1x1(last, x))
     }
 }
 
@@ -127,6 +142,28 @@ mod tests {
             .with_n_layers(1)
             .init(&Device::default());
         assert_eq!(mlp.fcs[0].weight.dims(), [2, 3, 1]);
+    }
+
+    /// Dropout 0 in training (the autodiff device) is no dropout, bit for bit.
+    #[test]
+    fn dropout_zero_is_the_identity_in_training() {
+        let device = Device::default().autodiff();
+        let mlp = ChannelMlpConfig::new(3, 2, 4).init(&device);
+        let x = Tensor::<3>::random([2, 3, 16], burn::tensor::Distribution::Default, &device);
+        let with_zero = ChannelMlp {
+            dropout: 0.0,
+            ..mlp.clone()
+        };
+        let bits = |y: Tensor<3>| y.into_data().try_to_vec::<f32>().unwrap();
+        assert_eq!(bits(with_zero.forward(x.clone())), bits(mlp.forward(x)));
+    }
+
+    #[test]
+    #[should_panic(expected = "Dropout probability")]
+    fn dropout_of_one_panics() {
+        ChannelMlpConfig::new(3, 2, 7)
+            .with_dropout(1.0)
+            .init(&Device::default());
     }
 
     #[test]

@@ -20,7 +20,7 @@ pub mod parity_common;
 #[cfg(feature = "flex")]
 use flex_f64::flex_f64;
 #[cfg(feature = "flex")]
-use fno::{TFNO2D, check_with_gradients};
+use fno::{TFNO2D, TFNO2D_MAX_MODES, check_with_gradients};
 #[cfg(feature = "flex")]
 use parity_common::Precision::F64;
 
@@ -29,4 +29,11 @@ use parity_common::Precision::F64;
 #[ignore = "f32-accurate (2.0.0's cfloat spectrum, Flex's f32 twiddles): output 4.343e-9 on the M2 Pro"]
 fn tfno2d_f64_matches_2_0_0() {
     check_with_gradients::<4>(&TFNO2D, F64, &flex_f64());
+}
+
+#[cfg(feature = "flex")]
+#[test]
+#[ignore = "f32-accurate, as `tfno2d_f64`: output 1.095e-9 on the M2 Pro (library CM1.9b3)"]
+fn tfno2d_max_modes_f64_matches_2_0_0() {
+    check_with_gradients::<4>(&TFNO2D_MAX_MODES, F64, &flex_f64());
 }
