@@ -517,6 +517,9 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   Also H5's evidence on Navier–Stokes (CP2.3's follow-up): `curvature.py`'s solver mode on
   their driver through PETScML's `Mat` (the PyTorch path unverified until then), at
   iterations 0–8 of TR-GN and LS-GN.
+  Fig. 3 re-read 2026-12-10 (`tasks/CP4.2b.md`): the proposal's §2.1 Navier–Stokes column
+  is corrected in its next draft (the author: the plateau at 0.56–0.568, just below the
+  initial metric, not at 1.0; 4, 7 and 15 epochs at the top for LS-GN, TR-GN and L-BFGS).
   *Needs:* CP4.2a. *Machines:* the VM. *Sign-off:* D3's verdict where a solver misses.
 - [x] **CP4.3 Navier–Stokes in Rust: data and model.** Done 2026-12-08:
   `docs/replication/tasks/CP4.3.md`. A loader for the Navier–Stokes

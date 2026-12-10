@@ -972,8 +972,9 @@ template:
   top agrees" was wrong).
 - Tests: none (docs).
 - Checks: link check; the script quoted in the plan rerun and its output compared.
-- Decisions: questions for sign-off: the proposal's §2.1 Navier–Stokes column (the plateau at
-  0.56–0.568, not at 1.0); an erratum line in `gates/P2.md`.
+- Decisions: signed off 2026-12-10 (the author, through the orchestrator): the proposal's
+  §2.1 Navier–Stokes column corrected in its next draft (the plateau at 0.56–0.568, not at
+  1.0); a dated erratum in `gates/P2.md` (done). TR-GN δ₀ 0.2 runs all 25 steps, past 24 h.
 - Review: pending (with the runs).
 - Existing outputs: not touched.
 - Follow-ups: the runs to the caps (pending on the VM), P2's ablations, H5's curvature.

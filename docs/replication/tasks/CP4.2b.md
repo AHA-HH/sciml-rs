@@ -143,7 +143,7 @@ By the orchestrator (no ssh from here), copied to the Mac's
 
 | Run | Command (`vm_navier_stokes_probe.sh` settings) | State, 2026-12-10 |
 |---|---|---|
-| TR-GN δ₀ 0.2 | `SOLVERS=tr-gn CHUNK=20 STEPS=25`, GPU 1 | running; a copy to step 17 (0.1677) on the Mac |
+| TR-GN δ₀ 0.2 | `SOLVERS=tr-gn CHUNK=20 STEPS=25`, GPU 1 | running all 25 steps, past 24 h (the author, 2026-12-10); GPU 1 free about 03:30; a copy to step 17 (0.1677) on the Mac |
 | LS-GN | `SOLVERS=ls-gn CHUNK=20 STEPS=20`, GPU 0 | running; a copy at step 5 (0.5334) on the Mac |
 | REF to 500 epochs | `SOLVERS=ref EPOCHS=500` | to start (about 6.1 h) |
 | L-BFGS to 24 h | `SOLVERS=l-bfgs STEPS=2900` | to start (about 2,900 steps at 30 s) |
@@ -160,12 +160,11 @@ By the orchestrator (no ssh from here), copied to the Mac's
 All of the table above.
 
 ## Open questions
-1. **The proposal's §2.1 on Navier–Stokes** (a correction for sign-off). It reads Fig. 3 as
-   "test metric at epoch 1 about 1" and the plateau "flat at about 1.0 from the start: LS-GN
-   about 5 epochs, TR-GN about 15–20, L-BFGS about 30". The vectors give a start at 0.568 and
-   the top at 0.56–0.568 for 4, 7 and 15 epochs, below 0.5 at 6, 14 and 30: the Navier–Stokes
-   stall is not at the zero predictor's level 1 but just below the initial metric.
-   Recommendation: correct §2.1's Navier–Stokes column to these numbers in the next draft.
-2. **P2's gate report** (`gates/P2.md`, lines 160–161: "Fig. 3 … shows TR-GN and L-BFGS 5–6
-   epochs flat at the top, and REF and LS-GN not"). Recommendation: a dated erratum line under
-   it (TR-GN 7, L-BFGS 15, LS-GN 4, REF 0), the signed record otherwise unchanged.
+None. Answered 2026-12-10 by the author, through the orchestrator:
+1. **The proposal's §2.1 on Navier–Stokes**: yes, corrected in the proposal's next draft. It
+   reads Fig. 3 as "test metric at epoch 1 about 1" and the plateau "flat at about 1.0 from
+   the start: LS-GN about 5 epochs, TR-GN about 15–20, L-BFGS about 30". The vectors give a
+   start at 0.568 and the top at 0.56–0.568 for 4, 7 and 15 epochs, below 0.5 at 6, 14 and
+   30: the Navier–Stokes stall is just below the initial metric, not at the zero predictor's
+   level 1. Recorded on the roadmap's CP4.2b line for the next draft.
+2. **P2's gate report**: yes, a dated erratum under lines 160–161 (done on this branch).
