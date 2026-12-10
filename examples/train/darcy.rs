@@ -19,24 +19,19 @@
 
 mod common;
 
-use burn::{module::Module, tensor::Device};
-use common::{CHECKPOINT_EVERY, GnLiterals, Literals, Measured};
+use burn::tensor::Device;
+use common::{Arm, Data, GnLiterals, Literals};
 use sciml_rs::neural_operators::data::catalogue::DarcyFiles;
 use sciml_rs::neural_operators::{
-    data::dataset::OperatorDataset,
     data::loaders::{
         base_dataset::DatasetConfig,
         darcy::{DarcyConfig, load_darcy_uniform},
     },
     models::fno::{FNO, FNOConfig},
     runs::RunDir,
-    training::{
-        config::TrainingConfig,
-        trainer::{build_components, train_components},
-    },
+    training::config::TrainingConfig,
 };
 use std::path::Path;
-use std::time::Instant;
 
 /// A new run from the literals below and the environment: creates its directory and saves
 /// its configs there before training, so `--resume` can read them.
@@ -67,16 +62,16 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, DarcyConfig) {
     // fourier_2d.py does. The padded 94 x 94 grid is not a power of two
     .with_padding(Some(9));
 
-    let default_seed = TrainingConfig::new().seed;
-    let seed = common::env_var("SEED").unwrap_or(default_seed);
+    let seed = common::env_var("SEED").unwrap_or(TrainingConfig::new().seed);
     let lit = Literals {
         epochs: 500,
         batch_size: 20,
         learning_rate: 1e-3,
         weight_decay: 1e-4,
         min_lr: 1e-5,
+        plain_arms: &[Arm::Adam, Arm::AdamW],
         // O1's Gauss-Newton arm (D12), as train_burgers
-        gn: GnLiterals {
+        gn: Some(GnLiterals {
             // the full batch
             batch_size: data_cfg.n_train,
             cg_max_iters: 100,
@@ -85,37 +80,17 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, DarcyConfig) {
             hutchinson: true,
             hutchinson_probes: 10,
             adjoint_check_every: 10,
-        },
+        }),
         hybrid_adam_epochs: None,
         lbfgs: None,
         soap: None,
     };
-    let train_cfg = common::training_config(&["adam", "adamw", "gauss-newton"], seed, &lit);
+    let train_cfg = common::training_config(seed, &lit);
     let (train_cfg, model_cfg) = common::incremental(train_cfg, model_cfg);
 
     // Writes configs, metrics, checkpoints, normalizers and weights to
-    // runs/<name>_<timestamp>/. Created before training: train_components appends each
-    // epoch's row of metrics.csv to it
-    let seed_tag = if seed == default_seed {
-        String::new()
-    } else {
-        format!("_seed{seed}")
-    };
-    let gn_tag = if train_cfg.gauss_newton().is_some() {
-        "_gn"
-    } else {
-        ""
-    };
-    let run = RunDir::create(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("runs"),
-        &format!(
-            "darcy_fno{seed_tag}{gn_tag}{}",
-            common::option_tags(&train_cfg)
-        ),
-    )
-    .unwrap_or_else(|e| panic!("could not create the run directory: {e}"));
-    run.save_configs(&model_cfg, &train_cfg, &dataset_cfg)
-        .expect("could not save configs");
+    // runs/<name>_<timestamp>/
+    let run = common::create_run("darcy_fno", "", &model_cfg, &train_cfg, &dataset_cfg);
     (run, model_cfg, train_cfg, dataset_cfg)
 }
 
@@ -123,8 +98,7 @@ fn main() {
     let device = Device::default().autodiff();
     println!("device: {device:?}");
 
-    let (run, model_cfg, train_cfg, dataset_cfg, resume, git_commit) =
-        common::session::<FNO<4>, DarcyConfig>(&device, new_run);
+    let session = common::session::<FNO<4>, DarcyConfig>(&device, new_run);
 
     let datasets = Path::new(env!("CARGO_MANIFEST_DIR")).join("datasets");
     let train_path = datasets.join(DarcyFiles::TRAIN);
@@ -137,69 +111,21 @@ fn main() {
         );
     }
 
-    let load_start = Instant::now();
-    let (train_data, test_data, normalizers) =
-        load_darcy_uniform::<f32>(&train_path, &test_path, &dataset_cfg)
-            .unwrap_or_else(|e| panic!("could not load Darcy data: {e}"));
-    let load_time_s = load_start.elapsed().as_secs_f64();
-    // what device_loader uploads: inputs and targets as stored
-    let bytes =
-        |d: &OperatorDataset<f32>| (d.inputs().len() + d.targets().len()) * size_of::<f32>();
-    let (train_bytes, test_bytes) = (bytes(&train_data), bytes(&test_data));
-    let n_train = train_data.len();
+    let data = Data::load(|| {
+        let (train, test, normalizers) =
+            load_darcy_uniform::<f32>(&train_path, &test_path, &session.data_cfg)
+                .unwrap_or_else(|e| panic!("could not load Darcy data: {e}"));
+        (train, test, Some(normalizers))
+    });
     println!(
         "darcy: {} train / {} test at s={}",
-        train_data.inputs().shape()[0],
-        test_data.inputs().shape()[0],
-        train_data.inputs().shape()[1]
+        data.train.inputs().shape()[0],
+        data.test.inputs().shape()[0],
+        data.train.inputs().shape()[1]
     );
 
     // y_normalizer is fitted on y_train during loading. The trainer uses it
     // to decode both prediction and target during training, but only the
     // prediction during evaluation - y_test was never encoded
-    // After a resume the recorded time adds the earlier sessions' up to the checkpoint
-    let (prior_time_s, resumes) = resume
-        .as_ref()
-        .map_or((0.0, 0), |ck| (ck.state.training_time_s, ck.state.resumes));
-    let train_start = Instant::now();
-    let components =
-        build_components::<FNO<4>, 4, 3, _>(&model_cfg, &train_cfg, train_data, test_data, &device);
-    let (model, _) = train_components(
-        components,
-        Some(&normalizers.y),
-        &train_cfg,
-        &device,
-        &run,
-        Some(CHECKPOINT_EVERY),
-        resume,
-        None,
-    );
-    let training_time_s = prior_time_s + train_start.elapsed().as_secs_f64();
-
-    let costs = common::run_costs(
-        &run,
-        &train_cfg,
-        n_train,
-        Measured {
-            load_time_s,
-            training_time_s,
-            host_to_device_bytes_train: train_bytes,
-            host_to_device_bytes_test: test_bytes,
-            device: format!("{device:?}"),
-            num_params: model.num_params(),
-            resumes,
-            git_commit,
-        },
-    );
-
-    // every epoch's metrics, the earlier sessions' included
-    let metrics = run.metrics().expect("could not read metrics.csv");
-    run.save_plot(&metrics);
-    run.save_normalizers(&normalizers)
-        .expect("could not save normalizers");
-    run.save_weights(&model)
-        .unwrap_or_else(|e| panic!("could not save model weights: {e}"));
-    run.save_costs(&costs).expect("could not save costs.json");
-
-    println!("run written to {}", run.path().display());
+    common::train_and_save::<FNO<4>, 4, 3, _>(session, data, &device, &[], None);
 }
