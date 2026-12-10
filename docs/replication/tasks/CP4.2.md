@@ -1,7 +1,7 @@
 # CP4.2 Navier–Stokes in their code
 
 Started 2026-12-10 on `replication/cp4-2`. Roadmap: "CP4.2 Navier–Stokes in their code" (P4).
-Proposal: §10; §2.1 (the Navier–Stokes column), §4 (H1–H7), §6 (P4), §12 (D3, D5).
+Proposal: §10; §2.1 (the Navier–Stokes column), §5 (H1–H7), §7 (P4), §12 (D3, D5).
 
 ## Goal
 Run PETScML's four solvers on Li et al.'s ν = 1e-3 Navier–Stokes case at the published
@@ -12,7 +12,7 @@ legend, a visible initial plateau) and D5's plateau statistic.
 Roadmap: "The four solvers at the published setting, to the end of their curves in Fig. 3
 (REF about 500 epochs, TR-GN about 150, LS-GN about 200, L-BFGS about 5 × 10³) or 24 h, and
 P2's ablations that mattered. *Done when:* `docs/replication/results/CP4.2.md` with D3's
-verdicts and the plateau statistic." With CP4.1's notes on the same line: TR-GN and LS-GN at
+verdicts and the plateau statistic." With CP4.1's notes on the same line (paraphrased): TR-GN and LS-GN at
 `--chunk 20`; the caps stated against what D3 needs; whether TR-GN's oracle call stays near
 80 s alone; first (CP4.1's F2, CP2.3's F1–F2) the PETScML harness moved into a module without
 JAX imports; also H5's evidence on Navier–Stokes (`curvature.py` through PETScML's `Mat`, at
@@ -47,15 +47,15 @@ This pass is CP4.2a.
 
 ## Read first
 CP4.1's plan (`docs/replication/tasks/CP4.1.md`: Fig. 3's table, the probe, the projection);
-proposal §4's H1 and H4; the run directories (below).
+proposal §5's H1 and H4; the run directories (below).
 
 ## Changes
 Docs only: this plan, `docs/replication/results/CP4.2a.md`, the roadmap (the split, once
 signed off; the status line), progress. No change to `tools/` or the crate.
 
 ## Tests that prove it
-None new (no code). Every number in the results is computed from the run files by a script
-quoted in the results, and checked by an independent agent against those files.
+None new (no code). Every number in the results is computed from the run files (the script
+and its output quoted in the results' last section; the trust-region table from `petsc_info`), and checked by an independent agent against those files.
 
 ## Checks
 `/verify`: Markdown only, so the link check. The numbers check above.
@@ -86,10 +86,11 @@ rows, and LS-GN's comparison with Fig. 3 (below 0.5 at 6).
 1. **The split** (above). Recommendation: CP4.2a, b, c as proposed. Alternative: keep one
    CP4.2, this PR a draft until the refactor and the capped runs are done (weeks).
 2. **The caps for CP4.2c** (results/CP4.2a.md, "Cost"). A TR-GN step took 3.0 h at step 14
-   (34 CG iterations, about 300 s each) and CG is still growing, so 24 h ends TR-GN near
-   step 18–20 and LS-GN likewise, far from Fig. 3's best values (TR-GN 146 epochs).
+   (34 CG iterations; 612 s + 282 s an iteration) and CG is still growing, so 24 h ends TR-GN
+   near step 16–17 and LS-GN likely so (its run pending), far from Fig. 3's best values (TR-GN 146 epochs).
    Recommendation: keep D5's 24 h for each second-order run; D3's accuracy verdict for TR-GN
    and LS-GN reads "not reached within the cap" with the metric reached, and the plateau
-   (the objective's question) is judged in full, as it ends within 6 steps. Alternatives: one
+   (the objective's question) is judged in full, as it ends within 6 steps for TR-GN (the
+   orchestrator's δ₀ 0.2 figure) and L-BFGS's is 16 steps (LS-GN's pending). Alternatives: one
    long TR-GN run (150 steps at ≥ 3 h a step: ≥ 19 days of one GPU); a CG cap
    (`-ksp_max_it`), which departs from `pasc.py`'s settings and so from the published one.
