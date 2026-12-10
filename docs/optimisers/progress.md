@@ -800,8 +800,10 @@ template:
 - Adam, Gauss–Newton, L-BFGS and SOAP: unchanged bit for bit: no `src/` or `tests/` change;
   42 cells against `32cc477` (30 with the three configs byte for byte and run names equal,
   12 refusals equal); Burgers `EPOCHS=1` and its resume: `costs.json` equal but times and
-  commit, `metrics.csv`'s values equal. The one intended difference: `train_poisson`'s
-  two-device refusal (cuda only, not run).
+  commit, `metrics.csv`'s values equal; L-BFGS, Gauss–Newton and SOAP `train_poisson` at
+  N = 50, `EPOCHS=1`, small caps (the plan): configs, `costs.json` and the step files equal
+  but times. The one intended difference: `train_poisson`'s two-device refusal (cuda only,
+  not run).
 - Follow-ups: CO1.10 (`passes` through CO2.5's `StepFilePasses::with_metrics_forwards`, the
   retired `runs::GnPasses` and `gn::training_passes` deleted; `hybrid_adam_epochs` into the
   Gauss–Newton literals), after CO2.5.

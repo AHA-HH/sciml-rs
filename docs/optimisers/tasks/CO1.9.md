@@ -53,6 +53,19 @@ values equal; a resume (weights deleted first: both checkouts refuse to resume a
 run whose weights exist, `main`'s behaviour) gives `costs.json` equal, `resumes` 1. The
 two-device refusal cannot run on the Mac (`TRAIN_DEVICES` needs cuda): compiled only.
 
+The second-order arms (option A, the author, 2026-12-10, after full-N L-BFGS runs on both
+checkouts at once took about 14 GB): one `train_poisson` at a time, release, flex, base
+then branch per arm, `EPOCHS=1 target/release/examples/train_poisson 0 65 64 42 50 0`
+(N = 50, subset seed 0) with `OPTIMIZER=lbfgs LBFGS_MAX_ITER=4`, `OPTIMIZER=gauss-newton
+GN_CG_MAX_ITERS=5` and `OPTIMIZER=soap`, the run scripts' variables cleared
+(`train_vars.sh`). Each run 5–19 s, peak 0.44–0.95 GB. The three configs, `normalizers`,
+`plots.png` byte for byte equal; `costs.json` equal but times and commit; `metrics.csv`,
+`initial.json`, `lbfgs_steps.csv`, `gn_steps.csv` equal but their time columns.
+`model_weights.bpk` differs only in its header (about 240 of its first 2,408 bytes) and the
+checkpoints differ: `main` against itself (SOAP, run twice) shows the same header difference and its
+checkpoints differ from each other too, so not this change; Burn's random `ParamId`s are the likely
+cause (not checked). The run directories were deleted afterwards.
+
 ## Checks
 `/verify` (fmt, clippy lib/examples/all targets/`mlflow`/`datagen`, `cargo test`, `cargo
 doc`). Metal: not backend-sensitive.
