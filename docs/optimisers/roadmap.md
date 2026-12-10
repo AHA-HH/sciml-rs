@@ -70,7 +70,10 @@ warm-start rule the library's, `RunDir::start_secs`, `EPOCHS` read in `training_
 and the commit in `session`; configs byte for byte as `main`'s. Next in the examples, CO1.7
 once CO0.6 is merged. CO3.4 done 2026-12-10: a `soap_epoch` bit-identity case,
 `log_first_refresh` removed, stale text, the spike's fingerprint deleted, SOAP's Jacobi
-limit named; every dump equal to `main`'s.
+limit named; every dump equal to `main`'s. CO1.7 done 2026-12-10: the examples' run lifecycle and the
+optimiser (`Arm`) once in `common`, new AdamW runs named `_adamw`, the run scripts' variables
+from the sources; its item 4 moved to CO2.5 (Q1 (a)); CO1.9 (the second pass) added. Next in
+the examples, CO1.9; in `training/`, CO2.5 and CO1.8 after CM1.9b.
 
 ## How to read this file
 
@@ -263,7 +266,7 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   beside it. Optional: nothing waits for it.
   Done 2026-12-04: `docs/optimisers/tasks/CO1.6.md`; the tests in `trainer/tests/` (`mod.rs`
   and nine modules beside `incremental`), the same 36.
-- [ ] **CO1.7 The examples' run lifecycle.** From the O1 gate's code-quality review (Q5 (a)
+- [x] **CO1.7 The examples' run lifecycle.** (2026-12-10, `docs/optimisers/tasks/CO1.7.md`) From the O1 gate's code-quality review (Q5 (a)
   and (b), the author, 2026-12-09; report
   `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O1-gate.md`, git-ignored).
   (1) B1: the run lifecycle the five training examples copy (seed tag, `RunDir::create`,
@@ -281,7 +284,10 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   six items; constraint 1 shown (configs byte for byte with no variable set,
   `tests/fno_bit_identity.rs`'s dumps equal); run names unchanged but for the new tag.
   *Needs:* CO0.6; no open PR of laplace3d or replication on `examples/train/poisson3d.rs` or
-  `examples/train/navier_stokes.rs`. *Machines:* the Mac.
+  `examples/train/navier_stokes.rs`. *Machines:* the Mac. Done 2026-12-10: configs byte for
+  byte and run names equal to `main`'s in 30 cells (every example, every `OPTIMIZER` it
+  takes; new AdamW names gain `_adamw`); `fno_bit_identity`'s 8 dumps `cmp`-equal;
+  `costs.json` and a resume equal on short Burgers and Poisson runs.
 - [ ] **CO1.8 The training config tidy.** From the same review (Q5 (c)). (1) F2:
   `TrainLoss::objective`, retiring `TrainingConfig::squared_loss()`'s `bool` into
   `BatchObjective`. (2) F3: the squared-loss path's per-sample relative L² computed once,
@@ -292,6 +298,17 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   step schedule stays (the PETScML preset, Q5 (d)). Outside O1's gate. *Done when:* the
   four items; constraint 1 shown. *Needs:* no other `training/` task open beside it.
   *Machines:* the Mac.
+
+- [ ] **CO1.9 The examples' common, second pass.** From CO1.7's code-quality review
+  (`docs/code-quality/thermo-nuclear-review-2026-12-10-optimisers-co1-7.md`, git-ignored).
+  (1) F1: `new_run`, `create_run` and `reopen` hand the configs over as a struct, not 4- and
+  5-tuples repacked into `Session`. (2) F2: `Measured` retired: `run_costs` split into the
+  passes and the initial evaluation's time, `RunCosts` built once in `train_and_save`.
+  (3) F5: `common.rs` (about 900 lines) split into `common/{mod,config,run}.rs`, after (1)
+  and (2). (4) F3, the author's call: `train_poisson`'s one-device assert (before the data
+  loads) kept and derived from `Arm`, or deleted for the trainer's own, which also covers
+  mixed precision and the squared loss. *Done when:* the four items; constraint 1 shown as
+  CO1.7 did. *Needs:* CO1.7. *Machines:* the Mac.
 
 ## O2: L-BFGS
 

@@ -732,3 +732,40 @@ template:
   dumps `cmp`-equal to `main`'s (`e3f89aa`, with this branch's test file), 8 of 8,
   `soap_epoch` included; checked again by the plan review.
 - Follow-ups: none new.
+
+## 2026-12-10: CO1.7 The examples' run lifecycle
+- Done: the O1 gate review's B1, B2, F1, F9 and CO0.6's F-1, in `examples/train/` and
+  `docs/optimisers/` only. (1) `common::create_run` (name, directory, configs), `Data` and
+  `Data::load`, `train_and_save` (the timed replicas, `build_components` and
+  `train_components`, the upload bytes, `costs.json`, the save tail); the five examples keep
+  their data, model literals and name stems. (2) `common::Arm`, the optimiser, parsed once
+  from `OPTIMIZER` and recovered from a saved config (`Arm::of`), behind `training_config`,
+  `run_costs`, `reopen` and the run-name tag (`_adamw` new; `_gn`, `_hybrid`, `_lbfgs`,
+  `_soap`, `_nadamw` as before). (3) `Literals::gn` an `Option` (`poisson3d`'s placeholders
+  gone), `Literals::plain_arms`, the allowed arms derived from both. (5)
+  `docs/optimisers/train_vars.sh`: `co0_1_runs.sh` and `co1_3_runs.sh` unset every
+  upper-case literal of `examples/train/` and `src/` (the old lists missed
+  `MIXED_PRECISION`, `LOSS_SCALE`, `INCREMENTAL*`, `FNO_PRESET`, `PROBLEM`). (6) `Session`
+  a struct. Item 4 (F8, `training/` tests) moved to CO2.5 (Q1). Plan
+  `docs/optimisers/tasks/CO1.7.md`.
+- Tests: none new (examples carry none); the comparisons below.
+- Checks: fmt, clippy (lib, examples, all targets, `mlflow` all targets, `datagen` all
+  targets), `cargo doc`, `cargo test` (819 passed), `cargo test --features datagen` (928
+  passed, the plan review), `bash -n` on both scripts: all pass (this Mac, flex). Metal not
+  run (no tensor code changed).
+- Decisions: Q1 signed off 2026-12-10: (a), item 4 to CO2.5.
+- Review: plan review PASS with advisories (the stdout order before MLflow's `finish`;
+  `reopen` truncating only its arm's step file; `plain_arms` silently ignoring others, now
+  asserted; this entry). Code quality APPROVE with findings, no blockers: F4 (the assert)
+  and F6 (`train_vars.sh` never clears `PATH`, `HOME`, `LD_*`, `CUDA_*` …) fixed; F1, F2,
+  F3, F5 are CO1.9; F7 (the copies `mod common;` forces) and F8 (`Data`'s sidecar times by
+  struct update; a method would be dead code in three examples) left as they are.
+- Adam, Gauss–Newton, L-BFGS and SOAP: unchanged bit for bit: no `src/` or `tests/` change;
+  `fno_bit_identity` (release) dumps `cmp`-equal to `main`'s (`fee93a8`), 8 of 8; the three
+  configs of every training example byte for byte equal to `main`'s in 30 cells (no
+  variable, every `OPTIMIZER` each takes, seeds, presets, subsets, mixed precision,
+  incremental; refusals identical, 7 cells), run names equal but for `_adamw` on AdamW;
+  `EPOCHS=1` Burgers and Poisson n = 65 runs: `metrics.csv` equal but `epoch_time_s`,
+  normalisers equal, `costs.json` equal but times and commit; a Burgers resume equal.
+- Follow-ups: CO1.9 (F1, F2, F3, F5); CO2.5 item 8 (F8 of the O1 gate); `co1_4_runs.sh`
+  (#195's branch) keeps its own `env -u` list until it sources `train_vars.sh`.
