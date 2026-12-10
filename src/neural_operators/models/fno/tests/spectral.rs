@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::neural_operators::{
-    layers::spectral_convolution::tucker_ranks, models::registry::ModelConfig,
+    layers::spectral_convolution::tucker_ranks,
+    models::registry::{ModelConfig, Tagged},
 };
 
 /// 2 layers, width 4, 2D modes (3, 2).
@@ -167,11 +168,15 @@ fn an_unset_rank_is_one() {
     assert_eq!(unset, one);
 }
 
-/// A saved TFNO config loads back factorised through the registry, as kind `"fno"`.
+/// A TFNO config is saved as kind `"fno"` (as `RunDir::save_configs` writes it) and loads back
+/// factorised through the registry.
 #[test]
 fn a_tfno_config_round_trips_as_an_fno() {
-    let saved = config().with_tfno_defaults().to_string();
-    let ModelConfig::Fno(loaded) = ModelConfig::from_json(&saved).expect("loads");
+    let saved = burn::config::config_to_json(&Tagged::new(&config().with_tfno_defaults()));
+    assert!(saved.starts_with("{\n  \"kind\": \"fno\",\n"), "{saved}");
+    let loaded = ModelConfig::from_json(&saved).expect("loads");
+    assert_eq!(loaded.kind(), "fno");
+    let ModelConfig::Fno(loaded) = loaded;
     assert_eq!(
         (loaded.factorization, loaded.rank),
         (Some(Factorization::Tucker), Some(0.1))

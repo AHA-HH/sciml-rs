@@ -315,7 +315,7 @@ impl FNOConfig {
     /// positive factors or scales (a factor other than 1) with [`FNOConfig::domain_padding`]
     /// in an FNO of more than one layer, if [`FNOConfig::rank`] is set without
     /// [`FNOConfig::factorization`], or if the factorisation is set with
-    /// [`FNOConfig::separable`] (not supported) or the rank gives a CP rank of 0
+    /// [`FNOConfig::separable`] (not supported), or the rank is not positive or gives a CP rank of 0
     /// ([`SpectralConv::new_factorized`]).
     /// Modes that do not fit the grid panic later, in [`FNO::forward`].
     pub fn init<const R: usize>(&self, device: &Device) -> FNO<R> {
