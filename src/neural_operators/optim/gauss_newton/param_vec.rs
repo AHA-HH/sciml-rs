@@ -274,6 +274,35 @@ pub(super) fn replace<M: Module>(model: M, values: &ParamVec, keep_autodiff: boo
     model
 }
 
+/// The scale of the test models' deterministic weights: [`deterministic_weights`] at this
+/// scale and phase 0.2 are `tests/gauss_newton_common`'s `tiny_fno` weights and the
+/// training tests' (optimisers CO2.3–CO2.5).
+#[cfg(test)]
+pub(crate) const TINY_WEIGHT_SCALE: f64 = 0.3;
+
+/// `model` with the weights `scale · sin(0.37 i + phase)`, i the index in [`params`]'
+/// order, each computed in f64 and rounded to f32 (optimisers CO2.5: the one copy of the
+/// crate's tests). Burn initialises parameters lazily, at the first forward, from Flex's
+/// process-wide RNG, which tests running in parallel reseed and draw from; so a seed set
+/// before `init` does not fix the model, and a test whose assertions depend on the init
+/// needs fixed weights (CO2.3, CO2.4).
+#[cfg(test)]
+pub(crate) fn deterministic_weights<M: Module>(
+    model: M,
+    scale: f64,
+    phase: f64,
+    device: &Device,
+) -> M {
+    let p = params(&model);
+    let values: Vec<f32> = (0..p.numel())
+        .map(|i| (scale * (i as f64 * 0.37 + phase).sin()) as f32)
+        .collect();
+    with_params(
+        model,
+        &p.from_flat_like(Tensor::from_floats(values.as_slice(), device)),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

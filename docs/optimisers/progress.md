@@ -769,3 +769,38 @@ template:
   normalisers equal, `costs.json` equal but times and commit; a Burgers resume equal.
 - Follow-ups: CO1.9 (F1, F2, F3, F5); CO2.5 item 8 (F8 of the O1 gate); `co1_4_runs.sh`
   (#195's branch) keeps its own `env -u` list until it sources `train_vars.sh`.
+
+## 2026-12-10: CO2.5 The second-order arms tidy
+- Done: the O2 gate review's B1–B3, F2, F3, F5, CO2.4's 2.1 and the O1 gate's F8, in
+  `training/`, `runs/` and `optim/gauss_newton/`'s tests. (1) `trainer::SecondOrder`
+  (`GaussNewton`, `Lbfgs` with its arm), `TrainingComponents::second_order`; `runs::SecondOrderState`,
+  `OperatorCheckpoint::second_order`, `CheckpointExtras::second_order`, the tail's positions
+  kept; one resume match (`resume_second_order`), one epoch dispatch match. (2) After
+  CM1.9b1's removal of `run_loop_with`, `StepSinks` replaced by one sink over
+  `runs::StepRow`, `RunDir::append_step`; `training_loop` the public wrapper that drops the
+  rows. (3) `step::batch_metrics`. (4) `runs::StepFilePasses` (was `GnPasses`) and
+  `sum_passes` in `runs/csv.rs`, `with_metrics_forwards` the rule once. (5)
+  `second_order_resumes_exactly`, the resume tests' one driver; `interrupt_at` writes step
+  rows. (6) D4 asserted in `build_components`; the docs name both step files. (7)
+  `optim::gauss_newton::deterministic_weights` and `TINY_WEIGHT_SCALE`. (8) One generic
+  half-residual helper; `assert_weights_within`. Scope change (the author, 2026-12-10):
+  `Literals::lbfgs` to CO1.9, no change in `examples/train/`. Plan `docs/optimisers/tasks/CO2.5.md`.
+- Tests: `second_order_state_keeps_its_tail_position` (the tail against `GaussNewtonState::to_bytes`
+  and Burn's `LBFGS::into_bytes`; a file with both refused), `resume_second_order_needs_one_kind`,
+  `lbfgs_mini_batches_panic_at_build`; the two replica panics now build L-BFGS with a full
+  batch (D4 fires first otherwise; what they test unchanged).
+- Checks: fmt, clippy (lib, examples, all targets, `datagen` all targets), `cargo doc` (no
+  warnings), `cargo test` (830 passed), `cargo test --features datagen`: all pass (this Mac,
+  flex). Metal not run (no tensor operation changed).
+- Decisions: Q1 and Q2 answered (a) by the author 2026-12-10: `runs::GnPasses` (unused, kept
+  as the author chose) and `gn::training_passes` until CO1.9; the fixtures wrapper until CO1.8.
+- Review: plan review PASS with advisories (the rustdoc links, the D4 doc's wording, the
+  changed mismatch message: fixed or recorded); code quality APPROVE with findings, no
+  blockers (the first-order arm's catch-all, the wrapper's follow-up, the pass rule's link,
+  `encode`'s match, doc reflow: fixed; `GnPasses` unused: kept by the author's answer; the
+  rule's home in `runs/`, the repeated names, the step-file literals: left).
+- Adam, Gauss–Newton, L-BFGS and SOAP: unchanged bit for bit: `fno_bit_identity` (release)
+  dumps of this branch `cmp`-equal to `main`'s (`32cc477`, its own file), 8 of 8,
+  `gauss_newton_epoch` and `lbfgs_epoch` included; checkpoint bytes by the layout test.
+- Follow-ups: CO1.9 items 5 and 6 (`Literals::lbfgs`; the old pass names); CO1.8's sentence
+  (the fixtures wrapper).

@@ -40,9 +40,8 @@ fn hybrid_smoke_run_switches_and_resumes_exactly() {
 }
 
 /// A 3-epoch Gauss-Newton run (hybrid with `adam_epochs`) of `train_poisson_smoke`'s
-/// fixture, uninterrupted and killed in epoch 1 then resumed from epoch 0's checkpoint:
-/// both must agree, bit for bit on flex. Returns the uninterrupted run's metrics, its
-/// `gn_steps.csv` lines without the wall times, and its initial model.
+/// fixture through [`second_order_resumes_exactly`]. Returns the uninterrupted run's
+/// metrics, its `gn_steps.csv` lines without the wall times, and its initial model.
 fn gn_smoke_run_resumes_exactly(
     adam_epochs: Option<usize>,
     tag: &str,
@@ -62,90 +61,33 @@ fn gn_smoke_run_resumes_exactly(
         .with_optimizer(Some(OptimizerConfig::GaussNewton(gn)))
         .with_adam_epochs(adam_epochs);
     let device = Device::default().autodiff();
-    let (_, _, normalizers) = fixture.load();
-    let build = || fixture.components(&train_cfg, &device);
-    let whole = build();
-    let init = whole.model.clone();
-    let mut first = build();
-    first.model = init.clone();
+    let init = fixture.components(&train_cfg, &device).model;
 
-    let straight = RunDir::create(&dir, "gn_straight").unwrap();
-    fixture.save_configs(&straight, &train_cfg);
-    let (straight_model, metrics) = train_components(
-        whole,
-        Some(&normalizers.y),
-        &device,
-        &straight,
-        Some(1),
-        None,
-        None,
-    );
-    assert_eq!(metrics.len(), 3);
-    for m in &metrics {
+    let straight = second_order_resumes_exactly(&fixture, &dir, &train_cfg, &init, "gn_steps.csv");
+    for m in &straight.metrics {
         assert!(m.train_l2.is_finite() && m.test_l2.is_finite(), "{m:?}");
         assert!(m.current_lr > 0.0, "the damping λ is reported: {m:?}");
     }
     // the Gauss-Newton epochs, 2 batches each, one step each
     let steps = 2 * (3 - adam_epochs.unwrap_or(0));
-    let passes = straight.gn_passes().unwrap().unwrap();
+    let passes = straight.run.gn_passes().unwrap().unwrap();
     assert_eq!(passes.steps, steps);
     assert!(passes.backward >= passes.steps, "{passes:?}");
     // one metrics forward per step on top of the optimiser's
     assert_eq!(
-        crate::neural_operators::training::gn::training_passes(&passes),
+        passes.with_metrics_forwards(),
         (passes.forward + steps, passes.backward)
     );
-    let ck = straight.checkpoint_of::<FNO<4>>(&device).unwrap().unwrap();
-    assert_eq!(ck.gn.expect("Gauss-Newton state").step as usize, steps);
-
-    let run = RunDir::create(&dir, "gn_resumed").unwrap();
-    fixture.save_configs(&run, &train_cfg);
-    let decoder = FlatDecoder::new(&normalizers.y, &device);
-    // killed in epoch 1 after its metrics row and its steps' rows, before its checkpoint
-    let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run_loop(
-            first,
-            Some(&decoder),
-            &mut |m, _| {
-                run.append_metrics(m).unwrap();
-                if m.epoch == 1 {
-                    panic!("simulated interruption in epoch 1");
-                }
-            },
-            StepSinks::gn(|r| run.append_gn_step(r).unwrap()),
-            Some((&run, 1)),
-            None,
-        )
-    }));
-    assert!(killed.is_err(), "the run was not interrupted");
-    let ck = run.checkpoint_of::<FNO<4>>(&device).unwrap().unwrap();
-    assert_eq!(ck.state.next_epoch, 1);
-    run.truncate_metrics(ck.state.next_epoch).unwrap();
-    run.truncate_gn_steps(ck.state.next_epoch).unwrap();
-    let (resumed_model, _) = train_components(
-        build(),
-        Some(&normalizers.y),
-        &device,
-        &run,
-        Some(1),
-        Some(ck),
-        None,
-    );
-    assert_same_metrics(&run.metrics().unwrap(), &straight.metrics().unwrap());
-    assert_same_weights(&resumed_model, &straight_model);
-    // gn_steps.csv as the uninterrupted run's, but for the wall times
-    let rows = |r: &RunDir| -> Vec<String> {
-        fs::read_to_string(r.path().join("gn_steps.csv"))
-            .unwrap()
-            .lines()
-            .map(|l| l.rsplit_once(',').unwrap().0.to_string())
-            .collect()
-    };
-    let (resumed_rows, straight_rows) = (rows(&run), rows(&straight));
-    assert_eq!(resumed_rows.len(), straight_rows.len());
-    if exact_backend() {
-        assert_eq!(resumed_rows, straight_rows);
+    assert!(straight.run.lbfgs_passes().unwrap().is_none());
+    let ck = straight
+        .run
+        .checkpoint_of::<FNO<4>>(&device)
+        .unwrap()
+        .unwrap();
+    match ck.second_order {
+        Some(SecondOrderState::GaussNewton(state)) => assert_eq!(state.step as usize, steps),
+        other => panic!("no Gauss-Newton state: {:?}", other.map(|s| s.name())),
     }
     let _ = fs::remove_dir_all(&dir);
-    (metrics, straight_rows, init)
+    (straight.metrics, straight.step_rows, init)
 }

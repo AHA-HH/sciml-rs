@@ -45,11 +45,33 @@ mod model;
 mod plots;
 
 pub(crate) use checkpoint::paired;
-pub use checkpoint::{CheckpointExtras, CheckpointState, OperatorCheckpoint};
+pub use checkpoint::{CheckpointExtras, CheckpointState, OperatorCheckpoint, SecondOrderState};
 pub use costs::RunCosts;
+pub use csv::StepFilePasses;
 pub use curve::{CurvePoint, InitialPoint, RunCurve};
 pub use gn_steps::{GnPasses, GnStepRecord};
 pub use lbfgs_steps::LbfgsStepRecord;
+
+/// One row of a second-order run's step file (optimisers CO2.5): what the training loop
+/// hands its one step sink.
+#[derive(Clone, Copy, Debug)]
+pub enum StepRow<'a> {
+    /// A Gauss–Newton step's row, for `gn_steps.csv`.
+    GaussNewton(&'a GnStepRecord),
+    /// An L-BFGS epoch's row, for `lbfgs_steps.csv`.
+    Lbfgs(&'a LbfgsStepRecord),
+}
+
+impl StepRow<'_> {
+    /// The row and its file, for messages: `"step 3 to gn_steps.csv"`,
+    /// `"epoch 2 to lbfgs_steps.csv"`.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::GaussNewton(r) => format!("step {} to {GN_STEPS_CSV}", r.step.step),
+            Self::Lbfgs(r) => format!("epoch {} to {LBFGS_STEPS_CSV}", r.epoch),
+        }
+    }
+}
 
 use std::error::Error;
 use std::io;
@@ -219,13 +241,25 @@ impl RunDir {
         csv::truncate_metrics_csv(path, next_epoch)
     }
 
+    /// Appends `row` to its step file ([`append_gn_step`](Self::append_gn_step),
+    /// [`append_lbfgs_step`](Self::append_lbfgs_step)).
+    ///
+    /// # Errors
+    /// As those.
+    pub fn append_step(&self, row: StepRow<'_>) -> io::Result<()> {
+        match row {
+            StepRow::GaussNewton(r) => self.append_gn_step(r),
+            StepRow::Lbfgs(r) => self.append_lbfgs_step(r),
+        }
+    }
+
     /// The passes summed over the step file `name`, `None` without the file.
-    fn step_passes(&self, name: &str) -> io::Result<Option<GnPasses>> {
+    fn step_passes(&self, name: &str) -> io::Result<Option<StepFilePasses>> {
         let path = self.path.join(name);
         if !path.exists() {
             return Ok(None);
         }
-        gn_steps::sum_passes(path).map(Some)
+        csv::sum_passes(path).map(Some)
     }
 
     /// The run's files worth viewing beside its metrics, those present, sorted by name:

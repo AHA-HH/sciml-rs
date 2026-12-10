@@ -18,12 +18,7 @@ use crate::neural_operators::{
     models::operator::GridOperator,
     optim::gauss_newton::LeastSquares,
     runs::LbfgsStepRecord,
-    training::{
-        config::LbfgsArm,
-        gn::GridResidual,
-        step::{StepLoss, forward_loss},
-        trainer::EpochMeans,
-    },
+    training::{config::LbfgsArm, gn::GridResidual, step::batch_metrics, trainer::EpochMeans},
 };
 
 /// ½μ‖θ‖² over every float parameter, in the autodiff graph, summed in [`Module::visit`]
@@ -68,8 +63,8 @@ fn objective<M: GridOperator<R>, const R: usize, const RM1: usize>(
 ///
 /// The returned [`EpochMeans`] are those [`train_epoch`](super::trainer::train_epoch)
 /// reports, at the epoch's incoming parameters, as
-/// [`train_epoch_gn`](super::gn::train_epoch_gn) measures them (one extra forward without
-/// autodiff); `last_lr` is `arm.learning_rate`.
+/// [`train_epoch_gn`](super::gn::train_epoch_gn) measures them (one extra forward,
+/// `step::batch_metrics`, without autodiff); `last_lr` is `arm.learning_rate`.
 ///
 /// `model`, `loader` and `decoder` are on the autodiff device.
 ///
@@ -95,20 +90,8 @@ pub fn train_epoch_lbfgs<M: GridOperator<R>, const R: usize, const RM1: usize>(
         "L-BFGS trains on the full batch (D4): the batch size must cover the training set"
     );
 
-    let plain = Batch {
-        inputs: batch.inputs.clone().inner(),
-        targets: batch.targets.clone().inner(),
-    };
-    let StepLoss {
-        l2_sum,
-        out,
-        target,
-    } = forward_loss(
-        &model.valid(),
-        plain,
-        decoder.map(FlatDecoder::inner).as_ref(),
-    );
-    let train_mse = (out - target).powf_scalar(2.0).mean().into_scalar::<f32>();
+    let (l2_sum, mse) = batch_metrics(&model, &batch, decoder.map(FlatDecoder::inner).as_ref());
+    let train_mse = mse.into_scalar::<f32>();
     let train_l2 = l2_sum.into_scalar::<f32>() / loader.num_items() as f32;
 
     let residual = GridResidual::<R, RM1>::new(decoder);
