@@ -82,8 +82,11 @@ epoch; test code only). CM2.1b done 2026-12-10 (`FNOConfig::factorization`, `ran
 `with_tfno_defaults` under kind `"fno"`: 2.0.0's 2D `TFNO`, output 2.9e-7, gradients ≤ 1.1e-6;
 `ComplexTensor` in `utils::complex`; FNO outputs unchanged bit for bit). CM0.8 done 2026-12-10 (one
 generic model-config reader and resume, `OperatorConfig` beside `Operator`, `Model<R>` removed,
-the FNO's spectral hooks behind `SpectralLayers`; FNO outputs unchanged bit for bit). Next:
-CM1.9b.
+the FNO's spectral hooks behind `SpectralLayers`; FNO outputs unchanged bit for bit). CM0.9 done 2026-12-10
+(test code and Python only: the parity helpers as `pub mod`, no `dead_code` allow, in place
+of a test-support crate (the author's answer); one fixture writer, `tools/parity/fixtures.py`,
+every CPU generator's `--check` bit for bit; `generate_precision.py --check` pending on cuda).
+Next: CM1.9b.
 
 ## How to read this file
 
@@ -609,13 +612,16 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   (`models/fno/spectral_layers.rs`) behind `Operator::spectral_layers_mut`. FNO outputs
   unchanged bit for bit (`fno_bit_identity`'s four dumps); pre-CM0.4 runs load and predict
   unchanged (`burgers_resolution`, `poisson_matrix` on 8 runs, against the base commit).
-- [ ] **CM0.9 (optional) Parity test tooling.** The M0 gate's review: (F7) the helpers
+- [x] **CM0.9 (optional) Parity test tooling.** The M0 gate's review: (F7) the helpers
   shared by `#[path]` includes (`tests/parity_common/` and its siblings, 32
   `#[allow(dead_code)]` over 14 test files) moved into a dev-only test-support crate; (F8)
   one fixture writer, `tools/parity/fixtures.py`, for `generate.py` and the other
   generators (which import helpers from `generate_losses.py` today), writing and `--check`
   separated (CM0.2's F1). *Done when:* the parity tests pass unedited in substance and
   `--check` regenerates every fixture bit for bit. *Needs:* M0. Test code and Python only.
+  Done 2026-12-10: plan `docs/operators/tasks/CM0.9.md`. F7 by `pub mod` in `tests/`, not a
+  crate (the author, 2026-12-10). Open: `generate_precision.py --check` on cuda, at the next
+  VM session.
 
 - **CM2.1 TFNO.** Tucker, CP and tensor-train factorised spectral weights, factorised
   and reconstructed contractions, with gradient parity. *Needs:* M1, waived by the author

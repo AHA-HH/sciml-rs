@@ -3,9 +3,7 @@
 //! resolution schedule must equal 2.0.0's exactly, the subsampled tensors bit for bit, and
 //! the explained-variance ratios within D3.
 
-// Each test binary uses part of the shared harness.
-#[allow(dead_code)]
-mod parity_common;
+pub mod parity_common;
 
 use burn::prelude::*;
 use ndarray::{ArrayD, Axis};

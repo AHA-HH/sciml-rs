@@ -3,12 +3,9 @@
 //! configures Flex's process-wide float dtype to f64. No FFT is involved, so the tests run.
 #![cfg(feature = "flex")]
 
-mod flex_f64;
-// Each test binary uses part of the shared harness.
-#[allow(dead_code)]
-mod parity_adamw_common;
-#[allow(dead_code)]
-mod parity_common;
+pub mod flex_f64;
+pub mod parity_adamw_common;
+pub mod parity_common;
 
 use flex_f64::flex_f64;
 use parity_adamw_common::run_galore;

@@ -4,10 +4,10 @@
 //! The f64 fixture is `tests/parity_tfno_f64.rs`.
 
 #[path = "parity_common/fno.rs"]
-mod fno;
+pub mod fno;
 #[path = "parity_common/fno_map.rs"]
-mod fno_map;
-mod parity_common;
+pub mod fno_map;
+pub mod parity_common;
 
 use burn::prelude::*;
 use fno::{TFNO2D, check_with_gradients};

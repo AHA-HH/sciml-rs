@@ -24,16 +24,14 @@ so the f64 file has the real cases only.
     uv run python generate_adamw.py --check    # regenerate in memory, compare bit for bit
 """
 
-import argparse
-import sys
 import warnings
 
 import torch
 from neuralop.training.adamw import AdamW
 
-from generate import DTYPES, OUT
+import fixtures
+from fixtures import DTYPES, finish, provenance
 from generate_galore import structured
-from generate_losses import emit, finish, provenance
 
 SEED = 11
 STEPS = 5
@@ -177,20 +175,14 @@ def sidecar(dtype_name):
     }
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true", help="compare with the committed fixtures")
-    check = ap.parse_args().check
-    torch.use_deterministic_algorithms(True)
-    warnings.simplefilter("ignore", DeprecationWarning)
-    OUT.mkdir(parents=True, exist_ok=True)
-    failed = False
+def fixtures_all():
+    """The AdamW and AdamW-with-GaLore fixtures, in both dtypes."""
     for dtype_name, dtype in DTYPES.items():
-        failed |= not emit(f"adamw_{dtype_name}", arrays(dtype), sidecar(dtype_name), check)
-        data = galore_arrays(dtype)
-        failed |= not emit(f"adamw_galore_{dtype_name}", data, galore_sidecar(dtype_name), check)
-    sys.exit(1 if failed else 0)
+        yield f"adamw_{dtype_name}", arrays(dtype), sidecar(dtype_name)
+        yield f"adamw_galore_{dtype_name}", galore_arrays(dtype), galore_sidecar(dtype_name)
 
 
 if __name__ == "__main__":
-    main()
+    torch.use_deterministic_algorithms(True)
+    warnings.simplefilter("ignore", DeprecationWarning)
+    fixtures.main(fixtures_all())

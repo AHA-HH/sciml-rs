@@ -5,14 +5,14 @@
 //! Its own test binary: it configures Flex's process-wide float dtype to f64.
 
 #[cfg(feature = "flex")]
-mod flex_f64;
+pub mod flex_f64;
 #[cfg(feature = "flex")]
 #[path = "parity_common/fno.rs"]
-mod fno;
+pub mod fno;
 #[cfg(feature = "flex")]
 #[path = "parity_common/fno_map.rs"]
-mod fno_map;
-mod parity_common;
+pub mod fno_map;
+pub mod parity_common;
 
 #[cfg(feature = "flex")]
 use flex_f64::flex_f64;

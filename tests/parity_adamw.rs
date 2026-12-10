@@ -1,11 +1,8 @@
 //! Library CM1.7a in f32: `parity_adamw_common` on the f32 fixture (D3: 1e-5). The f64
 //! fixture is `tests/parity_adamw_f64.rs`.
 
-// Each test binary uses part of the shared harness.
-#[allow(dead_code)]
-mod parity_adamw_common;
-#[allow(dead_code)]
-mod parity_common;
+pub mod parity_adamw_common;
+pub mod parity_common;
 
 use burn::prelude::*;
 use parity_adamw_common::{run, worst_error};

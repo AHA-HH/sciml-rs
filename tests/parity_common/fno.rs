@@ -71,7 +71,6 @@ pub const FNO2D: Case = Case {
 /// 2.0.0's `TFNO(n_modes=(8, 8), in=1, out=1, hidden=8, n_layers=2)` on (2, 1, 32, 32): its
 /// `FNO` with Tucker spectral weights of rank 0.1, as [`FNOConfig::with_tfno_defaults`]
 /// (library CM2.1b; `tools/parity/generate_factorized.py`).
-#[allow(dead_code, reason = "only the TFNO binaries use it")]
 pub const TFNO2D: Case = Case {
     stem: "tfno2d",
     n_layers: 2,
@@ -203,10 +202,6 @@ impl<const R: usize> Load<R> {
     ///
     /// # Panics
     /// If the load is incomplete (`load_into`).
-    #[allow(
-        dead_code,
-        reason = "the TFNO binaries check gradients through run_with_model"
-    )]
     pub fn run(self) -> (Tensor<R>, Fixture) {
         let (y, fixture, _) = self.run_with_model();
         (y, fixture)
@@ -263,7 +258,6 @@ impl ModuleVisitor for GradsByPath<'_> {
 ///
 /// # Panics
 /// If the case is not factorised, a parameter has no gradient, or an error exceeds D3.
-#[allow(dead_code, reason = "only the TFNO binaries check gradients")]
 pub fn check_with_gradients<const R: usize>(
     case: &Case,
     precision: Precision,
@@ -346,7 +340,6 @@ pub fn check_with_gradients<const R: usize>(
 ///
 /// # Panics
 /// If the load is incomplete or the error exceeds D3's bound for `precision`.
-#[allow(dead_code, reason = "the TFNO binaries use check_with_gradients")]
 pub fn check<const R: usize>(case: &Case, precision: Precision, device: &Device) -> f64 {
     let (y, mut fixture) = load::<R>(case, precision, device).run();
     check_d3(y, &mut fixture)

@@ -1,11 +1,8 @@
 //! Library CM1.7b in f32: 2.0.0's `AdamW` with GaLore, `parity_adamw_common` on the f32
 //! fixture (D3: 1e-5). The f64 fixture is `tests/parity_adamw_galore_f64.rs`.
 
-// Each test binary uses part of the shared harness.
-#[allow(dead_code)]
-mod parity_adamw_common;
-#[allow(dead_code)]
-mod parity_common;
+pub mod parity_adamw_common;
+pub mod parity_common;
 
 use burn::prelude::*;
 use parity_adamw_common::{complex_parts_error, galore_f32_against_f64, run_galore};
