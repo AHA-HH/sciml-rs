@@ -56,6 +56,7 @@ pub use uniform3d::{
     load_poisson_uniform_test_3d,
 };
 
+use crate::neural_operators::chebyshev::TRANSFER_DEGREE;
 use crate::neural_operators::data::catalogue::Dataset3d;
 use crate::neural_operators::data::io::{errors::LoadError, readers::npz::NpzFileReader};
 use crate::neural_operators::data::loaders::base_dataset::DatasetConfig;
@@ -114,6 +115,43 @@ impl PoissonConfig {
     /// rejects n < 4 and s < 3.
     pub fn s(&self) -> usize {
         self.s.unwrap_or(self.n.saturating_sub(1))
+    }
+
+    /// The config of a run on one generated set (library CM1.9b4): `base` samples of the
+    /// set whose split `split` is the file `file(split)` with the sidecar `train` or `test`,
+    /// on the learning grid `s`. n and K come from the sidecars, d is [`TRANSFER_DEGREE`],
+    /// and each split's commit is its sidecar's; no subset. `train_poisson`,
+    /// `train_poisson3d` and `poisson_parity` build their configs with it, so the parity
+    /// export sees what the trainer sees.
+    ///
+    /// # Panics
+    /// If the two sidecars differ in n or K.
+    pub fn for_stage(
+        base: DatasetConfig,
+        s: usize,
+        file: impl Fn(&str) -> String,
+        train: &SidecarRecord,
+        test: &SidecarRecord,
+    ) -> Self {
+        assert!(
+            (train.n, train.k) == (test.n, test.k),
+            "the sidecars are of different sets: train n = {}, K = {}; test n = {}, K = {}",
+            train.n,
+            train.k,
+            test.n,
+            test.k
+        );
+        let split = |name, sidecar: &SidecarRecord| {
+            SplitSource::new(file(name), sidecar.git_commit.clone())
+        };
+        Self::new(base, train.n)
+            .with_s(Some(s))
+            .with_source(Some(DatasetSource::new(
+                train.k,
+                TRANSFER_DEGREE,
+                split("train", train),
+                split("test", test),
+            )))
     }
 
     /// The 3D set of a 3D run's config (3D CL5.1d): the generated set, Poisson or Laplace,
@@ -460,6 +498,49 @@ mod tests {
     /// A sidecar `generate_poisson` wrote, copied from `datasets/poisson/`.
     const SIDECAR_FIXTURE: &str =
         include_str!("../../../../../tests/fixtures/poisson_n65_K32_test.json");
+
+    /// The stage config takes n and K from the sidecars, d as `TRANSFER_DEGREE`, and each
+    /// split's commit from its own sidecar (CM1.9b4).
+    #[test]
+    fn for_stage_reads_the_sidecars() {
+        let test = SidecarRecord::load_binary(SIDECAR_FIXTURE.as_bytes()).unwrap();
+        let train = SidecarRecord {
+            git_commit: "train123".to_string(),
+            split: "train".to_string(),
+            ..test.clone()
+        };
+        let base = DatasetConfig {
+            n_train: 10,
+            n_test: 5,
+        };
+        let file = |split: &str| format!("poisson_n65_K32_{split}.npz");
+        let config = PoissonConfig::for_stage(base, 32, file, &train, &test);
+        assert_eq!(
+            (config.base.n_train, config.base.n_test, config.n, config.s),
+            (10, 5, 65, Some(32))
+        );
+        assert!(config.subset.is_none());
+        let source = config.source.expect("a source");
+        assert_eq!((source.k, source.d), (32, TRANSFER_DEGREE));
+        let pair = |s: &SplitSource| (s.file.clone(), s.git_commit.clone());
+        assert_eq!(pair(&source.train), (file("train"), "train123".to_string()));
+        assert_eq!(pair(&source.test), (file("test"), test.git_commit.clone()));
+    }
+
+    #[test]
+    #[should_panic(expected = "the sidecars are of different sets")]
+    fn for_stage_rejects_sidecars_of_two_sets() {
+        let test = SidecarRecord::load_binary(SIDECAR_FIXTURE.as_bytes()).unwrap();
+        let train = SidecarRecord {
+            k: 64,
+            ..test.clone()
+        };
+        let base = DatasetConfig {
+            n_train: 1,
+            n_test: 1,
+        };
+        let _ = PoissonConfig::for_stage(base, 32, |s| s.to_string(), &train, &test);
+    }
 
     #[test]
     fn config_without_s_means_n_minus_1() {

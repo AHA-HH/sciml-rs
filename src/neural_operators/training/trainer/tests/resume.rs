@@ -25,34 +25,18 @@ fn resumed_run_matches_uninterrupted_run() {
     first.model = whole.model.clone();
 
     let straight = RunDir::create(&root, "straight").unwrap();
-    let (straight_model, _) = train_components(
-        whole,
-        None,
-        &train_cfg,
-        &device,
-        &straight,
-        Some(2),
-        None,
-        None,
-    );
+    let (straight_model, _) =
+        train_components(whole, None, &device, &straight, Some(2), None, None);
 
     let run = RunDir::create(&root, "resumed").unwrap();
     save_tiny_configs(&run, &tiny_model_cfg(), &train_cfg);
-    interrupt_at(first, &train_cfg, None, &run, 2, 2);
+    interrupt_at(first, None, &run, 2, 2);
     assert_eq!(run.metrics().unwrap().len(), 3);
     let ck = run.checkpoint_of::<FNO<3>>(&device).unwrap().unwrap();
     assert_eq!(ck.state.next_epoch, 2);
     run.truncate_metrics(ck.state.next_epoch).unwrap();
-    let (resumed_model, _) = train_components(
-        build(),
-        None,
-        &train_cfg,
-        &device,
-        &run,
-        Some(2),
-        Some(ck),
-        None,
-    );
+    let (resumed_model, _) =
+        train_components(build(), None, &device, &run, Some(2), Some(ck), None);
 
     let (resumed, uninterrupted) = (run.metrics().unwrap(), straight.metrics().unwrap());
     let epochs = |m: &[EpochMetrics]| m.iter().map(|m| m.epoch).collect::<Vec<_>>();

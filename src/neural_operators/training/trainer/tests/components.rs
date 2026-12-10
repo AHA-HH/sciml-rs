@@ -29,7 +29,7 @@ fn schedule_and_test_divisor_match_the_data() {
         tiny_dataset(n_test),
         &Device::default().autodiff(),
     );
-    let (model, metrics) = training_loop(components, &train_cfg, None, &mut |_, _| {}, None, None);
+    let (model, metrics) = training_loop(components, None, &mut |_, _| {}, None, None);
 
     // Cosine over N = epochs * ceil(5 / 2) = 6 steps: step k (1-based)
     // gives min + (max - min)(1 + cos((k - 1)π / N)) / 2.
@@ -79,8 +79,8 @@ fn old_training_config_trains_as_adam() {
     let mut b = build(&given);
     b.model = a.model.clone();
     assert!(a.gn.is_none(), "an old config must train with Adam");
-    let (_, a) = train_built(a, None, &loaded, &device, &mut |_, _| {});
-    let (_, b) = train_built(b, None, &given, &device, &mut |_, _| {});
+    let (_, a) = train_built(a, None, &device, &mut |_, _| {});
+    let (_, b) = train_built(b, None, &device, &mut |_, _| {});
     assert_same_metrics(&a, &b);
 }
 

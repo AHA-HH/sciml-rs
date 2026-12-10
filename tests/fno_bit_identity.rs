@@ -265,7 +265,6 @@ fn one_epoch(
     let (model, metrics) = train_components(
         components,
         Some(&y_norm),
-        train_cfg,
         &device,
         &run,
         Some(1),

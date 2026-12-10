@@ -34,14 +34,12 @@ mod common;
 use burn::{config::Config, tensor::Device};
 use common::{Arm, Data, Literals};
 use sciml_rs::neural_operators::{
-    chebyshev::TRANSFER_DEGREE,
     data::{
         catalogue::{Dataset3d, Problem3d},
         loaders::{
             base_dataset::DatasetConfig,
             poisson::{
-                DatasetSource, PoissonConfig, SidecarRecord, SplitSource, load_laplace_uniform_3d,
-                load_poisson_uniform_3d,
+                PoissonConfig, SidecarRecord, load_laplace_uniform_3d, load_poisson_uniform_3d,
             },
         },
     },
@@ -135,23 +133,16 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     );
 
     let (train_sidecar, test_sidecar) = (sidecar(set, "train"), sidecar(set, "test"));
-    let split = |split: &str, sidecar: &SidecarRecord| {
-        SplitSource::new(set.npz(split), sidecar.git_commit.clone())
-    };
-    let dataset_cfg = PoissonConfig::new(
+    let dataset_cfg = PoissonConfig::for_stage(
         DatasetConfig {
             n_train: N_TRAIN,
             n_test: N_TEST,
         },
-        n,
-    )
-    .with_s(Some(s))
-    .with_source(Some(DatasetSource::new(
-        set.k,
-        TRANSFER_DEGREE,
-        split("train", &train_sidecar),
-        split("test", &test_sidecar),
-    )));
+        s,
+        |split| set.npz(split),
+        &train_sidecar,
+        &test_sidecar,
+    );
 
     let model_cfg = FNOConfig::new(vec![modes; 3], 1, 1)
         .with_hidden_channels(WIDTH)

@@ -37,7 +37,6 @@ fn lbfgs_smoke_run_resumes_exactly() {
     let (straight_model, metrics) = train_components(
         whole,
         Some(&normalizers.y),
-        &train_cfg,
         &device,
         &straight,
         Some(1),
@@ -62,7 +61,6 @@ fn lbfgs_smoke_run_resumes_exactly() {
     let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         run_loop(
             first,
-            &train_cfg,
             Some(&decoder),
             &mut |m, _| {
                 run.append_metrics(m).unwrap();
@@ -86,7 +84,6 @@ fn lbfgs_smoke_run_resumes_exactly() {
     let (resumed_model, _) = train_components(
         build(),
         Some(&normalizers.y),
-        &train_cfg,
         &device,
         &run,
         Some(1),

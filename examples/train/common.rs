@@ -20,7 +20,9 @@
 //!   epochs, optimisers CO0.1), AdamW halves its rate every `EPOCHS / 5`, and they cap
 //!   Gauss–Newton and L-BFGS, which `TIME_BUDGET_S` stops; not with `hybrid`, whose Adam
 //!   epochs are a literal chosen against the `EPOCHS` literal.
-//! - `WEIGHT_DECAY`: Adam's, AdamW's, SOAP's and 2.0.0's AdamW's (decoupled) weight decay.
+//! - `WEIGHT_DECAY`: Adam's, AdamW's, SOAP's and 2.0.0's AdamW's (decoupled) weight decay. Under
+//!   SOAP and 2.0.0's AdamW it is the optimiser config's, and `train_cfg.json`'s
+//!   `weight_decay` is 0 (library CM1.9b4).
 //! - `LEARNING_RATE`: the initial learning rate of Adam, AdamW, SOAP and 2.0.0's AdamW (and of a hybrid
 //!   run's Adam epochs; Gauss–Newton and L-BFGS ignore it).
 //! - `SOAP_FREQUENCY` (steps between basis refreshes): SOAP's setting.
@@ -241,7 +243,8 @@ impl Arm {
 /// batch size or `GN_CG_MAX_ITERS` of 0, a `GN_PRECONDITIONER` but `none` and `hutchinson`,
 /// epochs (`EPOCHS` or `lit.epochs`) of 0, AdamW with epochs not a multiple of 5, `hybrid`
 /// with `EPOCHS` set or with a `GN_BATCH_SIZE` other than `lit.batch_size`, an `LBFGS_*` of
-/// 0 or a negative or non-finite `LBFGS_WEIGHT_DECAY`, or a `SOAP_FREQUENCY` of 0.
+/// 0 or a negative or non-finite `LBFGS_WEIGHT_DECAY`, or a `SOAP_FREQUENCY` of 0. The
+/// config as a whole is checked by [`create_run`].
 pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
     assert!(
         lit.plain_arms
@@ -273,8 +276,10 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
     );
     // allowed only with its literals (Arm::allowed)
     let gn_lit = || lit.gn.as_ref().expect("Gauss-Newton's literals");
-    let (optimizer, lr_schedule, adam_epochs) = match arm {
-        Arm::Adam => (None, None, None),
+    // SOAP's and 2.0.0's AdamW's decay is their optimiser config's: the field records 0 (the
+    // author's answer Q5, 2026-12-10)
+    let (optimizer, lr_schedule, adam_epochs, weight_decay) = match arm {
+        Arm::Adam => (None, None, None, weight_decay),
         Arm::AdamW => {
             assert!(
                 epochs.is_multiple_of(5),
@@ -286,12 +291,14 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
                 Some(OptimizerConfig::AdamW),
                 Some(LrSchedule::Step { every_epochs }),
                 None,
+                weight_decay,
             )
         }
         Arm::GaussNewton => (
             Some(OptimizerConfig::GaussNewton(gauss_newton(seed, gn_lit()))),
             None,
             None,
+            weight_decay,
         ),
         Arm::Hybrid => {
             assert!(
@@ -302,13 +309,20 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
                 Some(OptimizerConfig::GaussNewton(gauss_newton(seed, gn_lit()))),
                 None,
                 lit.hybrid_adam_epochs,
+                weight_decay,
             )
         }
-        Arm::Lbfgs => (Some(OptimizerConfig::Lbfgs(lbfgs(lit))), None, None),
+        Arm::Lbfgs => (
+            Some(OptimizerConfig::Lbfgs(lbfgs(lit))),
+            None,
+            None,
+            weight_decay,
+        ),
         Arm::Soap => (
             Some(OptimizerConfig::Soap(soap(lit, weight_decay))),
             None,
             None,
+            0.0,
         ),
         Arm::NeuralopAdamW => (
             Some(OptimizerConfig::NeuralopAdamW(
@@ -316,6 +330,7 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
             )),
             None,
             None,
+            0.0,
         ),
     };
 
@@ -367,14 +382,10 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
 /// loss scale (library CM1.7h); `None` without it.
 ///
 /// # Panics
-/// For a `LOSS_SCALE` that is not a positive finite number, or one without
-/// `MIXED_PRECISION=1`.
+/// For a `LOSS_SCALE` without `MIXED_PRECISION=1` (its value is
+/// [`TrainingConfig::validate`]'s rule, checked by [`create_run`]).
 fn mixed_precision() -> Option<MixedPrecisionConfig> {
     let loss_scale = env_var::<f64>("LOSS_SCALE");
-    assert!(
-        loss_scale.is_none_or(|s| s.is_finite() && s > 0.0),
-        "LOSS_SCALE must be a positive number, got {loss_scale:?}"
-    );
     let mixed = env_var::<u8>("MIXED_PRECISION") == Some(1);
     assert!(
         mixed || loss_scale.is_none(),
@@ -464,7 +475,8 @@ fn gauss_newton(seed: u64, lit: &GnLiterals) -> GaussNewtonConfig {
 /// # Panics
 /// For an `INCREMENTAL` other than `loss-gap` and `grad`, or without both mode counts; for
 /// mode counts or `INCREMENTAL_RATES` entries that do not parse; as
-/// `IncrementalModes::new`.
+/// `IncrementalModes::new`. The schedule's fit with `train_cfg` is checked by
+/// [`create_run`].
 pub fn incremental(train_cfg: TrainingConfig, model_cfg: FNOConfig) -> (TrainingConfig, FNOConfig) {
     let algorithm = std::env::var("INCREMENTAL").ok().map(|a| match a.as_str() {
         "loss-gap" => IncrementalAlgorithm::loss_gap(),
@@ -535,8 +547,11 @@ fn option_tags(train_cfg: &TrainingConfig) -> String {
 /// default, the example's own `tags`, the [`Arm`]'s tag and the options' (`_incr`,
 /// `_mixed`); then `RunDir::create`'s stamp.
 ///
+/// `train_cfg`, the final config, is checked by [`TrainingConfig::validate`] first, so a
+/// rejected config leaves no directory (library CM1.9b4).
+///
 /// # Panics
-/// If the directory or a config cannot be written.
+/// With `validate`'s message; if the directory or a config cannot be written.
 pub fn create_run(
     stem: &str,
     tags: &str,
@@ -544,6 +559,7 @@ pub fn create_run(
     train_cfg: &TrainingConfig,
     data_cfg: &impl Config,
 ) -> RunDir {
+    train_cfg.validate().unwrap_or_else(|e| panic!("{e}"));
     let seed_tag = if train_cfg.seed == TrainingConfig::new().seed {
         String::new()
     } else {
@@ -756,7 +772,6 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
     let (model, _) = train_components(
         components,
         normalizers.as_ref().map(|n| &n.y),
-        &train_cfg,
         device,
         &run,
         Some(CHECKPOINT_EVERY),

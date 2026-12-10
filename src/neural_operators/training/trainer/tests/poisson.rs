@@ -40,7 +40,7 @@ fn train_poisson_smoke() {
     fixture.save_configs(&run, &train_cfg);
     let build = || fixture.components(&train_cfg, &device);
     let decoder = FlatDecoder::new(&normalizers.y, &device);
-    interrupt_at(build(), &train_cfg, Some(&decoder), &run, 1, 1);
+    interrupt_at(build(), Some(&decoder), &run, 1, 1);
     let run = RunDir::open(run.path()).unwrap();
     let ck = run
         .checkpoint_of::<FNO<4>>(&device)
@@ -51,7 +51,6 @@ fn train_poisson_smoke() {
     let (_, resumed) = train_components(
         build(),
         Some(&normalizers.y),
-        &train_cfg,
         &device,
         &run,
         Some(1),
