@@ -587,13 +587,13 @@ fn eigen_of_a_known_spectrum() {
     }
 }
 
-/// The first refresh's summary: a rank-2 factor of size 4 with round-off below the floor
-/// has 2 eigenvalues resolved, and the resolved ratio is λ₁/λ₂.
+/// A CO3.3 config, with the `log_first_refresh` that CO3.4 removed, still loads (old runs'
+/// `train_cfg.json`).
 #[test]
-fn spectrum_summary_counts_the_resolved_eigenvalues() {
-    let (max, min, resolved, min_resolved) =
-        super::host::spectrum_summary(vec![1e-9, 2.0, -1e-9, 0.5]);
-    assert_eq!((max, min, resolved, min_resolved), (2.0, -1e-9, 2, 0.5));
+fn co3_3_config_with_log_first_refresh_loads() {
+    let json = r#"{"beta_1":0.95,"beta_2":0.95,"shampoo_beta":null,"epsilon":1e-8,"weight_decay":0.0001,"precondition_frequency":10,"max_precond_dim":10000,"log_first_refresh":true}"#;
+    let c = SoapConfig::load_binary(json.as_bytes()).unwrap();
+    assert_eq!((c.precondition_frequency, c.weight_decay), (10, 1e-4));
 }
 
 /// Q of `host::eigenbasis(a)`: QᵀQ − I and the off-diagonal of QᵀAQ within `tol` (absolute,

@@ -702,3 +702,33 @@ template:
   difference by design, `train_poisson` Gauss–Newton with `EPOCHS=7`, refused on `main`,
   now 7 epochs. `costs.json`'s `git_commit` is HEAD (`train_burgers`, `EPOCHS=1`).
 - Follow-ups: CO1.7 item 6 (`Session` a struct).
+
+## 2026-12-10: CO3.4 The SOAP tidy
+- Done: the O3 gate review's five items, in order. (1) F1: `soap_epoch` in
+  `tests/fno_bit_identity.rs` (the tiny model, three batches of 2, refresh frequency 2: the
+  first basis, two steps, one refresh). (2) F2: `SoapConfig::log_first_refresh`,
+  `log_spectra`, `host::spectrum_summary` and its test removed, with `SOAP_LOG_FIRST_REFRESH`
+  in `examples/train/common.rs`, its docs, `training/config.rs`'s assert and
+  `co0_1_runs.sh`'s setting. (3) F4: `Cargo.toml`'s `linalg` comment (GaLore's `svd` now),
+  `spikes/linalg/REPORT.md`'s D9 amendment, `poisson.rs`'s "until CO3.3's pilot" and "D6's
+  starting point". (4) F5: `spikes/linalg/src/bin/fingerprint.rs` deleted, with the spike's
+  description, its now unused `ndarray` and the CLAUDE.md line. (5) F6: `host::EIGEN_SWEEPS`,
+  the stop at the limit stated against GaLore's panicking `JACOBI_SWEEPS`. Also the review's
+  §4 note: `SoapConfig`'s f32 fields documented as frozen. Scope widened beyond `optim/soap/`
+  by the author (answer (a), 2026-12-10) to the lines in `training/config.rs`'s test and the
+  examples; no trainer logic changed. Plan `docs/optimisers/tasks/CO3.4.md`.
+- Tests: `soap::tests::co3_3_config_with_log_first_refresh_loads` (an old config loads);
+  `spectrum_summary_counts_the_resolved_eigenvalues` removed with its function.
+- Checks: fmt, clippy (lib, examples, all targets; `datagen` all targets in the plan
+  review), `cargo test`, `cargo test --features datagen` (plan review), `cargo doc`,
+  `cargo check -p linalg-spike --bins`: all pass (this Mac, flex). Metal not run (no tensor
+  code changed).
+- Decisions: none; the scope question answered (a) by the author.
+- Review: plan review PASS (advisories: the plan's wording of the load test, fixed; the GaLore
+  items are the library objective's, O3 gate Q3 (c)); code quality APPROVE with findings, no
+  blockers (F1 the spike's unused `ndarray`, F2 the `EIGEN_SWEEPS` doc, F3 the case's comment:
+  all fixed).
+- Adam, Gauss–Newton, L-BFGS and SOAP: unchanged bit for bit: `fno_bit_identity` (release)
+  dumps `cmp`-equal to `main`'s (`e3f89aa`, with this branch's test file), 8 of 8,
+  `soap_epoch` included; checked again by the plan review.
+- Follow-ups: none new.
