@@ -1473,3 +1473,42 @@ template:
 - Follow-ups: in CM1.9b's line: `precision_spectrum_is_normalised_on_large_grids` (failed
   once in the loop), a `wave_input` helper, the remaining draw-independent `device.seed`
   calls.
+
+## 2026-12-10: CM0.8 Connect the registry to the stack
+- Done: (F2) one public reader, `RunDir::model_config::<C>()`, the FNO-only one and
+  `model_config_of` retired, the kind check once in `registry::config_of` and the
+  path-prefixed read once in `registry::read_model_cfg`; `examples/train/common.rs`'s
+  `Session<M, C>`, `session::<M, C>`, `reopen::<M, C>` over `M: Operator`. (F4)
+  `OperatorConfig` in `models/operator.rs`; `registry` imports `operator`, not the other way.
+  (F1) branch (a): `Model<R>` removed. Burn's derived enum `Module` enters the variant name
+  as a module (burn-derive 0.23.0-pre.2 `codegen_enum.rs`, `gen_visit` and `gen_map`), so
+  every parameter would be `Fno.<path>` and no saved run would load; read in the source in
+  place of a spike. (M0 F5) `models/fno/spectral_layers.rs`: `SpectralLayers`
+  (`set_layer_modes`, `layer_spectral_weights`) with `FNO::with_layer_modes` beside it, behind
+  one defaulted hook, `Operator::spectral_layers_mut`.
+- Tests: `registry::tests::config_of_checks_the_kind_once` (new);
+  `operator::tests::spectral_layers_default_to_none_and_reach_the_fno` (the hooks test on the
+  new hook); `trainer::tests::incremental::incremental_grad_criterion_on_a_model_without_spectral_layers_panics`
+  (new: that case now names the missing layers, not a separable layer); the `runs::tests`
+  `a_run_*` tests through `model_config::<FNOConfig>()`, error texts unchanged;
+  `registry`'s `model_builds_by_name_and_forwards_as_the_fno` removed with its subject.
+- Checks: ran `cargo fmt -- --check`; clippy (lib, examples, all targets, `datagen`,
+  `mlflow`); `cargo test --no-fail-fast` (807 passed, 41 binaries; an earlier run hit the
+  known flake `mixed_losses_track_f32`, #259's); `cargo test --features datagen` (all
+  passed); `cargo test --features mlflow --lib` (620 passed); `cargo doc --no-deps` (no
+  warnings); `fno_bit_identity` against the base commit 5323068 (the four dumps identical);
+  old runs against 5323068: `burgers_resolution` on a pre-CM0.4 Burgers run (rates 8, 2) and
+  `poisson_matrix` on 8 pre-CM0.4 2D runs, outputs identical. Metal: see the PR.
+- Decisions: Q1 (touching `fno/mod.rs` and `train/poisson.rs`, also in #249) answered
+  2026-12-10: go ahead; whichever merges second merges `origin/main`.
+- Review: plan review PASS, no blockers (A1 fixed by the new test; A2, a missing
+  `model_cfg.json`'s error text now the io error as `any_model_config`'s, in the PR; A3 these
+  runs recorded here). Code quality APPROVE with findings, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-10-operators-cm0-8.md`, local): F-B and
+  F-C (`read_model_cfg`) fixed; F-A (the trait in `models/fno/`, which generic code imports)
+  left to the author, the roadmap asking for an FNO-side trait; F-D left to keep clear of
+  #249's hunks; F-E pre-existing.
+- FNO: unchanged bit for bit (`fno_bit_identity`, the old-run diffs).
+- Matrix: `BaseModel` and `get_model` rows (CM0.8 added; `Model<R>` gone).
+- Follow-ups: CM2.2's line, a model built by name for the second kind needs its parameter
+  paths remapped or a hand-written `Module`; F-C's `any_model_config` revisited there.
