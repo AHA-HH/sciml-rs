@@ -409,7 +409,11 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   GPU feature. `tests/flex_f64/` is the one Flex-in-f64 device helper, included by the f64 test
   binaries (`gauss_newton_f64`, `parity_*_f64`).
 - Examples are registered in `Cargo.toml`; hyperparameters are literals at the top of
-  each file. Training writes `runs/<name>_<unix_secs>/`. `examples/train/common.rs`
+  each file. Training writes `runs/<name>_<unix_secs>/`. On the Mac, runs are grouped in
+  folders named `<dim>_<pde>_<purpose>` (`1d_burgers_petscml_seeds`, `3d_poisson_baseline`,
+  `2d_ns_petscml_four_solvers`; logs without runs `vm_logs_<date>`), never by task code
+  (`vm-cp2-1`): runs copied from the VM go straight into such a folder, and docs cite it.
+  `runs/RENAMES.tsv` maps the task-code names of before 2026-12-10. `examples/train/common.rs`
   (optimisers CO1.2) is no example but `mod common;` of `train_burgers`, `train_darcy` and
   `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
   `GN_*` variables over each example's `Literals`), `session` (new run or `--resume`),
