@@ -818,12 +818,14 @@ template:
   loads), so `train_poisson`'s assert stays before the data loads, its body
   `one_device_only()` (Q1 (a)). (5) `LbfgsLiterals`; `lbfgs` and `soap` take their own
   literals, as `gauss_newton`. (6) After CO2.5 merged: `passes` through
-  `StepFilePasses::with_metrics_forwards`. Plan `docs/optimisers/tasks/CO1.9.md`.
+  `StepFilePasses::with_metrics_forwards`, and the aliases `runs::GnPasses` and
+  `training::gn::training_passes` deleted (Q2, 2026-12-10). Plan `docs/optimisers/tasks/CO1.9.md`.
 - Tests: none new (examples carry none); the comparisons below.
 - Checks: fmt, clippy (lib, examples, all targets, `mlflow` all targets, `datagen` all
   targets), `cargo doc`, `cargo test` (827 passed), `cargo test --features datagen` (936
-  passed, the plan review): all pass (this Mac, flex). Metal not run (no tensor code).
-  `fno_bit_identity` not run: no `src/` or `tests/` change.
+  passed, the plan review): all pass (this Mac, flex); after merging `main` and item 6, fmt,
+  clippy (lib, examples, all targets), `cargo doc`, `cargo test` (830 passed, `fno_bit_identity`
+  among them). Metal not run (no tensor code).
 - Decisions: Q1 signed off 2026-12-10: (a), the library's `one_device_only()`; "derived
   from `Arm`" dropped, as `Arm` does not cover incremental training, mixed precision or the
   squared loss.
@@ -833,7 +835,7 @@ template:
   and the batch-size match) and F4 (`metrics.csv` read twice, `initial_eval_time_s`'s bool,
   doc lines) fixed; F2 (`hybrid_adam_epochs` beside `gn`) is CO1.10; F3 recorded in the
   plan; F5 (the roadmap's item count) fixed.
-- Adam, Gauss–Newton, L-BFGS and SOAP: unchanged bit for bit: no `src/` or `tests/` change;
+- Adam, Gauss–Newton, L-BFGS and SOAP: unchanged bit for bit: `src/` only loses two aliases;
   42 cells against `32cc477` (30 with the three configs byte for byte and run names equal,
   12 refusals equal); Burgers `EPOCHS=1` and its resume: `costs.json` equal but times and
   commit, `metrics.csv`'s values equal; L-BFGS, Gauss–Newton and SOAP `train_poisson` at

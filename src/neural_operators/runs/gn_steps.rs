@@ -22,10 +22,6 @@ pub struct GnStepRecord {
     pub wall_time_s: f64,
 }
 
-/// The old name of [`StepFilePasses`](super::StepFilePasses), kept until optimisers CO1.9
-/// moves `examples/train/common.rs` to the new one.
-pub type GnPasses = super::StepFilePasses;
-
 const HEADER: &str = "epoch,step,phi_before,phi_after,grad_norm,step_norm,\
 predicted_reduction,actual_reduction,rho,lambda,lambda_next,accepted,accepted_iteration,\
 cg_iterations,cg_rel_residual,cg_stop,ritz_min,ritz_max,adjoint_error,forward_passes,\

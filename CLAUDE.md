@@ -301,7 +301,7 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   and `gn_passes`; since CO2.1 `append_lbfgs_step` (`lbfgs_steps.csv`, `LbfgsStepRecord`),
   `truncate_lbfgs_steps` and `lbfgs_passes`; since CO2.5 `SecondOrderState` (the
   checkpoint's one second-order section, `CheckpointExtras::second_order`), `StepRow` and
-  `append_step` (either step file), `StepFilePasses` (was `GnPasses`, an alias until CO1.9)
+  `append_step` (either step file), `StepFilePasses` (was `GnPasses`; the alias deleted in CO1.9)
   and its `with_metrics_forwards`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); `open(dir)`, `load_model::<M>`, `model_config`,
   `training_config`, `data_config::<C>`, `normalizers()`, `costs()`, `metrics()`, `artifacts()` (the files the MLflow export uploads). Run-file names appear
   nowhere else; examples pass `CARGO_MANIFEST_DIR/runs` as the root.
