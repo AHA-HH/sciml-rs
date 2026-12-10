@@ -57,8 +57,29 @@ the `fno_bit_identity` dumps.
 None.
 
 ## Constraints and risks
-- Constraint 1: no output changes; the only changed text is a parse error's wording.
+- Constraint 1: no output changes; the only changed texts are two error messages: an
+  unknown `cg_stop` (`line N: could not parse cg_stop`) and a record the rule cannot explain
+  (`step N: passes below the rule's`, was `forward passes …`, since a record with fewer
+  backward passes than the adjoint check's is now refused too; the old code returned a
+  count for it, but no writer makes one: the gradient always costs a backward pass).
 - Other lanes: none in `runs/` or `optim/gauss_newton/` open.
+
+## Record (2026-12-10)
+- `replication_plots` once per run directory, all 383 with `metrics.csv` under the main
+  checkout's `runs/` (278 tables and 437 plots; 105 refused on both sides with the same
+  message, e.g. no `optimisation_steps`; 57 with `gn_steps.csv`): `main` 4e00413 twice
+  (identical, so the plots are deterministic) and the branch at its final code, `diff -r`
+  identical but for the thread ids in panic lines. CP0.3's command: identical.
+- `fno_bit_identity` (release, `--ignored`) on `main` and the branch: the 7 dumps `cmp`
+  equal (before the review fixes, which touch no FNO code).
+- Reviews: plan review PASS (advisories: the backward-pass edge case and the second error
+  text, now above; the real-step gradient count uses the implementation's formula, so the
+  const-assert is the guard; the vocabulary sentence's wording, fixed). Code quality
+  APPROVE with findings: the Adam epoch's bare `2.0` (fixed: `ORACLE_WEIGHTS.gradient`);
+  `ObjectiveEvaluations`' docs (fixed; the name kept); a long doc line (fixed);
+  `OracleWeights` as a struct (kept, Python's mirror); the real-step test's gradient count
+  not independent (as the plan review, kept: an independent count needs a backward counter
+  by pass kind in the step, beyond this task).
 
 ## Pending runs
 None.
