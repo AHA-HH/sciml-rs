@@ -15,7 +15,7 @@ use crate::neural_operators::{
     optim::gauss_newton::{GaussNewton, LeastSquares},
     runs::{GnPasses, GnStepRecord},
     training::{
-        step::{StepLoss, flatten_pair, forward_loss},
+        step::{StepLoss, forward_flat, forward_loss},
         trainer::{EpochMeans, accumulate},
     },
 };
@@ -60,14 +60,14 @@ impl<const R: usize, const RM1: usize, M: GridOperator<R>> LeastSquares<M>
     /// The weighted residual, `[B · n_points]`, sample-major.
     ///
     /// # Panics
-    /// If the model has more than one output channel ([`flatten_pair`]).
+    /// If the model has more than one output channel ([`forward_flat`]).
     fn residual(&self, model: &M, batch: &Batch<R, RM1>) -> Tensor<1> {
-        let out = model.forward(batch.inputs.clone());
-        let (out, target) = flatten_pair::<R, RM1>(out, batch.targets.clone());
-        let out = match self.decoder {
-            Some(d) => d.decode(out),
-            None => out,
-        };
+        let (out, target) = forward_flat(
+            model,
+            batch.inputs.clone(),
+            batch.targets.clone(),
+            self.decoder,
+        );
         let [b, n] = out.dims();
         let w = self.weights(target.clone());
         ((out - target) * w).reshape([b * n])
@@ -155,6 +155,7 @@ mod tests {
         losses::data_losses::{LpLoss, Reduction},
         models::fno::FNOConfig,
         training::fixtures::{tiny_dataset, tiny_dataset_2d, tiny_model_cfg},
+        training::step::flatten_pair,
     };
 
     /// Optimisers CO1.2: the same identity on a rank-3 (Burgers-shaped) batch, without a
