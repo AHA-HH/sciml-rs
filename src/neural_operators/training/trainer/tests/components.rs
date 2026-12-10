@@ -78,7 +78,10 @@ fn old_training_config_trains_as_adam() {
     let a = build(&loaded);
     let mut b = build(&given);
     b.model = a.model.clone();
-    assert!(a.gn.is_none(), "an old config must train with Adam");
+    assert!(
+        a.second_order.is_none(),
+        "an old config must train with Adam"
+    );
     let (_, a) = train_built(a, None, &device, &mut |_, _| {});
     let (_, b) = train_built(b, None, &device, &mut |_, _| {});
     assert_same_metrics(&a, &b);
@@ -96,4 +99,59 @@ fn hybrid_without_gauss_newton_epochs_panics() {
         .with_optimizer(Some(OptimizerConfig::GaussNewton(GaussNewtonConfig::new())))
         .with_adam_epochs(Some(2));
     let _ = tiny_components(&cfg, 5, &Device::default().autodiff());
+}
+
+/// Optimisers CO2.5, D4: an L-BFGS config whose batch does not cover the training set is
+/// refused when the components are built, before a run writes any file.
+#[test]
+#[should_panic(expected = "the batch size must cover the training set, got 4 for 5 samples")]
+fn lbfgs_mini_batches_panic_at_build() {
+    use crate::neural_operators::training::config::{LbfgsArm, OptimizerConfig};
+    use burn::optim::LBFGSConfig;
+    let cfg = TrainingConfig::new()
+        .with_batch_size(4)
+        .with_optimizer(Some(OptimizerConfig::Lbfgs(LbfgsArm::new(
+            LBFGSConfig::new(),
+        ))));
+    let _ = tiny_components(&cfg, 5, &Device::default().autodiff());
+}
+
+/// Optimisers CO2.5: a resume needs the run's second-order optimiser and its checkpoint's
+/// state of one kind, or neither, and names both when they differ.
+#[test]
+fn resume_second_order_needs_one_kind() {
+    use crate::neural_operators::optim::gauss_newton::GaussNewtonConfig;
+    use burn::optim::LBFGSConfig;
+    let gn = || {
+        Some(SecondOrder::GaussNewton(GaussNewton::new(
+            GaussNewtonConfig::new(),
+        )))
+    };
+    let lbfgs_state = || {
+        Some(SecondOrderState::Lbfgs(
+            LBFGSConfig::new().init().to_record(),
+        ))
+    };
+    assert!(resume_second_order(None, None).is_none());
+    let resumed = resume_second_order(gn(), gn().map(|g| g.state()));
+    assert!(matches!(resumed, Some(SecondOrder::GaussNewton(_))));
+    let message = |run: fn() -> Option<SecondOrder>, saved: fn() -> Option<SecondOrderState>| {
+        let err = std::panic::catch_unwind(|| {
+            resume_second_order(run(), saved());
+        })
+        .unwrap_err();
+        err.downcast_ref::<String>().cloned().unwrap()
+    };
+    assert_eq!(
+        message(gn, lbfgs_state),
+        "the run has Gauss-Newton state but its checkpoint has L-BFGS"
+    );
+    assert_eq!(
+        message(gn, || None),
+        "the run has Gauss-Newton state but its checkpoint has none"
+    );
+    assert_eq!(
+        message(|| None, lbfgs_state),
+        "the run has no second-order state but its checkpoint has L-BFGS"
+    );
 }

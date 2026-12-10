@@ -13,9 +13,9 @@ use crate::neural_operators::{
     data::{batcher::Batch, transforms::normalizers::FlatDecoder},
     models::operator::GridOperator,
     optim::gauss_newton::{GaussNewton, LeastSquares},
-    runs::{GnPasses, GnStepRecord},
+    runs::{GnStepRecord, StepFilePasses},
     training::{
-        step::{StepLoss, forward_flat, forward_loss},
+        step::{batch_metrics, forward_flat},
         trainer::{EpochMeans, accumulate},
     },
 };
@@ -75,11 +75,11 @@ impl<M: GridOperator<R>, const R: usize, const RM1: usize> LeastSquares<M>
     }
 }
 
-/// The forward and backward passes of a Gauss–Newton run's training, from its
-/// `gn_steps.csv` sums: the optimiser's, plus the one forward per step that
-/// [`train_epoch_gn`] spends measuring the batch's loss for `metrics.csv`.
-pub fn training_passes(p: &GnPasses) -> (usize, usize) {
-    (p.forward + p.steps, p.backward)
+/// The forward and backward passes of a Gauss–Newton run's training: the old name of
+/// [`StepFilePasses::with_metrics_forwards`], kept until optimisers CO1.9 moves
+/// `examples/train/common.rs` to it.
+pub fn training_passes(p: &StepFilePasses) -> (usize, usize) {
+    p.with_metrics_forwards()
 }
 
 /// One epoch of Gauss–Newton: per batch of `loader`, one [`GaussNewton::step`] on
@@ -88,8 +88,8 @@ pub fn training_passes(p: &GnPasses) -> (usize, usize) {
 /// size (`TrainingConfig::batch_size`), with no second batching.
 ///
 /// The returned [`EpochMeans`] are those [`train_epoch`](super::trainer::train_epoch)
-/// reports, at each batch's incoming parameters: one extra forward per batch (without
-/// autodiff) measures the baseline loss, and `last_lr` is the damping λ the next step
+/// reports, at each batch's incoming parameters: one extra forward per batch
+/// ([`batch_metrics`], without autodiff) measures the baseline loss, and `last_lr` is the damping λ the next step
 /// will use (there is no learning rate). `epoch` labels the rows.
 ///
 /// `model` and `loader` are on the autodiff device, and `decoder` too.
@@ -111,16 +111,8 @@ pub fn train_epoch_gn<M: GridOperator<R>, const R: usize, const RM1: usize>(
     for batch in loader.iter() {
         let batch = batch.expect("dataset error during training");
 
-        let plain = Batch {
-            inputs: batch.inputs.clone().inner(),
-            targets: batch.targets.clone().inner(),
-        };
-        let StepLoss {
-            l2_sum: l2,
-            out,
-            target,
-        } = forward_loss(&model.valid(), plain, metric_decoder.as_ref());
-        mse_sum = accumulate(mse_sum, (out - target).powf_scalar(2.0).mean());
+        let (l2, mse) = batch_metrics(&model, &batch, metric_decoder.as_ref());
+        mse_sum = accumulate(mse_sum, mse);
         l2_sum = accumulate(l2_sum, l2);
         n_batches += 1;
 

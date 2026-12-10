@@ -180,8 +180,8 @@ impl PoissonFixture {
 }
 
 /// Runs `components` as a checkpointed run (every `every` epochs) that is killed in
-/// epoch `stop`, after its `metrics.csv` row and before its checkpoint: the observer
-/// panics there.
+/// epoch `stop`, after its `metrics.csv` row (and its step rows, for a second-order run)
+/// and before its checkpoint: the observer panics there.
 fn interrupt_at<const R: usize, const RM1: usize>(
     components: TrainingComponents<FNO<R>, R, RM1>,
     decoder: Option<&FlatDecoder>,
@@ -190,7 +190,7 @@ fn interrupt_at<const R: usize, const RM1: usize>(
     stop: usize,
 ) {
     let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        training_loop(
+        run_loop(
             components,
             decoder,
             &mut |m, _| {
@@ -199,11 +199,92 @@ fn interrupt_at<const R: usize, const RM1: usize>(
                     panic!("simulated interruption in epoch {stop}");
                 }
             },
+            &mut |row| run.append_step(row).unwrap(),
             Some((run, every)),
             None,
         )
     }));
     assert!(killed.is_err(), "the run was not interrupted");
+}
+
+/// The uninterrupted run of [`second_order_resumes_exactly`]: its directory, metrics and
+/// step-file lines without the wall times.
+struct StraightRun {
+    run: RunDir,
+    metrics: Vec<EpochMetrics>,
+    step_rows: Vec<String>,
+}
+
+/// Optimisers CO2.5: the resume check of the second-order arms. A 3-epoch run of `train_cfg`
+/// on `fixture` from `init`, uninterrupted and killed in epoch 1 then resumed from epoch 0's
+/// checkpoint (both checkpointing every epoch, in `dir`), must agree: metrics and weights
+/// bit for bit on flex, and `step_file` but for its last column, the wall times.
+fn second_order_resumes_exactly(
+    fixture: &PoissonFixture,
+    dir: &Path,
+    train_cfg: &TrainingConfig,
+    init: &FNO<4>,
+    step_file: &str,
+) -> StraightRun {
+    assert_eq!(train_cfg.epochs, 3);
+    let device = Device::default().autodiff();
+    let (_, _, normalizers) = fixture.load();
+    let build = || {
+        let mut c = fixture.components(train_cfg, &device);
+        c.model = init.clone();
+        c
+    };
+
+    let straight = RunDir::create(dir, "straight").unwrap();
+    fixture.save_configs(&straight, train_cfg);
+    let (straight_model, metrics) = train_components(
+        build(),
+        Some(&normalizers.y),
+        &device,
+        &straight,
+        Some(1),
+        None,
+        None,
+    );
+    assert_eq!(metrics.len(), 3);
+
+    let run = RunDir::create(dir, "resumed").unwrap();
+    fixture.save_configs(&run, train_cfg);
+    let decoder = FlatDecoder::new(&normalizers.y, &device);
+    interrupt_at(build(), Some(&decoder), &run, 1, 1);
+    let ck = run.checkpoint_of::<FNO<4>>(&device).unwrap().unwrap();
+    assert_eq!(ck.state.next_epoch, 1);
+    run.truncate_metrics(ck.state.next_epoch).unwrap();
+    run.truncate_gn_steps(ck.state.next_epoch).unwrap();
+    run.truncate_lbfgs_steps(ck.state.next_epoch).unwrap();
+    let (resumed_model, _) = train_components(
+        build(),
+        Some(&normalizers.y),
+        &device,
+        &run,
+        Some(1),
+        Some(ck),
+        None,
+    );
+    assert_same_metrics(&run.metrics().unwrap(), &straight.metrics().unwrap());
+    assert_same_weights(&resumed_model, &straight_model);
+    let rows = |r: &RunDir| -> Vec<String> {
+        fs::read_to_string(r.path().join(step_file))
+            .unwrap()
+            .lines()
+            .map(|l| l.rsplit_once(',').unwrap().0.to_string())
+            .collect()
+    };
+    let (resumed_rows, step_rows) = (rows(&run), rows(&straight));
+    assert_eq!(resumed_rows.len(), step_rows.len());
+    if exact_backend() {
+        assert_eq!(resumed_rows, step_rows);
+    }
+    StraightRun {
+        run: straight,
+        metrics,
+        step_rows,
+    }
 }
 
 /// Every parameter's values, by name.

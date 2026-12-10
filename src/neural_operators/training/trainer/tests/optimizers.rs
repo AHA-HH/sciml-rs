@@ -110,7 +110,7 @@ fn soap_run_resumes_exactly() {
     interrupt_at(first, None, &run, 1, 2);
     let ck = run.checkpoint_of::<FNO<3>>(&device).unwrap().unwrap();
     assert_eq!(ck.state.next_epoch, 2);
-    assert!(ck.gn.is_none() && ck.lbfgs.is_none());
+    assert!(ck.second_order.is_none());
     run.truncate_metrics(ck.state.next_epoch).unwrap();
     let (resumed_model, _) = train_components(
         build(&train_cfg),

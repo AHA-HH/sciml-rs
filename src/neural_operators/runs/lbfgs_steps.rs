@@ -3,7 +3,7 @@
 //! passes (one each per closure evaluation, D7) and its wall time. The pass columns are named
 //! as in `gn_steps.csv`, so one reader sums both.
 
-use super::{GnPasses, LBFGS_STEPS_CSV, RunDir};
+use super::{LBFGS_STEPS_CSV, RunDir, StepFilePasses};
 use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::path::Path;
@@ -63,7 +63,7 @@ impl RunDir {
     ///
     /// # Errors
     /// As [`gn_passes`](Self::gn_passes).
-    pub fn lbfgs_passes(&self) -> io::Result<Option<GnPasses>> {
+    pub fn lbfgs_passes(&self) -> io::Result<Option<StepFilePasses>> {
         self.step_passes(LBFGS_STEPS_CSV)
     }
 }
@@ -71,7 +71,7 @@ impl RunDir {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::neural_operators::runs::{GnPasses, RunDir};
+    use crate::neural_operators::runs::{RunDir, StepFilePasses};
 
     /// Rows follow the header; the passes sum by `gn_steps`' reader; a resumed run drops
     /// the rows after its checkpoint; a run without the file has no passes.
@@ -97,7 +97,7 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], HEADER);
         assert_eq!(lines[1], "0,1.5,0.25,4,4,0.75");
-        let all = GnPasses {
+        let all = StepFilePasses {
             forward: 15,
             backward: 15,
             steps: 3,
