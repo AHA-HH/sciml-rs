@@ -20,8 +20,8 @@ from neuralop.layers.normalization_layers import AdaIN, InstanceNorm
 from neuralop.layers.skip_connections import skip_connection
 from neuralop.models import FNO
 
-from fixtures import DTYPES, MAX_PARAMS, PREFIX, platform_name, versions
 import fixtures
+from fixtures import DTYPES, MAX_PARAMS, PREFIX, platform_name, versions
 
 WEIGHT_SEED = 0
 INPUT_SEED = 1

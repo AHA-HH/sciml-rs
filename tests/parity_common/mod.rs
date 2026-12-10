@@ -16,6 +16,11 @@
 //! so no binary compiles dead code; the FNO family's shared map pieces are `fno_map.rs`,
 //! included the same way (library CM1.5a).
 //! 2.0.0's centred spectral weights as corners (`centred_to_corners`) are here.
+//!
+//! Each binary declares these modules `pub mod` (library CM0.9): rustc counts a `pub` item of
+//! a `pub mod` at a test binary's root as exported, so a binary that uses only part of the
+//! harness needs no `#[allow(dead_code)]`. A plain `mod` brings the warnings back; the cost is
+//! that a helper no binary uses is not reported either.
 
 use std::{collections::BTreeMap, path::Path};
 

@@ -3,7 +3,7 @@
 Every generator builds its fixtures as `(name, data, meta)`: the file stem under
 `tests/fixtures/parity/`, the `.npz` arrays and the `.json` sidecar (`None`: no sidecar). It
 passes them to `main`, which writes them all or, with `--check`, compares them all with the
-committed files; the generator never writes itself. See README.md for the format.
+committed files; no generator writes a file itself. See README.md for the format.
 """
 
 import argparse
@@ -51,15 +51,8 @@ def platform_name():
 
 def provenance():
     """The other sidecars' `versions` and `platform` entries."""
-    return {
-        "versions": {
-            "python": platform.python_version(),
-            "neuraloperator": neuralop.__version__,
-            "torch": torch.__version__,
-            "numpy": np.__version__,
-        },
-        "platform": platform_name(),
-    }
+    short = ("python", "neuraloperator", "torch", "numpy")
+    return {"versions": {k: v for k, v in versions().items() if k in short}, "platform": platform_name()}
 
 
 def finish(out, dtype):
@@ -88,6 +81,9 @@ def write(name, data, meta):
 def same_as_committed(name, data, meta):
     """Whether the committed fixture `name` and its sidecar equal `data` and `meta`, bit for bit."""
     path = OUT / f"{name}.npz"
+    if not path.exists():
+        print(f"{path.name}: MISSING")
+        return False
     with np.load(path) as f:
         same = set(f.files) == set(data) and all(
             np.array_equal(f[k], v) and f[k].dtype == v.dtype for k, v in data.items()
@@ -98,8 +94,8 @@ def same_as_committed(name, data, meta):
     return same
 
 
-def main(fixtures, after_write=None):
-    """Write every `(name, data, meta)` of `fixtures`, then call `after_write(path, data, meta)`
+def main(made, after_write=None):
+    """Write every `(name, data, meta)` of `made`, then call `after_write(path, data, meta)`
     on it if given; with `--check`, compare each with the committed files instead, and exit 1
     if any differs."""
     ap = argparse.ArgumentParser()
@@ -107,7 +103,7 @@ def main(fixtures, after_write=None):
     check = ap.parse_args().check
     OUT.mkdir(parents=True, exist_ok=True)
     failed = False
-    for name, data, meta in fixtures:
+    for name, data, meta in made:
         if check:
             failed |= not same_as_committed(name, data, meta)
         else:
