@@ -28,14 +28,13 @@ use sciml_rs::neural_operators::{
         darcy::{DarcyConfig, load_darcy_uniform},
     },
     models::fno::{FNO, FNOConfig},
-    runs::RunDir,
     training::config::TrainingConfig,
 };
 use std::path::Path;
 
 /// A new run from the literals below and the environment: creates its directory and saves
 /// its configs there before training, so `--resume` can read them.
-fn new_run() -> (RunDir, FNOConfig, TrainingConfig, DarcyConfig) {
+fn new_run() -> common::Session<FNO<4>, DarcyConfig> {
     let data_cfg = DatasetConfig {
         n_train: 1000,
         n_test: 100,
@@ -90,8 +89,7 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, DarcyConfig) {
 
     // Writes configs, metrics, checkpoints, normalizers and weights to
     // runs/<name>_<timestamp>/
-    let run = common::create_run("darcy_fno", "", &model_cfg, &train_cfg, &dataset_cfg);
-    (run, model_cfg, train_cfg, dataset_cfg)
+    common::create_run("darcy_fno", "", model_cfg, train_cfg, dataset_cfg)
 }
 
 fn main() {

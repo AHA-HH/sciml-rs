@@ -19,7 +19,7 @@
 //! not needed for 3D yet): Gauss–Newton, `TRAIN_DEVICES`, training subsets, MLflow. The
 //! loader transfers every sample from the CGL grid to the uniform grid along each axis
 //! (CONVENTIONS §12); `data_cfg.json` is the 2D `PoissonConfig`, with the 3D split files.
-//! The run records `costs.json` as `train_poisson` does, through `examples/train/common.rs`
+//! The run records `costs.json` as `train_poisson` does, through `examples/train/common/`
 //! (3D CL4.3): `OPTIMIZER` takes only `adam`, `WEIGHT_DECAY` overrides Adam's.
 //! `predict_poisson3d` evaluates the run. Needs the chosen set's dataset: see datasets/README.md.
 //!
@@ -44,7 +44,6 @@ use sciml_rs::neural_operators::{
         },
     },
     models::fno::{FNO, FNOConfig},
-    runs::RunDir,
     training::config::TrainingConfig,
 };
 use std::path::{Path, PathBuf};
@@ -101,7 +100,7 @@ fn sidecar(set: Dataset3d, split: &str) -> SidecarRecord {
 
 /// A new run from the command-line arguments and the literals above: creates its
 /// directory and saves its configs there before training, so `--resume` can read them.
-fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig) {
+fn new_run(device: &Device) -> common::Session<FNO<5>, PoissonConfig> {
     let padding = arg(1, "padding", PADDING);
     let n = arg(2, "n", DEFAULT_N);
     let problem = common::env_var("PROBLEM").unwrap_or(Problem3d::Poisson);
@@ -150,8 +149,7 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         .with_padding(Some(padding));
     let (train_cfg, model_cfg) = common::incremental(train_cfg, model_cfg);
     let stem = format!("{}_fno_n{n}_s{s}_p{padding}", problem.prefix());
-    let run = common::create_run(&stem, "", &model_cfg, &train_cfg, &dataset_cfg);
-    (run, model_cfg, train_cfg, dataset_cfg)
+    common::create_run(&stem, "", model_cfg, train_cfg, dataset_cfg)
 }
 
 fn main() {

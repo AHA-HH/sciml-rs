@@ -75,8 +75,12 @@ optimiser (`Arm`) once in `common`, new AdamW runs named `_adamw`, the run scrip
 from the sources; its item 4 moved to CO2.5 (Q1 (a)); CO1.9 (the second pass) added. CO2.5
 done 2026-12-10: the second-order arms tidy (one enum, one step sink, one metrics forward,
 the pass rule once, shared test helpers); `Literals::lbfgs` moved to CO1.9 by the author,
-the old pass names kept for CO1.9 and the fixtures wrapper for CO1.8. Next in the examples,
-CO1.9; in `training/`, CO1.8 after CM1.9b.
+the old pass names kept for CO1.9 and the fixtures wrapper for CO1.8. CO1.9 done 2026-12-10:
+`examples/train/common/` in `config.rs` and `run.rs`, a `Session` from `create_run` and
+`reopen`, `costs.json` built once, `LbfgsLiterals` (from CO2.5, the author, 2026-12-10), the
+one-device assert kept, its body `one_device_only()` (Q1 (a)), the passes through
+`StepFilePasses::with_metrics_forwards`; configs and run names equal to `main`'s in 42 cells.
+Next in `training/`, CO1.8 after CM1.9b; in the examples, CO1.10.
 
 ## How to read this file
 
@@ -306,7 +310,7 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   `optim::gauss_newton::deterministic_weights` with its phase, and the wrapper deleted;
   needs CM1.9b2 merged and `models/fno/`, `layers/` free.
 
-- [ ] **CO1.9 The examples' common, second pass.** From CO1.7's code-quality review
+- [x] **CO1.9 The examples' common, second pass.** (2026-12-10, `docs/optimisers/tasks/CO1.9.md`) From CO1.7's code-quality review
   (`docs/code-quality/thermo-nuclear-review-2026-12-10-optimisers-co1-7.md`, git-ignored).
   (1) F1: `new_run`, `create_run` and `reopen` hand the configs over as a struct, not 4- and
   5-tuples repacked into `Session`. (2) F2: `Measured` retired: `run_costs` split into the
@@ -320,6 +324,15 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   item 4 (Q1 (a)): `common.rs` on `StepFilePasses` and `with_metrics_forwards`, then
   `runs::GnPasses` and `training::gn::training_passes` deleted. *Done when:* the six items;
   constraint 1 shown as CO1.7 did. *Needs:* CO1.7; CO2.5 (for item 6). *Machines:* the Mac.
+  Done 2026-12-10: item 4 by the author's rule: `validate` does not call `one_device_only`
+  (only `replicas` and `build_components` do, after the data loads), so the assert stays,
+  its body `one_device_only()` (Q1 (a), the author, 2026-12-10: `Arm` does not cover
+  incremental training, mixed precision or the squared loss); item 6 after CO2.5 merged;
+  configs and run names equal to `main`'s in 42 cells, `costs.json` equal on a Burgers run
+  and its resume and on one-epoch L-BFGS, Gauss–Newton and SOAP runs at N = 50.
+- [ ] **CO1.10 The Gauss–Newton literals.** From CO1.9's code-quality review F2 (CO1.7's
+  F4): `Literals::hybrid_adam_epochs` inside the Gauss–Newton literals. *Done when:* that;
+  constraint 1 shown as CO1.9 did. *Needs:* CO1.9. *Machines:* the Mac.
 
 ## O2: L-BFGS
 

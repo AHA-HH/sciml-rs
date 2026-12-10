@@ -301,7 +301,7 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   and `gn_passes`; since CO2.1 `append_lbfgs_step` (`lbfgs_steps.csv`, `LbfgsStepRecord`),
   `truncate_lbfgs_steps` and `lbfgs_passes`; since CO2.5 `SecondOrderState` (the
   checkpoint's one second-order section, `CheckpointExtras::second_order`), `StepRow` and
-  `append_step` (either step file), `StepFilePasses` (was `GnPasses`, an alias until CO1.9)
+  `append_step` (either step file), `StepFilePasses` (was `GnPasses`; the alias deleted in CO1.9)
   and its `with_metrics_forwards`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); `open(dir)`, `load_model::<M>`, `model_config`,
   `training_config`, `data_config::<C>`, `normalizers()`, `costs()`, `metrics()`, `artifacts()` (the files the MLflow export uploads). Run-file names appear
   nowhere else; examples pass `CARGO_MANIFEST_DIR/runs` as the root.
@@ -425,12 +425,12 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   folders named `<dim>_<pde>_<purpose>` (`1d_burgers_petscml_seeds`, `3d_poisson_baseline`,
   `2d_ns_petscml_four_solvers`; logs without runs `vm_logs_<date>`), never by task code
   (`vm-cp2-1`): runs copied from the VM go straight into such a folder, and docs cite it.
-  `runs/RENAMES.tsv` maps the task-code names of before 2026-12-10. `examples/train/common.rs`
-  (optimisers CO1.2) is no example but `mod common;` of `train_burgers`, `train_darcy` and
+  `runs/RENAMES.tsv` maps the task-code names of before 2026-12-10. `examples/train/common/`
+  (optimisers CO1.2; since CO1.9 `mod.rs`, `config.rs`, `run.rs`) is no example but `mod common;` of `train_burgers`, `train_darcy` and
   `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
   `GN_*` variables over each example's `Literals`); since optimisers CO1.7 `Arm` (the
   optimiser, parsed once; the allowed arms from `Literals`, the run-name tag, the costs'
-  and `reopen`'s dispatch), `create_run` (name and configs), `session` (a `Session`: new
+  and `reopen`'s dispatch), `create_run` (name and configs; since CO1.9, as `reopen`, a whole `Session`), `session` (a `Session`: new
   run or `--resume`), `Data` and `train_and_save` (timed training, `costs.json`, the save
   tail); `docs/optimisers/train_vars.sh` the run scripts' variables to clear; every item must be used by all five, `train_navier_stokes` (replication
   CP4.3) included (no `dead_code` allows). `examples/train/fourier_3d.rs` is no example
