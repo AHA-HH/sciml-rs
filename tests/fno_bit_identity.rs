@@ -34,6 +34,7 @@ use sciml_rs::neural_operators::{
     optim::{
         adamw::NeuralopAdamWConfig,
         gauss_newton::{GaussNewtonConfig, params},
+        soap::SoapConfig,
     },
     runs::{EpochMetrics, RunDir},
     training::{
@@ -354,6 +355,23 @@ fn lbfgs_epoch() -> Vec<u8> {
     one_epoch("lbfgs_epoch", &model_cfg, &train_cfg, 8, (4, 2))
 }
 
+/// One SOAP epoch (optimisers CO3.3, D6's defaults; the O3 gate's review, CO3.4) on the
+/// Gauss–Newton case's tiny model: three batches of 2, refresh frequency 2, so the first
+/// call builds the bases (Jacobi), the next two take Adam steps in them, and the second of
+/// those refreshes them (power step and QR).
+fn soap_epoch() -> Vec<u8> {
+    let model_cfg = FNOConfig::new(vec![2, 2], 1, 1)
+        .with_hidden_channels(4)
+        .with_n_layers(2);
+    let soap = SoapConfig::new().with_precondition_frequency(2);
+    let train_cfg = TrainingConfig::new()
+        .with_epochs(1)
+        .with_batch_size(2)
+        .with_test_batch_size(2)
+        .with_optimizer(Some(OptimizerConfig::Soap(soap)));
+    one_epoch("soap_epoch", &model_cfg, &train_cfg, 8, (6, 2))
+}
+
 /// One epoch of [`neuralop_model`] with 2.0.0's AdamW (library CM1.7a) on 30 samples at
 /// s = 32, Phase 5's batch, cosine and seed: M1's gradients through every block option of
 /// the preset (library CM1.9a).
@@ -381,6 +399,7 @@ fn fno_outputs_dumped_and_deterministic() {
         ("neuralop_forward", neuralop_forward),
         ("sweep_forward", sweep_forward),
         ("neuralop_epoch", neuralop_epoch),
+        ("soap_epoch", soap_epoch),
     ] {
         let first = f();
         assert!(!first.is_empty(), "{case}: nothing dumped");
