@@ -42,9 +42,9 @@ items:
   - Tags: Adam `""` (default runs keep their names), AdamW `_adamw` (new), Gauss–Newton
     `_gn`, hybrid `_hybrid`, L-BFGS `_lbfgs`, SOAP `_soap`, 2.0.0's AdamW `_nadamw` (as
     `train_poisson` has them today), one rule for every example.
-  - `Literals::gn: Option<GnLiterals>`; `Literals::plain: &'static [Arm]`, the arms without
+  - `Literals::gn: Option<GnLiterals>`; `Literals::plain_arms: &'static [Arm]`, the arms without
     literals that the example takes (Adam, AdamW, 2.0.0's AdamW). The allowed set is
-    `plain` plus each arm whose literals are `Some` (Gauss–Newton: `gn`; hybrid: `gn` and
+    `plain_arms` plus each arm whose literals are `Some` (Gauss–Newton: `gn`; hybrid: `gn` and
     `hybrid_adam_epochs`; L-BFGS: `lbfgs`; SOAP: `soap`). The `allowed` string list
     is gone. Each example keeps exactly the arms it takes today.
   - `create_run(stem, tags, model_cfg, train_cfg, data_cfg)`: the name

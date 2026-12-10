@@ -116,8 +116,8 @@ pub struct Literals {
     /// The cosine's final learning rate.
     pub min_lr: f64,
     /// The arms without literals of their own ([`Arm::Adam`], [`Arm::AdamW`],
-    /// [`Arm::NeuralopAdamW`]) that the example takes; any other arm here is ignored, as
-    /// its literals below decide.
+    /// [`Arm::NeuralopAdamW`]) that the example takes; the others are taken when their
+    /// literals below are there, and listing one here panics ([`training_config`]).
     pub plain_arms: &'static [Arm],
     /// Gauss–Newton's literals (`OPTIMIZER=gauss-newton`, and `hybrid` with
     /// `hybrid_adam_epochs`); `None` for an example that takes neither.
@@ -234,7 +234,8 @@ impl Arm {
 /// after `lit.hybrid_adam_epochs` Adam epochs, at Adam's batch size.
 ///
 /// # Panics
-/// For an `OPTIMIZER` that `lit` does not allow, a negative or non-finite `WEIGHT_DECAY` or
+/// For `lit.plain_arms` listing an arm with literals of its own, an `OPTIMIZER` that
+/// `lit` does not allow, a negative or non-finite `WEIGHT_DECAY` or
 /// `GN_WEIGHT_DECAY`, a `LEARNING_RATE` not positive and finite, a `TIME_BUDGET_S` without
 /// Gauss–Newton, L-BFGS or SOAP or not positive and finite, a
 /// batch size or `GN_CG_MAX_ITERS` of 0, a `GN_PRECONDITIONER` but `none` and `hutchinson`,
@@ -242,6 +243,13 @@ impl Arm {
 /// with `EPOCHS` set or with a `GN_BATCH_SIZE` other than `lit.batch_size`, an `LBFGS_*` of
 /// 0 or a negative or non-finite `LBFGS_WEIGHT_DECAY`, or a `SOAP_FREQUENCY` of 0.
 pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
+    assert!(
+        lit.plain_arms
+            .iter()
+            .all(|a| matches!(a, Arm::Adam | Arm::AdamW | Arm::NeuralopAdamW)),
+        "Literals::plain_arms lists only Adam, AdamW and NeuralopAdamW, got {:?}",
+        lit.plain_arms
+    );
     let name = std::env::var("OPTIMIZER").unwrap_or_else(|_| "adam".to_string());
     let allowed: Vec<Arm> = Arm::ALL.into_iter().filter(|a| a.allowed(lit)).collect();
     let arm = allowed
