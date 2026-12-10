@@ -5,7 +5,7 @@
 //!
 //! D4 (signed off 2026-11-24): a generic trait with associated config and input types,
 //! static dispatch, no trait objects. Saving and loading need nothing here: every Burn
-//! [`Module`] saves to Burnpack, and every [`Config`](burn::config::Config) to JSON.
+//! [`Module`] saves to Burnpack, and every [`Config`] to JSON.
 
 use burn::{config::Config, module::Module, tensor::Device, tensor::Tensor};
 
