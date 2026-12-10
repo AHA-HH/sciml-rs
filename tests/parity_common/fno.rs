@@ -37,11 +37,19 @@ pub struct Case {
     pub max_n_modes: Option<&'static [usize]>,
     /// The options on top of 2.0.0's defaults ([`defaults`]); the map follows them.
     pub options: fn(FNOConfig) -> FNOConfig,
-    /// 2.0.0's `forward(x, output_shape=…)` as a tuple (the last layer's shape), if set.
-    pub output_shape: Option<&'static [usize]>,
-    /// 2.0.0's `forward(x, output_shape=…)` as a list, one shape or `None` per layer, if set
-    /// (library CM1.9b3; not with [`Case::output_shape`]).
-    pub layer_output_shapes: Option<&'static [Option<&'static [usize]>]>,
+    /// 2.0.0's `forward(x, output_shape=…)`.
+    pub output_shape: OutputShape,
+}
+
+/// 2.0.0's `output_shape` argument of `FNO.forward`.
+#[derive(Clone, Copy)]
+pub enum OutputShape {
+    /// `None`: every layer on its own extents.
+    Own,
+    /// A tuple: the last layer's shape (library CM1.5b).
+    Last(&'static [usize]),
+    /// A list: one shape or `None` per layer (library CM1.9b3).
+    PerLayer(&'static [Option<&'static [usize]>]),
 }
 
 /// 2.0.0's `FNO` defaults: the crate's preset, [`FNOConfig::with_neuralop_defaults`], so
@@ -60,8 +68,7 @@ pub const FNO1D: Case = Case {
     n_modes: &[8],
     max_n_modes: None,
     options: |c| c,
-    output_shape: None,
-    layer_output_shapes: None,
+    output_shape: OutputShape::Own,
 };
 
 /// 2.0.0's defaults, `FNO(n_modes=(4, 4), in=1, out=1, hidden=8)` on (2, 1, 32, 32):
@@ -200,8 +207,7 @@ pub struct Load<const R: usize> {
     pub converted: Vec<Conversion>,
     fno: FNO<R>,
     fixture: Fixture,
-    output_shape: Option<&'static [usize]>,
-    layer_output_shapes: Option<&'static [Option<&'static [usize]>]>,
+    output_shape: OutputShape,
     device: Device,
 }
 
@@ -217,7 +223,6 @@ pub fn load<const R: usize>(case: &Case, precision: Precision, device: &Device) 
         fno: config.init::<R>(device),
         fixture,
         output_shape: case.output_shape,
-        layer_output_shapes: case.layer_output_shapes,
         device: device.clone(),
     }
 }
@@ -237,10 +242,10 @@ impl<const R: usize> Load<R> {
     pub fn run_with_model(mut self) -> (Tensor<R>, Fixture, FNO<R>) {
         load_into(&mut self.fno, &mut self.fixture, &self.map, &self.converted);
         let x = to_channels_last(self.fixture.input::<R>(&self.device));
-        let y = match (self.output_shape, self.layer_output_shapes) {
-            (Some(shape), _) => self.fno.forward_with_output_shape(x, shape),
-            (None, Some(shapes)) => self.fno.forward_with_layer_output_shapes(x, shapes),
-            (None, None) => self.fno.forward(x),
+        let y = match self.output_shape {
+            OutputShape::Own => self.fno.forward(x),
+            OutputShape::Last(shape) => self.fno.forward_with_output_shape(x, shape),
+            OutputShape::PerLayer(shapes) => self.fno.forward_with_layer_output_shapes(x, shapes),
         };
         (to_channels_first(y), self.fixture, self.fno)
     }

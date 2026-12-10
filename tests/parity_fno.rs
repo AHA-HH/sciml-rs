@@ -33,8 +33,7 @@ const FNO3D: Case = Case {
     n_modes: &[4, 4, 4],
     max_n_modes: None,
     options: |c| c,
-    output_shape: None,
-    layer_output_shapes: None,
+    output_shape: OutputShape::Own,
 };
 /// Instance norm, pre-activation, tanh; `n_modes=(6, 4)`, hidden 6, on (2, 1, 16, 12).
 const FNO2D_INSTANCE_PRE: Case = Case {
@@ -205,7 +204,7 @@ const FNO2D_OUTPUT_SHAPE: Case = Case {
     hidden: 6,
     n_layers: 2,
     n_modes: &[6, 4],
-    output_shape: Some(&[20, 15]),
+    output_shape: OutputShape::Last(&[20, 15]),
     ..FNO1D
 };
 
@@ -216,7 +215,7 @@ const FNO2D_LAYER_SHAPES: Case = Case {
     hidden: 6,
     n_layers: 3,
     n_modes: &[6, 4],
-    layer_output_shapes: Some(&[Some(&[16, 13]), None, Some(&[20, 15])]),
+    output_shape: OutputShape::PerLayer(&[Some(&[16, 13]), None, Some(&[20, 15])]),
     ..FNO1D
 };
 /// `channel_mlp_dropout=0.5`, two layers; hidden 6, `n_modes=(6, 4)`, on (2, 1, 12, 10),
@@ -288,14 +287,13 @@ fn layer_shapes_reduce_to_the_other_forwards() {
     let device = Device::default();
     let (_, mut fixture, fno) = load::<4>(&FNO2D_LAYER_SHAPES, F32, &device).run_with_model();
     let x = to_channels_last(fixture.input::<4>(&device));
-    let bytes = |y: Tensor<4>| bits(y);
     assert_eq!(
-        bytes(fno.forward_with_layer_output_shapes(x.clone(), &[None; 3])),
-        bytes(fno.forward(x.clone()))
+        bits(fno.forward_with_layer_output_shapes(x.clone(), &[None; 3])),
+        bits(fno.forward(x.clone()))
     );
     assert_eq!(
-        bytes(fno.forward_with_layer_output_shapes(x.clone(), &[None, None, Some(&[20, 15])])),
-        bytes(fno.forward_with_output_shape(x, &[20, 15]))
+        bits(fno.forward_with_layer_output_shapes(x.clone(), &[None, None, Some(&[20, 15])])),
+        bits(fno.forward_with_output_shape(x, &[20, 15]))
     );
 }
 

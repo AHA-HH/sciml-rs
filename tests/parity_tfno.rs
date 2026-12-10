@@ -1,7 +1,8 @@
 //! Library CM2.1b: 2.0.0's `TFNO` (its `FNO` with Tucker spectral weights of rank 0.1)
 //! against the crate's `FNO` of `FNOConfig::with_tfno_defaults`, output and the gradient
-//! of every parameter, in f32 within D3 (`tools/parity/generate_factorized.py`, `tfno2d`; since CM1.9b3 `tfno2d_max_modes`, counts
-//! under `max_n_modes`, and `tfno2d_odd`, the odd centred count the crate cannot load).
+//! of every parameter, in f32 within D3 (`tools/parity/generate_factorized.py`, `tfno2d`; since CM1.9b3 `tfno2d_max_modes`,
+//! counts under `max_n_modes`, and `tfno2d_odd`, the odd centred count the crate cannot
+//! load).
 //! The f64 fixture is `tests/parity_tfno_f64.rs`.
 
 #[path = "parity_common/fno.rs"]

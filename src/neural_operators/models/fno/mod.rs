@@ -313,14 +313,15 @@ impl<const R: usize> FNO<R> {
         self.layers_to(x, embedding, &[])
     }
 
-    /// [`FNO::fourier_layers`], layer `i`'s output on `shapes[i]` if given (`shapes` empty or
-    /// shorter: none), else on its scaled extents ([`FNOConfig::resolution_scaling_factor`]).
+    /// [`FNO::fourier_layers`], layer `i`'s output on `shapes[i]` if given (`shapes` empty:
+    /// none), else on its scaled extents ([`FNOConfig::resolution_scaling_factor`]).
     fn layers_to(
         &self,
         mut x: Tensor<R>,
         embedding: Option<Tensor<1>>,
         shapes: &[Option<&[usize]>],
     ) -> Tensor<R> {
+        debug_assert!(shapes.is_empty() || shapes.len() == self.conv.len());
         let embedding = embedding.as_ref();
         for idx in 0..self.conv.len() {
             let dims = x.dims();

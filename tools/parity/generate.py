@@ -111,12 +111,11 @@ class FNOOutputShape(FNO):
 
 
 class ChannelMLPTrainStep(ChannelMLP):
-    """2.0.0's `ChannelMLP` run as one training step (CM1.9b3): train mode, so its dropout is
-    on, with torch's RNG seeded at `DROPOUT_SEED` before the forward, so the output (one draw
-    of the masks) is reproducible. `build`'s `eval()` is overridden here."""
+    """2.0.0's `ChannelMLP` with torch's RNG seeded at `DROPOUT_SEED` before the forward, so a
+    training step's output (one draw of the masks; `build` leaves it in train mode, CM1.9b3) is
+    reproducible."""
 
     def forward(self, x):
-        self.train()
         torch.manual_seed(DROPOUT_SEED)
         return super().forward(x)
 
@@ -282,7 +281,7 @@ def build(name, dtype):
     """
     cls, kwargs, shape = CONFIGS[name]
     torch.manual_seed(WEIGHT_SEED)
-    model = cls(**kwargs).eval()
+    model = cls(**kwargs).train(name in TRAIN_STEP)
     if name in REDRAW:
         with torch.no_grad():
             for p in model.parameters():

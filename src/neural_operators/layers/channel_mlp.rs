@@ -34,7 +34,8 @@ pub struct ChannelMlpConfig {
     #[config(default = "Activation::Gelu")]
     pub activation: Activation,
     /// Dropout probability after every layer, the last included (2.0.0's `dropout`, default
-    /// 0; library CM1.9b3): Burn's [`Dropout`](burn::nn::Dropout), on only on an autodiff device (training).
+    /// 0; library CM1.9b3): Burn's [`Dropout`](burn::nn::Dropout), on only on an autodiff
+    /// device (training).
     #[config(default = 0.0)]
     pub dropout: f64,
 }
@@ -50,8 +51,9 @@ pub struct ChannelMlp {
     /// Not a parameter.
     #[module(skip)]
     activation: Activation,
-    /// The dropout probability; not a `Dropout` field, whose training flag is a `Param` and
-    /// would add a record entry to every saved MLP.
+    /// The dropout probability. Not a `Dropout` field: its training flag is a `Param`, which
+    /// would change the module tree, so the record's shape, of every saved MLP. So Burn's
+    /// `freeze` cannot switch it off: dropout is on whenever the device is autodiff.
     #[module(skip)]
     dropout: f64,
 }
@@ -63,7 +65,7 @@ impl ChannelMlpConfig {
     /// If `n_layers` is 0, or `dropout` is not in [0, 1) ([`DropoutConfig::init`]).
     pub fn init(&self, device: &Device) -> ChannelMlp {
         assert!(self.n_layers > 0, "a channel MLP needs at least one layer");
-        DropoutConfig::new(self.dropout).init();
+        DropoutConfig::new(self.dropout).init(); // for its range check only
         let width = |i: usize| match i {
             0 => self.in_channels,
             i if i == self.n_layers => self.out_channels,
@@ -86,12 +88,16 @@ impl ChannelMlp {
     /// If the input's channel axis (1) is not `in_channels` wide.
     pub fn forward<const R: usize>(&self, mut x: Tensor<R>) -> Tensor<R> {
         let (last, hidden) = self.fcs.split_last().expect("at least one layer");
-        // The identity at 0 or off autodiff, so the default MLP's computation is unchanged.
-        let dropout = DropoutConfig::new(self.dropout).init();
+        // At 0 nothing is built, so the default MLP's computation is unchanged.
+        let dropout = (self.dropout > 0.0).then(|| DropoutConfig::new(self.dropout).init());
+        let drop = |x: Tensor<R>| match &dropout {
+            Some(d) => d.forward(x),
+            None => x,
+        };
         for fc in hidden {
-            x = dropout.forward(self.activation.apply(conv1x1(fc, x)));
+            x = drop(self.activation.apply(conv1x1(fc, x)));
         }
-        dropout.forward(conv1x1(last, x))
+        drop(conv1x1(last, x))
     }
 }
 
@@ -154,8 +160,8 @@ mod tests {
             dropout: 0.0,
             ..mlp.clone()
         };
-        let bits = |y: Tensor<3>| y.into_data().try_to_vec::<f32>().unwrap();
-        assert_eq!(bits(with_zero.forward(x.clone())), bits(mlp.forward(x)));
+        let values = |y: Tensor<3>| y.into_data().try_to_vec::<f32>().unwrap();
+        assert_eq!(values(with_zero.forward(x.clone())), values(mlp.forward(x)));
     }
 
     #[test]
