@@ -10,6 +10,7 @@ use crate::neural_operators::{
     data::{batcher::Batch, transforms::normalizers::FlatDecoder},
     losses::data_losses::{LpLoss, Reduction},
     models::operator::GridOperator,
+    training::config::TrainLoss,
 };
 
 /// Collapse model output (rank `IR`, trailing channel axis) and target
@@ -71,6 +72,9 @@ pub fn flatten_pair<const R: usize, const RM1: usize>(
 
 /// One batch through [`forward_loss`]: the loss and the tensors it was computed from.
 pub(crate) struct StepLoss {
+    /// Relative L2 of each sample, `[b]`: the one definition both losses reduce
+    /// ([`TrainLoss::objective`], optimisers CO1.8).
+    pub rel: Tensor<1>,
     /// Relative L2 summed over the batch, `[1]`.
     pub l2_sum: Tensor<1>,
     /// Model output, decoded if a decoder was given, `[b, n_points]`.
@@ -99,8 +103,11 @@ pub(crate) fn forward_loss<const R: usize, const RM1: usize>(
     decoder: Option<&FlatDecoder>,
 ) -> StepLoss {
     let (out, target) = forward_flat(model, batch.inputs, batch.targets, decoder);
-    let l2_sum = LpLoss::new(2, Reduction::Sum).rel(out.clone(), target.clone());
+    let rel = LpLoss::new(2, Reduction::None).rel(out.clone(), target.clone());
+    // what Reduction::Sum applies, so the summed loss is LpLoss(2, Sum)'s bit for bit
+    let l2_sum = rel.clone().sum();
     StepLoss {
+        rel,
         l2_sum,
         out,
         target,
@@ -158,6 +165,7 @@ pub(crate) fn batch_metrics<const R: usize, const RM1: usize>(
         l2_sum,
         out,
         target,
+        ..
     } = forward_loss(&model.valid(), plain, decoder);
     (l2_sum, (out - target).powf_scalar(2.0).mean())
 }
@@ -193,10 +201,23 @@ pub fn evaluate<const R: usize, const RM1: usize>(
     l2_sum.into_scalar::<f32>() / loader.num_items() as f32
 }
 
+impl TrainLoss {
+    /// The scalar the Adam path back-propagates for `step` (optimisers CO1.8): the summed
+    /// relative L² for [`RelL2`](Self::RelL2), the batch mean of each sample's squared
+    /// relative L² for [`SquaredRelL2`](Self::SquaredRelL2) (PETScML's eq. 6). Returns `[1]`.
+    pub(crate) fn objective(&self, step: &StepLoss) -> Tensor<1> {
+        match self {
+            TrainLoss::RelL2 => step.l2_sum.clone(),
+            TrainLoss::SquaredRelL2 => step.rel.clone().powf_scalar(2.0).mean(),
+        }
+    }
+}
+
 /// The batch mean of the squared relative L² of `out` against `target` (both
-/// `[b, n_points]`): PETScML's eq. 6, the Adam path's objective under
-/// [`TrainLoss::SquaredRelL2`](crate::neural_operators::training::config::TrainLoss::SquaredRelL2)
-/// (optimisers CO1.1). Returns `[1]`.
+/// `[b, n_points]`): PETScML's eq. 6, recomputed from the tensors, the independent oracle of
+/// [`TrainLoss::SquaredRelL2`]'s objective (optimisers CO1.1; test-only since CO1.8).
+/// Returns `[1]`.
+#[cfg(test)]
 pub(crate) fn squared_rel_l2(out: Tensor<2>, target: Tensor<2>) -> Tensor<1> {
     LpLoss::new(2, Reduction::None)
         .rel(out, target)
@@ -246,8 +267,11 @@ mod tests {
         let decoder = FlatDecoder::new(&UnitGaussianNormalizer::fit(data.targets()), device);
         let o = decoder.decode(o);
         let expected = LpLoss::new(2, Reduction::Sum).rel(o.clone(), t.clone());
+        let expected_rel = LpLoss::new(2, Reduction::None).rel(o.clone(), t.clone());
 
         let step = forward_loss(model, batch, Some(&decoder));
+
+        assert_eq!(step.rel.clone().into_data(), expected_rel.into_data());
 
         assert_eq!(step.l2_sum.dims(), [1]);
         assert_eq!(
@@ -303,6 +327,31 @@ mod tests {
         assert!(
             (mean - sum / n_test as f32).abs() <= 1e-6 * mean.abs(),
             "{mean} != {sum} / {n_test}"
+        );
+    }
+
+    /// Each loss's objective, bit for bit against its own path: the summed L² for
+    /// `RelL2`, and for `SquaredRelL2` [`squared_rel_l2`] recomputed from the tensors
+    /// (optimisers CO1.8: the shared per-sample `rel` changes no bit).
+    #[test]
+    fn train_loss_objective_is_each_loss_bit_for_bit() {
+        let device = Device::default();
+        let model: FNO<3> = tiny_model_cfg().init::<3>(&device);
+        let data = tiny_dataset(3);
+        let batch = device_loader::<3, 2, _>(&data, &device, 3, None)
+            .iter()
+            .next()
+            .expect("one batch")
+            .expect("dataset error");
+        let step = forward_loss(&model, batch, None);
+        let bits = |t: Tensor<1>| t.into_scalar::<f32>().to_bits();
+        assert_eq!(
+            bits(TrainLoss::RelL2.objective(&step)),
+            bits(step.l2_sum.clone())
+        );
+        assert_eq!(
+            bits(TrainLoss::SquaredRelL2.objective(&step)),
+            bits(squared_rel_l2(step.out.clone(), step.target.clone()))
         );
     }
 

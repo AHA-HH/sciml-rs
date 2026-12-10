@@ -155,6 +155,7 @@ fn shard_grads<const R: usize, const RM1: usize>(
         l2_sum,
         out,
         target,
+        ..
     } = forward_loss(model, shard, decoder);
     let mse = (out.inner() - target.inner())
         .powf_scalar(2.0)

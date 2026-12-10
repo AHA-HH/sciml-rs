@@ -143,7 +143,9 @@ pub struct TrainingConfig {
     /// Initial learning rate: the cosine's peak, or the step schedule's starting rate.
     #[config(default = 1e-3)]
     pub learning_rate: f64,
-    /// f32 to match `WeightDecayConfig::penalty`, unlike the f64 types above.
+    /// Adam's and AdamW's weight decay; the other arms carry their own
+    /// ([`effective_weight_decay`](Self::effective_weight_decay)). f32 to match
+    /// `WeightDecayConfig::penalty`, unlike the f64 types above.
     #[config(default = 1e-4)]
     pub weight_decay: f32,
     /// Final learning rate of the cosine schedule; unused under [`LrSchedule::Step`].
@@ -166,12 +168,16 @@ pub struct TrainingConfig {
     /// arm (Phase 10 T5). `None` (the default, and every config before Phase 10 T5) trains
     /// every epoch with the run's optimiser.
     pub adam_epochs: Option<usize>,
-    /// The learning-rate schedule; `None` (the default, and every config before optimisers
-    /// CO1.1) is the cosine from `learning_rate` to `min_lr` over
-    /// [`schedule_steps`](Self::schedule_steps).
+    /// The Adam path's learning-rate schedule; `None` (the default, and every config before
+    /// optimisers CO1.1) is the cosine from `learning_rate` to `min_lr` over
+    /// [`schedule_steps`](Self::schedule_steps). Unused by Gauss–Newton's and L-BFGS's
+    /// epochs, and cleared for a run without Adam epochs by
+    /// [`without_unused_adam_settings`](Self::without_unused_adam_settings).
     pub lr_schedule: Option<LrSchedule>,
     /// The Adam path's training objective; `None` (the default, and every config before
-    /// optimisers CO1.1) is [`TrainLoss::RelL2`]. Gauss–Newton's Φ is unchanged by it.
+    /// optimisers CO1.1) is [`TrainLoss::RelL2`]. Gauss–Newton's and L-BFGS's Φ are unchanged
+    /// by it, and it is cleared for a run without Adam epochs by
+    /// [`without_unused_adam_settings`](Self::without_unused_adam_settings).
     pub loss: Option<TrainLoss>,
     /// Incremental training (library CM1.7f); `None` (the default, and every config before
     /// it) trains the model as built at the data's resolution.
@@ -272,7 +278,7 @@ impl TrainingConfig {
                 "SOAP trains on one device: data-parallel SOAP is out of scope",
             ),
             (
-                self.squared_loss(),
+                matches!(self.loss, Some(TrainLoss::SquaredRelL2)),
                 "the squared loss trains on one device (optimisers CO1.1)",
             ),
             (
@@ -304,7 +310,14 @@ impl TrainingConfig {
     pub fn lbfgs(&self) -> Option<&LbfgsArm> {
         match &self.optimizer {
             Some(OptimizerConfig::Lbfgs(arm)) => Some(arm),
-            _ => None,
+            Some(
+                OptimizerConfig::Adam
+                | OptimizerConfig::AdamW
+                | OptimizerConfig::GaussNewton(_)
+                | OptimizerConfig::Soap(_)
+                | OptimizerConfig::NeuralopAdamW(_),
+            )
+            | None => None,
         }
     }
 
@@ -312,13 +325,51 @@ impl TrainingConfig {
     pub fn soap(&self) -> Option<&SoapConfig> {
         match &self.optimizer {
             Some(OptimizerConfig::Soap(soap)) => Some(soap),
-            _ => None,
+            Some(
+                OptimizerConfig::Adam
+                | OptimizerConfig::AdamW
+                | OptimizerConfig::GaussNewton(_)
+                | OptimizerConfig::Lbfgs(_)
+                | OptimizerConfig::NeuralopAdamW(_),
+            )
+            | None => None,
         }
     }
 
-    /// Whether the Adam path back-propagates [`TrainLoss::SquaredRelL2`].
-    pub fn squared_loss(&self) -> bool {
-        self.loss == Some(TrainLoss::SquaredRelL2)
+    /// The weight decay this run's optimiser applies, from the one field that supplies it
+    /// (optimisers CO1.8): [`weight_decay`](Self::weight_decay) for Adam (coupled) and AdamW
+    /// (decoupled, lr-scaled); the variant's own for the others, Gauss–Newton's and L-BFGS's
+    /// μ, SOAP's and 2.0.0's AdamW's decoupled decay, `weight_decay` then unused. A hybrid
+    /// run's Adam epochs use `weight_decay`; this returns its Gauss–Newton μ.
+    pub fn effective_weight_decay(&self) -> f64 {
+        match &self.optimizer {
+            None | Some(OptimizerConfig::Adam | OptimizerConfig::AdamW) => {
+                f64::from(self.weight_decay)
+            }
+            Some(OptimizerConfig::GaussNewton(gn)) => gn.weight_decay,
+            Some(OptimizerConfig::Lbfgs(arm)) => arm.weight_decay,
+            Some(OptimizerConfig::Soap(soap)) => f64::from(soap.weight_decay),
+            Some(OptimizerConfig::NeuralopAdamW(adamw)) => adamw.weight_decay,
+        }
+    }
+
+    /// This config with [`loss`](Self::loss) and [`lr_schedule`](Self::lr_schedule) cleared
+    /// when no epoch of the run takes the Adam path, so a saved config records no setting its
+    /// run ignored (optimisers CO1.8): Gauss–Newton without
+    /// [`adam_epochs`](Self::adam_epochs), and L-BFGS. A hybrid run keeps both, which its Adam
+    /// epochs use; every other arm is on the Adam path.
+    pub fn without_unused_adam_settings(self) -> Self {
+        let adam_path =
+            (self.gauss_newton().is_none() || self.adam_epochs.is_some()) && self.lbfgs().is_none();
+        if adam_path {
+            self
+        } else {
+            Self {
+                loss: None,
+                lr_schedule: None,
+                ..self
+            }
+        }
     }
 }
 
@@ -366,7 +417,7 @@ mod tests {
         let old = r#"{"epochs": 500, "batch_size": 20, "test_batch_size": 20,
             "learning_rate": 0.001, "weight_decay": 0.0001, "min_lr": 1e-5, "seed": 42}"#;
         let cfg = TrainingConfig::load_binary(old.as_bytes()).unwrap();
-        assert!(cfg.lr_schedule.is_none() && cfg.loss.is_none() && !cfg.squared_loss());
+        assert!(cfg.lr_schedule.is_none() && cfg.loss.is_none());
 
         let cfg = TrainingConfig::new()
             .with_optimizer(Some(OptimizerConfig::AdamW))
@@ -379,7 +430,7 @@ mod tests {
             back.lr_schedule,
             Some(LrSchedule::Step { every_epochs: 100 })
         ));
-        assert!(back.squared_loss() && back.gauss_newton().is_none());
+        assert!(back.loss == Some(TrainLoss::SquaredRelL2) && back.gauss_newton().is_none());
     }
 
     /// Optimisers CO2.1: an L-BFGS arm round-trips, and is neither Gauss–Newton nor Adam.
@@ -606,5 +657,80 @@ mod tests {
                 "{reason:?} does not say {message:?}"
             );
         }
+    }
+
+    /// Optimisers CO1.8 (F4): each arm's decay from the one field that supplies it.
+    #[test]
+    fn effective_weight_decay_names_each_arms_source() {
+        let cfg = |arm| {
+            TrainingConfig::new()
+                .with_weight_decay(0.5)
+                .with_optimizer(arm)
+        };
+        let cases = [
+            (None, 0.5),
+            (Some(OptimizerConfig::Adam), 0.5),
+            (Some(OptimizerConfig::AdamW), 0.5),
+            (
+                Some(OptimizerConfig::GaussNewton(
+                    GaussNewtonConfig::new().with_weight_decay(0.25),
+                )),
+                0.25,
+            ),
+            (
+                Some(OptimizerConfig::Lbfgs(
+                    LbfgsArm::new(LBFGSConfig::new()).with_weight_decay(0.125),
+                )),
+                0.125,
+            ),
+            (
+                Some(OptimizerConfig::Soap(
+                    SoapConfig::new().with_weight_decay(2.0),
+                )),
+                2.0,
+            ),
+            (
+                Some(OptimizerConfig::NeuralopAdamW(
+                    NeuralopAdamWConfig::new().with_weight_decay(4.0),
+                )),
+                4.0,
+            ),
+        ];
+        for (arm, decay) in cases {
+            assert_eq!(cfg(arm).effective_weight_decay(), decay);
+        }
+    }
+
+    /// Optimisers CO1.8 (F5): `loss` and `lr_schedule` cleared when no epoch takes the Adam
+    /// path, kept otherwise (a hybrid run's Adam epochs use both).
+    #[test]
+    fn without_unused_adam_settings_clears_only_off_the_adam_path() {
+        let gn = || Some(OptimizerConfig::GaussNewton(GaussNewtonConfig::new()));
+        let cfg = |arm| {
+            TrainingConfig::new()
+                .with_epochs(10)
+                .with_optimizer(arm)
+                .with_loss(Some(TrainLoss::SquaredRelL2))
+                .with_lr_schedule(Some(LrSchedule::Step { every_epochs: 2 }))
+        };
+        let kept = |c: &TrainingConfig| c.loss.is_some() && c.lr_schedule.is_some();
+        for arm in [
+            gn(),
+            Some(OptimizerConfig::Lbfgs(LbfgsArm::new(LBFGSConfig::new()))),
+        ] {
+            let c = cfg(arm).without_unused_adam_settings();
+            assert!(c.loss.is_none() && c.lr_schedule.is_none(), "{c:?}");
+        }
+        for arm in [
+            None,
+            Some(OptimizerConfig::Adam),
+            Some(OptimizerConfig::AdamW),
+            Some(OptimizerConfig::Soap(SoapConfig::new())),
+            Some(OptimizerConfig::NeuralopAdamW(NeuralopAdamWConfig::new())),
+        ] {
+            assert!(kept(&cfg(arm).without_unused_adam_settings()));
+        }
+        let hybrid = cfg(gn()).with_adam_epochs(Some(5));
+        assert!(kept(&hybrid.without_unused_adam_settings()));
     }
 }

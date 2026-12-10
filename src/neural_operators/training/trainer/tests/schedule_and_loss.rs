@@ -1,6 +1,7 @@
 //! The step schedule and the squared loss.
 
 use super::*;
+use crate::neural_operators::training::step::{StepLoss, squared_rel_l2};
 
 /// The step schedule halves the learning rate every `every_epochs` epochs, at the
 /// step that opens the epoch: with 3 steps per epoch and `every_epochs` 2, steps 0..15
