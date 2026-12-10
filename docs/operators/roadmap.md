@@ -573,8 +573,10 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
 - [ ] **CM1.9b4 One Poisson stage config.** (F3) `poisson_parity` reusing `train_poisson`'s
   data config: one `PoissonConfig::for_stage` in `data/loaders/poisson`, called by
   `poisson_parity`, `train_poisson` and `train_poisson3d`; (F2, examples side)
-  `common::training_config` calling `TrainingConfig::validate` in place of its own asserts.
-  *Needs:* CM1.9b1, CO1.7 (it edits `examples/train/`).
+  `common::training_config` calling `TrainingConfig::validate` in place of its own asserts;
+  `common.rs` writing 0 to `TrainingConfig::weight_decay` under SOAP and `NeuralopAdamW`
+  (the author's answer Q5, 2026-12-10: no library rejection, so old runs still resume; the
+  time budget's arm rule stays in `common.rs`, Q6). *Needs:* CM1.9b1, CO1.7 (it edits `examples/train/`).
 - [x] **CM1.9c Two flaky tests made deterministic.** The author's addition, 2026-12-09,
   priority: `main`'s CI failed on `trainer::tests::mixed_precision::mixed_losses_track_f32`
   (CM1.7h; run 48341992158, the gap 7.98e-3 against its bound 6e-3) and on

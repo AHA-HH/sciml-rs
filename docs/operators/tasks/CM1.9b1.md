@@ -53,8 +53,8 @@ checkpointed through serde, with every output unchanged.
   `build_components`, which panics with the message. `TrainingConfig::one_device_only(&self)
   -> Option<&'static str>`: the six one-device asserts of `run_loop` and the one of
   `data_parallel::replicas` become one rule each, same messages. The mixed-precision buffer
-  probe stays in the loop (it needs the model). The decay and budget rules are open
-  questions (Q5, Q6 below).
+  probe stays in the loop (it needs the model). The decay and budget rules stay out
+  (the author's answers Q5, Q6 below).
 - **F10.** `IncrementalModes`, its criterion and `IncrementalResolution` derive serde
   (`burn::serde`, no new dependency); the gradient accumulator is written as its shape and
   the f32 bit patterns, so it round-trips exactly, NaN included. `IncrementalState::to_bytes`
@@ -108,10 +108,11 @@ None.
 
 ## Open questions
 
-- Q5 (sent 2026-12-10): reject `TrainingConfig::weight_decay` under SOAP and
-  `NeuralopAdamW`? `common.rs:237` writes `WEIGHT_DECAY` (default 1e-4) there for every
-  arm, so every saved SOAP and `neuralop-adamw` run has 1e-4 and could no longer resume.
-  Recommended: no rejection; in CM1.9b4 `common.rs` writes 0 there under those arms.
-- Q6 (sent 2026-12-10): the time budget's arm rule stays in `common.rs`? The library
+None. Answered 2026-12-10 by the author, as recommended:
+- Q5: no `weight_decay` rejection in b1. `common.rs:237` writes `WEIGHT_DECAY` (default
+  1e-4) into `TrainingConfig::weight_decay` for every arm, so every saved SOAP and
+  `neuralop-adamw` run has 1e-4 there; in CM1.9b4 `common.rs` writes 0 there under SOAP
+  and `NeuralopAdamW`, so new saved configs are honest and old runs still resume.
+- Q6: the time budget's arm rule stays in `common.rs`, not in `validate`: the library
   supports a budget under Adam by design (`time_budget_s`'s doc; the trainer test
-  `time_budget_stops_after_the_epoch_that_reaches_it`). Recommended: yes.
+  `time_budget_stops_after_the_epoch_that_reaches_it`, unchanged).
