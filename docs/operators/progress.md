@@ -1514,3 +1514,25 @@ template:
   findings, A− (1–4 fixed; 5, the `/verify` skill's wording of the guard, left for a docs
   change).
 - Follow-ups: none; CM2.1b (#249) resumes on these dumps.
+
+## 2026-12-10: CM2.1b TFNO in the FNO
+- Done: `FNOConfig::factorization` and `rank` (`None`: today's FNO; an unset rank is 1),
+  `FNOConfig::with_tfno_defaults` (the neuralop preset, Tucker, rank 0.1), saved under kind
+  `"fno"` (no second kind, the author's decision of 2026-12-08); `train_poisson`'s
+  `FNO_PRESET=tfno`. `init` panics on a rank without a factorisation, and on factorised
+  separable weights. CM2.1a's F2 first: `ComplexTensor` in `utils::complex` for the
+  factorised layer and GaLore; F6: the factorised parity helpers through the shared harness.
+  Paused 2026-12-09 for CM1.9a (the author's order), resumed on its dumps.
+- Tests: `tests/parity_tfno.rs`, 2.0.0's 2D `TFNO` (fixture `tfno2d`,
+  `tools/parity/generate_factorized.py`), output 2.9e-7, every parameter's gradient ≤ 1.1e-6
+  (D3 1e-5); f64 `#[ignore]`d (4.3e-9). Unit: the preset, tensorly's Tucker ranks in the
+  model, an unset rank, the saved `"kind": "fno"` and the round trip, the panics; f16 input
+  through each factorised layer (Tucker 5.6e-4, CP 6.9e-4, TT 6.7e-4 from f32).
+- Checks: see the PR (fmt, clippy default/`--examples`/`--all-targets`, `cargo test`,
+  `cargo doc`; `--features metal`: `gpu_parity`, `parity_factorized`, `parity_tfno`,
+  `parity_spectral_conv`, `parity_fno`); `fno_bit_identity`'s seven dumps equal `main`'s.
+- FNO: unchanged bit for bit with `factorization` unset.
+- Matrix: `TFNO` done; the `FNO` row's `factorization` and `rank`.
+- Review: plan review PASS (3, 4, 6, 8 fixed; 5 kept; 7 to CM1.9b); code quality APPROVE
+  with findings, B+ (F1–F4, F6 fixed; F5 kept, the harness's pattern).
+- Follow-ups: CM1.9b's line (a second `TFNO` fixture, odd counts under `max_n_modes`).
