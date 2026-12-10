@@ -4,6 +4,7 @@
 //! of `neuraloperator` 2.0.0's FNO block (channel MLP, skips, AdaIN), its positional embeddings,
 //! its `resample`, and its Fourier continuation.
 
+pub mod activation;
 pub mod channel_mlp;
 pub mod embedding;
 pub mod fourier_continuation;

@@ -144,7 +144,7 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `-D warnings` rejects an undocumented public item.
 
 ## Layout
-- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNOConfig, FNO, `Activation`: ReLU, or GELU since optimisers CO1.1; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
+- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNO; since library CM1.9b2 `config.rs`: FNOConfig, `BlockMlpConfig`, `PositionalEmbedding`, `init`; `Activation` (ReLU, or GELU since optimisers CO1.1) re-exported from `layers/activation.rs`; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
   since library CM0.8 `spectral_layers.rs`: `SpectralLayers` (`set_layer_modes`,
   `layer_spectral_weights`), the FNO's incremental hooks, and `FNO::with_layer_modes`),
   `models/operator.rs` (library CM0.3, D4: `Operator`, the trait every model implements for
@@ -173,9 +173,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   then contracting as the dense layer; parity `tests/parity_factorized*.rs` on fixtures from
   `tools/parity/generate_factorized.py`; since CM2.1b `FNOConfig`'s `factorization` and `rank`,
   and `FNOConfig::with_tfno_defaults` (2.0.0's `TFNO`: Tucker, rank 0.1, kind `"fno"`;
-  `train_poisson`'s `FNO_PRESET=tfno`), parity with gradients `tests/parity_tfno*.rs`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
+  `train_poisson`'s `FNO_PRESET=tfno`), parity with gradients `tests/parity_tfno*.rs`), `layers/activation.rs` (library CM1.9b2: `Activation`, the one nonlinearity of the FNO and `ChannelMlp`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
   2.0.0's `ChannelMlp`, `SkipKind`/`Skip<R>`, `AdaIn`; `layers/pointwise.rs`, the shared
-  `conv1x1`; activations are Burn's `ActivationConfig`, instance and group norm Burn's;
+  `conv1x1`; activations `layers/activation.rs`'s since CM1.9b2, instance and group norm Burn's;
   parity in `tests/parity_block_parts*.rs`; since CM1.3b `norm::{NormKind, Norm}`, the
   block's norm choice, and `pointwise::linear_cf`; the FNO's block options are `FNOConfig`'s
   `activation` (CO1.1's `Activation`, ten functions since CM1.3b), `fno_skip`, `channel_mlp` (`BlockMlpConfig`), `norm`, `preactivation`, each
