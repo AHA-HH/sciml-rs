@@ -131,11 +131,21 @@ None.
   and `with_modes` are shown only by CM2.1a's layer fixtures (a second TFNO fixture, odd and
   under `max_n_modes`, would show them whole-model); (8) the f64 error recorded here
   (4.343e-9).
+  Resolved 2026-12-10 after the pause: 3 (the panics list names a non-positive rank), 4 (the
+  test writes the config through `Tagged`, as `RunDir::save_configs` does, and checks
+  `"kind": "fno"` comes first), 6 (the assert dropped), 8 (recorded); 5 kept (the preset is
+  defined as the neuralop preset plus two options, so the test pins that definition); 7 to
+  CM1.9b's roadmap line.
 
 ## Pending runs
-None. Paused 2026-12-09 by the author (M1 gate #248, Q4): CM1.9a (the bit-identity
-dumps covering M1's FNO options) first; then `origin/main` merged in and `/verify` run on
-the merged head (the run of 2026-12-09 was stopped before its end).
+None. Paused 2026-12-09 by the author (M1 gate #248, Q4) for CM1.9a; resumed 2026-12-10 with
+`origin/main` (CM1.9a's dumps included) merged in, `/verify` run on the merged head
+(`8a2520c`, which #249 merged), M2 Pro: fmt; clippy default, `--examples`, `--all-targets`;
+`cargo doc`; `cargo test` (all binaries pass, the library 614); `fno_bit_identity --ignored`
+in release on the branch and on `main` (`77f07f7`, its own target dir): seven dumps `cmp`
+equal; `--features metal`: `gpu_parity` 9, `parity_factorized` 3, `parity_tfno` 1,
+`parity_spectral_conv` 11, `parity_fno` 34, all passed. Not run: the datagen jobs (no
+`datagen` code touched; CI runs them).
 
 ## Open questions
 None.
