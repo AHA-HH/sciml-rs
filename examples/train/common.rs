@@ -243,8 +243,8 @@ impl Arm {
 /// batch size or `GN_CG_MAX_ITERS` of 0, a `GN_PRECONDITIONER` but `none` and `hutchinson`,
 /// epochs (`EPOCHS` or `lit.epochs`) of 0, AdamW with epochs not a multiple of 5, `hybrid`
 /// with `EPOCHS` set or with a `GN_BATCH_SIZE` other than `lit.batch_size`, an `LBFGS_*` of
-/// 0 or a negative or non-finite `LBFGS_WEIGHT_DECAY`, a `SOAP_FREQUENCY` of 0, or a
-/// config [`TrainingConfig::validate`] rejects (a `LOSS_SCALE` not positive and finite).
+/// 0 or a negative or non-finite `LBFGS_WEIGHT_DECAY`, or a `SOAP_FREQUENCY` of 0. The
+/// config as a whole is checked by [`create_run`].
 pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
     assert!(
         lit.plain_arms
@@ -276,8 +276,10 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
     );
     // allowed only with its literals (Arm::allowed)
     let gn_lit = || lit.gn.as_ref().expect("Gauss-Newton's literals");
-    let (optimizer, lr_schedule, adam_epochs) = match arm {
-        Arm::Adam => (None, None, None),
+    // SOAP's and 2.0.0's AdamW's decay is their optimiser config's: the field records 0 (the
+    // author's answer Q5, 2026-12-10)
+    let (optimizer, lr_schedule, adam_epochs, weight_decay) = match arm {
+        Arm::Adam => (None, None, None, weight_decay),
         Arm::AdamW => {
             assert!(
                 epochs.is_multiple_of(5),
@@ -289,12 +291,14 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
                 Some(OptimizerConfig::AdamW),
                 Some(LrSchedule::Step { every_epochs }),
                 None,
+                weight_decay,
             )
         }
         Arm::GaussNewton => (
             Some(OptimizerConfig::GaussNewton(gauss_newton(seed, gn_lit()))),
             None,
             None,
+            weight_decay,
         ),
         Arm::Hybrid => {
             assert!(
@@ -305,13 +309,20 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
                 Some(OptimizerConfig::GaussNewton(gauss_newton(seed, gn_lit()))),
                 None,
                 lit.hybrid_adam_epochs,
+                weight_decay,
             )
         }
-        Arm::Lbfgs => (Some(OptimizerConfig::Lbfgs(lbfgs(lit))), None, None),
+        Arm::Lbfgs => (
+            Some(OptimizerConfig::Lbfgs(lbfgs(lit))),
+            None,
+            None,
+            weight_decay,
+        ),
         Arm::Soap => (
             Some(OptimizerConfig::Soap(soap(lit, weight_decay))),
             None,
             None,
+            0.0,
         ),
         Arm::NeuralopAdamW => (
             Some(OptimizerConfig::NeuralopAdamW(
@@ -319,6 +330,7 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
             )),
             None,
             None,
+            0.0,
         ),
     };
 
@@ -352,36 +364,18 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
         learning_rate.is_finite() && learning_rate > 0.0,
         "LEARNING_RATE must be a positive number, got {learning_rate}"
     );
-    // their decay is their optimiser config's; the field would record an unused value
-    // (the author's answer Q5, 2026-12-10)
-    let weight_decay = match arm {
-        Arm::Soap | Arm::NeuralopAdamW => 0.0,
-        _ => weight_decay,
-    };
-    validated(
-        TrainingConfig::new()
-            .with_epochs(epochs)
-            .with_time_budget_s(time_budget_s)
-            .with_batch_size(batch_size)
-            .with_learning_rate(learning_rate)
-            .with_weight_decay(weight_decay)
-            .with_min_lr(lit.min_lr)
-            .with_seed(seed)
-            .with_optimizer(optimizer)
-            .with_lr_schedule(lr_schedule)
-            .with_adam_epochs(adam_epochs)
-            .with_mixed_precision(mixed_precision()),
-    )
-}
-
-/// `cfg`, if [`TrainingConfig::validate`] accepts it: checked before the run directory is
-/// created (library CM1.9b4).
-///
-/// # Panics
-/// With `validate`'s message.
-fn validated(cfg: TrainingConfig) -> TrainingConfig {
-    cfg.validate().unwrap_or_else(|e| panic!("{e}"));
-    cfg
+    TrainingConfig::new()
+        .with_epochs(epochs)
+        .with_time_budget_s(time_budget_s)
+        .with_batch_size(batch_size)
+        .with_learning_rate(learning_rate)
+        .with_weight_decay(weight_decay)
+        .with_min_lr(lit.min_lr)
+        .with_seed(seed)
+        .with_optimizer(optimizer)
+        .with_lr_schedule(lr_schedule)
+        .with_adam_epochs(adam_epochs)
+        .with_mixed_precision(mixed_precision())
 }
 
 /// The mixed-precision training `MIXED_PRECISION=1` asks for, with `LOSS_SCALE` its static
@@ -389,7 +383,7 @@ fn validated(cfg: TrainingConfig) -> TrainingConfig {
 ///
 /// # Panics
 /// For a `LOSS_SCALE` without `MIXED_PRECISION=1` (its value is
-/// [`TrainingConfig::validate`]'s rule).
+/// [`TrainingConfig::validate`]'s rule, checked by [`create_run`]).
 fn mixed_precision() -> Option<MixedPrecisionConfig> {
     let loss_scale = env_var::<f64>("LOSS_SCALE");
     let mixed = env_var::<u8>("MIXED_PRECISION") == Some(1);
@@ -481,8 +475,8 @@ fn gauss_newton(seed: u64, lit: &GnLiterals) -> GaussNewtonConfig {
 /// # Panics
 /// For an `INCREMENTAL` other than `loss-gap` and `grad`, or without both mode counts; for
 /// mode counts or `INCREMENTAL_RATES` entries that do not parse; as
-/// `IncrementalModes::new`; for a schedule [`TrainingConfig::validate`] rejects with
-/// `train_cfg` (Gauss–Newton or L-BFGS).
+/// `IncrementalModes::new`. The schedule's fit with `train_cfg` is checked by
+/// [`create_run`].
 pub fn incremental(train_cfg: TrainingConfig, model_cfg: FNOConfig) -> (TrainingConfig, FNOConfig) {
     let algorithm = std::env::var("INCREMENTAL").ok().map(|a| match a.as_str() {
         "loss-gap" => IncrementalAlgorithm::loss_gap(),
@@ -528,10 +522,7 @@ pub fn incremental(train_cfg: TrainingConfig, model_cfg: FNOConfig) -> (Training
     let incremental = IncrementalConfig::new()
         .with_modes(modes)
         .with_resolution(resolution);
-    (
-        validated(train_cfg.with_incremental(Some(incremental))),
-        model_cfg,
-    )
+    (train_cfg.with_incremental(Some(incremental)), model_cfg)
 }
 
 /// The run-name tags of the training options: `_incr` for incremental training, then
@@ -556,8 +547,11 @@ fn option_tags(train_cfg: &TrainingConfig) -> String {
 /// default, the example's own `tags`, the [`Arm`]'s tag and the options' (`_incr`,
 /// `_mixed`); then `RunDir::create`'s stamp.
 ///
+/// `train_cfg`, the final config, is checked by [`TrainingConfig::validate`] first, so a
+/// rejected config leaves no directory (library CM1.9b4).
+///
 /// # Panics
-/// If the directory or a config cannot be written.
+/// With `validate`'s message; if the directory or a config cannot be written.
 pub fn create_run(
     stem: &str,
     tags: &str,
@@ -565,6 +559,7 @@ pub fn create_run(
     train_cfg: &TrainingConfig,
     data_cfg: &impl Config,
 ) -> RunDir {
+    train_cfg.validate().unwrap_or_else(|e| panic!("{e}"));
     let seed_tag = if train_cfg.seed == TrainingConfig::new().seed {
         String::new()
     } else {

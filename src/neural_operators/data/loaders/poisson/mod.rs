@@ -118,21 +118,21 @@ impl PoissonConfig {
     }
 
     /// The config of a run on one generated set (library CM1.9b4): `base` samples of the
-    /// set whose split files and sidecars are `train` and `test` (each as its `.npz` file
-    /// name and its [`SidecarRecord`]), on the learning grid `s`. n and K come from the
-    /// sidecars, d is [`TRANSFER_DEGREE`], and each split's commit is its sidecar's; no
-    /// subset. `train_poisson`, `train_poisson3d` and `poisson_parity` build their configs
-    /// with it, so the parity export sees what the trainer sees.
+    /// set whose split `split` is the file `file(split)` with the sidecar `train` or `test`,
+    /// on the learning grid `s`. n and K come from the sidecars, d is [`TRANSFER_DEGREE`],
+    /// and each split's commit is its sidecar's; no subset. `train_poisson`,
+    /// `train_poisson3d` and `poisson_parity` build their configs with it, so the parity
+    /// export sees what the trainer sees.
     ///
     /// # Panics
     /// If the two sidecars differ in n or K.
     pub fn for_stage(
         base: DatasetConfig,
         s: usize,
-        train: (String, &SidecarRecord),
-        test: (String, &SidecarRecord),
+        file: impl Fn(&str) -> String,
+        train: &SidecarRecord,
+        test: &SidecarRecord,
     ) -> Self {
-        let ((train_file, train), (test_file, test)) = (train, test);
         assert!(
             (train.n, train.k) == (test.n, test.k),
             "the sidecars are of different sets: train n = {}, K = {}; test n = {}, K = {}",
@@ -141,15 +141,16 @@ impl PoissonConfig {
             test.n,
             test.k
         );
-        let split =
-            |file, sidecar: &SidecarRecord| SplitSource::new(file, sidecar.git_commit.clone());
+        let split = |name, sidecar: &SidecarRecord| {
+            SplitSource::new(file(name), sidecar.git_commit.clone())
+        };
         Self::new(base, train.n)
             .with_s(Some(s))
             .with_source(Some(DatasetSource::new(
                 train.k,
                 TRANSFER_DEGREE,
-                split(train_file, train),
-                split(test_file, test),
+                split("train", train),
+                split("test", test),
             )))
     }
 
@@ -513,8 +514,7 @@ mod tests {
             n_test: 5,
         };
         let file = |split: &str| format!("poisson_n65_K32_{split}.npz");
-        let config =
-            PoissonConfig::for_stage(base, 32, (file("train"), &train), (file("test"), &test));
+        let config = PoissonConfig::for_stage(base, 32, file, &train, &test);
         assert_eq!(
             (config.base.n_train, config.base.n_test, config.n, config.s),
             (10, 5, 65, Some(32))
@@ -539,7 +539,7 @@ mod tests {
             n_train: 1,
             n_test: 1,
         };
-        let _ = PoissonConfig::for_stage(base, 32, ("a".into(), &train), ("b".into(), &test));
+        let _ = PoissonConfig::for_stage(base, 32, |s| s.to_string(), &train, &test);
     }
 
     #[test]

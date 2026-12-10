@@ -35,26 +35,28 @@ config checked by the library's rules, the unused weight decay written 0 under S
 
 ## Changes
 
-- **F3.** `PoissonConfig::for_stage(base, s, train, test)`, each split given as its file
-  name and its sidecar: n and K from the sidecars (which must agree), d =
+- **F3.** `PoissonConfig::for_stage(base, s, file, train, test)`, `file(split)` each
+  split's `.npz` name and `train`, `test` the sidecars: n and K from the sidecars (which must agree), d =
   `TRANSFER_DEGREE`, each split's commit its sidecar's. The three hand copies call it;
   `train_poisson` adds its subset after. Pure (no IO): the examples read the sidecars, as
   they need them for the subset's count and the costs.
-- **F2, examples side.** `common::training_config` ends with `TrainingConfig::validate`
-  (a panic with its message); the assert it duplicates (`LOSS_SCALE` positive and finite)
-  goes. The example-only rules stay (AdamW's multiple of 5, the time budget's arm (Q6),
-  the hybrid batch size, `LOSS_SCALE` needing `MIXED_PRECISION=1`, the variables' ranges).
-  `common::incremental` validates its result too, when it adds a schedule: incremental with
-  Gauss–Newton or L-BFGS was caught only in `build_components`, after the run directory
-  exists.
+- **F2, examples side.** `TrainingConfig::validate` (a panic with its message) replaces
+  the assert it duplicates (`LOSS_SCALE` positive and finite). It runs once, in
+  `common::create_run`, on the final config before the run directory exists (the
+  code-quality review's F2: `burgers` and `navier_stokes` set the loss and `incremental`
+  adds its schedule after `training_config`; incremental with Gauss–Newton or L-BFGS was
+  caught only in `build_components`, after the directory existed). The example-only rules
+  stay in `training_config` (AdamW's multiple of 5, the time budget's arm (Q6), the hybrid
+  batch size, `LOSS_SCALE` needing `MIXED_PRECISION=1`, the variables' ranges).
 - **Q5.** Under SOAP and `NeuralopAdamW` `training_config` writes 0 to
-  `TrainingConfig::weight_decay` (the decay is the optimiser config's); no library
-  rejection, so old runs resume.
-- **F1, F5.** `TrainingComponents` gains a private `cfg: TrainingConfig` (and `cfg()`),
-  set by `build_components` after `validate`. `training_loop`, `run_loop` and
-  `train_components` drop `train_cfg` and read `components.cfg`; the loop's second
-  `validate` and its one-device re-check go (`replicas` keeps its check; replicas are only
-  made by `data_parallel::replicas`, which checks the config).
+  `TrainingConfig::weight_decay` (the decay is the optimiser config's), from its one arm
+  match; no library rejection, so old runs resume.
+- **F1, F5.** `TrainingComponents` gains a private `cfg: TrainingConfig`, set by
+  `build_components` after `validate`. `training_loop`, `run_loop` and `train_components`
+  drop `train_cfg` and read `components.cfg`; the loop's second `validate` goes. Its
+  one-device check stays, now against `components.cfg` (the code-quality review's F1,
+  blocker: `replicas` is a public field, so replicas made under another config would
+  otherwise train silently on the wrong path).
 - Conventions: none.
 
 ## Tests that prove it

@@ -201,13 +201,6 @@ pub struct TrainingComponents<M, const R: usize, const RM1: usize> {
     cfg: TrainingConfig,
 }
 
-impl<M, const R: usize, const RM1: usize> TrainingComponents<M, R, RM1> {
-    /// The training config these components were built from.
-    pub fn cfg(&self) -> &TrainingConfig {
-        &self.cfg
-    }
-}
-
 /// Builds the model (`M::init` from `model_cfg`, after seeding `device` with
 /// `train_cfg.seed`), optimizer, schedule and loaders.
 ///
@@ -341,7 +334,7 @@ fn epoch_line(m: &EpochMetrics) -> String {
 }
 
 /// Runs epochs of [`train_epoch`] then [`evaluate`] up to `epochs` of the components'
-/// config ([`TrainingComponents::cfg`], written `train_cfg` below), calling
+/// config (the one [`build_components`] was given, written `train_cfg` below), calling
 /// `on_epoch` after each, and returns the trained model and the metrics of the epochs it
 /// ran. With `train_cfg.time_budget_s`, it stops early after the first epoch that ends
 /// with the training time (this call's, plus the checkpoint's carried time) at or over the
@@ -385,10 +378,10 @@ fn epoch_line(m: &EpochMetrics) -> String {
 /// # Panics
 ///
 /// As [`train_epoch`] and [`evaluate`]; if `k` is 0; if a checkpoint cannot be written;
-/// for a mixed-precision model it cannot cast, or a `resume` whose optimiser state does
-/// not match the components'. The config was checked when the components were built
-/// ([`build_components`]), and the replicas' options when they were made
-/// ([`replicas`](crate::neural_operators::training::data_parallel::replicas)).
+/// for replicas with an option that trains on one device
+/// ([`TrainingConfig::one_device_only`]), a mixed-precision model it cannot cast, or a
+/// `resume` whose optimiser state does not match the components'. The config itself was
+/// checked when the components were built ([`build_components`]).
 pub fn training_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
     components: TrainingComponents<M, R, RM1>,
     decoder: Option<&FlatDecoder>,
@@ -447,8 +440,14 @@ fn run_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
         gn: mut on_gn_step,
         lbfgs: mut on_lbfgs_step,
     } = sinks;
-    // validated by build_components, and replicas only come from `replicas`, which checks it
-    let train_cfg = &components.cfg.clone();
+    // validated by build_components; the replicas are a public field, so checked here
+    let train_cfg = &components.cfg;
+    if let Some(why) = train_cfg
+        .one_device_only()
+        .filter(|_| !components.replicas.is_empty())
+    {
+        panic!("{why}");
+    }
     if train_cfg.mixed_precision.is_some() {
         // rejects a model it cannot cast (batch norm's buffers) before the first epoch
         let _ = mixed_precision::half_forward_model(&components.model);

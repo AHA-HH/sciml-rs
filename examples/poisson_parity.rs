@@ -65,16 +65,16 @@ fn sidecar(path: PathBuf) -> SidecarRecord {
 /// The baseline's dataset config, as `train_poisson -- 0 129 64` builds it.
 fn baseline_config() -> PoissonConfig {
     let set = stage(N).unwrap_or_else(|e| panic!("{e}"));
-    let split = |split: &str| (set.npz(split), sidecar(datasets().join(set.json(split))));
-    let (train, test) = (split("train"), split("test"));
+    let sidecar = |split: &str| sidecar(datasets().join(set.json(split)));
     PoissonConfig::for_stage(
         DatasetConfig {
             n_train: N_TRAIN,
             n_test: N_TEST,
         },
         S,
-        (train.0, &train.1),
-        (test.0, &test.1),
+        |split| set.npz(split),
+        &sidecar("train"),
+        &sidecar("test"),
     )
 }
 

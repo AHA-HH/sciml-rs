@@ -296,8 +296,9 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
             n_test: N_TEST,
         },
         s,
-        (set.npz("train"), &train_sidecar),
-        (set.npz("test"), &test_sidecar),
+        |split| set.npz(split),
+        &train_sidecar,
+        &test_sidecar,
     )
     .with_subset(subset);
 
