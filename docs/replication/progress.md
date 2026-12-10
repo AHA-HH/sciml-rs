@@ -834,6 +834,65 @@ template:
 - Follow-ups: none. The He start's generalisation gap is recorded, not pursued (as CP1.3's
   for TR-GN-he).
 
+## 2026-12-09: CP4.1 Navier–Stokes data and their driver, Mac part
+- Done: started on the author's decisions of 2026-12-09 (recorded in the roadmap and the plan):
+  *Needs: P2's gate* waived (Navier–Stokes now the main test of the stall; CP2.3 and P2's gate
+  in parallel); D6 not sent, revisited after CP4.2. `tools/petscml/navier_stokes_fno.py`:
+  `fourier_3d.py` (fd7b0ded5370) through PETScML's `TorchModel`, PyTorch's default
+  initialisation, 1,000 / 200, 64 × 64, 10 → 40, REF at batch 10, TR-GN, LS-GN, L-BFGS full
+  batch in chunks of 50, the shared layout through `burgers_fno.py`'s writer and monitor
+  (`Monitor`'s `flatten`, `ref_run`, `second_order_run` split out, Burgers unchanged);
+  `vm_navier_stokes_probe.sh`. Three adaptations, none to the function: complex weights as real
+  views, the four unused batch norms removed (6,558,537 as built, 6,558,377 trained), REF's
+  DLPack calls in the protocol form (jax 0.12.1). Fig. 3 read from the PDF's vector paths
+  (calibrated by the legends): at the top edge (0.56) TR-GN 5 epochs, L-BFGS 6, LS-GN and REF
+  1; below 0.5 at 15, 30, 6, 2. Data: Drive refused the download (quota); the author's
+  `ns_V1e-3_N5000_T50.mat` (sha256 `78b8d9e8…ee78`) is MAT v7.3, and the N1200 file equals
+  its first 1,000 and last 200 samples bit for bit, `fourier_3d.py`'s split, so the N1200 file
+  is the data and no conversion is needed. Plan `docs/replication/tasks/CP4.1.md`.
+- Tests: `test_navier_stokes_fno.py` (16): the model against a verbatim copy of Li's classes
+  (parameters bit for bit, forward 1e-12), the counts, every parameter's gradient, the unused
+  batch norms breaking TorchModel's product, the GN product's steps, the wrapper, loss and
+  metric, the split and normalisers, `evaluate`, the run name and arguments, REF's rows, the
+  DLPack shim.
+- Checks: ran pytest (50 passed, CPU, the lock's versions), ruff, `bash -n` and a dry run of
+  the probe, the CPU smoke on 20 / 10 samples (test metric 0.5824 → 0.5810 in 5 AdamW steps).
+  Pending: the VM probe (5 steps of each solver, s/step, memory, CG per step, the projection),
+  at the author's go after CP1.2's queues.
+- Decisions: the waiver and D6's deferral (the author, 2026-12-09). Signed off 2026-12-09 (the
+  author, through the orchestrator), all as recommended: "Q1 remove the four unused BatchNorm3d
+  before PETScML sees the model (6,558,377 trained, as CP4.3); Q2 no conversion, the N1200 file
+  with its hash and the equality to N5000's split recorded; Q3 the driver's protocol_dlpack
+  shim, PETScML's code not edited." CP4.2's roadmap note on 160 null directions superseded.
+- Review: plan review FAIL on one blocker (REF's legacy DLPack calls under jax 0.12.1), fixed
+  by `protocol_dlpack` and its test; advisories fixed (the probe's `--set` to REF, device
+  memory by `nvidia-smi`, the VM file, `--n-test 0`). Code quality APPROVE with findings: F1
+  (the conversion code, moot) removed, F3 (`functional_call`), F4, F5 fixed; F2 a follow-up;
+  F6, F7 and the grid's host-to-device copy left (in the PR). Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-replication-cp4-1.md` (git-ignored).
+- Existing outputs: not touched (no crate file; Burgers' tests and default-draw hash pass).
+- Follow-ups: the VM probe (this task); F2, the shared PETScML run harness without JAX
+  imports (CP4.2's roadmap line, before its runs); the catalogue's N5000 file name (a note).
+
+## 2026-12-09: CP4.1 on the VM, results
+- Done: the probe (ca6bd40/b781dc6, GPU 1): REF one epoch, 0.36 s a step, test 0.2296; L-BFGS
+  5 steps at chunk 50, 37.7 s a step, 7.2 s an oracle call, 0.5661 → 0.5620; TR-GN and LS-GN
+  out of memory at chunk 50 (one chunk's double backward, 1.6 GiB a sample), rerun at chunk 20:
+  TR-GN 0.5657, 0.5652, 0.5627, 0.5362, 0.5181 (δ 0.2, 0.4, 0.8, 1.6, 0.8; ρ 0.96, 1.01, 1.87,
+  1.71, 1.33), LS-GN 0.5661, 0.5628, 0.5615, 0.5602, 0.5334 (α 1, 0.5, 1, 0.25, 1), CG 1–4
+  iterations a step, 31.4 GiB torch and about 69 GiB by `nvidia-smi`, 815–5,696 s a step. TR-GN's
+  step 5 (5,696 s): a trial at δ 3.2 rejected (ρ −35.5) and solved again at 0.8 (`petsc_info`),
+  so twice the calls (27), and from step 4 on its calls took 192–211 s against about 80 s
+  (cause not settled from the files; CP4.2's overnight TR-GN shows whether it was contention).
+  REF's 50 epochs (CP4.2's run): 44 s an epoch, best 0.0284 at epoch 50.
+- Full-run cost (C2): REF 500 epochs 6.1 h; TR-GN 150 steps 52 h without CG's growth, 210–260 h
+  with Burgers' 4–5×; LS-GN 200 steps 57 h, 230–280 h; L-BFGS 5,000 steps 42–53 h. D5's 24 h
+  cap binds for all but REF; at the probe's rate 24 h reaches Fig. 3's stall and its fall below
+  0.02, not the best values (table in the plan).
+- Checks: see the PR (pytest, ruff, the merge of `origin/main`).
+- Follow-ups: CP4.2's plan decides the caps against D5's 24 h (its roadmap line); the oracle
+  call's 2.4× slowdown checked on CP4.2's overnight TR-GN.
+
 ## 2026-12-10: P1 gate
 - Done: gate report `docs/replication/gates/P1.md`: the gate met (D3's verdicts for REF,
   TR-GN, LS-GN, L-BFGS and LS-H, best test metric 0.59–1.12× Fig. 1's legends, and TR-H's;

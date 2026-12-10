@@ -74,8 +74,9 @@ tidy). CM1.7h done 2026-12-09 (`TrainingConfig::mixed_precision`: per-epoch loss
 unchanged bit for bit); with it CM1.7 and every task of M1. M1's gate closed 2026-12-09
 (`gates/M1.md`; the author's answers to its four questions: the three missing `FNO` options
 do not block, D6 signed off (M2 first, CM3.1's spike alongside on a waiver), the corrections
-applied, CM1.9a, CM1.9b and the optional CM2.8 added, M0's F5 into CM0.8). Next: CM1.9a
-(the bit-identity guard for M1's FNO), then CM2.1b.
+applied, CM1.9a, CM1.9b and the optional CM2.8 added, M0's F5 into CM0.8). CM1.9d done
+2026-12-09 (`grid_controls_*` on fixed weights; test code only). Next: CM1.9a (the
+bit-identity guard for M1's FNO), then CM2.1b.
 
 ## How to read this file
 
@@ -545,7 +546,24 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   `channel_mlp_dropout`, each against a 2.0.0 fixture (dropout: `p = 0` bit for bit, and a
   training step's mask statistics). *Done when:* the dumps (CM1.9a's included) equal
   `main`'s and the parity tests pass unedited. *Needs:* CM1.9a, CM2.1b. Split by module if
-  over 1,000 lines.
+  over 1,000 lines. Also CM1.9d's follow-ups: `spectral_convolution::tests::
+  precision_spectrum_is_normalised_on_large_grids` failed once in CM1.9d's 50-run loop
+  (find the cause, as CM1.9d did); a `wave_input` helper beside `random_input` in
+  `models/fno/tests/mod.rs`; the `device.seed` calls whose tests do not depend on the draw
+  (`grid.rs` `check_batch_rows_identical`, `reference.rs`) removed or noted.
+- [x] **CM1.9d `grid_controls_1d` made deterministic.** The author's addition, 2026-12-09, a
+  follow-up beside CM1.9a and CM1.9c (#259): `models::fno::tests::grid::grid_controls_1d`
+  asserts that wrong grids move the output by ≥ 1e-3, with weights and input drawn from
+  Flex's process-wide RNG after `device.seed(13)`, and fails occasionally (CM1.9c's 50-run
+  loop: 2 of 50). Independent of #259; fixed weights from `main`'s `deterministic_weights`
+  (#260). *Done when:* the root cause recorded (seed, tolerance or a genuine
+  near-indistinguishable draw) before any threshold changes; the test passes in 50
+  consecutive runs of the lib test binary under parallel load (default threads), printing
+  the same errors in every run; and `fno_bit_identity`'s dumps unchanged. *Needs:* M1.
+  Test code only. Done 2026-12-09 (`tasks/CM1.9d.md`): the cause Flex's process-wide RNG
+  (47 distinct error sets in 50 runs before, margin down to 1.19e-3); the four
+  `grid_controls_*` on `deterministic_weights` and a fixed input, 50 of 50 with identical
+  errors, margin 1.16e-2. Follow-ups in CM1.9b.
 
 - [ ] **CM0.8 Connect the registry to the stack.** The M0 gate's code-quality review
   (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M0-gate.md`, local): CM0.3's

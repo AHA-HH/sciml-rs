@@ -175,6 +175,41 @@ oracle count, layout) need JAX, Flax, DM-Haiku, Optax, SciPy and pytest at `pixi
 pins, not PETSc: `python -m pytest tools/petscml/test_burgers_fno.py` (one test also runs
 `replication_plots` through cargo). Format: `ruff format` (`ruff.toml`: CP0.1's single quotes, line length 100).
 
+## The Navier-Stokes driver (CP4.1)
+
+`navier_stokes_fno.py` runs PETScML's Navier-Stokes FNO case (§4.1.2 of their paper): Li et
+al.'s nu = 1e-3 vorticity `u` (`fourier_3d.py`'s split: the first 1,000 samples train, the
+last 200 test; steps 0-9 in, 10-49 out, 64 × 64), `fourier_3d.py`'s `FNO3d` at commit
+`fd7b0ded5370` (modes 8, width 20, exact GELU) through PETScML's `TorchModel`, PyTorch's
+default initialisation (`torch.manual_seed(--seed)`, f32 on the CPU as Li's script, then f64),
+eq. 6's loss and eq. 7's metric, f64. Solvers `ref` (Optax AdamW through PETScML's OPTAX
+wrapper, batch 10, lr 1e-3 halved every 100 epochs, weight decay 1e-4), `tr-gn`, `ls-gn`,
+`l-bfgs` (`pasc.py`'s options, `--set` as for Burgers); no exact-Hessian solver (the paper's
+ran out of memory). The full-batch solvers see the 1,000 samples as `--chunk` (50) equal
+minibatches, which PETScML's `Model` averages to the full-batch mean: a memory knob only.
+Runs go to `<--runs>/navier_stokes_petscml_<solver>_seed<seed>_<unix secs>/`, the shared
+layout, through `burgers_fno.py`'s writer and monitor.
+
+Two changes to `fourier_3d.py`, neither to its function or initial values: its complex
+spectral weights are stored as their real views (`TorchFunction` flattens real parameters
+only), and its four `BatchNorm3d(20)`, which `forward` never calls, are removed before PETScML
+sees the model (an unused parameter has no gradient, which `TorchModel`'s gradient and
+Gauss-Newton product cannot handle). The model is asserted at 6,558,537 parameters as built,
+the paper's count, and 6,558,377 trained (as our `FNO<5>`, CP4.3). The inputs are repeated
+over the 40 output times inside the model's forward, not stored 40 times.
+
+The data file is `ns_V1e-3_N1200_T50.mat` (MAT v5): Li et al.'s `ns_V1e-3_N5000_T50.mat` is
+MAT v7.3, which scipy does not read, and the N1200 file equals its first 1,000 and last 200
+samples bit for bit, `fourier_3d.py`'s split (CP4.1's plan, with both hashes). `--smoke --n-train 20 --n-test 10` runs a few plain-PyTorch AdamW steps on the CPU
+without PETSc. The probe, on the VM from a fresh login shell:
+
+```sh
+bash tools/petscml/vm_navier_stokes_probe.sh datasets/ns_V1e-3_N1200_T50.mat runs 2>&1 | tee ~/sciml-rs/logs/cp4-1.log
+```
+
+Tests: `python -m pytest tools/petscml/test_navier_stokes_fno.py` (torch and the JAX
+stack as above; the model against a verbatim copy of Li's classes).
+
 ## Recorded runs
 
 | Date | Machine | Mode | Result |

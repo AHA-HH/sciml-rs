@@ -487,7 +487,9 @@ class Monitor:
     the next row's `phi_before` and `grad_norm`, at the step's incoming parameters, as
     `gn_steps.csv`). `info` carries the solver's quantities for the step
     (layout columns, and `direction_norm`, the search direction's norm, which makes `alpha`
-    ‖Δθ‖ / ‖d‖). `product`: the solver's Hessian product, for its cost."""
+    ‖Δθ‖ / ‖d‖). `product`: the solver's Hessian product, for its cost. `flatten`: the
+    parameters as one vector (JAX's `ravel_pytree` by default; the Navier-Stokes driver's
+    torch parameters pass their own)."""
 
     def __init__(
         self,
@@ -497,8 +499,10 @@ class Monitor:
         steps_per_epoch,
         clock=time.perf_counter,
         product=GN_PRODUCT,
+        flatten=None,
     ):
         self.writer, self.evaluate, self.clock = writer, evaluate, clock
+        self.flatten = flatten or (lambda p: ravel_pytree(p)[0])
         self.fraction, self.steps_per_epoch = fraction, steps_per_epoch
         self.product = product
         self.counter = OracleCounter()
@@ -510,7 +514,7 @@ class Monitor:
 
     def __call__(self, it, params, loss, grad_norm, info, log):
         t_in = self.clock()
-        flat = ravel_pytree(params)[0]
+        flat = self.flatten(params)
         if it == 0:
             self._prev = (flat, loss, grad_norm)
             self._t_last = self._t_epoch = self.clock()
@@ -767,8 +771,14 @@ def build_ref(pl, args, model_def, xtr, ytr):
         to_device='jax',
     )
     model = pl.FlaxModel(model_def, loss_eq6, loader, stochastic=True, batches_per_step=1)
+    return ref_run(pl, args, model, N_TRAIN, REF_BATCH)
+
+
+def ref_run(pl, args, model, n_train, batch):
+    """REF's solver on a built PETScML `model` whose loader gives minibatches of `batch` of
+    `n_train` samples: Optax AdamW, lr 1e-3 halved every 100 epochs, weight decay 1e-4."""
     steps_per_epoch = model.epochsize
-    assert steps_per_epoch == N_TRAIN // REF_BATCH, steps_per_epoch
+    assert steps_per_epoch == n_train // batch, steps_per_epoch
     schedule = pl.optax.exponential_decay(
         REF_LR, REF_HALVING_EPOCHS * steps_per_epoch, 0.5, staircase=True
     )
@@ -779,14 +789,14 @@ def build_ref(pl, args, model_def, xtr, ytr):
     settings = {
         'optimizer': 'optax.adamw (b1 0.9, b2 0.999, eps 1e-8)',
         'weight_decay': REF_WEIGHT_DECAY,
-        'batch_size': REF_BATCH,
+        'batch_size': batch,
         'lr': f'optax.exponential_decay({REF_LR}, {REF_HALVING_EPOCHS} epochs, 0.5, staircase)',
         'epochs': args.epochs,
         'loader': 'petscml DataLoader(shuffle, seed) in a PreloadLoader',
     }
     if args.save_epochs:
         settings['saved'] = list(save_files(args.save_epochs, steps_per_epoch).values())
-    return Run(solver, steps_per_epoch, REF_BATCH / N_TRAIN, steps, settings, dict)
+    return Run(solver, steps_per_epoch, batch / n_train, steps, settings, dict)
 
 
 def build_second_order(pl, args, model_def, xtr, ytr, trial_log=None):
@@ -794,8 +804,14 @@ def build_second_order(pl, args, model_def, xtr, ytr, trial_log=None):
     the `--set` overrides; `trial_log`: a trust region's `TrialLog`."""
     full = pl.PreloadLoader([(xtr, ytr)], randomized=False, to_device='jax')
     model = pl.FlaxModel(model_def, loss_eq6, full, stochastic=False)
+    return second_order_run(pl, args, model, trial_log)
+
+
+def second_order_run(pl, args, model, trial_log=None):
+    """A full-batch solver (`SECOND_ORDER[args.solver]`) on a built PETScML `model`, with
+    `pasc.py`'s options and the `--set` overrides; `trial_log`: a trust region's `TrialLog`."""
     key, product = SECOND_ORDER[args.solver]
-    model.gauss_newton = product is GN_PRODUCT  # FlaxModel's default True
+    model.gauss_newton = product is GN_PRODUCT  # Flax/TorchModel's default True
     opts, overrides = with_overrides(_pasc_options(pl.petscml)[key], args.set)
     option_db = pl.PETSc.Options()
     for k, v in opts.items():
