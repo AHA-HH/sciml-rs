@@ -28,7 +28,7 @@ use crate::neural_operators::{
     optim::gauss_newton::GaussNewton,
     runs::{
         CheckpointExtras, CheckpointState, EpochMetrics, GnStepRecord, InitialPoint,
-        LbfgsStepRecord, OperatorCheckpoint, RunDir,
+        LbfgsStepRecord, OperatorCheckpoint, RunDir, paired,
     },
     training::incremental::IncrementalState,
     training::{
@@ -458,18 +458,10 @@ fn run_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
         model = components.incremental.resume(ck.incremental, ck.model);
         components.optim = components.optim.load_record(ck.optim);
         components.scheduler = components.scheduler.load_record(ck.scheduler);
-        components.gn = match (components.gn, ck.gn) {
-            (None, None) => None,
-            (Some(gn), Some(state)) => Some(GaussNewton::from_state(gn.config().clone(), state)),
-            (Some(_), None) => panic!("a Gauss-Newton run's checkpoint has no Gauss-Newton state"),
-            (None, Some(_)) => panic!("an Adam run's checkpoint has a Gauss-Newton state"),
-        };
-        components.lbfgs = match (components.lbfgs, ck.lbfgs) {
-            (None, None) => None,
-            (Some(lbfgs), Some(record)) => Some(lbfgs.load_record(record)),
-            (Some(_), None) => panic!("an L-BFGS run's checkpoint has no L-BFGS state"),
-            (None, Some(_)) => panic!("the checkpoint has an L-BFGS state the run does not"),
-        };
+        components.gn = paired(components.gn, ck.gn, "Gauss-Newton")
+            .map(|(gn, state)| GaussNewton::from_state(gn.config().clone(), state));
+        components.lbfgs = paired(components.lbfgs, ck.lbfgs, "L-BFGS")
+            .map(|(lbfgs, record)| lbfgs.load_record(record));
         let loaders = std::iter::once(&components.train_loader)
             .chain(components.replicas.iter().map(|r| &r.train_loader));
         for loader in loaders {

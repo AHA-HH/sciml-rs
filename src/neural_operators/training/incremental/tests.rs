@@ -195,6 +195,40 @@ fn state_bytes_round_trip() {
     }
 }
 
+/// CM1.9b1 (F10): the serde codec keeps a diverged run's state: a NaN in the gradient
+/// accumulator round-trips bit for bit, and a NaN previous loss decides as before.
+#[test]
+fn state_bytes_keep_nans() {
+    let algorithm = IncrementalAlgorithm::Grad {
+        eps: 2.0,
+        buffer: 1,
+        max_iter: 2,
+    };
+    let mut nan = ArrayD::<f32>::zeros(IxDyn(&[1, 2, 3]));
+    nan[[0, 1, 2]] = f32::NAN;
+    nan[[0, 0, 1]] = -0.0;
+    let parts = [nan.clone(), nan];
+    let mut grad = IncrementalModes::new(algorithm, &[4], &[8]);
+    grad.update_host(0.0, &parts);
+    let mut gap = IncrementalModes::new(IncrementalAlgorithm::loss_gap(), &[4], &[8]);
+    gap.update_host(f64::NAN, &[]);
+    for modes in [grad, gap] {
+        let state = IncrementalState {
+            modes: Some(modes),
+            ..Default::default()
+        };
+        let bytes = state.to_bytes();
+        let back = IncrementalState::from_bytes(&bytes).unwrap();
+        assert_eq!(back.to_bytes(), bytes);
+        let (mut a, mut b) = (state.modes.unwrap(), back.modes.unwrap());
+        for loss in [0.5, 0.5, 0.5] {
+            let (ra, rb) = (a.update_host(loss, &parts), b.update_host(loss, &parts));
+            assert_eq!(ra.map(f64::to_bits), rb.map(f64::to_bits));
+            assert_eq!(a.n_modes(), b.n_modes());
+        }
+    }
+}
+
 /// `kept_points` are the flat indices of the points `regularize` keeps.
 #[test]
 fn kept_points_are_the_regularized_points() {
