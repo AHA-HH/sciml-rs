@@ -75,8 +75,9 @@ unchanged bit for bit); with it CM1.7 and every task of M1. M1's gate closed 202
 (`gates/M1.md`; the author's answers to its four questions: the three missing `FNO` options
 do not block, D6 signed off (M2 first, CM3.1's spike alongside on a waiver), the corrections
 applied, CM1.9a, CM1.9b and the optional CM2.8 added, M0's F5 into CM0.8). CM1.9d done
-2026-12-09 (`grid_controls_*` on fixed weights; test code only). Next: CM1.9a (the
-bit-identity guard for M1's FNO), then CM2.1b.
+2026-12-09 (`grid_controls_*` on fixed weights; test code only). CM1.9a done 2026-12-10
+(`fno_bit_identity` dumps the neuralop preset, a sweep of M1's options and a `NeuralopAdamW`
+epoch; test code only). Next: CM2.1b.
 
 ## How to read this file
 
@@ -526,14 +527,15 @@ F12, F13), M0's F5 as a `SpectralLayers` hook in CM0.8.
 
 M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run beside M2.
 
-- [ ] **CM1.9a The bit-identity guard for M1's FNO.** The M1 gate's code-quality review
+- [x] **CM1.9a The bit-identity guard for M1's FNO.** The M1 gate's code-quality review
   (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M1-gate.md`, local), F1:
   `tests/fno_bit_identity.rs` dumps only the Phase 5 FNO and default-config epochs, so none
   of M1's options is checked bit for bit. Dump cases for the `with_neuralop_defaults` FNO
   (forward and one epoch) and a sweep config (norms, channel MLP, `FNO<3>`, domain padding,
   scaling), with `/verify` comparing them as the existing four. *Done when:* the new dumps
   are byte-identical on two builds of `main` (two build directories) and the existing four
-  unchanged. *Needs:* M1. Test code only. Before CM2.1b (the author, 2026-12-09).
+  unchanged. *Needs:* M1. Test code only. Before CM2.1b (the author, 2026-12-09). Done
+  2026-12-10: `tasks/CM1.9a.md`.
 - [ ] **CM1.9b Tidy after M1.** The M1 gate's review and M0's carried items: (M0 F10) one
   `step::forward_flat` for `training/gn.rs` and `step.rs` (the copies diverged in CM1.7h:
   the targets' dtype cast is in one only); (M0 F3/F11) `StepSinks::none()` / `::gn(f)` in
