@@ -34,13 +34,7 @@ fn hybrid_smoke_run_switches_and_resumes_exactly() {
     let mut adam =
         build_components::<FNO<4>, 4, 3, _>(&fixture.model_cfg, &adam_cfg, train, test, &device);
     adam.model = init;
-    let (_, adam) = train_built(
-        adam,
-        Some(&normalizers.y),
-        &adam_cfg,
-        &device,
-        &mut |_, _| {},
-    );
+    let (_, adam) = train_built(adam, Some(&normalizers.y), &device, &mut |_, _| {});
     assert_same_metrics(&metrics[..1], &adam);
     let _ = fs::remove_dir_all(&dir);
 }
@@ -80,7 +74,6 @@ fn gn_smoke_run_resumes_exactly(
     let (straight_model, metrics) = train_components(
         whole,
         Some(&normalizers.y),
-        &train_cfg,
         &device,
         &straight,
         Some(1),
@@ -112,7 +105,6 @@ fn gn_smoke_run_resumes_exactly(
     let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         run_loop(
             first,
-            &train_cfg,
             Some(&decoder),
             &mut |m, _| {
                 run.append_metrics(m).unwrap();
@@ -133,7 +125,6 @@ fn gn_smoke_run_resumes_exactly(
     let (resumed_model, _) = train_components(
         build(),
         Some(&normalizers.y),
-        &train_cfg,
         &device,
         &run,
         Some(1),

@@ -195,6 +195,17 @@ pub struct TrainingComponents<M, const R: usize, const RM1: usize> {
     /// The incremental schedules `TrainingConfig::incremental` asks for, at their start
     /// (library CM1.7f); empty, the default, for today's training.
     pub incremental: IncrementalState,
+    /// The config these were built from, accepted by [`TrainingConfig::validate`]: the
+    /// loop trains by it (library CM1.9b4). Private, so it cannot drift from what was
+    /// built.
+    cfg: TrainingConfig,
+}
+
+impl<M, const R: usize, const RM1: usize> TrainingComponents<M, R, RM1> {
+    /// The training config these components were built from.
+    pub fn cfg(&self) -> &TrainingConfig {
+        &self.cfg
+    }
 }
 
 /// Builds the model (`M::init` from `model_cfg`, after seeding `device` with
@@ -307,6 +318,7 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
             .map(|cfg| GaussNewton::new(cfg.clone())),
         lbfgs: train_cfg.lbfgs().map(|arm| arm.lbfgs.init()),
         incremental,
+        cfg: train_cfg.clone(),
     }
 }
 
@@ -328,7 +340,8 @@ fn epoch_line(m: &EpochMetrics) -> String {
     format!("{m:?}")
 }
 
-/// Runs epochs of [`train_epoch`] then [`evaluate`] up to `train_cfg.epochs`, calling
+/// Runs epochs of [`train_epoch`] then [`evaluate`] up to `epochs` of the components'
+/// config ([`TrainingComponents::cfg`], written `train_cfg` below), calling
 /// `on_epoch` after each, and returns the trained model and the metrics of the epochs it
 /// ran. With `train_cfg.time_budget_s`, it stops early after the first epoch that ends
 /// with the training time (this call's, plus the checkpoint's carried time) at or over the
@@ -372,12 +385,12 @@ fn epoch_line(m: &EpochMetrics) -> String {
 /// # Panics
 ///
 /// As [`train_epoch`] and [`evaluate`]; if `k` is 0; if a checkpoint cannot be written;
-/// for a config [`TrainingConfig::validate`] rejects, replicas with an option that trains
-/// on one device ([`TrainingConfig::one_device_only`]), or a `resume` whose optimiser state
-/// does not match the components'.
+/// for a mixed-precision model it cannot cast, or a `resume` whose optimiser state does
+/// not match the components'. The config was checked when the components were built
+/// ([`build_components`]), and the replicas' options when they were made
+/// ([`replicas`](crate::neural_operators::training::data_parallel::replicas)).
 pub fn training_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
     components: TrainingComponents<M, R, RM1>,
-    train_cfg: &TrainingConfig,
     decoder: Option<&FlatDecoder>,
     on_epoch: &mut EpochObserver<'_, M>,
     checkpoints: Option<(&RunDir, usize)>,
@@ -385,7 +398,6 @@ pub fn training_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
 ) -> (M, Vec<EpochMetrics>) {
     run_loop(
         components,
-        train_cfg,
         decoder,
         on_epoch,
         StepSinks::none(),
@@ -425,7 +437,6 @@ impl<'a> StepSinks<'a> {
 /// record, which `resume` must then hold.
 fn run_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
     mut components: TrainingComponents<M, R, RM1>,
-    train_cfg: &TrainingConfig,
     decoder: Option<&FlatDecoder>,
     on_epoch: &mut EpochObserver<'_, M>,
     sinks: StepSinks<'_>,
@@ -436,15 +447,8 @@ fn run_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
         gn: mut on_gn_step,
         lbfgs: mut on_lbfgs_step,
     } = sinks;
-    if let Err(e) = train_cfg.validate() {
-        panic!("{e}");
-    }
-    if let Some(why) = train_cfg
-        .one_device_only()
-        .filter(|_| !components.replicas.is_empty())
-    {
-        panic!("{why}");
-    }
+    // validated by build_components, and replicas only come from `replicas`, which checks it
+    let train_cfg = &components.cfg.clone();
     if train_cfg.mixed_precision.is_some() {
         // rejects a model it cannot cast (batch norm's buffers) before the first epoch
         let _ = mixed_precision::half_forward_model(&components.model);
@@ -633,7 +637,7 @@ pub fn train<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>
 ) -> (M, Vec<EpochMetrics>) {
     let components =
         build_components::<M, R, RM1, T>(model_cfg, train_cfg, train_data, test_data, device);
-    train_components(components, y_norm, train_cfg, device, run, None, None, None)
+    train_components(components, y_norm, device, run, None, None, None)
 }
 
 /// [`train`] after [`build_components`], with checkpoints and resume: prints
@@ -655,13 +659,9 @@ pub fn train<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>
 /// # Panics
 ///
 /// As [`training_loop`]; at the first step, if the model has more than one output channel.
-// one more than clippy's 7: the optional observer (Phase 8 T1) joins the run's own
-// arguments; a struct for them would change every caller for one optional hook
-#[allow(clippy::too_many_arguments)]
 pub fn train_components<M: GridOperator<R>, const R: usize, const RM1: usize>(
     components: TrainingComponents<M, R, RM1>,
     y_norm: Option<&UnitGaussianNormalizer>,
-    train_cfg: &TrainingConfig,
     device: &Device,
     run: &RunDir,
     checkpoint_every: Option<usize>,
@@ -718,7 +718,6 @@ pub fn train_components<M: GridOperator<R>, const R: usize, const RM1: usize>(
     };
     let trained = run_loop(
         components,
-        train_cfg,
         decoder.as_ref(),
         &mut on_epoch,
         sinks,

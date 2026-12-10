@@ -777,7 +777,6 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
     let (model, _) = train_components(
         components,
         normalizers.as_ref().map(|n| &n.y),
-        &train_cfg,
         device,
         &run,
         Some(CHECKPOINT_EVERY),

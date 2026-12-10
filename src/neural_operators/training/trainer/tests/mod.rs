@@ -46,19 +46,11 @@ mod train_paths;
 fn train_built<const R: usize, const RM1: usize>(
     components: TrainingComponents<FNO<R>, R, RM1>,
     y_norm: Option<&UnitGaussianNormalizer>,
-    train_cfg: &TrainingConfig,
     device: &Device,
     on_epoch: &mut EpochObserver<'_, FNO<R>>,
 ) -> (FNO<R>, Vec<EpochMetrics>) {
     let decoder = y_norm.map(|y| FlatDecoder::new(y, device));
-    training_loop(
-        components,
-        train_cfg,
-        decoder.as_ref(),
-        on_epoch,
-        None,
-        None,
-    )
+    training_loop(components, decoder.as_ref(), on_epoch, None, None)
 }
 
 /// `sciml_rs_<tag>_<pid>` in the temporary directory, emptied and created.
@@ -192,7 +184,6 @@ impl PoissonFixture {
 /// panics there.
 fn interrupt_at<const R: usize, const RM1: usize>(
     components: TrainingComponents<FNO<R>, R, RM1>,
-    train_cfg: &TrainingConfig,
     decoder: Option<&FlatDecoder>,
     run: &RunDir,
     every: usize,
@@ -201,7 +192,6 @@ fn interrupt_at<const R: usize, const RM1: usize>(
     let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         training_loop(
             components,
-            train_cfg,
             decoder,
             &mut |m, _| {
                 run.append_metrics(m).unwrap();
@@ -315,7 +305,7 @@ fn trained_pair(
     let mut cb = build(b);
     cb.model = ca.model.clone();
     [
-        training_loop(ca, a, None, &mut |_, _| {}, None, None),
-        training_loop(cb, b, None, &mut |_, _| {}, None, None),
+        training_loop(ca, None, &mut |_, _| {}, None, None),
+        training_loop(cb, None, &mut |_, _| {}, None, None),
     ]
 }

@@ -19,7 +19,7 @@ fn two_replicas_train_as_one_device() {
     let y = UnitGaussianNormalizer::fit(tiny_dataset(7).targets());
     let decoder = FlatDecoder::new(&y, &device);
 
-    let run = |c| training_loop(c, &train_cfg, Some(&decoder), &mut |_, _| {}, None, None);
+    let run = |c| training_loop(c, Some(&decoder), &mut |_, _| {}, None, None);
     let ((one_model, one), (two_model, two)) = (run(one), run(two));
 
     // relative 1e-5, absolute 1e-5 near zero, as `assert_same_weights` on GPU
@@ -60,32 +60,16 @@ fn resumed_parallel_run_matches_uninterrupted_run() {
     first.model = whole.model.clone();
 
     let straight = RunDir::create(&root, "straight").unwrap();
-    let (straight_model, _) = train_components(
-        whole,
-        None,
-        &train_cfg,
-        &device,
-        &straight,
-        Some(2),
-        None,
-        None,
-    );
+    let (straight_model, _) =
+        train_components(whole, None, &device, &straight, Some(2), None, None);
 
     let run = RunDir::create(&root, "resumed").unwrap();
     save_tiny_configs(&run, &tiny_model_cfg(), &train_cfg);
-    interrupt_at(first, &train_cfg, None, &run, 2, 2);
+    interrupt_at(first, None, &run, 2, 2);
     let ck = run.checkpoint_of::<FNO<3>>(&device).unwrap().unwrap();
     run.truncate_metrics(ck.state.next_epoch).unwrap();
-    let (resumed_model, _) = train_components(
-        build(),
-        None,
-        &train_cfg,
-        &device,
-        &run,
-        Some(2),
-        Some(ck),
-        None,
-    );
+    let (resumed_model, _) =
+        train_components(build(), None, &device, &run, Some(2), Some(ck), None);
 
     assert_same_metrics(&run.metrics().unwrap(), &straight.metrics().unwrap());
     assert_same_weights(&resumed_model, &straight_model);
@@ -105,7 +89,7 @@ fn gauss_newton_with_replicas_panics() {
         .with_optimizer(Some(OptimizerConfig::GaussNewton(GaussNewtonConfig::new())));
     let device = Device::default().autodiff();
     let c = parallel_components(&train_cfg, &device, std::slice::from_ref(&device));
-    let _ = training_loop(c, &train_cfg, None, &mut |_, _| {}, None, None);
+    let _ = training_loop(c, None, &mut |_, _| {}, None, None);
 }
 
 /// Data-parallel L-BFGS is out of scope: replicas with L-BFGS panic.
@@ -120,7 +104,7 @@ fn lbfgs_with_replicas_panics() {
         .with_optimizer(Some(OptimizerConfig::Lbfgs(arm)));
     let device = Device::default().autodiff();
     let c = parallel_components(&train_cfg, &device, std::slice::from_ref(&device));
-    let _ = training_loop(c, &train_cfg, None, &mut |_, _| {}, None, None);
+    let _ = training_loop(c, None, &mut |_, _| {}, None, None);
 }
 
 /// Data-parallel SOAP is untested, so refused: replicas with SOAP panic.
@@ -134,7 +118,7 @@ fn soap_with_replicas_panics() {
         .with_optimizer(Some(OptimizerConfig::Soap(soap)));
     let device = Device::default().autodiff();
     let c = parallel_components(&train_cfg, &device, std::slice::from_ref(&device));
-    let _ = training_loop(c, &train_cfg, None, &mut |_, _| {}, None, None);
+    let _ = training_loop(c, None, &mut |_, _| {}, None, None);
 }
 
 /// The squared loss is for the one-device Adam path.
@@ -147,5 +131,5 @@ fn squared_loss_with_replicas_panics() {
         .with_loss(Some(TrainLoss::SquaredRelL2));
     let device = Device::default().autodiff();
     let c = parallel_components(&train_cfg, &device, std::slice::from_ref(&device));
-    let _ = training_loop(c, &train_cfg, None, &mut |_, _| {}, None, None);
+    let _ = training_loop(c, None, &mut |_, _| {}, None, None);
 }
