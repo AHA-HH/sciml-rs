@@ -40,15 +40,14 @@ use sciml_rs::neural_operators::{
             navier_stokes::{NavierStokesConfig, load_navier_stokes},
         },
     },
-    models::fno::{FNO, FNOConfig},
-    runs::RunDir,
+    models::fno::FNO,
     training::config::{TrainLoss, TrainingConfig},
 };
 use std::path::Path;
 
 /// A new run from the literals below and the environment: creates its directory and saves
 /// its configs there before training, so `--resume` can read them.
-fn new_run() -> (RunDir, FNOConfig, TrainingConfig, NavierStokesConfig) {
+fn new_run() -> common::Session<FNO<5>, NavierStokesConfig> {
     let data_cfg = DatasetConfig {
         n_train: common::env_var("N_TRAIN").unwrap_or(1000),
         n_test: common::env_var("N_TEST").unwrap_or(200),
@@ -88,14 +87,7 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, NavierStokesConfig) {
     let train_cfg = common::training_config(seed, &lit).with_loss(Some(TrainLoss::SquaredRelL2));
     let (train_cfg, model_cfg) = common::incremental(train_cfg, model_cfg);
 
-    let run = common::create_run(
-        "navier_stokes_fno",
-        "",
-        &model_cfg,
-        &train_cfg,
-        &dataset_cfg,
-    );
-    (run, model_cfg, train_cfg, dataset_cfg)
+    common::create_run("navier_stokes_fno", "", model_cfg, train_cfg, dataset_cfg)
 }
 
 fn main() {

@@ -26,7 +26,7 @@
 //!   or `_gn` (`common::Arm`).
 //! - `WEIGHT_DECAY` and `SUBSAMPLE` override those literals; `GN_WEIGHT_DECAY` (μ; 0 for
 //!   G0), `GN_BATCH_SIZE` (200 for G0-200), `GN_CG_MAX_ITERS` and `GN_PRECONDITIONER`
-//!   Gauss–Newton's (`examples/train/common.rs`).
+//!   Gauss–Newton's (`examples/train/common/`).
 //! - `SEED` (default 42, `_seed<n>` in the run name), `EPOCHS` (default 500) and, with
 //!   Gauss–Newton, `TIME_BUDGET_S` (stop after the first epoch that ends at or over it).
 //!
@@ -54,14 +54,13 @@ use sciml_rs::neural_operators::{
         burgers::{BurgersConfig, load_burgers_uniform},
     },
     models::fno::{Activation, FNO, FNOConfig},
-    runs::RunDir,
     training::config::{TrainLoss, TrainingConfig},
 };
 use std::path::Path;
 
 /// A new run from the literals below and the environment: creates its directory and saves
 /// its configs there before training, so `--resume` can read them.
-fn new_run() -> (RunDir, FNOConfig, TrainingConfig, BurgersConfig) {
+fn new_run() -> common::Session<FNO<3>, BurgersConfig> {
     // PETScML's setting (RECIPE=petscml) or today's
     let petscml = match std::env::var("RECIPE").as_deref() {
         Err(_) => false,
@@ -143,8 +142,7 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, BurgersConfig) {
     let (train_cfg, model_cfg) = common::incremental(train_cfg, model_cfg);
 
     // Writes configs, metrics, checkpoints and weights to runs/<name>_<timestamp>/
-    let run = common::create_run("burgers_fno", "", &model_cfg, &train_cfg, &dataset_cfg);
-    (run, model_cfg, train_cfg, dataset_cfg)
+    common::create_run("burgers_fno", "", model_cfg, train_cfg, dataset_cfg)
 }
 
 fn main() {
