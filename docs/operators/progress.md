@@ -1498,7 +1498,8 @@ template:
   passed); `cargo test --features mlflow --lib` (620 passed); `cargo doc --no-deps` (no
   warnings); `fno_bit_identity` against the base commit 5323068 (the four dumps identical);
   old runs against 5323068: `burgers_resolution` on a pre-CM0.4 Burgers run (rates 8, 2) and
-  `poisson_matrix` on 8 pre-CM0.4 2D runs, outputs identical. Metal: see the PR.
+  `poisson_matrix` on 8 pre-CM0.4 2D runs, outputs identical. Metal: the touched lib tests (`models`, `runs`, incremental; 146 passed)
+  and `gpu_parity` (9 passed) with `--features metal`.
 - Decisions: Q1 (touching `fno/mod.rs` and `train/poisson.rs`, also in #249) answered
   2026-12-10: go ahead; whichever merges second merges `origin/main`.
 - Review: plan review PASS, no blockers (A1 fixed by the new test; A2, a missing
