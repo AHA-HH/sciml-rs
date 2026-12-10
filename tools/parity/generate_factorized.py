@@ -12,13 +12,16 @@ format is generate.py's (README.md); the f64 fixture casts the f32 model, as the
 the oracle of the crate's rank rule: per entry `i`, `<i>.shape`, `<i>.rank` (one element),
 `<i>.tucker`, `<i>.cp` (one element) and `<i>.tt`, all f64 (NpzFileReader's types).
 
-    uv run python generate_factorized.py
+    uv run python generate_factorized.py            # write every fixture
+    uv run python generate_factorized.py --check    # regenerate in memory, compare bit for bit
 """
 
 import numpy as np
 import tensorly as tl
 import torch
-from generate import INPUT_SEED, MAX_BYTES, MAX_PARAMS, OUT, PREFIX, WEIGHT_SEED, json_text
+import fixtures
+from fixtures import MAX_PARAMS, PREFIX
+from generate import INPUT_SEED, WEIGHT_SEED
 from neuralop.layers.spectral_convolution import SpectralConv
 from neuralop.models import TFNO
 
@@ -102,8 +105,8 @@ def ranks():
     return table
 
 
-def main():
-    torch.use_deterministic_algorithms(True)
+def fixtures_all():
+    """Every case's fixture in both dtypes, then tensorly's rank table (no sidecar)."""
     for name, (kwargs, shape) in CASES.items():
         for dtype, dname in ((torch.float32, "f32"), (torch.float64, "f64")):
             model, x = build(name, kwargs, shape, dtype)
@@ -113,8 +116,6 @@ def main():
             assert not bad, f"arrays not in {want}: {bad}"
             n_params = sum(p.numel() * (2 if p.is_complex() else 1) for p in model.parameters())
             assert n_params <= MAX_PARAMS, n_params
-            path = OUT / f"{name}_{dname}.npz"
-            np.savez(path, **data)
             meta = {
                 "config": name,
                 "model": type(model).__name__,
@@ -134,14 +135,10 @@ def main():
                 "mode": "train mode (no dropout or norm in the layer), CPU, deterministic algorithms",
                 "versions": {"torch": torch.__version__, "tensorly": tl.__version__},
             }
-            path.with_suffix(".json").write_text(json_text(meta))
-            size = path.stat().st_size
-            assert size <= MAX_BYTES, f"{path.name}: {size} bytes"
-            print(f"{path.name}: ranks {meta['ranks']}, P = {n_params}, {size} bytes")
-    table = ranks()
-    np.savez(OUT / "factorized_ranks_f64.npz", **table)
-    print(f"factorized_ranks_f64.npz: {len(table) // 5} entries")
+            yield f"{name}_{dname}", data, meta
+    yield "factorized_ranks_f64", ranks(), None
 
 
 if __name__ == "__main__":
-    main()
+    torch.use_deterministic_algorithms(True)
+    fixtures.main(fixtures_all())

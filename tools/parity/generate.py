@@ -8,19 +8,9 @@ See README.md for the format.
     uv run python generate.py --check    # regenerate in memory, compare bit for bit
 """
 
-import argparse
-import json
-import platform
-import sys
-from pathlib import Path
-
-import neuralop
 import numpy as np
-import tensorly
-import tltorch
 import torch
 import torch.nn.functional as F
-import torch_harmonics
 from neuralop.layers.channel_mlp import ChannelMLP
 from neuralop.layers.embeddings import GridEmbeddingND, RotaryEmbedding2D, SinusoidalEmbedding
 from neuralop.layers.fno_block import FNOBlocks
@@ -30,9 +20,9 @@ from neuralop.layers.normalization_layers import AdaIN, InstanceNorm
 from neuralop.layers.skip_connections import skip_connection
 from neuralop.models import FNO
 
-OUT = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "parity"
-MAX_PARAMS = 10_000  # D8 as recommended: P ≲ 10⁴
-MAX_BYTES = 1_000_000  # D8 as recommended: under about 1 MB
+from fixtures import DTYPES, MAX_PARAMS, PREFIX, platform_name, versions
+import fixtures
+
 WEIGHT_SEED = 0
 INPUT_SEED = 1
 
@@ -247,7 +237,6 @@ SWEEPS = {"fno3d", "fno2d_instance_pre", "fno1d_group_skips", "fno2d_separable",
 # CM1.5b's sweeps: padding, scaling, the output shape.
 SWEEPS |= {n for n in CONFIGS if n.endswith(("_padding", "_scaling", "_output_shape"))}
 REDRAW = {"soft_gating2d", "group_norm3d"} | {n for n in CONFIGS if n.startswith("fno_blocks")} | SWEEPS
-DTYPES = {"f32": torch.float32, "f64": torch.float64}
 # f32 only: the legacy layer computes its spectrum in `cfloat` and returns f32 (no bias to
 # promote it), so an f64 reference would be f32-accurate, and torch refuses a norm with f64
 # parameters on it.
@@ -258,7 +247,6 @@ F32_ONLY.add("activations1d")
 F32_ONLY |= SWEEPS
 # And arm A's model: its f32 parity is CM1.8a's proof, and the training runs in f32.
 F32_ONLY.add("fno2d_crate")
-PREFIX = "param."
 
 
 def build(name, dtype):
@@ -337,11 +325,6 @@ def reload_output(path, name, dtype, complex_names):
         return model(x).numpy()
 
 
-def json_text(meta):
-    """The sidecar's text; a function argument (`non_linearity`) is named by `__name__`."""
-    return json.dumps(meta, indent=2, default=lambda f: f.__name__) + "\n"
-
-
 def sidecar(name, dtype_name, model, x, complex_names):
     _, kwargs, _ = CONFIGS[name]
     n_params = sum(p.numel() * (2 if p.is_complex() else 1) for p in model.parameters())
@@ -363,68 +346,26 @@ def sidecar(name, dtype_name, model, x, complex_names):
     }
 
 
-def versions():
-    """The sidecar's `versions`: Python and the libraries that make a fixture."""
-    return {
-        "python": platform.python_version(),
-        "neuraloperator": neuralop.__version__,
-        "torch": torch.__version__,
-        "tensorly": tensorly.__version__,
-        "tensorly-torch": tltorch.__version__,
-        "torch-harmonics": torch_harmonics.__version__,
-        "numpy": np.__version__,
-    }
-
-
-def platform_name():
-    """The sidecar's `platform`."""
-    return f"{platform.system()} {platform.machine()}"
-
-
-def write(path, name, dtype, data, meta):
-    """Write one fixture and its sidecar; assert D8's bounds and the reload round trip."""
-    np.savez(path, **data)
-    path.with_suffix(".json").write_text(json_text(meta))
-    size = path.stat().st_size
-    assert size <= MAX_BYTES, f"{path.name}: {size} bytes"
-    y = reload_output(path, name, dtype, meta["complex_params"])
-    assert np.array_equal(y, data["output"]), f"{path.name}: reloaded output differs"
-    print(f"{path.name}: P = {meta['n_params_real']}, {size} bytes, round trip bit for bit")
-
-
-def same_as_committed(path, data, meta):
-    """Whether the committed fixture and sidecar equal `data` and `meta`, bit for bit."""
-    with np.load(path) as f:
-        same = set(f.files) == set(data) and all(
-            np.array_equal(f[k], v) and f[k].dtype == v.dtype for k, v in data.items()
-        )
-    same &= path.with_suffix(".json").read_text() == json_text(meta)
-    print(f"{path.name}: {'same' if same else 'DIFFERS'}")
-    return same
-
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true", help="compare with the committed fixtures")
-    check = ap.parse_args().check
-    torch.use_deterministic_algorithms(True)
-    OUT.mkdir(parents=True, exist_ok=True)
-    failed = False
+def fixtures_all():
+    """Every configuration's fixture, in each of its dtypes."""
     for name in CONFIGS:
         for dtype_name, dtype in DTYPES.items():
             if dtype_name == "f64" and name in F32_ONLY:
                 continue
             model, x = build(name, dtype)
             data, complex_names = arrays(model, x, dtype)
-            path = OUT / f"{name}_{dtype_name}.npz"
             meta = sidecar(name, dtype_name, model, x, complex_names)
-            assert meta["n_params_real"] <= MAX_PARAMS, f"{path.name}: P = {meta['n_params_real']}"
-            if check:
-                failed |= not same_as_committed(path, data, meta)
-            else:
-                write(path, name, dtype, data, meta)
-    sys.exit(1 if failed else 0)
+            assert meta["n_params_real"] <= MAX_PARAMS, f"{name}_{dtype_name}: P = {meta['n_params_real']}"
+            yield f"{name}_{dtype_name}", data, meta
+
+
+def round_trip(path, data, meta):
+    """The reloaded output equals the written one, bit for bit."""
+    y = reload_output(path, meta["config"], DTYPES[meta["dtype"]], meta["complex_params"])
+    assert np.array_equal(y, data["output"]), f"{path.name}: reloaded output differs"
+    print(f"{path.name}: P = {meta['n_params_real']}, round trip bit for bit")
 
 
 if __name__ == "__main__":
-    main()
+    torch.use_deterministic_algorithms(True)
+    fixtures.main(fixtures_all(), after_write=round_trip)

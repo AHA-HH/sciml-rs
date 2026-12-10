@@ -16,8 +16,6 @@ the `cdouble` gradient with 2.0.0's `transform` / `inverse_transform`. See READM
     uv run python generate_galore.py --check    # regenerate in memory, compare bit for bit
 """
 
-import argparse
-import sys
 import warnings
 
 import numpy as np
@@ -26,8 +24,8 @@ from neuralop.training.tensor_galore_projector import TensorGaLoreProjector
 from tensorly import tenalg
 from tensorly.decomposition import tucker
 
-from generate import DTYPES, OUT
-from generate_losses import emit, finish, provenance
+import fixtures
+from fixtures import DTYPES, finish, provenance
 
 SEED = 7
 NOISE = 0.05
@@ -106,21 +104,16 @@ def sidecar(dtype_name, complex_=False):
     }
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true", help="compare with the committed fixtures")
-    check = ap.parse_args().check
-    torch.use_deterministic_algorithms(True)
-    warnings.simplefilter("ignore")  # tensorly warns that one int rank is used for every mode
-    OUT.mkdir(parents=True, exist_ok=True)
-    failed = False
+def fixtures_all():
+    """The real and complex projector fixtures, in both dtypes."""
     for dtype_name, dtype in DTYPES.items():
         for complex_, stem in ((False, "galore"), (True, "galore_complex")):
             with torch.no_grad():
                 data = arrays(dtype, complex_)
-            failed |= not emit(f"{stem}_{dtype_name}", data, sidecar(dtype_name, complex_), check)
-    sys.exit(1 if failed else 0)
+            yield f"{stem}_{dtype_name}", data, sidecar(dtype_name, complex_)
 
 
 if __name__ == "__main__":
-    main()
+    torch.use_deterministic_algorithms(True)
+    warnings.simplefilter("ignore")  # tensorly warns that one int rank is used for every mode
+    fixtures.main(fixtures_all())

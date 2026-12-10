@@ -18,8 +18,6 @@ are integer decisions, and 2.0.0's weights are complex64.
     uv run python generate_incremental.py --check    # regenerate in memory, compare bit for bit
 """
 
-import argparse
-import sys
 import warnings
 
 import torch
@@ -28,7 +26,8 @@ from neuralop.data.transforms.data_processors import IncrementalDataProcessor
 from neuralop.models import FNO
 from neuralop.training.incremental import IncrementalFNOTrainer
 
-from generate_losses import emit, finish, provenance
+import fixtures
+from fixtures import finish, provenance
 
 EXPLAINED_VARIANCE = incremental.compute_explained_variance
 SEED = 17
@@ -179,15 +178,7 @@ def sidecar():
     }
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true", help="compare with the committed fixture")
-    check = ap.parse_args().check
+if __name__ == "__main__":
     torch.use_deterministic_algorithms(True)
     warnings.simplefilter("ignore")
-    ok = emit("incremental_f32", arrays(), sidecar(), check)
-    sys.exit(0 if ok else 1)
-
-
-if __name__ == "__main__":
-    main()
+    fixtures.main([("incremental_f32", arrays(), sidecar())])

@@ -18,7 +18,7 @@ bit."
 and `generate_precision.py` (their own `np.savez`, no `--check`).
 
 ## Changes
-- **F7, tests only (proposed, departs from the roadmap's wording).** Not a test-support crate:
+- **F7, tests only (departs from the roadmap's wording; the author's answer to Q1, 2026-12-10).** Not a test-support crate:
   every test binary declares its shared helper modules `pub mod` instead of
   `#[allow(dead_code)] mod`, and the item-level `#[allow(dead_code, reason = …)]` in
   `parity_common/` go. A test binary's root module is exported like a library's, so rustc
@@ -60,8 +60,16 @@ CI. Risk: the `pub mod` rule is rustc's behaviour, not a documented guarantee; a
 toolchain that warned would fail clippy loudly, not silently.
 
 ## Pending runs
-`generate_precision.py --check` on cuda (see Question 2).
+`generate_precision.py --check` on cuda, for a later VM session (the orchestrator runs it on
+the author's go): `uv run --no-sync --project tools/parity/train python
+tools/parity/generate_precision.py --check` from the repository; it decides that the shared
+writer regenerates the two half-precision fixtures bit for bit.
 
 ## Open questions
-1. F7 by `pub mod` in `tests/` instead of the roadmap's test-support crate?
-2. `generate_precision.py --check` left unrun until a VM session?
+1. F7 by `pub mod` in `tests/` instead of the roadmap's test-support crate? Answered
+   2026-12-10 (the author, through the orchestrator): yes, the `pub mod` route; no crate, no
+   `Cargo.toml` or `Cargo.lock` change. Why: the crate would need a workspace member, a
+   dev-dependency cycle on `sciml-rs` and a forwarded `flex` feature, outside the task's
+   files, for the same result.
+2. `generate_precision.py --check` left unrun until a VM session? Answered 2026-12-10: yes,
+   `--check` through the shared writer, unrun, pending on the PR.
