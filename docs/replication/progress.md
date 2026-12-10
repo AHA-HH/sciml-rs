@@ -18,7 +18,6 @@ template:
 - Done: `docs/design/petscml-replication.md` draft 0.1 (#209) and this roadmap; D0–D8
   signed off by the author 2026-12-03, as recommended.
 - Decisions: D0–D8 signed off.
-- Follow-ups: D6, the authors asked for their FNO drivers (the author's action).
 
 ## 2026-12-03: CP0.3 Plots and the plateau statistic
 - Done: `RunDir::curve` (`runs/curve.rs`: `RunCurve`, `CurvePoint`), one reader for our run
@@ -89,14 +88,14 @@ template:
 - Checks: ran ruff check and format, pytest, `replication_plots`; no Rust changed (the plan
   review also ran fmt, clippy, doc and `cargo test`: 712 passed). The VM probe (the
   acceptance, `47c10d7`): EXIT 0, four complete run directories (main checkout
-  `runs/vm-cp0-2/`): TR-GN 0.73 s a step, 494 oracle calls, 1,299 MiB; LS-GN 0.56, 368,
+  `runs/1d_burgers_petscml_driver_smoke/`): TR-GN 0.73 s a step, 494 oracle calls, 1,299 MiB; LS-GN 0.56, 368,
   1,295 MiB; L-BFGS 0.051, 46, 1,122 MiB; REF 0.029, 6.06 (2 epochs), 698 MiB. δ_max = 10
   honoured despite pasc.py's deprecated `-snes_tr_deltaM`; no unused options. No plateau
   in 10 steps (TR-GN, LS-GN below 0.5 at step 2, L-BFGS at step 4; Fig. 1 about 10, 5, 20):
   R4, CP1.1's first question.
 - Decisions: D9 signed off by the author 2026-12-03 (Flax with Haiku's initialisation; §13
   amended). Signed off 2026-12-03 on the PR: the spectral weights Li's U[0, 1/(c_in c_out))
-  per part; GELU JAX's tanh default, an assumption about their code for the D6 email.
+  per part; GELU JAX's tanh default, an assumption about their code.
   Question: CP0.4, the initial point in the reader (proposed).
 - Review: plan review FAIL → fixed (the layout additions recorded in the roadmap; the plan's
   σ bound for 128-draw kernels); code quality APPROVE with findings (builders without
@@ -104,7 +103,7 @@ template:
   header test against the Rust source, versions; the rest in the PR).
 - Existing outputs: not touched (no Rust, no existing file changed outside the docs).
 - Follow-ups: TR-GN's radius δ and CG values on Cauchy-point steps, first in CP2.2's line;
-  CP0.4, the initial point (proposed); the D6 email asks the authors about GELU.
+  CP0.4, the initial point (proposed).
 
 ## 2026-12-04: CP0.4a The reader (the initial point)
 - Done: `RunCurve` starts at the run's state before its first step where the run records
@@ -245,15 +244,14 @@ template:
 - Checks: `replication_plots` (release) over CP0.2's probe runs and CO1.3's A1 and G0;
   `main`'s CI for each P0 PR (green; the failures after #211, an apt timeout, and after
   #220, operators CM1.7f's flaky test, outside the code P0 changed).
-- Decisions: D10 signed off 2026-12-07 (C1–C3, Q1–Q5, all as recommended). D6: the email
-  not sent yet; it will also report PETScML's packaging bug.
+- Decisions: D10 signed off 2026-12-07 (C1–C3, Q3–Q5 as recommended; Q2 no report made).
 - Review: thermo-nuclear review of the milestone BLOCKED on B1 (three CSV-by-column readers
   in `runs/`), taken into CP1.5 with findings 1, 2 (minimum) and 5 and the Metal check of
   CP0.4b; findings 3 and 4 and the `runs/mod.rs` split as notes. Report
   `docs/code-quality/thermo-nuclear-review-2026-12-07-replication-P0-gate.md` (git-ignored).
 - Existing outputs: not touched (docs only).
-- Follow-ups: CP1.5; the D6 email (the author); the L-BFGS rerun (CP1.1's); two flaky
-  tests passed to their lanes (optimisers' and operators' progress logs, 2026-12-07).
+- Follow-ups: CP1.5; the L-BFGS rerun (CP1.1's); two flaky tests passed to their lanes
+  (optimisers' and operators' progress logs, 2026-12-07).
 
 ## 2026-12-07: CP1.1 follow-up: the L-BFGS rerun
 - Done: L-BFGS to 10⁴ steps without `blmvm`'s 4,000-evaluation default (`main` `44f8bb5`,
@@ -300,8 +298,8 @@ template:
   hashes at seeds 0, 42, 43 on the Mac; the default's description, run name and command
   line unchanged. Found: the same seed draws differently on the VM's GPU and the Mac's CPU
   in the last bits (`init_sha256` `ee364c50…` against `582cad03…`).
-- Follow-ups: none new; CP1.2 and CP2.1 as planned (another kind of large start, or
-  PETScML's own draw after the D6 email, would be a new task for the author to add).
+- Follow-ups: none new; CP1.2 and CP2.1 as planned (another kind of large start would
+  be a new task for the author to add).
 
 ## 2026-12-07: CP1.5 Tidy `runs/` and the shared layout
 - Done: P0 gate's B1: one CSV-by-column reader, `runs/csv.rs::read_columns<T>`, under
@@ -417,7 +415,7 @@ template:
   their oracle calls a step and 2.7× their seconds a step (7.6 s against 2.8 s). λ from 1 by 2/3 a step (floor
   1e-8 at steps 54–72) and δ doubling from 0.2 hold the first 2–4 steps short in the same
   way: H1's mechanism in both forms, a few steps long.
-- CP2.1's 18 runs (theirs at seeds 42–44, default and `he` starts; `runs/vm-cp2-1/runs/`)
+- CP2.1's 18 runs (theirs at seeds 42–44, default and `he` starts; `runs/1d_burgers_petscml_seeds/runs/`)
   added after the first review, at the orchestrator's request: plateaus 0–5 steps (≤ 2.5 s)
   at every seed; G0 to 1e-3 in 41–42 steps against their 36–53; G0's best 3.9× TR-GN's
   seed mean; the verdict unchanged. Our runs have
@@ -457,14 +455,12 @@ template:
   `origin/main`), `cargo test --lib neural_operators::runs` (34 passed), ruff format (clean),
   ruff check (18 findings, the same as `main`'s), `bash -n`; `replication_plots` (release) over
   the 18 runs; an independent check of the results' numbers against the run files.
-- Decisions: D6 deferred 2026-12-08 (the author): "D6 deferred: the email is not sent until
-  CP2.1 and CP2.5 report. We have the model (Li et al.'s FNO; counts 549,569 and 6,558,537
-  match), Haiku's initialisation and pasc.py's settings unchanged; their unpublished driver
-  is asked for only if neither CP2.1's seeds nor CP2.5's zero-output start shows the stall.
-  Found 2026-12-08: no FNO driver in any commit of gitlab.com/stefanozampini/petscml (main or
-  develop); develop fixes the packaging and petsc4py 3.26 issues; the paper predates the
-  first public commit (80717a49, 2024-05-30)." CP2.1's start (both `haiku` and `he`) chosen
-  in the plan, accepted by the orchestrator.
+- Decisions: the author, 2026-12-08: we have the model (Li et al.'s FNO; counts 549,569 and
+  6,558,537 match), Haiku's initialisation and pasc.py's settings unchanged. Found 2026-12-08:
+  no FNO driver in any commit of gitlab.com/stefanozampini/petscml (main or develop); develop
+  fixes the packaging and petsc4py 3.26 issues; the paper predates the first public commit
+  (80717a49, 2024-05-30).
+  CP2.1's start (both `haiku` and `he`) chosen in the plan, accepted by the orchestrator.
 - Review: plan review PASS (advisories fixed or noted: long lines, CP1.4's citation, the
   `initial` norms confirmed by the runs, the weak evidence of three seeds stated); code
   quality APPROVE with findings, all four fixed (one source for the column names,
@@ -718,7 +714,7 @@ template:
   environment at the lock's pins, CPU; `CARGO_TARGET_DIR=~/sciml-rs-target/cp2-3`);
   `ruff format --check` and `ruff check` clean on the new files (the folder's same 18
   findings as `main`); `bash -n` and a dry run of every queue on a fake interpreter. **The
-  Mac check** (M2 Pro CPU, JAX f64, k = 100, seed 42; `runs/mac-cp2-3/` in the main
+  Mac check** (M2 Pro CPU, JAX f64, k = 100, seed 42; `runs/1d_burgers_petscml_saddle_precision_mac/` in the main
   checkout; about 1 s a G product, 2.5 s an H product):
 
   | Start | loss | test | ‖g‖ | G max | G min (grad) | gᵀGg/gᵀg | H max | H min | H negative / 100 | gᵀHg/gᵀg |
@@ -730,8 +726,8 @@ template:
   singular). H: the same λ_min from both starts; about half the Ritz values negative, the
   most negative 16 % (`haiku`) and 22 % (`he`) of the largest. Along the gradient G and H
   agree to a factor 2 (`haiku`) and 1.2 (`he`). **CP1.2's REF checkpoints** (plan VM run 3,
-  run on the Mac at the orchestrator's word, 2026-12-09; `runs/vm-cp1-2/runs/
-  burgers_petscml_ref_seed42_1796817518/ref-epoch{1,10,20,80}.npz`, `runs/mac-cp2-3/
+  run on the Mac at the orchestrator's word, 2026-12-09; `runs/1d_burgers_petscml_hybrid/runs/
+  burgers_petscml_ref_seed42_1796817518/ref-epoch{1,10,20,80}.npz`, `runs/1d_burgers_petscml_saddle_precision_mac/
   mac-ref-k100.jsonl`):
 
   | Point | loss | test | ‖g‖ | G max | G min (grad) | gᵀGg/gᵀg | H max | H min | H negative / 100 | gᵀHg/gᵀg |
@@ -764,7 +760,7 @@ template:
 - Done: the smoke and queues a (TR-GN) and b (LS-GN) at the author's go, by the orchestrator
   (A100, GPU 0, `0f3ba6d`, done 16:11): iterations 0–8 from `init:42` and `init:42:he`,
   k = 100; all `ALL DONE (status 0)`, no unused PETSc option; data in the main checkout's
-  `runs/vm-cp2-3/`. `docs/replication/results/CP2.3.md`: the per-step tables, the REF
+  `runs/1d_burgers_petscml_saddle_precision/`. `docs/replication/results/CP2.3.md`: the per-step tables, the REF
   checkpoints, and the verdicts. PETScML's products equal ours (`ritz_diff_rel` 2.6e-16 to
   5.9e-16 at iteration 0; the GPU's iteration-0 values equal the Mac's). The measurement does
   not perturb the solvers (losses equal CP2.1's to 1e-9 or better through the plateau, then
@@ -780,7 +776,7 @@ template:
   checkpoints). The `.npz` points now read through `bf.load_params` (#245 merged).
 - Tests: `test_curvature.py` 10 (the `.npz` round trip is `bf.load_params`' own test now).
 - Checks: pytest 48 passed (`test_burgers_fno.py` 38 at `main`, `test_curvature.py` 10); ruff: the folder's 18 findings, none new; the per-step numbers from the JSON lines; the trajectories
-  against `runs/vm-cp2-1/`'s `steps.csv`.
+  against `runs/1d_burgers_petscml_seeds/`'s `steps.csv`.
 - Decisions: the larger-projection runs skipped, signed off 2026-12-09 by the author (CP2.5
   already weakened H7). Navier–Stokes' curvature moved to CP4.2's line (with F1–F2), signed off 2026-12-09 by the author: CP2.3's Done-when is met on Burgers; Navier–Stokes' curvature (and F1–F2, the shared PETScML start-up) moved to CP4.2's roadmap line.
 - Existing outputs: not touched.
@@ -837,7 +833,7 @@ template:
 ## 2026-12-09: CP4.1 Navier–Stokes data and their driver, Mac part
 - Done: started on the author's decisions of 2026-12-09 (recorded in the roadmap and the plan):
   *Needs: P2's gate* waived (Navier–Stokes now the main test of the stall; CP2.3 and P2's gate
-  in parallel); D6 not sent, revisited after CP4.2. `tools/petscml/navier_stokes_fno.py`:
+  in parallel). `tools/petscml/navier_stokes_fno.py`:
   `fourier_3d.py` (fd7b0ded5370) through PETScML's `TorchModel`, PyTorch's default
   initialisation, 1,000 / 200, 64 × 64, 10 → 40, REF at batch 10, TR-GN, LS-GN, L-BFGS full
   batch in chunks of 50, the shared layout through `burgers_fno.py`'s writer and monitor
@@ -859,7 +855,7 @@ template:
   the probe, the CPU smoke on 20 / 10 samples (test metric 0.5824 → 0.5810 in 5 AdamW steps).
   Pending: the VM probe (5 steps of each solver, s/step, memory, CG per step, the projection),
   at the author's go after CP1.2's queues.
-- Decisions: the waiver and D6's deferral (the author, 2026-12-09). Signed off 2026-12-09 (the
+- Decisions: the waiver (the author, 2026-12-09). Signed off 2026-12-09 (the
   author, through the orchestrator), all as recommended: "Q1 remove the four unused BatchNorm3d
   before PETScML sees the model (6,558,377 trained, as CP4.3); Q2 no conversion, the N1200 file
   with its hash and the equality to N5000's split recorded; Q3 the driver's protocol_dlpack
@@ -892,3 +888,71 @@ template:
 - Checks: see the PR (pytest, ruff, the merge of `origin/main`).
 - Follow-ups: CP4.2's plan decides the caps against D5's 24 h (its roadmap line); the oracle
   call's 2.4× slowdown checked on CP4.2's overnight TR-GN.
+
+## 2026-12-10: P1 gate
+- Done: gate report `docs/replication/gates/P1.md`: the gate met (D3's verdicts for REF,
+  TR-GN, LS-GN, L-BFGS and LS-H, best test metric 0.59–1.12× Fig. 1's legends, and TR-H's;
+  the plateau measured by D5 from every start, 2–6 steps from Haiku's, 1–3 from He's, none
+  from REF's weights, against Fig. 1's about 5–50; the hybrid of Fig. 2 rerun, 15 of 20
+  cells within a factor 2 and 5 better; wall clock and memory for every solver, 10–30 minutes
+  and at most 2.2 GB a run). Closed 2026-12-10 on the author's sign-off (D12). The proposal
+  at draft 0.3 (C1); CP4.5, the driver's harness, added after CP4.2 (Q4).
+- Tests: none (no code).
+- Checks: `main`'s CI for each P1 PR (green after each merge except #220's, operators'
+  flaky incremental test; the run after #253 failed operators CM1.7h's
+  `mixed_losses_track_f32`, outside the code P1 changed); the report's numbers checked
+  against their sources by an independent agent (about 15 mismatches, all fixed).
+- Decisions: D12 signed off 2026-12-10 (C1, Q1, Q3 as recommended; Q4 scheduled after
+  CP4.2).
+- Review: thermo-nuclear review of the milestone BLOCKED on B1 (the start set three ways in
+  `burgers_fno.py`), taken into CP4.5 with F2–F4, F6 and F7; P0's findings 3 and 4 closed as
+  won't-do. Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-replication-P1-gate.md` (git-ignored).
+- Existing outputs: not touched (docs only).
+- Follow-ups: P2's gate lists the oracle-call excess among P3's candidate questions; CP4.5
+  after CP4.2.
+
+## 2026-12-10: P2 gate
+- Done: gate report `docs/replication/gates/P2.md`: the gate met. A verdict per hypothesis:
+  H5 the cause of TR-GN's and LS-GN's 1–3-step plateau (CP2.3), H1 and H6 contribute (H1 at
+  most one step; H6 through the start, not the seed), H2, H3 and H4 ruled out, H7 ruled out on
+  Burgers with Navier–Stokes pending (CP2.1, CP2.5). Fig. 1's long plateau not reproduced on
+  Burgers and not explained; CP4.2 carries it. Our G0 beside theirs on the four axes (CP2.4b):
+  both ramps a few steps, G0's best 3.3–4.4× TR-GN's in 5× the time. P3's candidate questions
+  listed (P3-a, the oracle-call difference of P1's gate, among them). Closed 2026-12-10 on the
+  author's sign-off (D13). The proposal at draft 0.4 (C1); CP3.1 after CP4.2 and CP4.4 (Q2);
+  CP4.6 added before CP4.4 and CP4.5 widened (Q5).
+- Tests: none (no code).
+- Checks: `main`'s CI for each P2 PR (as `gates/P2.md` §2.4 records); the report's numbers
+  checked against their sources by an independent agent (13 mismatches, all fixed); `ruff
+  check` in `tools/petscml/` clean.
+- Decisions: D13 signed off 2026-12-10, all as recommended (C1, Q1–Q6).
+- Review: thermo-nuclear review of the milestone APPROVE with findings, no new blocker; F1–F3
+  into CP4.6, F4, F5 and P1's F5 into CP4.5; P1's B1 still open with CP4.5. Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-10-replication-P2-gate.md` (git-ignored).
+- Existing outputs: not touched (docs only).
+- Follow-ups: CP4.2 (the long plateau, P3-a's oracle axis); CP4.6 before CP4.4.
+
+## 2026-12-10: CP4.2a The first Navier–Stokes runs
+- Done: plan `docs/replication/tasks/CP4.2.md`; CP4.2 split by the author into CP4.2a (these
+  runs, docs only) and CP4.2b (the runs to D5's 24 h cap, D3's verdicts, P2's ablations and H5
+  on Navier–Stokes); the shared harness (CP4.1's F2, CP2.3's F1–F2) folded into CP4.5.
+  `results/CP4.2a.md` from the runs on the Mac: REF 50 epochs (best 0.0284, still falling),
+  L-BFGS 60 steps (0.1973; below 0.5 at step 16 against Fig. 3's 30; 8 steps at the top
+  against 6), TR-GN δ₀ 10 (14 steps, stopped; below 0.5 at step 5 against δ₀ 0.2's 6; 0.1264).
+  H4: with a step as an epoch L-BFGS's time at the top agrees (8 against 6) and both fall below
+  0.5 2–3× sooner; TR-GN's time at the top is CP4.2b's (δ₀ 0.2's files). H1: δ₀ 10 shortens the
+  plateau by one step; long steps at the start are bad (ρ −4.72 at δ 10, 0.16 at δ 2.5), then
+  H1's ramp; H5 untested (CP4.2b). Cost: 612 s + 282 s a CG iteration; CG 34 at step 14, 3.0 h
+  a step. CP4.1's initial metric corrected to 0.5666.
+- Tests: none (docs).
+- Checks: link check; the numbers checked against the run files by an independent agent.
+- Decisions: signed off 2026-12-10 (the author, through the orchestrator): Q1 the split into
+  CP4.2a and CP4.2b, the harness to CP4.5; Q2 D5's 24 h cap kept, TR-GN's and LS-GN's D3
+  accuracy reading "not reached within the cap", the plateau judged in full.
+- Review: plan review FAIL (the initial metric, the 24 h step, §5/§7 citations, H1 and H4
+  overstated, the script missing), all fixed; advisories fixed (the fit, the cost per call,
+  question 2's basis, the status line). Code-quality review skipped (docs task).
+- Existing outputs: not touched.
+- Follow-ups: CP4.2b (TR-GN δ₀ 0.2 and LS-GN, running on the VM, are its first runs); CP4.5
+  takes CP4.1's F2 and CP2.3's F1–F2.

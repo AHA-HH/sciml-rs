@@ -74,11 +74,16 @@ tidy). CM1.7h done 2026-12-09 (`TrainingConfig::mixed_precision`: per-epoch loss
 unchanged bit for bit); with it CM1.7 and every task of M1. M1's gate closed 2026-12-09
 (`gates/M1.md`; the author's answers to its four questions: the three missing `FNO` options
 do not block, D6 signed off (M2 first, CM3.1's spike alongside on a waiver), the corrections
-applied, CM1.9a, CM1.9b and the optional CM2.8 added, M0's F5 into CM0.8). CM1.9d done
-2026-12-09 (`grid_controls_*` on fixed weights; test code only). CM0.8 done 2026-12-10 (one
+applied, CM1.9a, CM1.9b and the optional CM2.8 added, M0's F5 into CM0.8). CM1.9c done 2026-12-09 (two flaky tests on
+fixed inits). CM1.9d done
+2026-12-09 (`grid_controls_*` on fixed weights; test code only). CM1.9a done 2026-12-10
+(`fno_bit_identity` dumps the neuralop preset, a sweep of M1's options and a `NeuralopAdamW`
+epoch; test code only). CM2.1b done 2026-12-10 (`FNOConfig::factorization`, `rank`,
+`with_tfno_defaults` under kind `"fno"`: 2.0.0's 2D `TFNO`, output 2.9e-7, gradients ≤ 1.1e-6;
+`ComplexTensor` in `utils::complex`; FNO outputs unchanged bit for bit). CM0.8 done 2026-12-10 (one
 generic model-config reader and resume, `OperatorConfig` beside `Operator`, `Model<R>` removed,
-the FNO's spectral hooks behind `SpectralLayers`; FNO outputs unchanged bit for bit). Next: CM1.9a (the
-bit-identity guard for M1's FNO), then CM2.1b.
+the FNO's spectral hooks behind `SpectralLayers`; FNO outputs unchanged bit for bit). Next:
+CM1.9b.
 
 ## How to read this file
 
@@ -528,14 +533,15 @@ F12, F13), M0's F5 as a `SpectralLayers` hook in CM0.8.
 
 M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run beside M2.
 
-- [ ] **CM1.9a The bit-identity guard for M1's FNO.** The M1 gate's code-quality review
+- [x] **CM1.9a The bit-identity guard for M1's FNO.** The M1 gate's code-quality review
   (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-M1-gate.md`, local), F1:
   `tests/fno_bit_identity.rs` dumps only the Phase 5 FNO and default-config epochs, so none
   of M1's options is checked bit for bit. Dump cases for the `with_neuralop_defaults` FNO
   (forward and one epoch) and a sweep config (norms, channel MLP, `FNO<3>`, domain padding,
   scaling), with `/verify` comparing them as the existing four. *Done when:* the new dumps
   are byte-identical on two builds of `main` (two build directories) and the existing four
-  unchanged. *Needs:* M1. Test code only. Before CM2.1b (the author, 2026-12-09).
+  unchanged. *Needs:* M1. Test code only. Before CM2.1b (the author, 2026-12-09). Done
+  2026-12-10: `tasks/CM1.9a.md`.
 - [ ] **CM1.9b Tidy after M1.** The M1 gate's review and M0's carried items: (M0 F10) one
   `step::forward_flat` for `training/gn.rs` and `step.rs` (the copies diverged in CM1.7h:
   the targets' dtype cast is in one only); (M0 F3/F11) `StepSinks::none()` / `::gn(f)` in
@@ -552,7 +558,22 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   precision_spectrum_is_normalised_on_large_grids` failed once in CM1.9d's 50-run loop
   (find the cause, as CM1.9d did); a `wave_input` helper beside `random_input` in
   `models/fno/tests/mod.rs`; the `device.seed` calls whose tests do not depend on the draw
-  (`grid.rs` `check_batch_rows_identical`, `reference.rs`) removed or noted.
+  (`grid.rs` `check_batch_rows_identical`, `reference.rs`) removed or noted. Also CM2.1b's
+  plan review, point 7: a second `TFNO` fixture with odd mode counts under `max_n_modes`
+  (`tfno2d`'s counts are even, so odd counts and `with_modes` are shown only by CM2.1a's layer
+  fixtures).
+- [x] **CM1.9c Two flaky tests made deterministic.** The author's addition, 2026-12-09,
+  priority: `main`'s CI failed on `trainer::tests::mixed_precision::mixed_losses_track_f32`
+  (CM1.7h; run 48341992158, the gap 7.98e-3 against its bound 6e-3) and on
+  `incremental::tests::step_changes_layer_0_only` (CM1.7c/f; run 47378672713, the
+  `assert_ne` saw equal outputs), both through Flex's process-wide RNG (Burn's lazy init draws
+  from it, so the draws shift with test order and parallel load). Fixed as optimisers CO2.3
+  did: the trainer tests' `deterministic_weights` (`0.3 sin(0.37 i + 0.2)`), no
+  `device.seed`, no assertion loosened; test code only. *Done when:* each test passes in 50
+  consecutive runs of its binary under parallel load (`cargo test`, default threads) and
+  `fno_bit_identity`'s dumps are unchanged. *Needs:* M1. Done 2026-12-09 (`tasks/CM1.9c.md`):
+  `deterministic_weights` moved to `training/fixtures.rs`; both tests 50 of 50, the gap
+  5.6e-3 in every run.
 - [x] **CM1.9d `grid_controls_1d` made deterministic.** The author's addition, 2026-12-09, a
   follow-up beside CM1.9a and CM1.9c (#259): `models::fno::tests::grid::grid_controls_1d`
   asserts that wrong grids move the output by ≥ 1e-3, with weights and input drawn from
@@ -617,7 +638,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     `tucker_ranks`, `cp_rank`, `tt_ranks`), `SpectralConv::new_factorized` /
     `from_factorized`; parity `tests/parity_factorized{,_f64}.rs` (f32 outputs ≤ 6.6e-7,
     gradients ≤ 1.1e-6; f64 `#[ignore]`d, 2.0e-7); fixtures `tools/parity/generate_factorized.py`.
-  - [ ] **CM2.1b TFNO in the FNO.** `FNOConfig::factorization` and `rank` (`None`: today's
+  - [x] **CM2.1b TFNO in the FNO.** `FNOConfig::factorization` and `rank` (`None`: today's
     FNO), 2.0.0's `TFNO` defaults as `FNOConfig::with_tfno_defaults` under kind `"fno"`:
     no second registered kind, the author's decision of 2026-12-08 (the plan's question 2),
     departing from this line's "second registered kind" above. *Done when:*
@@ -627,13 +648,16 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     `utils/`, with the products and reshape `factorized.rs` writes as tuple helpers), first,
     in its own commit; and F6: the factorised parity helper's `tensor`, `rel_max` and
     `to_corners` through the shared harness (`Fixture::data`, a host-array core of
-    `rel_max_error`, the per-axis roll of `centred_to_corners`).
+    `rel_max_error`, the per-axis roll of `centred_to_corners`). Done 2026-12-10: `tasks/CM2.1b.md`.
 - [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1. As the second
   registered kind (CM0.8's follow-up): a model built by name needs a `Module` whose parameter
   paths match the kind's own saved weights (Burn's derived enum `Module` prefixes the
   variant, `Fno.`), by a path remap at load or a hand-written `Module`; or none, if every
   reader stays generic over `M: Operator`. Then also whether `any_model_config` (one caller,
-  `tracking/builder`) still earns its place (CM0.8's code-quality F-C).
+  `tracking/builder`) still earns its place (CM0.8's code-quality F-C). And, as the second
+  spectral model, `SpectralLayers` moved out of `models/fno/` into `models/operator.rs` or a
+  `models/spectral.rs`, the FNO keeping its impl (CM0.8's code-quality F-A; the author,
+  2026-12-10: kept FNO-side until then).
 - [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
 - **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1, waived by the
   author 2026-12-02 (no code dependency on CM1.7 or CM1.8; D6's order of M2 and M3 is

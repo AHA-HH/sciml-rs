@@ -94,14 +94,14 @@ tmux new -d -s cp2-5-seeds 'env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin
 **Ran 2026-12-08** at the author's go, by the orchestrator, as above: the smoke, then
 queues a (GPU 0) and b (GPU 1), all `ALL DONE (status 0)`, every call `EXIT 0`, no unused
 PETSc option; every run at its cap. The worktree is removed; the runs are in the main
-checkout's `runs/vm-cp2-5/`; results in `docs/replication/results/CP2.5.md`. The seeds step
+checkout's `runs/1d_burgers_petscml_zero_output_start/`; results in `docs/replication/results/CP2.5.md`. The seeds step
 was not taken: TR-GN's 4 steps at c ≤ 1e-2 against 3 is its first radius-limited Cauchy
 step, deterministic and seed-independent, not a stall (reasons in the results). The
 author accepted this 2026-12-09 (sign-off question 1): the seeds step is not run. As planned:
 
 Returns: the logs and the 16 (then 8 more) run directories
 `runs/burgers_petscml_{tr-gn,ls-gn,l-bfgs,ref}_fc2-<c>_seed42_*/`, copied to the main
-checkout's `runs/vm-cp2-5/`; then the worktree is removed. Check first: every log ends
+checkout's `runs/1d_burgers_petscml_zero_output_start/`; then the worktree is removed. Check first: every log ends
 `ALL DONE (status 0)`; each run's `initial.fc2_weight_norm` is c times 0.875 (seed 42's)
 and `initial.output_norm_ratio` about c times 0.030. Then on the Mac, `replication_plots`
 over the runs (plateau per run, D5) and the per-step `test_metric`, `output_norm_ratio`,

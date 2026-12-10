@@ -118,7 +118,7 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, BurgersConfig) {
     let default_seed = TrainingConfig::new().seed;
     let seed = common::env_var("SEED").unwrap_or(default_seed);
     let lit = Literals {
-        epochs: common::env_var("EPOCHS").unwrap_or(500),
+        epochs: 500,
         batch_size: 20,
         learning_rate: 1e-3,
         weight_decay: 1e-4,
@@ -174,14 +174,12 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, BurgersConfig) {
 }
 
 fn main() {
-    // the commit at the start: the checkout may move during the run (CO0.4)
-    let git_commit = sciml_rs::neural_operators::utils::backend::git_commit();
     // Set the device for the underlying compute backend
     // .autodiff() wraps the backend to enable automatic differentiation for the tensors
     let device = Device::default().autodiff();
     println!("device: {device:?}");
 
-    let (run, model_cfg, train_cfg, dataset_cfg, resume) =
+    let (run, model_cfg, train_cfg, dataset_cfg, resume, git_commit) =
         common::session::<FNO<3>, BurgersConfig>(&device, new_run);
 
     // Automatically finds the path for the Burgers dataset as long as the file is in

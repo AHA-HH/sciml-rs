@@ -21,12 +21,12 @@ explain, the larger projection because CP2.5 had already weakened H7.
 
 | Where | What | When |
 | --- | --- | --- |
-| The Mac (M2 Pro CPU, JAX f64, file mode) | the `haiku` and `he` starts at seed 42; CP1.2's REF parameters after epochs 1, 10, 20, 80 (`runs/vm-cp1-2/runs/burgers_petscml_ref_seed42_1796817518/ref-epoch{1,10,20,80}.npz`) | 2026-12-09 |
+| The Mac (M2 Pro CPU, JAX f64, file mode) | the `haiku` and `he` starts at seed 42; CP1.2's REF parameters after epochs 1, 10, 20, 80 (`runs/1d_burgers_petscml_hybrid/runs/burgers_petscml_ref_seed42_1796817518/ref-epoch{1,10,20,80}.npz`) | 2026-12-09 |
 | The VM (A100 80GB PCIe, GPU 0, solver mode at `0f3ba6d`, by the orchestrator at the author's go) | the smoke (TR-GN 2 steps, k = 20), then queue a (TR-GN) and queue b (LS-GN), each 8 steps from `init:42` and `init:42:he`, measured at iterations 0–8 | 2026-12-09, done 16:11 |
 
 The data are in the main checkout:
-- `runs/mac-cp2-3/` (`mac-k100.jsonl`, `mac-ref-k100.jsonl`, with their logs);
-- `runs/vm-cp2-3/` (`cp2-3/*.jsonl`, `logs/`).
+- `runs/1d_burgers_petscml_saddle_precision_mac/` (`mac-k100.jsonl`, `mac-ref-k100.jsonl`, with their logs);
+- `runs/1d_burgers_petscml_saddle_precision/` (`cp2-3/*.jsonl`, `logs/`).
 
 The VM logs end `ALL DONE (status 0)` and PETSc reports no unused options.
 
@@ -37,7 +37,7 @@ iteration 0 also equal the Mac's file-mode values. So the Mac measurements are m
 of PETScML's operator.
 
 **Measuring does not perturb the solvers.** Solver mode's loss per iteration repeats CP2.1's
-seed-42 runs (`runs/vm-cp2-1/`) through and past the plateau. After that it drifts, as CP2.1
+seed-42 runs (`runs/1d_burgers_petscml_seeds/`) through and past the plateau. After that it drifts, as CP2.1
 found the reruns do:
 
 | Run | Agreement with CP2.1 | Drift after that |
@@ -236,6 +236,6 @@ own `Mat`, which the PyTorch model also provides. The driver hook is a few lines
 python tools/petscml/curvature.py --data datasets/burgers_data_R10.mat --out mac-k100.jsonl \
   --points init:42 init:42:he --k 100
 python tools/petscml/curvature.py --data datasets/burgers_data_R10.mat --out mac-ref-k100.jsonl \
-  --points runs/vm-cp1-2/runs/burgers_petscml_ref_seed42_1796817518/ref-epoch{1,10,20,80}.npz --k 100
+  --points runs/1d_burgers_petscml_hybrid/runs/burgers_petscml_ref_seed42_1796817518/ref-epoch{1,10,20,80}.npz --k 100
 # The VM (solver mode): tools/petscml/vm_cp2_3.sh smoke|a|b, the commands in the PR
 ```

@@ -106,7 +106,7 @@ removed; results in `docs/replication/results/CP2.1.md`. As planned:
 
 Returns: the two logs and 18 run directories
 `runs/burgers_petscml_{tr-gn,ls-gn,l-bfgs}{,_he}_seed{42,43,44}_*/` (copied to the main
-checkout's `runs/vm-cp2-1/`); then the worktree is removed. Check first: every log ends
+checkout's `runs/1d_burgers_petscml_seeds/`); then the worktree is removed. Check first: every log ends
 `ALL DONE` with `EXIT 0` per call; seed 42's `initial.test_metric` is 1.026 (`haiku`) and
 2.9735 (`he`). Then on the Mac, `replication_plots` over the 18 runs (plateau per run, D5),
 and the per-step `output_norm_ratio`, `fc1_weight_norm`, `fc2_weight_norm` through each

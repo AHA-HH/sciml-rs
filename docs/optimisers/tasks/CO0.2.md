@@ -25,7 +25,7 @@ the profile may propose changes to Gauss–Newton; they are not part of this obj
 - `docs/poisson2d/phase10/results.md` ("Cost per update": GN200-D 141.0 forward and 47.1
   backward passes per update, 17.3 passes per second; "Follow-ups": GN200-D at μ = 0).
 - The reference run: Phase 10's GN200-D at μ = 0, seed 42, equal time
-  (`runs/gauss_newton_followups/mu0_seeds/poisson_fno_n129_s64_p0_gn_1794488531`, commit
+  (`runs/2d_poisson_gauss_newton_followups/mu0_seeds/poisson_fno_n129_s64_p0_gn_1794488531`, commit
   `9dbeb91`, the fork): its weights, `checkpoint.bin` (with the Gauss–Newton state),
   `train_cfg.json` (cap 50, μ = 0, Hutchinson 10 probes every 10 steps, adjoint check every
   10, batch 200) and `gn_steps.csv` (per-step passes and wall time on the fork).
@@ -87,7 +87,7 @@ the profile may propose changes to Gauss–Newton; they are not part of this obj
 `/verify` (fmt, clippy with `--examples` and `--all-targets`, `cargo test`, `cargo doc`).
 A smoke run on the Mac (metal) with a small cap against the local copy of the reference run,
 proving the fork-era checkpoint loads on Burn 0.23 and the tables are written:
-`cargo run --release --features metal --example gn_profile -- target/co0-2-smoke.md ~/Code/sciml-rs/runs/gauss_newton_followups/mu0_seeds/poisson_fno_n129_s64_p0_gn_1794488531 5`.
+`cargo run --release --features metal --example gn_profile -- target/co0-2-smoke.md ~/Code/sciml-rs/runs/2d_poisson_gauss_newton_followups/mu0_seeds/poisson_fno_n129_s64_p0_gn_1794488531 5`.
 Metal timings are not reported.
 
 ## VM runs

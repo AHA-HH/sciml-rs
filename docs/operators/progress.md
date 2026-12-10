@@ -1447,6 +1447,27 @@ template:
   Darcy and Burgers dataset rows to the M0 gate's rule.
 - Follow-ups: CM1.9a before CM2.1b; CM1.9b after it; CM0.8 before CM2.2; CM2.8 optional.
 
+## 2026-12-09: CM1.9c Two flaky tests made deterministic
+- Done: `mixed_losses_track_f32` (CM1.7h) and `step_changes_layer_0_only` (CM1.7c/f) start
+  from `deterministic_weights` (optimisers CO2.3's `0.3 sin(0.37 i + 0.2)`), moved from
+  `trainer/tests/mod.rs` into `training/fixtures.rs` so both modules share it (CO2.4's
+  planned home). No `device.seed`, no assertion or bound changed; test code only.
+- Tests: the two, unedited but for the init; 50 consecutive runs of the lib binary under
+  `cargo test --lib` (default threads), each passing 50 of 50; the mixed gap 5.60e-3 (no
+  scale) and 5.24e-3 (2^10) in every run, against the bound 6e-3.
+- Checks: ran `/verify` (fmt, the four clippy runs with datagen's, `cargo test`, `cargo doc`)
+  and `fno_bit_identity` against `main` (the four dumps identical); the mixed test on Metal
+  (failed, Q1). Not run: `cargo test --features datagen` (no datagen code touched; CI).
+- Decisions: none; Q1 for sign-off: the mixed test's headroom (5.60e-3 against 6e-3 on
+  Flex; 6.52e-3 on Metal, over it); recommended this test's init at amplitude 0.1 (1.59e-3).
+- Review: plan review PASS; code quality APPROVE with findings, grade A−, no blockers (F1
+  the helper into `fixtures.rs`, done; F3 the caller list in its doc, dropped; F2 the
+  headroom, the PR's Q1)
+  (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-cm1-9c.md`, local).
+- FNO: not touched (test code only; `fno_bit_identity`'s dumps equal `main`'s).
+- Matrix: the mixed-precision row's measured gap.
+- Follow-ups: CM1.9d (`grid_controls_1d`, 2 of 50 failed in the loop).
+
 ## 2026-12-09: CM1.9d `grid_controls_1d` made deterministic
 - Done: `models/fno/tests/grid.rs`'s `check_grid_controls` (all four `grid_controls_*`) on
   `training::fixtures::deterministic_weights` (0.3, on `main` since #260) and a fixed input
@@ -1473,6 +1494,48 @@ template:
 - Follow-ups: in CM1.9b's line: `precision_spectrum_is_normalised_on_large_grids` (failed
   once in the loop), a `wave_input` helper, the remaining draw-independent `device.seed`
   calls.
+
+## 2026-12-09: CM1.9a The bit-identity guard for M1's FNO
+- Done: `tests/fno_bit_identity.rs` dumps M1's FNO: `neuralop_forward` (the
+  `with_neuralop_defaults` FNO), `sweep_forward` (1D with group norm, pre-activation, the
+  soft-gating skip, a linear channel-MLP skip, no lifting MLP, no grid, SiLU, the tanh
+  stabiliser, domain padding; 2D separable under `max_modes`, instance norm, half precision;
+  2D with the identity skip, per-layer resolution scaling, mixed precision; 3D; batch norm,
+  no FNO skip, the MLP without its skip, projection 1.5; no channel MLP; 2D domain padding
+  with scaling; `forward_with_output_shape`; each of M1's other activations) and
+  `neuralop_epoch` (one epoch of the preset with `NeuralopAdamW`, saved, reloaded,
+  checkpointed, predicted). The M1 gate's F1, before CM2.1b (the author's order, Q4).
+- Tests: the file's own (each case runs, deterministic in the process).
+- Checks: fmt, clippy `--all-targets`, `cargo test` (the binary builds); the release run
+  on the branch and, the same file, on a `main` worktree: seven dumps `cmp` equal.
+- FNO: no source change.
+- Matrix: none.
+- Review: plan review PASS (its option gaps closed in the sweep); code quality APPROVE with
+  findings, A− (1–4 fixed; 5, the `/verify` skill's wording of the guard, left for a docs
+  change).
+- Follow-ups: none; CM2.1b (#249) resumes on these dumps.
+
+## 2026-12-10: CM2.1b TFNO in the FNO
+- Done: `FNOConfig::factorization` and `rank` (`None`: today's FNO; an unset rank is 1),
+  `FNOConfig::with_tfno_defaults` (the neuralop preset, Tucker, rank 0.1), saved under kind
+  `"fno"` (no second kind, the author's decision of 2026-12-08); `train_poisson`'s
+  `FNO_PRESET=tfno`. `init` panics on a rank without a factorisation, and on factorised
+  separable weights. CM2.1a's F2 first: `ComplexTensor` in `utils::complex` for the
+  factorised layer and GaLore; F6: the factorised parity helpers through the shared harness.
+  Paused 2026-12-09 for CM1.9a (the author's order), resumed on its dumps.
+- Tests: `tests/parity_tfno.rs`, 2.0.0's 2D `TFNO` (fixture `tfno2d`,
+  `tools/parity/generate_factorized.py`), output 2.9e-7, every parameter's gradient ≤ 1.1e-6
+  (D3 1e-5); f64 `#[ignore]`d (4.3e-9). Unit: the preset, tensorly's Tucker ranks in the
+  model, an unset rank, the saved `"kind": "fno"` and the round trip, the panics; f16 input
+  through each factorised layer (Tucker 5.6e-4, CP 6.9e-4, TT 6.7e-4 from f32).
+- Checks: see the PR (fmt, clippy default/`--examples`/`--all-targets`, `cargo test`,
+  `cargo doc`; `--features metal`: `gpu_parity`, `parity_factorized`, `parity_tfno`,
+  `parity_spectral_conv`, `parity_fno`); `fno_bit_identity`'s seven dumps equal `main`'s.
+- FNO: unchanged bit for bit with `factorization` unset.
+- Matrix: `TFNO` done; the `FNO` row's `factorization` and `rank`.
+- Review: plan review PASS (3, 4, 6, 8 fixed; 5 kept; 7 to CM1.9b); code quality APPROVE
+  with findings, B+ (F1–F4, F6 fixed; F5 kept, the harness's pattern).
+- Follow-ups: CM1.9b's line (a second `TFNO` fixture, odd counts under `max_n_modes`).
 
 ## 2026-12-10: CM0.8 Connect the registry to the stack
 - Done: (F2) one public reader, `RunDir::model_config::<C>()`, the FNO-only one and

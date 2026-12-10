@@ -26,7 +26,7 @@ The VM, one A100 per run, two runs at a time (one per GPU), cuda, f32, TF32 off;
 `docs/optimisers/co1_3_runs.sh`. Stage 1 ran 2026-11-27 13:55–17:14 UTC, stage 2 17:27–20:12
 UTC, stage 3 2026-12-02 14:08 to 2026-12-03 05:29 UTC; no failures, no reused run directory
 (50 runs, every `git_commit` `9290193`). Run directories and logs on the Mac in
-`runs/co1-3/` (git-ignored).
+`runs/1d_burgers_optimisers_adam_vs_gn/` (git-ignored).
 
 Every run's configs were checked against its cell before it entered a table: optimiser,
 weight decay or μ, CG cap, batch, schedule, epochs, seed and the squared loss in

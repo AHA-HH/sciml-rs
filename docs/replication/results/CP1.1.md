@@ -4,7 +4,7 @@ Runs of 2026-12-04 on the VM (A100 80GB PCIe, GPU 0, f64), `tools/petscml/burger
 through PETScML `a253a8bf` and PETSc 3.25.6 (CP0.1), seed 42, one shared initialisation
 (SHA-256 `ee364c50…`), commit `17ca9ba`; the L-BFGS rerun 2026-12-07 from `main` `44f8bb5`
 (the evaluation cap removed, below). Run directories and logs in the
-main checkout's `runs/vm-cp1-1/`. Plan: `docs/replication/tasks/CP1.1.md`.
+main checkout's `runs/1d_burgers_petscml_four_solvers/`. Plan: `docs/replication/tasks/CP1.1.md`.
 
 ## The table
 
@@ -132,7 +132,7 @@ Data, model and settings were checked first, as D3's miss asks:
   the last 100 test, the grid channel linspace(0, 1, s), no normalisation, as Li's
   `fourier_1d.py` (`train_cfg.json`'s `data`).
 - **Model:** 549,569 parameters asserted, the layer shapes of Li's FNO1d, GELU (tanh form,
-  signed off on CP0.2 as an assumption to ask the authors about).
+  signed off on CP0.2 as an assumption about their code).
 - **Settings:** the applied options in every `train_cfg.json` are `pasc.py`'s (TR: δ₀ 0.2,
   δ_max 10, η 0.001 / 0.25 / 0.75, factors 0.25 and 2; LS: Eisenstat–Walker version 4, ν₀
   0.9, backtracking order 1; CG ≤ 100 with an LMVM(5) preconditioner, rtol 1e-2; L-BFGS
@@ -157,7 +157,7 @@ then stall there. Our runs start at that level and do not stall. Two consequence
    reached by shrinking a large one (small projection weights against large hidden
    features), which only a run from a large start can test.
 
-Their initialisation is unpublished (R2; the D6 email asks). Which draw gives a start near
+Their initialisation is unpublished (R2). Which draw gives a start near
 2.5 is unknown: for example the spectral weights without Li's 1/(c_in c_out) scale, or a
 Haiku `VarianceScaling` default on a layer we draw from `TruncatedNormal`. Testing it is CP1.3
 (signed off 2026-12-04: the survey, then the three second-order solvers from the draw chosen).
@@ -166,10 +166,10 @@ Haiku `VarianceScaling` default on a layer we draw from `TruncatedNormal`. Testi
 
 ```sh
 cargo run --release --example replication_plots -- target/cp1-1.md \
-  TR-GN=runs/vm-cp1-1/burgers_petscml_tr-gn_seed42_1796378185 \
-  LS-GN=runs/vm-cp1-1/burgers_petscml_ls-gn_seed42_1796379624 \
-  L-BFGS=runs/vm-cp1-1/burgers_petscml_l-bfgs_seed42_1796638685 \
-  L-BFGS-capped=runs/vm-cp1-1/burgers_petscml_l-bfgs_seed42_1796380993 \
-  REF=runs/vm-cp1-1/burgers_petscml_ref_seed42_1796381174
+  TR-GN=runs/1d_burgers_petscml_four_solvers/burgers_petscml_tr-gn_seed42_1796378185 \
+  LS-GN=runs/1d_burgers_petscml_four_solvers/burgers_petscml_ls-gn_seed42_1796379624 \
+  L-BFGS=runs/1d_burgers_petscml_four_solvers/burgers_petscml_l-bfgs_seed42_1796638685 \
+  L-BFGS-capped=runs/1d_burgers_petscml_four_solvers/burgers_petscml_l-bfgs_seed42_1796380993 \
+  REF=runs/1d_burgers_petscml_four_solvers/burgers_petscml_ref_seed42_1796381174
 ```
 (the main checkout's `runs/`; the logs `cp1-1.log` and `cp1-1-lbfgs.log` beside them).

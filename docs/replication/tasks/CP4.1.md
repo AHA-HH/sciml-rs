@@ -4,12 +4,11 @@ Started 2026-12-09 on `replication/cp4-1`. Roadmap: "CP4.1 Navier–Stokes data 
 driver" (P4). Proposal: §10; §2.1 (the Navier–Stokes column), §6 (P4), §8 (P4's software),
 R5; P0's gate C2 (D10).
 
-**The author's decisions, 2026-12-09 (recorded as given):**
-1. CP4.1's *Needs: P2's gate* is waived: Burgers' accuracy is replicated (D3), its stall is
-   not, and Navier–Stokes is now the main test of the stall, since its model is Li et al.'s
-   published `fourier_3d.py` through PETScML's PyTorch backend (PyTorch's default
-   initialisation, no reconstruction). CP2.3 and P2's gate continue in parallel.
-2. D6 is not sent: the email stays deferred, revisited only after CP4.2.
+**The author's decision, 2026-12-09 (recorded as given):** CP4.1's *Needs: P2's gate* is
+waived: Burgers' accuracy is replicated (D3), its stall is not, and Navier–Stokes is now the
+main test of the stall, since its model is Li et al.'s published `fourier_3d.py` through
+PETScML's PyTorch backend (PyTorch's default initialisation, no reconstruction). CP2.3 and
+P2's gate continue in parallel.
 
 This pass is the Mac part: the plan, the driver, its tests, a CPU smoke on a few samples,
 and the VM probe's exact commands; the probe ran on the VM the same day (below).
@@ -174,7 +173,7 @@ same zero-copy exchange, f64 both ways). PETScML's code is not edited (sign-off 
   unchanged (it shows the Burgers path unchanged).
 - **`tools/petscml/vm_navier_stokes_probe.sh`** (new): the probe, as `vm_burgers_probe.sh`.
 - **`tools/petscml/README.md`**: a Navier–Stokes section.
-- Docs: this plan, the roadmap (the waiver, D6, the status line, CP4.1's line), progress.
+- Docs: this plan, the roadmap (the waiver, the status line, CP4.1's line), progress.
 - No change to the crate (`src/`, `examples/`, `tests/`), `pixi.toml` or `pixi.lock`.
   Conventions: none.
 
@@ -255,7 +254,7 @@ step, peak memory, CG iterations per step; the projection: per-step time ≈ (fi
 whether 24 h caps bind. If one TR-GN step exceeds 30 min the probe is stopped and the chunk
 or the product revisited.
 
-### The probe, 2026-12-09 (b781dc6, GPU 1, 15:00–15:09; log and runs on the Mac in `~/Code/sciml-rs/runs/vm-cp4-1/`)
+### The probe, 2026-12-09 (b781dc6, GPU 1, 15:00–15:09; log and runs on the Mac in `~/Code/sciml-rs/runs/2d_ns_petscml_data_driver/`)
 
 | Solver | Steps | s / step | First step | Oracle calls | Peak, torch (`costs.json`) | Peak, `nvidia-smi` | Test metric |
 |---|---|---|---|---|---|---|---|
@@ -285,7 +284,7 @@ tmux new -d -s cp4-1-gn "CUDA_VISIBLE_DEVICES=1 SOLVERS='tr-gn ls-gn' CHUNK=20 S
   The run directories are named `…_chunk20_seed42_…`. A chunk of 20 changes only the order of
   the sum: the product is still the full-batch mean.
 
-### The rerun at chunk 20, 2026-12-09 (ca6bd40, GPU 1, TR-GN then LS-GN; log and runs on the Mac in `~/Code/sciml-rs/runs/vm-cp4-1/`, `…_chunk20_seed42_…`)
+### The rerun at chunk 20, 2026-12-09 (ca6bd40, GPU 1, TR-GN then LS-GN; log and runs on the Mac in `~/Code/sciml-rs/runs/2d_ns_petscml_data_driver/`, `…_chunk20_seed42_…`)
 
 Both ran their 5 steps (PETSc reason −5, the step cap). Peak memory: 31.4 GiB by torch's
 allocator (`costs.json`, 32,138 and 32,087 MiB), 69.1 GiB (TR-GN, 70,709 MiB) and 68.3 GiB
@@ -301,7 +300,8 @@ sample in the double backward, × 20).
 | 5 | 0.5181 | 0.8 | 1.33 | 3 + 3 | 27 | 5,696 | 0.5334 | 1 | 4 | 14 | 1,402 |
 | all | | | | | 78 | 11,502 (2,300 a step) | | | | 59 | 5,072 (1,014 a step) |
 
-The initial test metric is 0.5661 (L-BFGS's first row, the same start), so in 5 steps
+The initial test metric is 0.5666 (`train_cfg.json`'s `initial`; corrected 2026-12-10 from
+0.5661, L-BFGS's first step), so in 5 steps
 TR-GN is at 0.518 and LS-GN at 0.533: both still at Fig. 3's top edge (0.56) or just under
 it, where Fig. 3 has TR-GN for 5 epochs and LS-GN for 1. CG stops after 1–4 iterations
 (TR-GN on the step length, LS-GN at its rtol), so the Gauss–Newton cost per step is set by

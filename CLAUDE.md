@@ -33,7 +33,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   identical.
 - Objective replication (PETScML's FNO results, Burgers 1D then Navier–Stokes, for REF,
   TR-GN, LS-GN and L-BFGS in their own library, and why their second-order solvers
-  plateau): proposal docs/design/petscml-replication.md (draft 0.2, 2026-12-07; P0 closed 2026-12-07; D0–D8
+  plateau): proposal docs/design/petscml-replication.md (draft 0.4, 2026-12-10; P0 closed 2026-12-07, P1 and P2 2026-12-10; D0–D8
   signed off 2026-12-03); milestones P0–P4, tasks `CP<m>.<n>`, decisions in
   docs/replication/roadmap.md; log docs/replication/progress.md. Python in
   `tools/petscml/` (GPL-3.0, outside the crate and CI). Constraint 1: every existing output
@@ -171,7 +171,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `Module`, mode rows in corner order, `reconstruct`), tensorly's `tucker_ranks`, `cp_rank`,
   `tt_ranks`, and `SpectralConv::new_factorized` / `from_factorized`, the forward reconstructing
   then contracting as the dense layer; parity `tests/parity_factorized*.rs` on fixtures from
-  `tools/parity/generate_factorized.py`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
+  `tools/parity/generate_factorized.py`; since CM2.1b `FNOConfig`'s `factorization` and `rank`,
+  and `FNOConfig::with_tfno_defaults` (2.0.0's `TFNO`: Tucker, rank 0.1, kind `"fno"`;
+  `train_poisson`'s `FNO_PRESET=tfno`), parity with gradients `tests/parity_tfno*.rs`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
   2.0.0's `ChannelMlp`, `SkipKind`/`Skip<R>`, `AdaIn`; `layers/pointwise.rs`, the shared
   `conv1x1`; activations are Burn's `ActivationConfig`, instance and group norm Burn's;
   parity in `tests/parity_block_parts*.rs`; since CM1.3b `norm::{NormKind, Norm}`, the
@@ -206,7 +208,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   errors, `ErrorStats`; `pod`, behind `datagen`: `Pod`, the weighted POD of a snapshot set, by LAPACK `gesvd`
   since Accelerate's `gesdd` returned wrong singular values), `utils/fft.rs` (icfft_full_spectrum; since library CM1.5e the spectral layers' N-d
   transforms `fft_ctensor`, `ifft_ctensor` and `ifft_ctensor_to`, the inverse to a new size at
-  2.0.0's forward-norm amplitude), `utils/backend.rs`
+  2.0.0's forward-norm amplitude), `utils/complex.rs` (library CM2.1b: `ComplexTensor`, a complex
+  tensor by its parts, for GaLore and the factorised weights), `utils/backend.rs`
   (`backend_features`, `git_commit`).
 - `training/`: `config` (`TrainingConfig`; since Phase 10 T3 `optimizer`, an
   `OptimizerConfig`, `None` meaning Adam; since T5 `adam_epochs`, the Hybrid arm's Adam
@@ -411,7 +414,11 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   GPU feature. `tests/flex_f64/` is the one Flex-in-f64 device helper, included by the f64 test
   binaries (`gauss_newton_f64`, `parity_*_f64`).
 - Examples are registered in `Cargo.toml`; hyperparameters are literals at the top of
-  each file. Training writes `runs/<name>_<unix_secs>/`. `examples/train/common.rs`
+  each file. Training writes `runs/<name>_<unix_secs>/`. On the Mac, runs are grouped in
+  folders named `<dim>_<pde>_<purpose>` (`1d_burgers_petscml_seeds`, `3d_poisson_baseline`,
+  `2d_ns_petscml_four_solvers`; logs without runs `vm_logs_<date>`), never by task code
+  (`vm-cp2-1`): runs copied from the VM go straight into such a folder, and docs cite it.
+  `runs/RENAMES.tsv` maps the task-code names of before 2026-12-10. `examples/train/common.rs`
   (optimisers CO1.2) is no example but `mod common;` of `train_burgers`, `train_darcy` and
   `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
   `GN_*` variables over each example's `Literals`), `session` (new run or `--resume`),

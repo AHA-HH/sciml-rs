@@ -331,13 +331,13 @@ Step 1 of "VM runs", run by the orchestrator: exit 0. torch 2.9.0+cu128, neuralo
 0.338 → 0.247, arm B 0.505 → 0.301; 2.0.0 arm a 0.293 → 0.241, arm b 0.508 → 0.288. Epoch 1:
 5.97, 6.94, 0.70, 0.99 s (above, "Cost"). Each `uv run` re-installed one package (a few ms),
 so the queue's `PY` is `uv run --no-sync`: the environment stays as step 1's `uv sync --locked`
-left it. Log and the four runs: `~/Code/sciml-rs/runs/vm-cm1-8b/` on the Mac.
+left it. Log and the four runs: `~/Code/sciml-rs/runs/2d_poisson_neuralop_training_parity/` on the Mac.
 
 ## Pending runs
 
 None. The queue ran 2026-12-04 (09:31–15:37 VM time; another user's job shared GPU 1 from
 about 10:03, see the report), scoring and the summary 2026-12-07 (step 4, the author's go),
-the files returned to `~/Code/sciml-rs/runs/vm-cm1-8b/` on the Mac, the run directories
+the files returned to `~/Code/sciml-rs/runs/2d_poisson_neuralop_training_parity/` on the Mac, the run directories
 copied to `~/sciml-rs/runs/` on the VM and the VM worktree removed (the orchestrator).
 The per-process sampler approved on 2026-12-04 was not started: the queue had ended. Results
 `docs/operators/results/cm1-8.md`.

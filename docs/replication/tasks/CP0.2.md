@@ -170,7 +170,7 @@ Returns: the log and the four run directories.
 - The acceptance run, done 2026-12-03 on the VM (`47c10d7`, `vm_burgers_probe.sh`, seed 42,
   GPU 0, A100 80GB PCIe; run by the orchestrator at the author's go, with `env -i`, an
   explicit `PATH` and `bash -c` as CP0.1): **EXIT 0**, four complete run directories, now in
-  the main checkout's `runs/vm-cp0-2/` with `cp0-2.log`. Every solver stopped at its cap
+  the main checkout's `runs/1d_burgers_petscml_driver_smoke/` with `cp0-2.log`. Every solver stopped at its cap
   (SNES reason −5, TAO −2); PETSc reported no unused options.
 
   | Solver | Steps | s / step (first, with JIT) | Oracle calls | Peak memory (JAX) | Test metric after the run |
@@ -204,7 +204,7 @@ Returns: the log and the four run directories.
 1. The spectral weights' initialisation: **signed off 2026-12-03 (the author):** Li's
    U[0, 1/(c_in c_out)) per part (matches our crate, CONVENTIONS).
 2. GELU's form: **signed off 2026-12-03 (the author):** JAX's default (tanh approximation),
-   recorded as an assumption about their code, to be asked in the D6 email to the authors.
+   recorded as an assumption about their code.
 3. The initial (pre-step) point for the plateau statistic: every run writes it
    (`train_cfg.json`'s `initial`), but `RunCurve` has no point before the first step, so
    `replication_plots` starts the plateau one step late for a run that starts at or below

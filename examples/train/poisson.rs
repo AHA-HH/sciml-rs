@@ -62,7 +62,10 @@
 //! Adam's batch and cosine; the run name gains `_nadamw`. `FNO_PRESET=neuralop` builds a new
 //! run's FNO with 2.0.0's `FNO` defaults (`FNOConfig::with_neuralop_defaults`) on top of the
 //! literals below, its spectral weights drawn as 2.0.0's (`SpectralInit::NeuralopAuto` since
-//! library CM1.8c; earlier `_neuralop` runs used Li's); the run name gains `_neuralop`. `--resume` takes both from the run's
+//! library CM1.8c; earlier `_neuralop` runs used Li's); the run name gains `_neuralop`.
+//! `FNO_PRESET=tfno` (library CM2.1b) builds 2.0.0's `TFNO` instead
+//! (`FNOConfig::with_tfno_defaults`: those defaults with Tucker spectral weights of rank
+//! 0.1); the run name gains `_tfno`. `--resume` takes both from the run's
 //! saved configs, not from the environment. Together they are CM1.8's arm B:
 //! FNO_PRESET=neuralop OPTIMIZER=neuralop-adamw cargo run --release --no-default-features \
 //!     --features cuda --example train_poisson -- 0 129 64 42
@@ -78,17 +81,17 @@
 //! follow-ups: μ = 0, a higher CG cap). `WEIGHT_DECAY` overrides Adam's literal of that
 //! name (Phase 10 follow-up: Adam at μ = 0, the control for GN at μ = 0).
 //!
-//! `EPOCHS` overrides the literal of that name for an Adam run, the cosine schedule
-//! spanning the new count: Adam at a longer budget is Adam given more epochs, since a time
-//! budget would stop it partway down its schedule (optimisers CO0.1). Saved in
-//! `train_cfg.json`, so `--resume` keeps it:
+//! `EPOCHS` overrides the literal of that name (`examples/train/common.rs` says what each arm
+//! does with it; not with `hybrid`). For Adam the cosine schedule spans the new count: Adam
+//! at a longer budget is Adam given more epochs, since a time budget would stop it partway
+//! down its schedule (optimisers CO0.1). Saved in `train_cfg.json`, so `--resume` keeps it:
 //! EPOCHS=3142 cargo run --release --no-default-features --features cuda \
 //!     --example train_poisson -- 0 129 64 43
 //!
 //! With Gauss–Newton, `GN_BATCH_SIZE` overrides the literal of that name (T4's full batch
 //! is the subset's N), and `TIME_BUDGET_S` stops the run after the first epoch that ends
 //! at or over that many seconds of training (`TrainingConfig::time_budget_s`; G4's equal
-//! wall-clock, the `EPOCHS` literal staying the cap). Both are saved in `train_cfg.json`, so
+//! wall-clock, `EPOCHS` the cap, but not for hybrid). Both are saved in `train_cfg.json`, so
 //! `--resume` keeps them. Phase 10 T4, against Phase 7's Adam run of N = 100, subset 0,
 //! seed 42 (`training_time_s` 132.5):
 //! OPTIMIZER=gauss-newton GN_BATCH_SIZE=100 TIME_BUDGET_S=132.5 cargo run --release \
@@ -327,19 +330,15 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         // Poisson is non-periodic: pad each axis with zero cells before the
         // spectral layers (cropped after). Some(0) means no padding
         .with_padding(Some(padding));
-    let neuralop = match std::env::var("FNO_PRESET").as_deref() {
-        Err(_) => false,
-        Ok("neuralop") => true,
-        Ok(other) => panic!("FNO_PRESET must be neuralop, got {other:?}"),
-    };
-    let model_cfg = if neuralop {
-        model_cfg.with_neuralop_defaults()
-    } else {
-        model_cfg
+    let (model_cfg, preset_tag) = match std::env::var("FNO_PRESET").as_deref() {
+        Err(_) => (model_cfg, ""),
+        Ok("neuralop") => (model_cfg.with_neuralop_defaults(), "_neuralop"),
+        Ok("tfno") => (model_cfg.with_tfno_defaults(), "_tfno"),
+        Ok(other) => panic!("FNO_PRESET must be neuralop or tfno, got {other:?}"),
     };
 
     let lit = Literals {
-        epochs: common::env_var("EPOCHS").unwrap_or(EPOCHS),
+        epochs: EPOCHS,
         batch_size: BATCH_SIZE,
         learning_rate: LEARNING_RATE,
         weight_decay: WEIGHT_DECAY,
@@ -383,12 +382,6 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     let train_cfg = common::training_config(&allowed, seed, &lit);
     let (train_cfg, model_cfg) = common::incremental(train_cfg, model_cfg);
     let gn = train_cfg.gauss_newton().is_some();
-    // Adam's long budget is more epochs, its cosine schedule spanning them; Gauss-Newton
-    // stops by TIME_BUDGET_S, and a hybrid run's Adam half is fixed at HYBRID_ADAM_EPOCHS
-    assert!(
-        !gn || lit.epochs == EPOCHS,
-        "EPOCHS is for Adam runs; Gauss-Newton runs take TIME_BUDGET_S"
-    );
 
     // Stage 2 at s = n − 1 keeps its run name; other stages carry n, other s carry n and s,
     // then a subset its N and seed, and a seed other than the default is appended
@@ -416,7 +409,6 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         }
         (false, None) => "",
     };
-    let preset_tag = if neuralop { "_neuralop" } else { "" };
     let option_tags = common::option_tags(&train_cfg);
     let name = format!(
         "poisson_fno{grid}_p{padding}{subset_tag}{seed_tag}{preset_tag}{gn_tag}{option_tags}"
@@ -432,11 +424,9 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
 }
 
 fn main() {
-    // the commit at the start: the checkout may move during the run (CO0.4)
-    let git_commit = sciml_rs::neural_operators::utils::backend::git_commit();
     let devices = train_devices();
     let device = devices[0].clone();
-    let (run, model_cfg, train_cfg, dataset_cfg, resume) =
+    let (run, model_cfg, train_cfg, dataset_cfg, resume, git_commit) =
         common::session::<FNO<4>, PoissonConfig>(&device, || new_run(&device));
     let one_device = train_cfg.gauss_newton().is_some()
         || train_cfg.lbfgs().is_some()

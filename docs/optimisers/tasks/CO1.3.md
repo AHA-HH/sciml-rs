@@ -137,7 +137,7 @@ from scratch through the script; `--resume runs/<dir>` by hand continues it).
 
 **Fetch.** When a stage is done: copy `~/sciml-rs-wt/co1-3/runs/burgers_fno*` to
 `~/sciml-rs/runs/co1-3/`, and `~/sciml-rs/logs/co1-3/` (progress, logs, memory samples) to
-the Mac's `runs/co1-3/`.
+the Mac's `runs/1d_burgers_optimisers_adam_vs_gn/`.
 
 ## The results (after the runs)
 `docs/optimisers/results/CO1.3.md`, from each run's `metrics.csv` (`test_l2`, the mean

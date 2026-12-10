@@ -27,7 +27,7 @@ plateau in 10 steps; initial test metric 1.026 against Fig. 1's about 2.5) means
 ## Read first
 - `docs/replication/tasks/CP0.2.md` (the probe, its "Pending runs"), `tools/petscml/README.md`,
   `vm_burgers_probe.sh`, `burgers_fno.py`.
-- The probe's runs: the main checkout's `runs/vm-cp0-2/` (`train_cfg.json`'s `initial`).
+- The probe's runs: the main checkout's `runs/1d_burgers_petscml_driver_smoke/` (`train_cfg.json`'s `initial`).
 - PETScML `a253a8bf` (cloned read-only to the scratchpad): `src/petscml/model.py`,
   `src/petscml/petsc/solver.py`, `demo/mnist.py`, `demo/deeponet_ic.py`.
 
@@ -101,7 +101,7 @@ plateau. Returns: `~/sciml-rs/logs/cp1-1.log` and the four run directories.
 
 ## Pending runs
 - **Done 2026-12-04** (`17ca9ba`, run by the orchestrator at the author's go; log and run
-  directories in the main checkout's `runs/vm-cp1-1/`): TR-GN and LS-GN 500 steps (SNES −5,
+  directories in the main checkout's `runs/1d_burgers_petscml_four_solvers/`): TR-GN and LS-GN 500 steps (SNES −5,
   the cap), REF 500 epochs, all EXIT 0, no unused options. Results in
   `docs/replication/results/CP1.1.md`.
 - **L-BFGS stopped at step 1,918 of 10⁴** (TAO −5, `TAO_DIVERGED_MAXFCN`). Cause: PETScML
@@ -114,7 +114,7 @@ plateau. Returns: `~/sciml-rs/logs/cp1-1.log` and the four run directories.
   2026-12-07** (run by the orchestrator at the author's go, from `main` `44f8bb5`, the
   worktree on `origin/main` rather than this branch, which had merged): 10⁴ steps, TAO −2
   (the cap), EXIT 0, no unused options, 623 s; best test metric 7.11e-5. Log and run
-  directory in the main checkout's `runs/vm-cp1-1/`; results in
+  directory in the main checkout's `runs/1d_burgers_petscml_four_solvers/`; results in
   `docs/replication/results/CP1.1.md`; follow-up branch `replication/cp1-1-lbfgs`. The
   commands as planned:
 
@@ -131,10 +131,10 @@ plateau. Returns: `~/sciml-rs/logs/cp1-1.log` and the four run directories.
    show no plateau; Fig. 1 starts at about 2.5, a large output. Recommended: a task CP1.3
    before P2 (P2's ablations need a plateau to ablate): on the Mac, candidate
    initialisations' initial test metric by a forward pass (no PETSc), the one nearest 2.5
-   chosen; then TR-GN, LS-GN and L-BFGS from it on the VM (about 1.5 h). Alternatives: fold
-   it into CP2.1 (H6's seed spread); or wait for the authors' answer (D6) before any run.
+   chosen; then TR-GN, LS-GN and L-BFGS from it on the VM (about 1.5 h). Alternative: fold
+   it into CP2.1 (H6's seed spread).
    **Signed off 2026-12-04 (the author):** yes, a new task CP1.3 before P2, and before CP1.2
-   (the hybrid needs a plateau to avoid); the author sends the D6 email.
+   (the hybrid needs a plateau to avoid).
 2. **D3's verdict** for TR-GN and LS-GN (and L-BFGS after its rerun): the best test metric
    met (1.12× and 1.05× theirs), the plateau missed. Proposed: recorded as "accuracy
    reproduced, plateau not reproduced from our initialisation", P1 goes on (CP1.2).
