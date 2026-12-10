@@ -68,7 +68,7 @@ const GAP_FLAG: f64 = 0.15;
 #[derive(Debug, PartialEq)]
 struct Counts {
     /// Curvature products (J v then Jᵀ(J v)): CG's iterations, plus one for the initial
-    /// residual when CG starts warm, plus one when it stops on negative curvature (that
+    /// residual when CG starts warm (none when it returns at once on `ZeroRhs`), plus one when it stops on negative curvature (that
     /// product is made but no iteration counted, `cg`).
     products: usize,
     /// Whether the diagonal was re-estimated (`probes` VJPs).
@@ -81,7 +81,8 @@ struct Counts {
 
 /// The counts of `step`, made with `probes` Hutchinson probes per refresh (0 without the
 /// preconditioner) and `warm` true when the step's CG started from a warm start (the
-/// optimiser's state had one). The step's passes are 1 + products + probes·refresh +
+/// optimiser's state had one; a `ZeroRhs` stop makes no warm-start product, the rule of
+/// `ObjectiveEvaluations`). The step's passes are 1 + products + probes·refresh +
 /// adjoint backward and 1 + 3·products + probes·refresh + 3·adjoint + backtrack forward
 /// (`GaussNewton::step`).
 ///
@@ -92,7 +93,7 @@ fn counts(step: &GnStep, probes: usize, warm: bool) -> Counts {
     let adjoint = step.adjoint_error.is_some();
     let a = usize::from(adjoint);
     let products = step.cg_iterations
-        + usize::from(warm)
+        + usize::from(warm && step.cg_stop != CgStop::ZeroRhs)
         + usize::from(step.cg_stop == CgStop::NegativeCurvature);
     let rest = step
         .backward_passes
@@ -597,6 +598,23 @@ mod tests {
                 refresh: false,
                 adjoint: true,
                 backtrack: 2
+            }
+        );
+    }
+
+    /// A warm step whose CG returns at once on a zero right-hand side makes no product
+    /// (`ObjectiveEvaluations`' rule): 1 + 1 forward, 1 backward.
+    #[test]
+    fn counts_warm_zero_rhs_makes_no_product() {
+        let mut s = step(0, 2, 1, false);
+        s.cg_stop = CgStop::ZeroRhs;
+        assert_eq!(
+            counts(&s, 0, true),
+            Counts {
+                products: 0,
+                refresh: false,
+                adjoint: false,
+                backtrack: 1
             }
         );
     }
