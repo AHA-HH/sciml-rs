@@ -26,8 +26,8 @@ use std::time::Instant;
 /// first, before any data loads: the checkout may move during the run (CO0.4).
 ///
 /// `train_cfg`, the final config, is checked by [`TrainingConfig::validate`] first, so a
-/// rejected config leaves no directory (library CM1.9b4), and saved without the Adam path's
-/// settings a run without Adam epochs ignores
+/// rejected config leaves no directory (library CM1.9b4). A run with no Adam epochs is saved
+/// without the Adam path's `loss` and `lr_schedule`, which it would ignore
 /// ([`TrainingConfig::without_unused_adam_settings`], optimisers CO1.8).
 ///
 /// # Panics

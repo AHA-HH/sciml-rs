@@ -79,7 +79,7 @@ pub fn train_epoch<M: GridOperator<R>, const R: usize, const RM1: usize>(
     decoder: Option<&FlatDecoder>,
 ) -> (M, EpochMeans) {
     let objective = BatchObjective {
-        loss: None,
+        loss: &TrainLoss::RelL2,
         mixed_precision: None,
     };
     train_epoch_with_loss(model, loader, optim, scheduler, decoder, objective, &|b| b)
@@ -87,9 +87,8 @@ pub fn train_epoch<M: GridOperator<R>, const R: usize, const RM1: usize>(
 
 /// What [`train_epoch_with_loss`] back-propagates, and in which precision.
 struct BatchObjective<'a> {
-    /// The loss back-propagated ([`TrainLoss::objective`], optimisers CO1.8); `None` is
-    /// [`TrainLoss::RelL2`], the summed relative L².
-    loss: Option<&'a TrainLoss>,
+    /// The loss back-propagated ([`TrainLoss::objective`], optimisers CO1.8).
+    loss: &'a TrainLoss,
     /// Each forward in f16 on the f32 master weights (library CM1.7h); `None` in f32.
     mixed_precision: Option<&'a MixedPrecisionConfig>,
 }
@@ -124,7 +123,7 @@ fn train_epoch_with_loss<M: GridOperator<R>, const R: usize, const RM1: usize>(
 
         let step = mixed_precision::forward_loss(&model, batch, decoder, objective.mixed_precision);
 
-        let loss = objective.loss.unwrap_or(&TrainLoss::RelL2).objective(&step);
+        let loss = objective.loss.objective(&step);
 
         let mse = (step.out.inner() - step.target.inner())
             .powf_scalar(2.0)
@@ -555,7 +554,7 @@ fn run_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
                     &mut components.scheduler,
                     decoder.as_ref(),
                     BatchObjective {
-                        loss: train_cfg.loss.as_ref(),
+                        loss: train_cfg.loss.as_ref().unwrap_or(&TrainLoss::RelL2),
                         mixed_precision: train_cfg.mixed_precision.as_ref(),
                     },
                     &|b| incremental.prepare(b),

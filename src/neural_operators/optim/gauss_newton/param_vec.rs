@@ -280,8 +280,8 @@ pub(super) fn replace<M: Module>(model: M, values: &ParamVec, keep_autodiff: boo
 #[cfg(test)]
 pub(crate) const TINY_WEIGHT_SCALE: f64 = 0.3;
 
-/// The phase of the training tests' deterministic weights (optimisers CO1.8, in place of
-/// `training::fixtures`' wrapper): with [`TINY_WEIGHT_SCALE`], `tiny_fno`'s.
+/// The phase of the training tests' deterministic weights (optimisers CO1.8): with
+/// [`TINY_WEIGHT_SCALE`], `tests/gauss_newton_common`'s `tiny_fno` weights.
 #[cfg(test)]
 pub(crate) const TINY_WEIGHT_PHASE: f64 = 0.2;
 

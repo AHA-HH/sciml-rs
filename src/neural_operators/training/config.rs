@@ -13,7 +13,8 @@ use crate::neural_operators::{
 const MIXED_PATH: &str =
     "mixed precision trains on the plain optimiser path, on one device (library CM1.7h)";
 
-/// Which optimiser trains the model (Phase 10 T3).
+/// Which optimiser trains the model (Phase 10 T3). Which field supplies each variant's weight
+/// decay: [`TrainingConfig::effective_weight_decay`] (optimisers CO1.8).
 #[derive(Config, Debug)]
 pub enum OptimizerConfig {
     /// Adam with coupled weight decay and the run's schedule (the cosine unless
@@ -70,8 +71,9 @@ pub enum LrSchedule {
     },
 }
 
-/// The objective the Adam path back-propagates (optimisers CO1.1). The reported train and
-/// test L² are the unsquared relative L² either way.
+/// The objective the Adam path back-propagates (optimisers CO1.1), as
+/// its crate-private `objective` computes it (CO1.8). The reported train and test L² are the
+/// unsquared relative L² either way.
 #[derive(Config, Debug, PartialEq)]
 pub enum TrainLoss {
     /// The relative L² summed over the batch (CONVENTIONS §11; Li et al.): the default.
