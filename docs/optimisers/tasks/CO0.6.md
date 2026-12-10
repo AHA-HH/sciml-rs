@@ -36,8 +36,9 @@ examples (`burgers`, `darcy`, `poisson`, `poisson3d`, `navier_stokes`).
 1. `gn_profile::counts`: the warm-start product only when `cg_stop != ZeroRhs`, as the
    library; its doc and `Counts::products`' doc say so. Nothing else in the profiler.
 2. `runs/mod.rs`: `pub fn RunDir::start_secs(&self) -> Option<u64>`, the last `_` segment
-   of the directory's name; `create_at` private. `tracking/builder.rs`: `start_ms` removed,
-   its two callers `run.start_secs().map_or(now_ms, |s| s as i64 * 1000)`. The collided
+   of the directory's name; `create_at` private. `tracking/builder.rs`: `start_ms` no longer
+   parses the name: it is `run.start_secs().map_or(now_ms, |s| s as i64 * 1000)` (kept as
+   a helper for its two callers, as the roadmap's "`start_ms` calls it"). The collided
    test in `tracking` opens a directory of the collided name (its `fresh_run` helper)
    instead of calling `create_at`; `runs`' collision test also checks `start_secs`.
 3. `common::training_config` reads `EPOCHS` over `lit.epochs`; the five examples pass their

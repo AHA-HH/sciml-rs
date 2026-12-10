@@ -68,8 +68,9 @@ const GAP_FLAG: f64 = 0.15;
 #[derive(Debug, PartialEq)]
 struct Counts {
     /// Curvature products (J v then Jᵀ(J v)): CG's iterations, plus one for the initial
-    /// residual when CG starts warm (none when it returns at once on `ZeroRhs`), plus one when it stops on negative curvature (that
-    /// product is made but no iteration counted, `cg`).
+    /// residual when CG starts warm (none when it returns at once on `ZeroRhs`), plus one
+    /// when it stops on negative curvature (that product is made but no iteration counted,
+    /// `cg`).
     products: usize,
     /// Whether the diagonal was re-estimated (`probes` VJPs).
     refresh: bool,

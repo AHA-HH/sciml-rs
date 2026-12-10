@@ -166,7 +166,6 @@ pub fn training_config(allowed: &[&str], seed: u64, lit: &Literals) -> TrainingC
             None,
         ),
         "hybrid" => {
-            // the Adam epochs are a literal chosen against the epochs literal
             assert!(
                 epochs_var.is_none(),
                 "EPOCHS is not for OPTIMIZER=hybrid: its Adam epochs are fixed against the literal"
