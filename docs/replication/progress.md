@@ -833,3 +833,26 @@ template:
 - Existing outputs: not touched.
 - Follow-ups: none. The He start's generalisation gap is recorded, not pursued (as CP1.3's
   for TR-GN-he).
+
+## 2026-12-10: P1 gate
+- Done: gate report `docs/replication/gates/P1.md`: the gate met (D3's verdicts for REF,
+  TR-GN, LS-GN, L-BFGS and LS-H, best test metric 0.59–1.12× Fig. 1's legends, and TR-H's;
+  the plateau measured by D5 from every start, 2–6 steps from Haiku's, 1–3 from He's, none
+  from REF's weights, against Fig. 1's about 5–50; the hybrid of Fig. 2 rerun, 15 of 20
+  cells within a factor 2 and 5 better; wall clock and memory for every solver, 10–30 minutes
+  and at most 2.2 GB a run). Closed 2026-12-10 on the author's sign-off (D12). The proposal
+  at draft 0.3 (C1); CP4.5, the driver's harness, added after CP4.2 (Q4).
+- Tests: none (no code).
+- Checks: `main`'s CI for each P1 PR (green after each merge except #220's, operators'
+  flaky incremental test; the run after #253 failed operators CM1.7h's
+  `mixed_losses_track_f32`, outside the code P1 changed); the report's numbers checked
+  against their sources by an independent agent (about 15 mismatches, all fixed).
+- Decisions: D12 signed off 2026-12-10 (C1, Q1, Q3 as recommended; Q2 not: D6's email not
+  sent, deferred by the author until CP4.2; Q4 scheduled after CP4.2).
+- Review: thermo-nuclear review of the milestone BLOCKED on B1 (the start set three ways in
+  `burgers_fno.py`), taken into CP4.5 with F2–F4, F6 and F7; P0's findings 3 and 4 closed as
+  won't-do. Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-replication-P1-gate.md` (git-ignored).
+- Existing outputs: not touched (docs only).
+- Follow-ups: P2's gate lists the oracle-call excess among P3's candidate questions; CP4.5
+  after CP4.2; D6 at CP4.2.

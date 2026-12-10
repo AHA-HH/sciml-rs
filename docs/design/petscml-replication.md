@@ -1,7 +1,7 @@
 # Replicating PETScML's FNO results and explaining their plateau: design proposal
 
-Draft 0.1, 2026-12-03. Signed off by the author 2026-12-03: D0–D8 as recommended (Section 12),
-so this draft is the plan of record. No convention changes. It turns the author's supervisor meeting of 2026-12 and the author's
+Draft 0.3, 2026-12-10 (P1's gate; Appendix A). Draft 0.1, 2026-12-03, was signed off by the
+author 2026-12-03: D0–D8 as recommended (Section 12), so this proposal is the plan of record. No convention changes. It turns the author's supervisor meeting of 2026-12 and the author's
 reading of Zampini, Zerbinati, Turkiyyah and Keyes (2024), "PETScML: Second-order solvers for
 training regression problems in Scientific Machine Learning" (arXiv 2403.12188v1, PASC '24;
 "PETScML" below), into an objective of its own. Section 12 lists the decisions it needs from
@@ -191,7 +191,7 @@ one factor at a time from the published setting, seed as P1 (D4).
 | H3 | **L-BFGS's cold start.** The first steps are scaled gradient steps until the history fills | step length α, history length, curvature pairs accepted | initial scaling; history 30 against 5 |
 | H4 | **Epoch accounting.** A full-batch step is one epoch, REF's epoch is 50 updates; a plateau of N epochs is N steps | the plateau in steps and seconds against epochs | none: a re-plot of P1, with our CO1.3 runs on the same axes |
 | H5 | **The landscape near the initialisation.** The Gauss–Newton model is poor there whatever the globalisation, so every second-order solver waits | ρ small or erratic early; small Ritz values; the plateau survives H1–H3's ablations | none; established by elimination, and by our LM showing the same phase |
-| H7 | **The zero-output saddle.** Near ŷ ≈ 0 (small projection weights) the residual's Jacobian with respect to the inner layers is small, so the Gauss–Newton matrix is nearly singular there and every solver that first drives the output to zero stalls; REF's noise and momentum pass through | ‖ŷ‖ / ‖y‖ near 0 through the plateau; the smallest Ritz values and the projection layer's weight norm small; Burgers' drop from 2.5 to 1 before the stall | start from a larger projection scale; start the second-order solver after a few REF epochs (the hybrid, Fig. 2), which should skip the plateau if this is the cause |
+| H7 | **The zero-output saddle.** Near ŷ ≈ 0 (small projection weights) the residual's Jacobian with respect to the inner layers is small, so the Gauss–Newton matrix is nearly singular there and every solver that first drives the output to zero stalls; REF's noise and momentum pass through | ‖ŷ‖ / ‖y‖ near 0 through the plateau; the smallest Ritz values and the projection layer's weight norm small; Burgers' drop from 2.5 to 1 before the stall | start from a larger projection scale; start with the output near zero (CP2.5, D11), where the solvers should stall and REF should not if this is the cause. (Draft 0.2 named the hybrid of Fig. 2 here; CP1.2 runs it as P1's replication and CP2.3's input.) |
 | H6 | **Initialisation and precision.** Their single Haiku initialisation, f64 | the plateau's length across seeds; f32 against f64 | seeds 42–44; an f32 run of TR-GN |
 
 H1 and our own damping (Section 2.4) are the same mechanism in two forms; P2 reports them
@@ -206,13 +206,23 @@ there (test L² 0.996 at step 0, CO1.3) and stalls for three steps.
   the hybrid of Fig. 2 at the REF epoch counts the figure shows. **Acceptance (D3):** each
   solver's best test metric within a factor 2 of Section 2.2's, and an initial plateau
   visible for the second-order solvers; since 2026-12-04 (the author) also for LS with the
-  exact Hessian (LS-H, Fig. 1's cyan curve, CP1.4); TR with the exact Hessian is not
-  added. A miss is reported, checked against data, model and settings first, and P2 goes
+  exact Hessian (LS-H, Fig. 1's cyan curve, CP1.4); since 2026-12-09 (the author) also for
+  TR with the exact Hessian (TR-H, Fig. 1's pink curve, CP2.7). The factor 2 is read
+  one-sided: a best metric better than the legend's passes (2026-12-09). A miss is reported, checked against data, model and settings first, and P2 goes
   on. **Added 2026-12-04 (the author, on CP1.1's evidence):** CP1.1 reproduced the
   accuracy but not the plateau, from a start at the zero predictor's level (test metric
   1.026) where Fig. 1 starts near 2.5; so CP1.3 first surveys initialisations for a start
   like Fig. 1's and reruns TR-GN, LS-GN and L-BFGS from it (H6, R4's response), before the
-  hybrid (CP1.2) and P2; CP1.4 runs LS-H, independent of CP1.3.
+  hybrid (CP1.2) and P2; CP1.4 runs LS-H, independent of CP1.3. The hybrid (CP1.2) is Fig.
+  2's replication and CP2.3's input, with LS-H added and the clause "the hybrid needs a
+  plateau to avoid" dropped (the author, 2026-12-09); H7's test is CP2.5's (Section 5).
+  **Outcome (P1's gate, `docs/replication/gates/P1.md`, 2026-12-10):** accuracy reproduced
+  for REF, TR-GN, LS-GN, L-BFGS and LS-H (best test metric 0.59–1.12× the legends; TR-H
+  0.77× from Haiku's start) and at every (solver, k) of the hybrid (15 of 20 cells within a
+  factor 2, 5 better; the short warm start's gain reproduced, the long one's loss not).
+  Fig. 1's plateau is not reproduced from any of our starts (2–6 steps from Haiku's, 1–3
+  from He's, none from REF's weights, against Fig. 1's about 5–50), so D3's plateau clause
+  is unmet: P2's question.
 - **P2:** Section 5's ablations; seeds (D4); every run on the four axes; our G0 (CO1.3's
   runs, and longer runs of ours if equal-steps comparisons need them) on the same plots.
   The P2 gate writes the verdict per hypothesis and lists what only P3 can answer (for
@@ -267,6 +277,16 @@ initialisation and GELU remain assumptions until D6 is answered (the email not y
 full-run cost. R4 happened (CP0.2's probe, CP1.1); CP1.3 is its response. R5 moved to
 CP4.1, as the roadmap had it.
 
+Status after P1 (gate report `docs/replication/gates/P1.md`, signed off 2026-12-10): R2's
+initialisation and GELU remain assumptions: D6's email is deferred by the author until the
+Navier–Stokes results (CP4.2), Burgers being replicated in accuracy. R3 measured for every
+solver: a Burgers run takes 10–30 minutes and at most 2.2 GB (LS-H). R4 stands: no plateau
+like Fig. 1's from Haiku's start (CP1.1, CP2.1), He's (CP1.3), a zero-output start (CP2.5)
+or REF's weights (CP1.2); CP2.3 gives H5 as the mechanism of the 1–3-step plateau we do
+see. Measured, not a risk to any verdict: TR-GN, LS-GN and LS-H use 1.6–2.1× Fig. 1's
+oracle calls (TR-H within 10 %); P2's gate lists it among P3's candidate questions (CG
+stopping, PETSc 3.21 against 3.25.6).
+
 ## 10. Phased plan
 
 Milestones P0–P4, tasks `CP<m>.<n>`, a roadmap at `docs/replication/roadmap.md` with a log
@@ -295,19 +315,22 @@ optimisers objective's CO1.4 (Darcy) is held while P1–P2 use the VM (D8).
 
 ## 12. Decisions needed
 
-All signed off by the author 2026-12-03, as recommended.
+All signed off by the author 2026-12-03, as recommended. D6 deferred 2026-12-08 and again at
+P1's gate (2026-12-10); D11 added 2026-12-08. D9, D10 and D12 (DM-Haiku's replacement, P0's
+and P1's gates) are in the roadmap's table.
 
 | ID | Decision | Recommendation |
 | --- | --- | --- |
 | D0 | This proposal as the plan of record | draft 0.1, after the author's review |
 | D1 | Objective name and IDs | objective "replication", milestones P0–P4, tasks `CP<m>.<n>`, docs in `docs/replication/` |
 | D2 | Their environment | their library at its latest commit; the newest JAX and PETSc that install on the VM's aarch64 with CUDA, locked and recorded; CPU for Burgers if the GPU stack fails |
-| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend (Section 2.2), and a visible initial plateau for the second-order solvers. Amended 2026-12-04 (the author): also LS with the exact Hessian (LS-H, CP1.4); TR with the exact Hessian not added |
+| D3 | Replication acceptance | each solver's best test metric within a factor 2 of their legend (Section 2.2), and a visible initial plateau for the second-order solvers. Amended 2026-12-04 (the author): also LS with the exact Hessian (LS-H, CP1.4); TR with the exact Hessian not added, superseded 2026-12-09 (the author): also TR-H (CP2.7). The factor 2 read one-sided (2026-12-09) |
 | D4 | Seeds | P1 one shared initialisation (theirs was one run); P2's ablations at that seed; the published setting at seeds 42–44 for the plateau's spread (H6) |
 | D5 | Plateau thresholds and run caps | the plateau runs from the first step with test metric ≤ 1.1 to the first below 0.5 (Section 4); each run capped at the epochs where its curve ends in their figure (Section 2.2) or 24 h, whichever comes first |
-| D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits on it |
+| D6 | Asking the authors for their FNO drivers | yes, by the author, in parallel; nothing waits on it. Deferred 2026-12-08 until CP2.1 and CP2.5 reported; at P1's gate (2026-12-10) deferred by the author until the Navier–Stokes results (CP4.2): Burgers is replicated, and Navier–Stokes decides whether to investigate further |
 | D7 | Our Navier–Stokes Gauss–Newton batch | from a memory probe in P4; full batch if it fits |
 | D8 | VM priority | P1–P2 before the optimisers objective's CO1.4 |
+| D11 | The zero-output start (H7 by construction), added 2026-12-08 | CP2.5 in P2: the solvers started with the output near zero |
 
 ## 13. Left to the builder, and calls made in drafting
 
@@ -350,3 +373,10 @@ grid within Section 5's values; P0's timing probe; the Navier–Stokes loader's 
   PR brought in from the roadmap: D3 amended to cover LS-H (Sections 6 and 12); CP1.3 (a
   start like Fig. 1's, H6, before CP1.2 and P2) and CP1.4 (LS-H) named in Section 6. The
   milestones are unchanged. Signed off by the author 2026-12-07.
+- **Draft 0.3 (2026-12-10, P1's gate, C1).** Section 6: P1's outcome, the hybrid's role
+  (Fig. 2's replication and CP2.3's input; LS-H added; its plateau clause dropped
+  2026-12-09), TR-H under D3 and the one-sided reading of its factor 2. Section 5: H7's
+  second ablation is the zero-output start (CP2.5, D11), not the hybrid. Section 9: the
+  risks' status after P1. Section 12: D3 for TR-H, D6's deferrals, D11. The milestones are
+  unchanged; the roadmap adds CP4.5 (the driver's harness) after CP4.2. Signed off by the
+  author 2026-12-10.
