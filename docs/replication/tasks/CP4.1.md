@@ -47,6 +47,14 @@ What each part rests on:
 | 5 steps of each solver on the VM, s/step, memory, CG per step, projected cost | done 2026-12-09 on the VM (below: the probe, the rerun at chunk 20, the projection) | – |
 
 ## Fig. 3, read from the paper (p. 14, the PDF's vector paths)
+*Corrected 2026-12-10 (`tasks/CP4.2b.md`, "Fig. 3, re-read"): this reading took x for the
+epoch (x is epoch + 1: every curve's first vertex, at x = 1, is the shared initial metric
+0.568) and 0.56 for a clipped top edge (the panel's top is 0.724; the curves start inside it).
+Re-read, the epochs at the top (≥ 0.56) are REF 0, TR-GN 7, LS-GN 4, L-BFGS 15, and the first
+below 0.5 REF 1, TR-GN 14, LS-GN 6, L-BFGS 30; below 0.1 at 4, 35, 24, 212; below 0.02 at 70,
+50, 40, about 880; the last epochs 500, 145, 190, 5,000. The table and text below are as first
+written.*
+
 Read with `uv run --with pymupdf` from the curves' coordinates (the scripts in the PR's
 notes); calibrated by the legends: each curve's last point reads 0.0099 (REF, legend
 9.9e-3), 0.00551 (L-BFGS, 5.5e-3), 0.00448 (TR-GN, 4.5e-3); LS-GN's last is 0.0076 against
@@ -304,7 +312,7 @@ sample in the double backward, × 20).
 The initial test metric is 0.5666 (`train_cfg.json`'s `initial`; corrected 2026-12-10 from
 0.5661, L-BFGS's first step), so in 5 steps
 TR-GN is at 0.518 and LS-GN at 0.533: both still at Fig. 3's top edge (0.56) or just under
-it, where Fig. 3 has TR-GN for 5 epochs and LS-GN for 1. CG stops after 1–4 iterations
+it, where Fig. 3 has TR-GN for 5 epochs and LS-GN for 1 (re-read 2026-12-10: 7 and 4). CG stops after 1–4 iterations
 (TR-GN on the step length, LS-GN at its rtol), so the Gauss–Newton cost per step is set by
 the oracle calls around CG, not yet by CG.
 
@@ -350,7 +358,7 @@ growth applied to the whole step).
 So D5's 24 h cap binds for TR-GN, LS-GN and L-BFGS on Navier–Stokes, and only REF reaches
 its curve's end. At the probe's rate, 24 h reaches each solver's fall below 0.02 in Fig. 3
 (TR-GN 51, LS-GN 42, L-BFGS 895), and so the stall (Fig. 3: TR-GN 5 epochs at the top, 15
-to fall below 0.5; L-BFGS 6 and 30), but not their best values (TR-GN 4.5e-3 at about 146).
+to fall below 0.5; L-BFGS 6 and 30; re-read 2026-12-10: TR-GN 7 and 14, L-BFGS 15 and 30), but not their best values (TR-GN 4.5e-3 at about 146).
 With CG's growth it may not reach them. A note for CP4.2's plan: whether 24 h stands, or the
 caps are set by what D3 needs (the plateau and the factor 2 around the legend's best).
 

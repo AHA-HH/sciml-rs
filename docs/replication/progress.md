@@ -960,3 +960,20 @@ template:
 - Existing outputs: not touched.
 - Follow-ups: CP4.2b (TR-GN δ₀ 0.2 and LS-GN, running on the VM, are its first runs); CP4.5
   takes CP4.1's F2 and CP2.3's F1–F2.
+
+## 2026-12-10: CP4.2b Navier–Stokes to the caps (started, draft)
+- Done: plan `docs/replication/tasks/CP4.2b.md`. Fig. 3 re-read from the PDF's vector paths
+  after the orchestrator's pixel measurement found CP4.1's "epochs at the top" too short: x is
+  epoch + 1 and the curves start inside the panel at 0.568 (our runs 0.5666). At the top
+  (≥ 0.56): REF 0, LS-GN 4, TR-GN 7, L-BFGS 15 epochs (CP4.1: 1, 1, 5, 6); first below 0.5 at
+  1, 6, 14, 30. So Fig. 3's L-BFGS and TR-GN stay at the top about twice as long as ours (8
+  and 3 steps) and fall below 0.5 about twice as late; LS-GN's time at the top agrees so far.
+  CP4.2a's results and CP4.1's plan corrected with dated notes (CP4.2a's "L-BFGS's time at the
+  top agrees" was wrong).
+- Tests: none (docs).
+- Checks: link check; the script quoted in the plan rerun and its output compared.
+- Decisions: questions for sign-off: the proposal's §2.1 Navier–Stokes column (the plateau at
+  0.56–0.568, not at 1.0); an erratum line in `gates/P2.md`.
+- Review: pending (with the runs).
+- Existing outputs: not touched.
+- Follow-ups: the runs to the caps (pending on the VM), P2's ablations, H5's curvature.
