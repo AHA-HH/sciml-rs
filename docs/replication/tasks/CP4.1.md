@@ -4,12 +4,11 @@ Started 2026-12-09 on `replication/cp4-1`. Roadmap: "CP4.1 Navier–Stokes data 
 driver" (P4). Proposal: §10; §2.1 (the Navier–Stokes column), §6 (P4), §8 (P4's software),
 R5; P0's gate C2 (D10).
 
-**The author's decisions, 2026-12-09 (recorded as given):**
-1. CP4.1's *Needs: P2's gate* is waived: Burgers' accuracy is replicated (D3), its stall is
-   not, and Navier–Stokes is now the main test of the stall, since its model is Li et al.'s
-   published `fourier_3d.py` through PETScML's PyTorch backend (PyTorch's default
-   initialisation, no reconstruction). CP2.3 and P2's gate continue in parallel.
-2. D6 is not sent: the email stays deferred, revisited only after CP4.2.
+**The author's decision, 2026-12-09 (recorded as given):** CP4.1's *Needs: P2's gate* is
+waived: Burgers' accuracy is replicated (D3), its stall is not, and Navier–Stokes is now the
+main test of the stall, since its model is Li et al.'s published `fourier_3d.py` through
+PETScML's PyTorch backend (PyTorch's default initialisation, no reconstruction). CP2.3 and
+P2's gate continue in parallel.
 
 This pass is the Mac part: the plan, the driver, its tests, a CPU smoke on a few samples,
 and the VM probe's exact commands; the probe ran on the VM the same day (below).
@@ -174,7 +173,7 @@ same zero-copy exchange, f64 both ways). PETScML's code is not edited (sign-off 
   unchanged (it shows the Burgers path unchanged).
 - **`tools/petscml/vm_navier_stokes_probe.sh`** (new): the probe, as `vm_burgers_probe.sh`.
 - **`tools/petscml/README.md`**: a Navier–Stokes section.
-- Docs: this plan, the roadmap (the waiver, D6, the status line, CP4.1's line), progress.
+- Docs: this plan, the roadmap (the waiver, the status line, CP4.1's line), progress.
 - No change to the crate (`src/`, `examples/`, `tests/`), `pixi.toml` or `pixi.lock`.
   Conventions: none.
 

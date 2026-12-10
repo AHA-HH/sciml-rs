@@ -131,7 +131,7 @@ like Fig. 1's (2.97 against about 2.5), no solver plateaus: D5's statistic is 1,
 steps (0.2–0.5 s), at or below CP1.1's. A large initial test metric is not enough to give
 Fig. 1's plateau. What this does not rule out is a large start of another kind (another
 layer large, say the spectral weights, which the survey shows can also start large) or
-PETScML's own initialisation (unpublished, R2; the D6 email asks); one seed of one scheme.
+PETScML's own initialisation (unpublished, R2); one seed of one scheme.
 
 **H7 (the plateau sits at the zero-output saddle): not reached, so not tested.** From
 ‖ŷ‖ / ‖y‖ 2.51 every solver brings the output to the target's scale directly: the smallest

@@ -204,7 +204,7 @@ Returns: the log and the four run directories.
 1. The spectral weights' initialisation: **signed off 2026-12-03 (the author):** Li's
    U[0, 1/(c_in c_out)) per part (matches our crate, CONVENTIONS).
 2. GELU's form: **signed off 2026-12-03 (the author):** JAX's default (tanh approximation),
-   recorded as an assumption about their code, to be asked in the D6 email to the authors.
+   recorded as an assumption about their code.
 3. The initial (pre-step) point for the plateau statistic: every run writes it
    (`train_cfg.json`'s `initial`), but `RunCurve` has no point before the first step, so
    `replication_plots` starts the plateau one step late for a run that starts at or below
