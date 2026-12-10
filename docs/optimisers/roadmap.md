@@ -274,7 +274,7 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   every new run name tagged by its optimiser (`_adamw`, `_lbfgs`, `_soap`, `_gn`, the same
   set in every example, `poisson3d` included; existing directories keep their names). (3)
   F1: `Literals::gn` an `Option`, the allowed optimisers derived from `Literals`. (4) F8:
-  `gn.rs`'s rank-3 test and `assert_same_weights`'s copy shared. (5) F9: the run scripts
+  moved to CO2.5 (item 8; Q1 (a), the author, 2026-12-10: it is in `training/`). (5) F9: the run scripts
   clear every training variable, not a hand-kept list. (6) From CO0.6's review (F-1):
   `common::Session` a struct with named fields, not a six-element tuple (the run, the
   three configs, the checkpoint, the commit). Outside O1's gate. *Done when:* the
@@ -366,7 +366,10 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   deterministic-weights helper's two `optim/` copies (`gauss_newton/step/tests.rs::deterministic`,
   the inline weights in `gauss_newton/products.rs`'s tests) and `training/fixtures`'
   `deterministic_weights` as one `#[cfg(test)]` helper beside `params` / `with_params`, its
-  0.3 named. Outside O2's gate. *Done when:* the seven
+  0.3 named. (8) From CO1.7 (its item 4, the O1 gate's F8; Q1 (a), the author,
+  2026-12-10): `gn.rs`'s rank-3 and rank-4 half-residual tests through one generic helper,
+  and `trainer/tests/optimizers.rs`'s weight comparison through `assert_same_weights` with
+  a `tol` argument. Outside O2's gate. *Done when:* the eight
   items; constraint 1 shown (`tests/fno_bit_identity.rs`'s four dumps equal, `lbfgs_epoch`
   included). *Needs:* CO2.4; no other `training/` task open beside it. *Machines:* the Mac.
 

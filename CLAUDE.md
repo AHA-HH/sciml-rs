@@ -420,8 +420,11 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `runs/RENAMES.tsv` maps the task-code names of before 2026-12-10. `examples/train/common.rs`
   (optimisers CO1.2) is no example but `mod common;` of `train_burgers`, `train_darcy` and
   `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
-  `GN_*` variables over each example's `Literals`), `session` (new run or `--resume`),
-  `run_costs`; every item must be used by all five, `train_navier_stokes` (replication
+  `GN_*` variables over each example's `Literals`); since optimisers CO1.7 `Arm` (the
+  optimiser, parsed once; the allowed arms from `Literals`, the run-name tag, the costs'
+  and `reopen`'s dispatch), `create_run` (name and configs), `session` (a `Session`: new
+  run or `--resume`), `Data` and `train_and_save` (timed training, `costs.json`, the save
+  tail); `docs/optimisers/train_vars.sh` the run scripts' variables to clear; every item must be used by all five, `train_navier_stokes` (replication
   CP4.3) included (no `dead_code` allows). `examples/train/fourier_3d.rs` is no example
   either: `mod fourier_3d;` of `train_navier_stokes`, `#[path]`-included by `tests/navier_stokes_fno.rs`.
   `examples/predict/poisson_score.rs` (library CM1.8a) is no example either: the scoring tail

@@ -64,7 +64,8 @@ items:
   string literal in `examples/train/` and `src/`, a superset of the variables they read;
   `co0_1_runs.sh` and `co1_3_runs.sh` unset those (and Burn's `BURN_DEVICE`) in place of
   their hand-kept `env -u` lists.
-- Item 4 (in `src/neural_operators/training/`, CM1.9b's area): see Open questions, Q1.
+- Item 4 (in `src/neural_operators/training/`, CM1.9b's area): moved to CO2.5 (Q1 (a));
+  the roadmap's CO1.7 and CO2.5 lines amended.
 - Conventions: none.
 
 ## Tests that prove it
@@ -109,3 +110,6 @@ None.
 - Q1 (item 4, F8, in `training/`): sent to the orchestrator 2026-12-10. Recommended (a):
   leave it to CM1.9b or a follow-up after it; (b) do it here now; (c) do it here after
   CM1.9b merges.
+  Answer, signed off 2026-12-10: (a). Item 4 moves to CO2.5 (the second-order arms tidy, in
+  `training/` after CM1.9b), which gains the two test dedupes; CO1.7 touches only
+  `examples/train/` and `docs/optimisers/`.
