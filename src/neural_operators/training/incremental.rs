@@ -472,8 +472,8 @@ impl IncrementalState {
     /// `dataset_resolution` the first extent.
     ///
     /// # Panics
-    /// Before any training: with Gauss–Newton or L-BFGS (2.0.0's schedules run on the plain
-    /// optimiser path); for a mode schedule on a model without spectral layers, with the
+    /// Before any training (Gauss–Newton and L-BFGS are rejected earlier, by
+    /// [`TrainingConfig::validate`]): for a mode schedule on a model without spectral layers, with the
     /// gradient criterion on a separable layer 0, or whose maximum modes exceed layer 0's
     /// stored ones; as [`IncrementalModes::new`] and [`IncrementalResolution::new`].
     pub fn start<M: Operator>(
@@ -484,10 +484,6 @@ impl IncrementalState {
         let Some(cfg) = &train_cfg.incremental else {
             return (model, Self::default());
         };
-        assert!(
-            train_cfg.gauss_newton().is_none() && train_cfg.lbfgs().is_none(),
-            "incremental training runs on the plain optimiser path, not Gauss-Newton or L-BFGS"
-        );
         let modes = cfg.modes.as_ref().map(IncrementalModesConfig::schedule);
         let model = match &modes {
             None => model,

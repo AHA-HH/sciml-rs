@@ -211,10 +211,8 @@ pub struct TrainingComponents<M, const R: usize, const RM1: usize> {
 ///
 /// # Panics
 ///
-/// If either dataset is empty, as `M::init`, if `train_cfg.adam_epochs` is set without
-/// Gauss–Newton or outside 1..`epochs`, or if a step schedule's `every_epochs` is 0. For
-/// incremental training: with Gauss–Newton or L-BFGS (2.0.0's schedules run on the plain
-/// optimiser path), a mode schedule on a model without spectral layers (only the FNO has
+/// If either dataset is empty, as `M::init`, or for a config [`TrainingConfig::validate`]
+/// rejects. For incremental training: a mode schedule on a model without spectral layers (only the FNO has
 /// them), the gradient criterion on a separable layer 0, or as [`IncrementalState::start`].
 pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>(
     model_cfg: &M::Config,
@@ -229,13 +227,9 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
         "training needs non-empty datasets, got {n_train} train / {n_test} test samples"
     );
 
-    // a hybrid run trains both optimisers; 0 would also leave the cosine with no steps
-    assert!(
-        train_cfg.adam_epochs.is_none_or(|a| {
-            train_cfg.gauss_newton().is_some() && 0 < a && a < train_cfg.epochs
-        }),
-        "adam_epochs needs Gauss-Newton and 0 < adam_epochs < epochs"
-    );
+    if let Err(e) = train_cfg.validate() {
+        panic!("{e}");
+    }
 
     device.seed(train_cfg.seed);
 
@@ -378,8 +372,9 @@ fn epoch_line(m: &EpochMetrics) -> String {
 /// # Panics
 ///
 /// As [`train_epoch`] and [`evaluate`]; if `k` is 0; if a checkpoint cannot be written;
-/// for Gauss–Newton with replicas (data-parallel Gauss–Newton is out of scope), or a
-/// `resume` whose optimiser state does not match the components'.
+/// for a config [`TrainingConfig::validate`] rejects, replicas with an option that trains
+/// on one device ([`TrainingConfig::one_device_only`]), or a `resume` whose optimiser state
+/// does not match the components'.
 pub fn training_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
     components: TrainingComponents<M, R, RM1>,
     train_cfg: &TrainingConfig,
@@ -441,33 +436,15 @@ fn run_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
         gn: mut on_gn_step,
         lbfgs: mut on_lbfgs_step,
     } = sinks;
-    assert!(
-        components.gn.is_none() || components.replicas.is_empty(),
-        "Gauss-Newton trains on one device: data-parallel Gauss-Newton is out of scope"
-    );
-    assert!(
-        components.lbfgs.is_none() || components.replicas.is_empty(),
-        "L-BFGS trains on one device: data-parallel L-BFGS is out of scope"
-    );
-    assert!(
-        train_cfg.soap().is_none() || components.replicas.is_empty(),
-        "SOAP trains on one device: data-parallel SOAP is out of scope"
-    );
-    assert!(
-        !train_cfg.squared_loss() || components.replicas.is_empty(),
-        "the squared loss trains on one device (optimisers CO1.1)"
-    );
-    assert!(
-        components.incremental.is_empty() || components.replicas.is_empty(),
-        "incremental training runs on one device (library CM1.7f)"
-    );
-    assert!(
-        train_cfg.mixed_precision.is_none()
-            || (components.gn.is_none()
-                && components.lbfgs.is_none()
-                && components.replicas.is_empty()),
-        "mixed precision trains on the plain optimiser path, on one device (library CM1.7h)"
-    );
+    if let Err(e) = train_cfg.validate() {
+        panic!("{e}");
+    }
+    if let Some(why) = train_cfg
+        .one_device_only()
+        .filter(|_| !components.replicas.is_empty())
+    {
+        panic!("{why}");
+    }
     if train_cfg.mixed_precision.is_some() {
         // rejects a model it cannot cast (batch norm's buffers) before the first epoch
         let _ = mixed_precision::half_forward_model(&components.model);
