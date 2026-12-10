@@ -673,3 +673,31 @@ template:
   applied).
 - Adam, Gauss–Newton, L-BFGS and SOAP: not touched (no code outside `#[cfg(test)]`).
 - Follow-ups: CO2.5 item (7); the two library flakes (the library objective's task).
+
+## 2026-12-10: CO0.6 The O0 tidy
+- Done: the O0 gate review's four items. (1) B1: `gn_profile`'s `counts` adds the warm-start
+  product only when CG does not stop on `ZeroRhs`, `ObjectiveEvaluations`' rule (the old
+  rule panicked on such a step); the profiler otherwise frozen. (2) F1:
+  `RunDir::start_secs` reads the `<name>[_<k>]_<secs>` rule `create` writes;
+  `tracking::builder::start_ms` calls it; `create_at` private again. (3) F2: `EPOCHS` read
+  once in `common::training_config` (the five examples pass their literal); the guard
+  in the `hybrid` arm only, so `train_poisson`'s Gauss–Newton takes `EPOCHS` as its cap
+  (Q1 below); `poisson.rs`'s and `common.rs`'s docs say which arms read it. (4) F3: the
+  commit read once, first in `common::session`, returned with the session. Plan
+  `docs/optimisers/tasks/CO0.6.md`.
+- Tests: `gn_profile`'s `counts_warm_zero_rhs_makes_no_product` (failed on the old rule);
+  `runs`' collision test checks `start_secs`, and `start_secs_is_none_without_a_stamp`;
+  `tracking`'s collided-export test unchanged in its assertions.
+- Checks: fmt, clippy (lib, examples, all targets, `mlflow` and `datagen` all targets),
+  `cargo doc`, `cargo test`, `cargo test --features mlflow --lib`, `cargo test --features
+  datagen`: all pass (this Mac, flex). Metal not run (no tensor code changed).
+- Decisions: Q1 (the guard's home) open for the author: option (a) implemented.
+- Review: plan review PASS with advisories (all applied); code quality APPROVE with
+  findings, no blockers (F-2, F-3, F-4 applied; F-1, `Session` a struct, is CO1.7 item 6).
+- Adam and Gauss–Newton: unchanged bit for bit: `fno_bit_identity` (release) dumps
+  `cmp`-equal to `main`'s (`5323068`), 4 of 4; the three configs and the run name of every
+  training example byte for byte equal to `main`'s with no variable set, with `EPOCHS=2`,
+  and for Gauss–Newton, hybrid, L-BFGS, SOAP and AdamW cells (25 cells); the one
+  difference by design, `train_poisson` Gauss–Newton with `EPOCHS=7`, refused on `main`,
+  now 7 epochs. `costs.json`'s `git_commit` is HEAD (`train_burgers`, `EPOCHS=1`).
+- Follow-ups: CO1.7 item 6 (`Session` a struct).

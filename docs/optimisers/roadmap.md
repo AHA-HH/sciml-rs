@@ -65,7 +65,10 @@ gates. O0–O3 closed: next for O4, CO2.4, then CO4.1 when the VM is free. CO2.4
 2026-12-09: the strong-Wolfe test deterministic (shared weights at scale 1, no seed); its
 acceptance amended by the author (two pre-existing library flakes left to the library
 objective). Next for O4, CO4.1 when the VM is free; in `training/`, CO2.5 (with the `optim/`
-copies of the helper, item 7).
+copies of the helper, item 7). CO0.6 done 2026-12-10 (draft PR, Q1 open): `gn_profile`'s
+warm-start rule the library's, `RunDir::start_secs`, `EPOCHS` read in `training_config`
+and the commit in `session`; configs byte for byte as `main`'s. Next in the examples, CO1.7
+once CO0.6 is merged.
 
 ## How to read this file
 
@@ -160,7 +163,7 @@ set; D1 put to the author; where a Gauss–Newton step's time goes.
   onto `examples/train/common.rs`, which reads the commit at the start). *Done when:* a
   test exports a collided directory with its true start time. *Needs:* CO0.4.
   *Machines:* the Mac.
-- [ ] **CO0.6 The O0 tidy.** From the O0 gate's code-quality review (Q4 (b), the author,
+- [x] **CO0.6 The O0 tidy.** (2026-12-10, `docs/optimisers/tasks/CO0.6.md`) From the O0 gate's code-quality review (Q4 (b), the author,
   2026-12-09; report `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O0-gate.md`,
   git-ignored). (1) B1: `gn_profile`'s `counts` takes `ObjectiveEvaluations`'s warm-start
   rule (no warm-start product on a `CgStop::ZeroRhs` step) instead of its own. (2) F1:
@@ -175,6 +178,9 @@ set; D1 put to the author; where a Gauss–Newton step's time goes.
   constraint 1 shown as CO0.4 did (`tests/fno_bit_identity.rs`'s dumps equal, configs
   byte for byte with no variable set). *Needs:* no open PR of laplace3d or replication on
   `examples/train/poisson3d.rs` or `examples/train/navier_stokes.rs`. *Machines:* the Mac.
+  Done 2026-12-10: the four items; `train_poisson`'s guard in `training_config`'s `hybrid`
+  arm only (Q1 of the PR), so its Gauss–Newton takes `EPOCHS` as its cap, as every other
+  example.
 
 ## O1: The Burgers replication and the Darcy extension
 
@@ -267,8 +273,10 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   set in every example, `poisson3d` included; existing directories keep their names). (3)
   F1: `Literals::gn` an `Option`, the allowed optimisers derived from `Literals`. (4) F8:
   `gn.rs`'s rank-3 test and `assert_same_weights`'s copy shared. (5) F9: the run scripts
-  clear every training variable, not a hand-kept list. Outside O1's gate. *Done when:* the
-  five items; constraint 1 shown (configs byte for byte with no variable set,
+  clear every training variable, not a hand-kept list. (6) From CO0.6's review (F-1):
+  `common::Session` a struct with named fields, not a six-element tuple (the run, the
+  three configs, the checkpoint, the commit). Outside O1's gate. *Done when:* the
+  six items; constraint 1 shown (configs byte for byte with no variable set,
   `tests/fno_bit_identity.rs`'s dumps equal); run names unchanged but for the new tag.
   *Needs:* CO0.6; no open PR of laplace3d or replication on `examples/train/poisson3d.rs` or
   `examples/train/navier_stokes.rs`. *Machines:* the Mac.
