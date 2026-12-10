@@ -393,33 +393,7 @@ pub fn training_loop<const R: usize, const RM1: usize, M: GridOperator<R>>(
         train_cfg,
         decoder,
         on_epoch,
-        &mut |_| {},
-        checkpoints,
-        resume,
-    )
-}
-
-/// [`training_loop`] with `on_gn_step`, called after each Gauss–Newton step with its row
-/// (never for Adam).
-fn run_loop<const R: usize, const RM1: usize, M: GridOperator<R>>(
-    components: TrainingComponents<R, RM1, M>,
-    train_cfg: &TrainingConfig,
-    decoder: Option<&FlatDecoder>,
-    on_epoch: &mut EpochObserver<'_, M>,
-    on_gn_step: &mut dyn FnMut(&GnStepRecord),
-    checkpoints: Option<(&RunDir, usize)>,
-    resume: Option<OperatorCheckpoint<M>>,
-) -> (M, Vec<EpochMetrics>) {
-    let sinks = StepSinks {
-        gn: on_gn_step,
-        lbfgs: &mut |_| {},
-    };
-    run_loop_with(
-        components,
-        train_cfg,
-        decoder,
-        on_epoch,
-        sinks,
+        StepSinks::none(),
         checkpoints,
         resume,
     )
@@ -428,14 +402,33 @@ fn run_loop<const R: usize, const RM1: usize, M: GridOperator<R>>(
 /// Where a run's per-step rows go: Gauss–Newton's (`gn_steps.csv`) and L-BFGS's
 /// (`lbfgs_steps.csv`, optimisers CO2.1).
 struct StepSinks<'a> {
-    gn: &'a mut dyn FnMut(&GnStepRecord),
-    lbfgs: &'a mut dyn FnMut(&LbfgsStepRecord),
+    gn: Box<dyn FnMut(&GnStepRecord) + 'a>,
+    lbfgs: Box<dyn FnMut(&LbfgsStepRecord) + 'a>,
 }
 
-/// [`run_loop`] with both step sinks: with `components.lbfgs` each epoch is
+impl<'a> StepSinks<'a> {
+    /// Both rows dropped.
+    fn none() -> Self {
+        Self {
+            gn: Box::new(|_| {}),
+            lbfgs: Box::new(|_| {}),
+        }
+    }
+
+    /// Gauss–Newton's rows to `gn`, L-BFGS's dropped.
+    #[cfg(test)]
+    fn gn(gn: impl FnMut(&GnStepRecord) + 'a) -> Self {
+        Self {
+            gn: Box::new(gn),
+            ..Self::none()
+        }
+    }
+}
+
+/// [`training_loop`] with both step sinks: with `components.lbfgs` each epoch is
 /// [`train_epoch_lbfgs`] (one device, no hybrid), its checkpoints carrying the L-BFGS
 /// record, which `resume` must then hold.
-fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
+fn run_loop<const R: usize, const RM1: usize, M: GridOperator<R>>(
     mut components: TrainingComponents<R, RM1, M>,
     train_cfg: &TrainingConfig,
     decoder: Option<&FlatDecoder>,
@@ -445,8 +438,8 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
     resume: Option<OperatorCheckpoint<M>>,
 ) -> (M, Vec<EpochMetrics>) {
     let StepSinks {
-        gn: on_gn_step,
-        lbfgs: on_lbfgs_step,
+        gn: mut on_gn_step,
+        lbfgs: mut on_lbfgs_step,
     } = sinks;
     assert!(
         components.gn.is_none() || components.replicas.is_empty(),
@@ -539,7 +532,7 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
                 arm,
                 decoder,
                 epoch,
-                on_lbfgs_step,
+                &mut *on_lbfgs_step,
             )
         } else {
             match (gn, peers.as_mut()) {
@@ -549,7 +542,7 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
                     gn,
                     decoder,
                     epoch,
-                    on_gn_step,
+                    &mut *on_gn_step,
                 ),
                 (None, None) => {
                     let decoder = components.incremental.begin_epoch(epoch, decoder);
@@ -718,7 +711,7 @@ pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
             also(m, model);
         }
     };
-    let mut on_gn_step = |r: &GnStepRecord| {
+    let on_gn_step = |r: &GnStepRecord| {
         if let Err(e) = run.append_gn_step(r) {
             eprintln!(
                 "warning: could not append step {} to gn_steps.csv ({e})",
@@ -726,7 +719,7 @@ pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
             );
         }
     };
-    let mut on_lbfgs_step = |r: &LbfgsStepRecord| {
+    let on_lbfgs_step = |r: &LbfgsStepRecord| {
         if let Err(e) = run.append_lbfgs_step(r) {
             eprintln!(
                 "warning: could not append epoch {} to lbfgs_steps.csv ({e})",
@@ -751,10 +744,10 @@ pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
     }
     let start = Instant::now();
     let sinks = StepSinks {
-        gn: &mut on_gn_step,
-        lbfgs: &mut on_lbfgs_step,
+        gn: Box::new(on_gn_step),
+        lbfgs: Box::new(on_lbfgs_step),
     };
-    let trained = run_loop_with(
+    let trained = run_loop(
         components,
         train_cfg,
         decoder.as_ref(),
