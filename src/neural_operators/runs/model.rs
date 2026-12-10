@@ -84,7 +84,7 @@ impl RunDir {
     /// If the file can't be read or parsed, or is of another kind than `C`'s; the message
     /// starts with the path.
     pub fn model_config<C: OperatorConfig>(&self) -> Result<C, Box<dyn Error>> {
-        registry::read(&self.path.join(MODEL_CFG), registry::config_of)
+        registry::read_model_cfg(&self.path.join(MODEL_CFG), registry::config_of)
     }
 
     /// The model's architecture, from `model_cfg.json`, of whichever registered kind it

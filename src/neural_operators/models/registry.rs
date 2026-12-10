@@ -66,7 +66,7 @@ impl ModelConfig {
     /// If the file can't be read, or as [`from_json`](Self::from_json); the message starts
     /// with the path.
     pub fn load(path: &Path) -> Result<Self, Box<dyn Error>> {
-        read(path, Self::from_json)
+        read_model_cfg(path, Self::from_json)
     }
 }
 
@@ -88,7 +88,7 @@ pub(crate) fn config_of<C: OperatorConfig>(json: &str) -> Result<C, Box<dyn Erro
 ///
 /// # Errors
 /// If the file can't be read, or as `parse`.
-pub(crate) fn read<T>(
+pub(crate) fn read_model_cfg<T>(
     path: &Path,
     parse: impl FnOnce(&str) -> Result<T, Box<dyn Error>>,
 ) -> Result<T, Box<dyn Error>> {

@@ -4,8 +4,10 @@
 //! [`FNO`].
 //!
 //! D4 (signed off 2026-11-24): a generic trait with associated config and input types,
-//! static dispatch, no trait objects. Saving and loading need nothing here: every Burn
-//! [`Module`] saves to Burnpack, and every [`Config`] to JSON.
+//! static dispatch, no trait objects. The one exception, since CM0.8: an optional
+//! capability (the spectral layers) is returned as `&mut dyn`, so the trait need not grow a
+//! type per capability. Saving and loading need nothing here: every Burn [`Module`] saves to
+//! Burnpack, and every [`Config`] to JSON.
 
 use burn::{config::Config, module::Module, tensor::Device, tensor::Tensor};
 
