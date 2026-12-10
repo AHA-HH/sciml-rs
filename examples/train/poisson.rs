@@ -125,16 +125,14 @@ mod common;
 
 use burn::{
     config::Config,
-    module::Module,
     optim::{LBFGSConfig, LineSearchFn},
     tensor::Device,
 };
-use common::{CHECKPOINT_EVERY, GnLiterals, Literals, Measured};
+use common::{Arm, Data, GnLiterals, Literals};
 use sciml_rs::neural_operators::{
     chebyshev::TRANSFER_DEGREE,
     data::{
         catalogue::{PoissonSet, stage},
-        dataset::OperatorDataset,
         loaders::{
             base_dataset::DatasetConfig,
             poisson::{
@@ -145,17 +143,12 @@ use sciml_rs::neural_operators::{
     },
     models::fno::{FNO, FNOConfig},
     optim::soap::SoapConfig,
-    runs::{RunCosts, RunDir},
-    training::{
-        config::{LbfgsArm, OptimizerConfig, TrainingConfig},
-        data_parallel::replicas,
-        trainer::{build_components, train_components},
-    },
+    runs::RunDir,
+    training::config::{LbfgsArm, TrainingConfig},
 };
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::time::Instant;
 
 /// The stage used when no n is given: stage 2.
 const DEFAULT_N: usize = 65;
@@ -284,8 +277,7 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     let set = stage(n).unwrap_or_else(|e| panic!("{e}"));
     let k = set.k;
     let s = arg(3, "s", n - 1);
-    let default_seed = TrainingConfig::new().seed;
-    let seed = arg(4, "seed", default_seed);
+    let seed = arg(4, "seed", TrainingConfig::new().seed);
     // N and the subset seed come as a pair: a default seed would hide which subset a run
     // used
     let (n_train, subset_seed) = match (std::env::args().nth(5), std::env::args().nth(6)) {
@@ -343,7 +335,8 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         learning_rate: LEARNING_RATE,
         weight_decay: WEIGHT_DECAY,
         min_lr: MIN_LR,
-        gn: GnLiterals {
+        plain_arms: &[Arm::Adam, Arm::NeuralopAdamW],
+        gn: Some(GnLiterals {
             batch_size: GN_BATCH_SIZE,
             cg_max_iters: GN_CG_MAX_ITERS,
             lambda_init: GN_LAMBDA_INIT,
@@ -351,7 +344,7 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
             hutchinson: GN_HUTCHINSON,
             hutchinson_probes: GN_HUTCHINSON_PROBES,
             adjoint_check_every: GN_ADJOINT_CHECK_EVERY,
-        },
+        }),
         hybrid_adam_epochs: Some(HYBRID_ADAM_EPOCHS),
         lbfgs: Some((
             LbfgsArm::new(
@@ -371,17 +364,8 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
                 .with_precondition_frequency(SOAP_FREQUENCY),
         ),
     };
-    let allowed = [
-        "adam",
-        "gauss-newton",
-        "hybrid",
-        "lbfgs",
-        "soap",
-        "neuralop-adamw",
-    ];
-    let train_cfg = common::training_config(&allowed, seed, &lit);
+    let train_cfg = common::training_config(seed, &lit);
     let (train_cfg, model_cfg) = common::incremental(train_cfg, model_cfg);
-    let gn = train_cfg.gauss_newton().is_some();
 
     // Stage 2 at s = n − 1 keeps its run name; other stages carry n, other s carry n and s,
     // then a subset its N and seed, and a seed other than the default is appended
@@ -394,40 +378,18 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         Some(sub) => format!("_N{n_train}_sub{sub}"),
         None => String::new(),
     };
-    let seed_tag = if seed == default_seed {
-        String::new()
-    } else {
-        format!("_seed{seed}")
-    };
-    let gn_tag = match (gn, train_cfg.adam_epochs) {
-        (_, Some(_)) => "_hybrid",
-        (true, None) => "_gn",
-        (false, None) if train_cfg.lbfgs().is_some() => "_lbfgs",
-        (false, None) if train_cfg.soap().is_some() => "_soap",
-        (false, None) if matches!(train_cfg.optimizer, Some(OptimizerConfig::NeuralopAdamW(_))) => {
-            "_nadamw"
-        }
-        (false, None) => "",
-    };
-    let option_tags = common::option_tags(&train_cfg);
-    let name = format!(
-        "poisson_fno{grid}_p{padding}{subset_tag}{seed_tag}{preset_tag}{gn_tag}{option_tags}"
-    );
     // Writes configs, metrics, checkpoints, normalizers and weights to
-    // runs/<name>_<timestamp>/. Created before training: train_components appends each
-    // epoch's row of metrics.csv to it
-    let run = RunDir::create(&Path::new(env!("CARGO_MANIFEST_DIR")).join("runs"), &name)
-        .unwrap_or_else(|e| panic!("could not create the run directory: {e}"));
-    run.save_configs(&model_cfg, &train_cfg, &dataset_cfg)
-        .expect("could not save configs");
+    // runs/<name>_<timestamp>/; the seed, preset, optimiser and option tags follow the stem
+    let stem = format!("poisson_fno{grid}_p{padding}{subset_tag}");
+    let run = common::create_run(&stem, preset_tag, &model_cfg, &train_cfg, &dataset_cfg);
     (run, model_cfg, train_cfg, dataset_cfg)
 }
 
 fn main() {
     let devices = train_devices();
     let device = devices[0].clone();
-    let (run, model_cfg, train_cfg, dataset_cfg, resume, git_commit) =
-        common::session::<FNO<4>, PoissonConfig>(&device, || new_run(&device));
+    let session = common::session::<FNO<4>, PoissonConfig>(&device, || new_run(&device));
+    let train_cfg = &session.train_cfg;
     let one_device = train_cfg.gauss_newton().is_some()
         || train_cfg.lbfgs().is_some()
         || train_cfg.soap().is_some()
@@ -437,7 +399,7 @@ fn main() {
         "Gauss-Newton, L-BFGS, SOAP and incremental training train on one device: unset \
          TRAIN_DEVICES"
     );
-    let set = stage(dataset_cfg.n).unwrap_or_else(|e| panic!("{e}"));
+    let set = stage(session.data_cfg.n).unwrap_or_else(|e| panic!("{e}"));
 
     let train_path = datasets().join(set.npz("train"));
     let test_path = datasets().join(set.npz("test"));
@@ -450,39 +412,28 @@ fn main() {
     }
     let (train_sidecar, test_sidecar) = (sidecar(&set, "train"), sidecar(&set, "test"));
 
-    let load_start = Instant::now();
-    let (train_data, test_data, normalizers) =
-        load_poisson_uniform::<f32>(&train_path, &test_path, &dataset_cfg)
-            .unwrap_or_else(|e| panic!("could not load Poisson data: {e}"));
-    let load_time_s = load_start.elapsed().as_secs_f64();
-    // what device_loader uploads: inputs and targets as stored
-    let bytes = |d: &OperatorDataset<f32>| {
-        (d.inputs().len() + d.targets().len()) * std::mem::size_of::<f32>()
+    let data = Data::load(|| {
+        let (train, test, normalizers) =
+            load_poisson_uniform::<f32>(&train_path, &test_path, &session.data_cfg)
+                .unwrap_or_else(|e| panic!("could not load Poisson data: {e}"));
+        (train, test, Some(normalizers))
+    });
+    let data = Data {
+        dataset_wall_time_s: Some((train_sidecar.wall_time_s, test_sidecar.wall_time_s)),
+        ..data
     };
-    // one copy of the training split per device
-    let (train_bytes, test_bytes) = (bytes(&train_data) * devices.len(), bytes(&test_data));
-    let n_train = train_data.inputs().shape()[0];
     println!(
         "poisson: {} train / {} test, n={} -> s={}",
-        n_train,
-        test_data.inputs().shape()[0],
-        dataset_cfg.n,
-        train_data.inputs().shape()[1]
+        data.train.inputs().shape()[0],
+        data.test.inputs().shape()[0],
+        session.data_cfg.n,
+        data.train.inputs().shape()[1]
     );
 
-    // y_normalizer is fitted on y_train during loading. The trainer uses it
-    // to decode both prediction and target during training, but only the
-    // prediction during evaluation - y_test was never encoded
-    // The recorded training_time_s: it includes building the model, optimiser and loaders,
-    // so it is slightly above the "total training time" the trainer prints from its own
-    // clock; after a resume it adds the earlier sessions' time up to the checkpoint
-    let (prior_time_s, resumes) = resume
-        .as_ref()
-        .map_or((0.0, 0), |ck| (ck.state.training_time_s, ck.state.resumes));
     // opt-in live MLflow logging (Phase 8 T1, Q7): only built with `--features mlflow`,
     // only on with MLFLOW_EXPERIMENT_NAME set; started before the training clock
     #[cfg(feature = "mlflow")]
-    let mut live = sciml_rs::neural_operators::tracking::MlflowObserver::from_env(&run);
+    let mut live = sciml_rs::neural_operators::tracking::MlflowObserver::from_env(&session.run);
     #[cfg(feature = "mlflow")]
     let mut live_epoch = |m: &sciml_rs::neural_operators::runs::EpochMetrics, _: &_| {
         if let Some(o) = live.as_mut() {
@@ -495,54 +446,12 @@ fn main() {
     > = Some(&mut live_epoch);
     #[cfg(not(feature = "mlflow"))]
     let also = None;
-    let train_start = Instant::now();
-    let replicas = replicas::<4, 3, _>(&train_data, &devices[1..], &train_cfg);
-    let mut components =
-        build_components::<FNO<4>, 4, 3, _>(&model_cfg, &train_cfg, train_data, test_data, &device);
-    components.replicas = replicas;
-    let (model, _) = train_components(
-        components,
-        Some(&normalizers.y),
-        &train_cfg,
-        &device,
-        &run,
-        Some(CHECKPOINT_EVERY),
-        resume,
-        also,
-    );
-    let training_time_s = prior_time_s + train_start.elapsed().as_secs_f64();
-    let device_name = match devices.len() {
-        1 => format!("{device:?}"),
-        _ => format!("{devices:?}"),
-    };
-    let measured = Measured {
-        load_time_s,
-        training_time_s,
-        host_to_device_bytes_train: train_bytes,
-        host_to_device_bytes_test: test_bytes,
-        device: device_name,
-        num_params: model.num_params(),
-        resumes,
-        git_commit,
-    };
-    let costs = RunCosts {
-        dataset_train_wall_time_s: Some(train_sidecar.wall_time_s),
-        dataset_test_wall_time_s: Some(test_sidecar.wall_time_s),
-        ..common::run_costs(&run, &train_cfg, n_train, measured)
-    };
-
-    // every epoch's metrics, the earlier sessions' included
-    let metrics = run.metrics().expect("could not read metrics.csv");
-    run.save_plot(&metrics);
-    run.save_normalizers(&normalizers)
-        .expect("could not save normalizers");
-    run.save_weights(&model)
-        .unwrap_or_else(|e| panic!("could not save model weights: {e}"));
-    run.save_costs(&costs).expect("could not save costs.json");
+    // y_normalizer is fitted on y_train during loading. The trainer uses it
+    // to decode both prediction and target during training, but only the
+    // prediction during evaluation - y_test was never encoded
+    common::train_and_save::<FNO<4>, 4, 3, _>(session, data, &device, &devices[1..], also);
     #[cfg(feature = "mlflow")]
     if let Some(o) = live.as_mut() {
         o.finish();
     }
-
-    println!("run written to {}", run.path().display());
 }

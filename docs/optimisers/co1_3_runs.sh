@@ -36,6 +36,9 @@ set -u
 GPU=${GPU:-0}
 : "${CARGO_TARGET_DIR:?set CARGO_TARGET_DIR as in the plan setup}"
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel) || exit 1
+# every training variable, cleared before each run (CO1.7)
+. "$REPO/docs/optimisers/train_vars.sh"
+train_unset_args "$REPO"
 LOGDIR=${LOGDIR:-$HOME/sciml-rs/logs/co1-3}
 PROGRESS=$LOGDIR/progress.txt
 mkdir -p "$LOGDIR"
@@ -82,9 +85,7 @@ for spec in "$@"; do
   smi=$!
   start=$(date +%s)
   # PCI order, so CUDA's device $GPU is the one nvidia-smi -i $GPU samples
-  env -u OPTIMIZER -u EPOCHS -u TIME_BUDGET_S -u WEIGHT_DECAY -u SUBSAMPLE -u SEED \
-    -u GN_BATCH_SIZE -u GN_PRECONDITIONER -u GN_WEIGHT_DECAY -u GN_CG_MAX_ITERS \
-    -u MLFLOW_EXPERIMENT_NAME -u BURN_DEVICE RECIPE=petscml SEED="$seed" "${vars[@]}" \
+  env "${TRAIN_UNSET[@]}" RECIPE=petscml SEED="$seed" "${vars[@]}" \
     CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="$GPU" "$BIN" > "$log" 2>&1
   status=$?
   kill "$smi" 2>/dev/null

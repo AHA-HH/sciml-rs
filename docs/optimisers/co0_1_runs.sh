@@ -34,6 +34,9 @@ set -u
 GPU=${GPU:-0}
 : "${CARGO_TARGET_DIR:?set CARGO_TARGET_DIR as in the plan setup}"
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel) || exit 1
+# every training variable, cleared before each run (CO1.7)
+. "$REPO/docs/optimisers/train_vars.sh"
+train_unset_args "$REPO"
 LOGDIR=${LOGDIR:-$HOME/sciml-rs/logs/co0-1}
 PROGRESS=$LOGDIR/progress.txt
 mkdir -p "$LOGDIR"
@@ -86,10 +89,7 @@ for spec in "$@"; do
   nvidia-smi -i "$GPU" --query-gpu=memory.used --format=csv,noheader,nounits -l 1 > "$mem" &
   smi=$!
   start=$(date +%s)
-  env -u OPTIMIZER -u EPOCHS -u TIME_BUDGET_S -u WEIGHT_DECAY -u TRAIN_DEVICES \
-    -u LBFGS_HISTORY -u LBFGS_MAX_ITER -u LBFGS_MAX_EVAL -u LBFGS_WEIGHT_DECAY \
-    -u GN_BATCH_SIZE -u GN_PRECONDITIONER -u GN_WEIGHT_DECAY -u GN_CG_MAX_ITERS \
-    -u LEARNING_RATE -u SOAP_FREQUENCY -u MLFLOW_EXPERIMENT_NAME ${vars[@]+"${vars[@]}"} CUDA_VISIBLE_DEVICES="$GPU" \
+  env "${TRAIN_UNSET[@]}" ${vars[@]+"${vars[@]}"} CUDA_VISIBLE_DEVICES="$GPU" \
     "$BIN" 0 129 64 "$seed" > "$log" 2>&1
   status=$?
   kill "$smi" 2>/dev/null
