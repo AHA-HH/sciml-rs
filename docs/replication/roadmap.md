@@ -1,6 +1,6 @@
 # PETScML replication roadmap
 
-The tasks of `docs/design/petscml-replication.md` (draft 0.3), Section 10, in the order they
+The tasks of `docs/design/petscml-replication.md` (draft 0.4), Section 10, in the order they
 are taken. The proposal is the full record: where a task's *Done when* and the proposal
 differ, the proposal wins. Progress is logged in `docs/replication/progress.md`; each task's
 plan is `docs/replication/tasks/<ID>.md`, written when it starts; each milestone's gate
@@ -56,7 +56,7 @@ steps or one REF epoch; H6 through H5, f32 dropped; H7 not supported; Navier–S
 moved to CP4.2). CP2.7 (TR-H, Fig. 1's pink curve) added 2026-12-09 by the author and done
 2026-12-09 (`--solver tr-h`; from Haiku's start best 4.09e-5 against the legend's 5.3e-5,
 plateau 4 steps; from He's 2.60e-4, 4.9×, outside D3's factor 2; no exact-Hessian stall from
-either start; D3's verdict signed off). CP4.1 started 2026-12-09, its *Needs: P2's gate* waived by the author (Navier–Stokes now the main test of the stall; CP2.3 and P2's gate in parallel): done 2026-12-09 (`navier_stokes_fno.py`; Fig. 3 read: TR-GN and L-BFGS stall 5–6 epochs at the top where REF and LS-GN do not; the N1200 file is the N5000 file's split, no conversion; the probe: REF one epoch, 0.37 s a step; L-BFGS 5 steps, 30–38 s a step; TR-GN and LS-GN 5 steps at chunk 20, about 1,000–1,250 s a step, about 69 GiB; so D5's 24 h cap binds for all but REF). **P1 closed 2026-12-10** (`gates/P1.md`; D12; the proposal at draft 0.3; D6 deferred until CP4.2; CP4.5, the driver's harness, added after CP4.2). Next: P2's gate; CP4.2.
+either start; D3's verdict signed off). CP4.1 started 2026-12-09, its *Needs: P2's gate* waived by the author (Navier–Stokes now the main test of the stall; CP2.3 and P2's gate in parallel): done 2026-12-09 (`navier_stokes_fno.py`; Fig. 3 read: TR-GN and L-BFGS stall 5–6 epochs at the top where REF and LS-GN do not; the N1200 file is the N5000 file's split, no conversion; the probe: REF one epoch, 0.37 s a step; L-BFGS 5 steps, 30–38 s a step; TR-GN and LS-GN 5 steps at chunk 20, about 1,000–1,250 s a step, about 69 GiB; so D5's 24 h cap binds for all but REF). **P1 closed 2026-12-10** (`gates/P1.md`; D12; the proposal at draft 0.3; D6 deferred until CP4.2; CP4.5, the driver's harness, added after CP4.2). **P2 closed 2026-12-10** (`gates/P2.md`; D13; the proposal at draft 0.4: H5 the cause of TR-GN's and LS-GN's 1–3-step plateau, H1 and H6 contribute, H2–H4 ruled out, H7 ruled out on Burgers with Navier–Stokes pending; Fig. 1's long plateau not reproduced on Burgers, so CP4.2 carries it; P3 stays open, CP3.1 after CP4.2 and CP4.4; CP4.6 added before CP4.4). Next: CP4.2; CP4.6 (the Mac, any time before CP4.4).
 
 ## How to read this file
 
@@ -124,6 +124,10 @@ either start; D3's verdict signed off). CP4.1 started 2026-12-09, its *Needs: P2
   from PETSc's `-info` trial log (`petsc_info.log.0` in the run directory); at the Cauchy
   point `cg_stop` is `cauchy` and the other CG columns are empty. TR-GN rows written before
   CP2.2 may repeat a previous solve's CG values on such steps.
+  **`cg_stop`'s values (P2's gate, F2, 2026-12-10; no new column):** the name is shared, the
+  vocabulary is not. Ours holds `CgStop`'s names (`Converged`, `ZeroRhs`, …); the shared
+  layout's holds PETSc's `KSP.ConvergedReason` names, and `cauchy`. So `gn_steps`' reader,
+  which accepts only `CgStop` names, does not read a shared run's `steps.csv`.
 
 ## Decisions
 
@@ -145,6 +149,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D10 | P0's gate: corrections and questions (`gates/P0.md` §7) | C1–C3, Q1–Q5 as the report recommends | P0's gate | P0's close | signed off 2026-12-07 (the author), all as recommended: "C1 accept (Appendix A line, no new draft for R5's move to CP4.1). C2 accept (CP4.1's probe records CG iterations per step and projects the full-run cost). C3 accept: proposal draft 0.2 (D3's amendment in §6 and §12, CP1.3 and CP1.4 in §6, an Appendix A line; milestones unchanged). Q1: the D6 email has NOT been sent yet, no reply; record that. Q2: yes, the packaging bug goes to the authors with the D6 email (the author's account). Q3: pass each flaky test to its lane as a follow-up in that objective's progress log. Q4: add CP1.5 in full as you proposed. Q5: yes, inside CP1.5." |
 | D11 | The zero-output start (H7 by construction) | add CP2.5 to P2 | – | CP2.5 | signed off 2026-12-08 (the author): "add the zero-output start experiment to the roadmap"; the orchestrator's proposal of 2026-12-07/08: the stall level 1 is the zero prediction's error, so start the solvers with the output near zero and see whether they stall where REF does not |
 | D12 | P1's gate: corrections and questions (`gates/P1.md` §7) | C1, Q1–Q4 as the report recommends | P1's gate | P1's close | signed off 2026-12-10 (the author, through the orchestrator): "P1's gate signed off; 'go with your recommendations': C1 yes, proposal draft 0.3 as listed. Q1: record it as a measured difference; P2's gate lists it among P3's candidate questions (CG stopping, PETSc 3.21 vs 3.25.6). No run. Q2: do NOT send the D6 email. The author decided on 2026-12-09: Burgers is replicated, and Navier-Stokes decides whether to investigate further; record D6 as deferred by the author until the Navier-Stokes results (CP4.2). Q3: no new task. Q4: yes to CP2.8 'The driver's harness' as you scope it (P0's findings 3 and 4 won't-do), but scheduled AFTER CP4.2, not before: CP4.1's driver (#247) is changing now and CP4.2 is the main aim." Recorded as: the proposal at draft 0.3 (C1); the oracle-call excess a measured difference for P2's gate to list (Q1); D6 deferred until CP4.2 (Q2); no multi-seed hybrid (Q3); the driver's harness added as CP4.5, numbered in P4 because it runs after CP4.2 and P2's gate, which CP4.1 needs, cannot wait on it (Q4) |
+| D13 | P2's gate: corrections and questions (`gates/P2.md` §7) | C1, Q1–Q6 as the report recommends | P2's gate | P2's close | signed off 2026-12-10 (the author, through the orchestrator): "P2's gate signed off; all as recommended. C1 yes, proposal draft 0.4. Q1 record P3-a, no task now, revisit at CP4.2. Q2 P3 stays open; CP3.1 Needs CP4.2 and CP4.4. Q3 no task. Q4 accept (no CP2.5 seeds step). Q5 add CP4.6 'Our oracle rule and CgStop in one place' (Mac, Rust, no output change, before CP4.4: F1, F3, F2's doc sentence); F4, F5 and P1's F5 into CP4.5. Q6 'ruled out on Burgers', Navier-Stokes pending." Recorded as: the proposal at draft 0.4 (C1); the oracle-call difference P3-a, revisited at CP4.2 (Q1); CP3.1 after CP4.2 and CP4.4 (Q2); no task for our accuracy gap (Q3); CP2.5's seeds step not taken (Q4); CP4.6 added, CP4.5 widened (Q5); H7 ruled out on Burgers, Navier–Stokes pending (Q6) |
 
 ## P0: Setup
 
@@ -310,7 +315,7 @@ not, measured (D5); the hybrid of Fig. 2 rerun; wall clock and memory for every 
 
 ## P2: The plateau
 
-**Gate:** a verdict per hypothesis H1–H7 (proposal §5): cause, contributes, or ruled out,
+**Gate (closed 2026-12-10):** a verdict per hypothesis H1–H7 (proposal §5): cause, contributes, or ruled out,
 each from its ablation; our Gauss–Newton set beside theirs on the four axes; the questions
 only P3 can answer, listed (or none, and P3 closes empty).
 
@@ -451,7 +456,10 @@ only P3 can answer, listed (or none, and P3 closes empty).
   and a line-search globalisation for our Gauss–Newton step, beside the LM damping, as new
   configuration variants that leave today's path bit for bit identical; their runs) added
   here with *Done when* and *Needs*, or P3 closed with "no open questions". *Done when:*
-  this roadmap updated and the author's sign-off. *Needs:* P2's gate. *Machines:* the Mac.
+  this roadmap updated and the author's sign-off. *Needs:* P2's gate (closed 2026-12-10), CP4.2,
+  CP4.4 (P2's gate, Q2, the author: on Burgers no candidate needs P3; the one real case is a
+  Navier–Stokes stall in their code that ours does not show, `gates/P2.md` §7, P3-e).
+  *Machines:* the Mac.
   *Sign-off:* P3's scope.
 
 ## P4: Navier–Stokes
@@ -525,8 +533,19 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   and `--start`, run names byte-identical (B1); `tools/petscml/petscml_run.py` (the
   run-layout writer, the monitor, the log parser, the launcher) imported by `burgers_fno.py`,
   `curvature.py` and CP4.1's Navier–Stokes driver, beyond what CP4.2 already shares (F2);
-  the solver table with its configure hooks (F4); `vm_env.sh` (F3); F6, F7. P0's findings 3
+  the solver table with its configure hooks (F4); `vm_env.sh` (F3); F6, F7; and from P2's
+  gate (Q5, the author, 2026-12-10) its review's F4 (`curvature.py`'s `--solver` list from
+  `SECOND_ORDER`), F5 (`Trial.cauchy` renamed `Trial.no_solve`) and P1's F5 (`parse_args`'
+  checks folded into B1's `--start`). P0's findings 3
   and 4 closed as won't-do (no MLflow export of these runs; our Adam epochs have equal
   steps). *Done when:* the writer fixture byte for byte, the default draw's hash and a dry
   run of every queue unchanged. *Needs:* CP4.2 (CP4.1's driver is changing now and CP4.2 is
   the main aim, the author). *Machines:* the Mac.
+- [ ] **CP4.6 Our oracle rule and `CgStop` in one place (P2's gate, Q5; added 2026-12-10,
+  the author).** P2's milestone review (`gates/P2.md` §4), no output change: the rule that
+  counts our oracle calls, now split between `runs/curve.rs` and `optim/gauss_newton/step.rs`
+  with no test pinning the backward costs, in one place (F1); `CgStop`'s `FromStr` (F3); the
+  sentence in `RunCurve`'s docs that names the two `cg_stop` vocabularies (F2). *Done when:*
+  CP0.3's table and `replication_plots` on every run directory unchanged byte for byte, and
+  the `fno_bit_identity` dumps. *Needs:* nothing; before CP4.4, which compares our oracle
+  counts with theirs. *Machines:* the Mac.

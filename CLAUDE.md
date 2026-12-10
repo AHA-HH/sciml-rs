@@ -33,7 +33,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   identical.
 - Objective replication (PETScML's FNO results, Burgers 1D then Navier–Stokes, for REF,
   TR-GN, LS-GN and L-BFGS in their own library, and why their second-order solvers
-  plateau): proposal docs/design/petscml-replication.md (draft 0.3, 2026-12-10; P0 closed 2026-12-07, P1 2026-12-10; D0–D8
+  plateau): proposal docs/design/petscml-replication.md (draft 0.4, 2026-12-10; P0 closed 2026-12-07, P1 and P2 2026-12-10; D0–D8
   signed off 2026-12-03); milestones P0–P4, tasks `CP<m>.<n>`, decisions in
   docs/replication/roadmap.md; log docs/replication/progress.md. Python in
   `tools/petscml/` (GPL-3.0, outside the crate and CI). Constraint 1: every existing output
