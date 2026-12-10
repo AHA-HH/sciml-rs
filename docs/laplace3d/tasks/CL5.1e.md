@@ -35,12 +35,15 @@ the runs (the CL4.2 guard; minutes).
 ## VM runs
 At the author's go, after CP4.2 (`tmux ls` shows no CP4.2 session), from a worktree of this
 branch (`/next-task` step 6). D4's model, n = 65, s = 32, padding p = 0 (as CL4.2's
-baseline, so the two problems compare like for like; Q1), 500 epochs of Adam at batch 20,
-seeds 42, 43, 44, one run per GPU (D8).
+baseline, so the two problems compare like for like; Q1, signed off 2026-12-10), 500 epochs
+of Adam at batch 20, seeds 42, 43, 44, one run per GPU (D8). As run (the author, 2026-12-10):
+only GPU 1 is free (GPU 0 runs CP4.2's LS-GN), so the three seeds run on GPU 1 one after
+another, after CP4.2's TR-GN run ends.
 
 Expected time, from CL4.2's s = 32 Poisson runs (same model, grid and data shapes:
-5,773–5,892 s, 11.3–11.5 s per epoch on one A100): about 1.6 h per seed; seeds 42 then 43 on
-GPU 0 and 44 on GPU 1, about 3.3 h wall, about 4.8 GPU-h. On the Mac the Laplace and Poisson
+5,773–5,892 s, 11.3–11.5 s per epoch on one A100): about 1.6 h per seed, so about 4.8 h
+wall and 4.8 GPU-h with the three seeds in sequence on GPU 1 (the plan's two queues would
+have taken about 3.3 h). On the Mac the Laplace and Poisson
 epochs cost the same within the noise (CL5.1d: 900–940 s and 1,030 s on a busy Mac), so the
 Laplace data add nothing. Plus `predict_poisson3d` (seconds per run) and the parity tests
 (minutes).
@@ -49,6 +52,9 @@ Laplace data add nothing. Plus `predict_poisson3d` (seconds per run) and the par
 cd ~/sciml-rs && git fetch origin
 git worktree add --detach ~/sciml-rs-wt/cl5-1e origin/laplace3d/cl5-1e
 cd ~/sciml-rs-wt/cl5-1e
+# As queued by the orchestrator (2026-12-10): tmux cl5-1e, script ~/sciml-rs/logs/q/cl5-1e.sh,
+# the seeds 42, 43, 44 in sequence on GPU 1; logs cl5-1e-{queue,parity,g1,predict}.log.
+# The two-queue form below is the plan as written.
 find ~/sciml-rs/datasets -mindepth 1 -maxdepth 1 ! -name README.md -exec ln -s {} datasets/ \;
 ls -l datasets/poisson/laplace3d_n65_K32_{train,test}.{npz,json}   # all four must exist
 source ~/sciml-gpu.sh
@@ -92,14 +98,20 @@ compared.
 
 ## Constraints and risks
 - Constraint 1: no code changes, so no 2D output can change.
-- D8: one run per GPU; the CP4.2 runs first (the author's order).
+- D8: one run per GPU; the CP4.2 runs first (the author's order); the three seeds share GPU 1
+  in sequence.
 - The n = 65 Laplace files: 4.39 GB + 879 MB, copied by the orchestrator (CL5.1c); a missing
   file fails the `ls` before step 1.
 - The boundary verdict's meaning for Laplace (above).
 
 ## Pending runs
-Steps 1–3 above, waiting for CP4.2 and the author's go.
+Queued 2026-12-10 by the orchestrator in tmux `cl5-1e` (`~/sciml-rs/logs/q/cl5-1e.sh`): the
+worktree, `gpu_parity` and the build at once; seeds 42, 43, 44 in sequence on GPU 1 once
+CP4.2's TR-GN run ends (about 15:00–20:00); then `predict_poisson3d` on each. Logs
+`~/sciml-rs/logs/cl5-1e-{queue,parity,g1,predict}.log`. The orchestrator copies the run
+directories to the Mac.
 
 ## Open questions
 1. Padding p = 0, as CL4.2's baseline (like for like, and its timings), rather than
    `train_poisson3d`'s default p = 4 (CL5.1d's short run)? Recommendation: p = 0.
+   **Signed off 2026-12-10: p = 0, as recommended.**
