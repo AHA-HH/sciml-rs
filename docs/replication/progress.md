@@ -892,3 +892,20 @@ template:
 - Checks: see the PR (pytest, ruff, the merge of `origin/main`).
 - Follow-ups: CP4.2's plan decides the caps against D5's 24 h (its roadmap line); the oracle
   call's 2.4× slowdown checked on CP4.2's overnight TR-GN.
+
+## 2026-12-10: CP4.2a The first Navier–Stokes runs (draft)
+- Done: plan `docs/replication/tasks/CP4.2.md` (a split into CP4.2a, the first runs; CP4.2b, the
+  shared harness; CP4.2c, the runs to the caps with D3 and H5, proposed for sign-off).
+  `results/CP4.2a.md` from the runs on the Mac: REF 50 epochs (best 0.0284, still falling),
+  L-BFGS 60 steps (0.1973; below 0.5 at step 16 against Fig. 3's 30; 8 steps at the top
+  against 6), TR-GN δ₀ 10 (14 steps, stopped; below 0.5 at step 5 against δ₀ 0.2's 6; 0.1264).
+  H4: a step as an epoch fits Fig. 3's time at the top, and ours fall below 0.5 2–3× sooner.
+  H1: δ₀ 10 removes one flat step; the model is poor at the start (ρ 0.62, −4.72, 0.16), so H5.
+  Cost: 550 s + about 300 s a CG iteration; CG 34 at step 14, 3.0 h a step.
+- Tests: none (docs).
+- Checks: link check; the numbers checked against the run files by an independent agent.
+  Pending: TR-GN δ₀ 0.2 (25 steps) and LS-GN (20 steps).
+- Decisions: questions for sign-off: the split; the caps for CP4.2c.
+- Review: plan review (docs task; the code-quality review skipped).
+- Existing outputs: not touched.
+- Follow-ups: CP4.2b, CP4.2c (once the split is signed off).

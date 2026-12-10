@@ -56,7 +56,7 @@ steps or one REF epoch; H6 through H5, f32 dropped; H7 not supported; Navier–S
 moved to CP4.2). CP2.7 (TR-H, Fig. 1's pink curve) added 2026-12-09 by the author and done
 2026-12-09 (`--solver tr-h`; from Haiku's start best 4.09e-5 against the legend's 5.3e-5,
 plateau 4 steps; from He's 2.60e-4, 4.9×, outside D3's factor 2; no exact-Hessian stall from
-either start; D3's verdict signed off). CP4.1 started 2026-12-09, its *Needs: P2's gate* waived by the author (Navier–Stokes now the main test of the stall; CP2.3 and P2's gate in parallel): done 2026-12-09 (`navier_stokes_fno.py`; Fig. 3 read: TR-GN and L-BFGS stall 5–6 epochs at the top where REF and LS-GN do not; the N1200 file is the N5000 file's split, no conversion; the probe: REF one epoch, 0.37 s a step; L-BFGS 5 steps, 30–38 s a step; TR-GN and LS-GN 5 steps at chunk 20, about 1,000–1,250 s a step, about 69 GiB; so D5's 24 h cap binds for all but REF). Next: P2's gate; CP4.2.
+either start; D3's verdict signed off). CP4.1 started 2026-12-09, its *Needs: P2's gate* waived by the author (Navier–Stokes now the main test of the stall; CP2.3 and P2's gate in parallel): done 2026-12-09 (`navier_stokes_fno.py`; Fig. 3 read: TR-GN and L-BFGS stall 5–6 epochs at the top where REF and LS-GN do not; the N1200 file is the N5000 file's split, no conversion; the probe: REF one epoch, 0.37 s a step; L-BFGS 5 steps, 30–38 s a step; TR-GN and LS-GN 5 steps at chunk 20, about 1,000–1,250 s a step, about 69 GiB; so D5's 24 h cap binds for all but REF). CP4.2 started 2026-12-10 (`tasks/CP4.2.md`; a split into CP4.2a–c proposed; CP4.2a's first runs in `results/CP4.2a.md`, TR-GN δ₀ 0.2 and LS-GN pending). Next: P2's gate; CP4.2a.
 
 ## How to read this file
 
