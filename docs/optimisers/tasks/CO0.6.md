@@ -95,3 +95,4 @@ None.
   as every other example. Alternatives: (b) drop the guard entirely (the review's other
   option); (c) refuse `EPOCHS` with Gauss–Newton in every example, which breaks
   `co1_3_runs.sh`.
+  Answer, signed off 2026-12-10: (a), as recommended: the EPOCHS guard stays in the hybrid arm only; plain Gauss-Newton in train_poisson takes EPOCHS as its cap like every other example.

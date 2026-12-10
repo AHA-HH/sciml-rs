@@ -65,7 +65,7 @@ gates. O0–O3 closed: next for O4, CO2.4, then CO4.1 when the VM is free. CO2.4
 2026-12-09: the strong-Wolfe test deterministic (shared weights at scale 1, no seed); its
 acceptance amended by the author (two pre-existing library flakes left to the library
 objective). Next for O4, CO4.1 when the VM is free; in `training/`, CO2.5 (with the `optim/`
-copies of the helper, item 7). CO0.6 done 2026-12-10 (draft PR, Q1 open): `gn_profile`'s
+copies of the helper, item 7). CO0.6 done 2026-12-10 (Q1 signed off 2026-12-10: (a)): `gn_profile`'s
 warm-start rule the library's, `RunDir::start_secs`, `EPOCHS` read in `training_config`
 and the commit in `session`; configs byte for byte as `main`'s. Next in the examples, CO1.7
 once CO0.6 is merged.
@@ -179,7 +179,7 @@ set; D1 put to the author; where a Gauss–Newton step's time goes.
   byte for byte with no variable set). *Needs:* no open PR of laplace3d or replication on
   `examples/train/poisson3d.rs` or `examples/train/navier_stokes.rs`. *Machines:* the Mac.
   Done 2026-12-10: the four items; `train_poisson`'s guard in `training_config`'s `hybrid`
-  arm only (Q1 of the PR), so its Gauss–Newton takes `EPOCHS` as its cap, as every other
+  arm only (Q1 of the PR, signed off 2026-12-10: (a), as recommended: the EPOCHS guard stays in the hybrid arm only; plain Gauss-Newton in train_poisson takes EPOCHS as its cap like every other example), so its Gauss–Newton takes `EPOCHS` as its cap, as every other
   example.
 
 ## O1: The Burgers replication and the Darcy extension

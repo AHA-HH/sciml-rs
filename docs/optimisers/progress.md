@@ -691,7 +691,7 @@ template:
 - Checks: fmt, clippy (lib, examples, all targets, `mlflow` and `datagen` all targets),
   `cargo doc`, `cargo test`, `cargo test --features mlflow --lib`, `cargo test --features
   datagen`: all pass (this Mac, flex). Metal not run (no tensor code changed).
-- Decisions: Q1 (the guard's home) open for the author: option (a) implemented.
+- Decisions: Q1 (the guard's home) signed off 2026-12-10: (a), as recommended: the EPOCHS guard stays in the hybrid arm only; plain Gauss-Newton in train_poisson takes EPOCHS as its cap like every other example.
 - Review: plan review PASS with advisories (all applied); code quality APPROVE with
   findings, no blockers (F-2, F-3, F-4 applied; F-1, `Session` a struct, is CO1.7 item 6).
 - Adam and Gauss–Newton: unchanged bit for bit: `fno_bit_identity` (release) dumps
