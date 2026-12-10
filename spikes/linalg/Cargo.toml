@@ -17,5 +17,4 @@ cuda = ["sciml-rs/cuda"]
 [dependencies]
 sciml-rs = { path = "../..", default-features = false }
 burn.workspace = true
-ndarray = "0.17"
 num-traits = "0.2"

@@ -272,11 +272,9 @@ mod host {
     use burn::{prelude::*, tensor::TensorData};
     use ndarray::{Array1, Array2, ArrayViewMut2, Axis, s};
 
-    /// Jacobi sweeps [`symmetric_eigen`] makes at most. At the limit it stops without a
-    /// panic (unlike GaLore's `JACOBI_SWEEPS`, which must match tensorly): its V is still
-    /// orthogonal, so SOAP's basis stays valid, and the next refresh's power step and QR
-    /// improve it. Jacobi converges quadratically, so SOAP's factors (at most 128 here) need
-    /// far fewer.
+    /// Jacobi sweeps [`symmetric_eigen`] makes at most. At the limit it returns without a
+    /// panic, unlike GaLore's `JACOBI_SWEEPS`, which panics at its limit: SOAP's basis stays
+    /// orthogonal, and the next refresh improves it.
     const EIGEN_SWEEPS: usize = 100;
 
     /// A matrix to the host, in f64.

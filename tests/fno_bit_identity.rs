@@ -355,10 +355,10 @@ fn lbfgs_epoch() -> Vec<u8> {
     one_epoch("lbfgs_epoch", &model_cfg, &train_cfg, 8, (4, 2))
 }
 
-/// One SOAP epoch (optimisers CO3.3, D6's defaults; the O3 gate's review, CO3.4) on the
-/// Gauss–Newton case's tiny model: three batches of 2, refresh frequency 2, so the first
-/// call builds the bases (Jacobi), the next two take Adam steps in them, and the second of
-/// those refreshes them (power step and QR).
+/// One SOAP epoch (optimisers CO3.3, the reference's defaults; the O3 gate's review,
+/// CO3.4) on the Gauss–Newton case's tiny model: three batches of 2, refresh frequency 2,
+/// so the first call builds the bases (Jacobi), the next two take Adam steps in them, and
+/// the second of those refreshes them (power step and QR).
 fn soap_epoch() -> Vec<u8> {
     let model_cfg = FNOConfig::new(vec![2, 2], 1, 1)
         .with_hidden_channels(4)

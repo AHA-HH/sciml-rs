@@ -68,7 +68,9 @@ objective). Next for O4, CO4.1 when the VM is free; in `training/`, CO2.5 (with 
 copies of the helper, item 7). CO0.6 done 2026-12-10 (Q1 signed off 2026-12-10: (a)): `gn_profile`'s
 warm-start rule the library's, `RunDir::start_secs`, `EPOCHS` read in `training_config`
 and the commit in `session`; configs byte for byte as `main`'s. Next in the examples, CO1.7
-once CO0.6 is merged.
+once CO0.6 is merged. CO3.4 done 2026-12-10: a `soap_epoch` bit-identity case,
+`log_first_refresh` removed, stale text, the spike's fingerprint deleted, SOAP's Jacobi
+limit named; every dump equal to `main`'s.
 
 ## How to read this file
 
@@ -413,7 +415,7 @@ f32's floor). No reference fixtures (proposal
   amended); then all four cells rerun at the fixed commit. Done 2026-12-02 (the rerun at
   `23c787f`): every cell completed its cosine inside B; lr 1e-3, f = 10 best (error 4
   5.364e-3 against Adam's 9.637e-3, seed 42); D6 proposed.
-- [ ] **CO3.4 The SOAP tidy.** From the O3 gate's code-quality review (Q3, the author,
+- [x] **CO3.4 The SOAP tidy.** From the O3 gate's code-quality review (Q3, the author,
   2026-12-09; report `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O3-gate.md`,
   git-ignored). In order: (1) F1: a `soap_epoch` case in `tests/fno_bit_identity.rs`
   (refresh frequency 2), first, so the rest is checked against it; (2) F2:
@@ -425,7 +427,9 @@ f32's floor). No reference fixtures (proposal
   `linalg_check.rs` and `REPORT.md` kept); (5) F6: the SOAP Jacobi's sweep limit named, its
   behaviour at the limit stated. SOAP's device refusal is settled with CO1.7's one optimiser
   parse (Q3 (d)). Outside O3's gate; nothing waits for it. *Done when:* the five items;
-  constraint 1 shown with the new case and the four existing dumps. *Needs:* –.
+  constraint 1 shown with the new case and the four existing dumps. *Needs:* –. Done
+  2026-12-10: plan `docs/optimisers/tasks/CO3.4.md`; all eight dumps of
+  `fno_bit_identity` (`soap_epoch` included) `cmp`-equal to `main`'s.
   *Machines:* the Mac.
 
 ## O4: The 2D comparison
