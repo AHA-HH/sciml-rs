@@ -60,7 +60,8 @@ impl<M: GridOperator<R>, const R: usize, const RM1: usize> LeastSquares<M>
     /// The weighted residual, `[B · n_points]`, sample-major.
     ///
     /// # Panics
-    /// If the model has more than one output channel ([`forward_flat`]).
+    /// If the model has more than one output channel
+    /// ([`flatten_pair`](crate::neural_operators::training::step::flatten_pair)).
     fn residual(&self, model: &M, batch: &Batch<R, RM1>) -> Tensor<1> {
         let (out, target) = forward_flat(
             model,

@@ -212,8 +212,8 @@ pub struct TrainingComponents<M, const R: usize, const RM1: usize> {
 /// # Panics
 ///
 /// If either dataset is empty, as `M::init`, or for a config [`TrainingConfig::validate`]
-/// rejects. For incremental training: a mode schedule on a model without spectral layers (only the FNO has
-/// them), the gradient criterion on a separable layer 0, or as [`IncrementalState::start`].
+/// rejects. For incremental training: a mode schedule on a model without spectral layers
+/// (only the FNO has them), the gradient criterion on a separable layer 0, or as [`IncrementalState::start`].
 pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>(
     model_cfg: &M::Config,
     train_cfg: &TrainingConfig,

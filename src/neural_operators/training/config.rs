@@ -230,30 +230,22 @@ impl TrainingConfig {
     /// # Errors
     /// The first rule broken, as a message.
     pub fn validate(&self) -> Result<(), String> {
+        let ensure = |ok: bool, message: &str| ok.then_some(()).ok_or(message.to_string());
         let plain_path = self.gauss_newton().is_none() && self.lbfgs().is_none();
-        let rules = [
-            (
-                self.adam_epochs
-                    .is_none_or(|a| self.gauss_newton().is_some() && 0 < a && a < self.epochs),
-                "adam_epochs needs Gauss-Newton and 0 < adam_epochs < epochs".to_string(),
-            ),
-            (
-                self.incremental.is_none() || plain_path,
-                "incremental training runs on the plain optimiser path, not Gauss-Newton or L-BFGS"
-                    .to_string(),
-            ),
-            (
-                self.mixed_precision.is_none() || plain_path,
-                MIXED_PATH.to_string(),
-            ),
-            (
-                !matches!(self.lr_schedule, Some(LrSchedule::Step { every_epochs: 0 })),
-                "every_epochs must be at least 1".to_string(),
-            ),
-        ];
-        if let Some((_, message)) = rules.into_iter().find(|(ok, _)| !ok) {
-            return Err(message);
-        }
+        ensure(
+            self.adam_epochs
+                .is_none_or(|a| self.gauss_newton().is_some() && 0 < a && a < self.epochs),
+            "adam_epochs needs Gauss-Newton and 0 < adam_epochs < epochs",
+        )?;
+        ensure(
+            self.incremental.is_none() || plain_path,
+            "incremental training runs on the plain optimiser path, not Gauss-Newton or L-BFGS",
+        )?;
+        ensure(self.mixed_precision.is_none() || plain_path, MIXED_PATH)?;
+        ensure(
+            !matches!(self.lr_schedule, Some(LrSchedule::Step { every_epochs: 0 })),
+            "every_epochs must be at least 1",
+        )?;
         match self.mixed_precision.as_ref().and_then(|m| m.loss_scale) {
             Some(s) if !(s.is_finite() && s > 0.0) => Err(format!(
                 "loss_scale must be a positive finite number, got {s}"

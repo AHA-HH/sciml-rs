@@ -229,6 +229,29 @@ fn state_bytes_keep_nans() {
     }
 }
 
+/// CM1.9b1 (plan review, finding 1): the loss gap's f64s round-trip bit for bit; serde_json
+/// without `float_roundtrip` moves these by an ulp.
+#[test]
+fn state_bytes_keep_f64s_exact() {
+    let (eps, previous) = (0.1 + 0.2, 5.511_637_860_425_724_4e-5);
+    let mut gap = IncrementalModes::new(IncrementalAlgorithm::LossGap { eps }, &[4], &[8]);
+    gap.update_host(previous, &[]);
+    let state = IncrementalState {
+        modes: Some(gap),
+        ..Default::default()
+    };
+    let back = IncrementalState::from_bytes(&state.to_bytes()).unwrap();
+    let Criterion::LossGap {
+        eps: e,
+        previous: p,
+    } = back.modes.unwrap().criterion
+    else {
+        panic!("not the loss gap");
+    };
+    assert_eq!(e.to_bits(), eps.to_bits());
+    assert_eq!(p.map(f64::to_bits), Some(previous.to_bits()));
+}
+
 /// `kept_points` are the flat indices of the points `regularize` keeps.
 #[test]
 fn kept_points_are_the_regularized_points() {

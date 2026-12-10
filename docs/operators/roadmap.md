@@ -576,7 +576,11 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   `common::training_config` calling `TrainingConfig::validate` in place of its own asserts;
   `common.rs` writing 0 to `TrainingConfig::weight_decay` under SOAP and `NeuralopAdamW`
   (the author's answer Q5, 2026-12-10: no library rejection, so old runs still resume; the
-  time budget's arm rule stays in `common.rs`, Q6). *Needs:* CM1.9b1, CO1.7 (it edits `examples/train/`).
+  time budget's arm rule stays in `common.rs`, Q6); `TrainingComponents` carrying its
+  `TrainingConfig`, so `training_loop` drops its `train_cfg` argument and checks the config
+  once (CM1.9b1's code-quality review, F1: today `validate` and the one-device rule run in
+  `build_components` and again in the loop, on a config the caller passes twice).
+  *Needs:* CM1.9b1, CO1.7 (it edits `examples/train/`).
 - [x] **CM1.9c Two flaky tests made deterministic.** The author's addition, 2026-12-09,
   priority: `main`'s CI failed on `trainer::tests::mixed_precision::mixed_losses_track_f32`
   (CM1.7h; run 48341992158, the gap 7.98e-3 against its bound 6e-3) and on

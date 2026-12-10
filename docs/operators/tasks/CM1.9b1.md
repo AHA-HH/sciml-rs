@@ -52,17 +52,24 @@ checkpointed through serde, with every output unchanged.
   and finite (the examples already require it, so no saved run breaks). Called first in
   `build_components`, which panics with the message. `TrainingConfig::one_device_only(&self)
   -> Option<&'static str>`: the six one-device asserts of `run_loop` and the one of
-  `data_parallel::replicas` become one rule each, same messages. The mixed-precision buffer
+  `data_parallel::replicas` become one rule each, same messages. `replicas` now refuses all
+  six options (it refused only incremental training), so those runs fail when the replicas
+  are built rather than in the loop, with the same message; and an `IncrementalConfig` with
+  neither schedule counts as incremental there (as `replicas` already did). The mixed-precision buffer
   probe stays in the loop (it needs the model). The decay and budget rules stay out
   (the author's answers Q5, Q6 below).
 - **F10.** `IncrementalModes`, its criterion and `IncrementalResolution` derive serde
   (`burn::serde`, no new dependency); the gradient accumulator is written as its shape and
   the f32 bit patterns, so it round-trips exactly, NaN included. `IncrementalState::to_bytes`
   / `from_bytes` keep their signatures and write a private Burn `Config` of the two
-  schedules as JSON; `SCIMLIN1` and the hand codec go (the author's answer Q4: no decoder
+  schedules as JSON, every float as its bit pattern (Burn's serde_json is built without
+  `float_roundtrip`, which moves some f64s by an ulp: the plan review's finding 1); `SCIMLIN1`
+  and the hand codec go (the author's answer Q4: no decoder
   for old incremental checkpoints; none of the Mac's 371 runs has an incremental config,
   and the VM's runs are not incremental). One `paired(run, saved, what)` for the three
-  resume mismatch panics (Gauss–Newton, L-BFGS, incremental), messages kept.
+  resume mismatch panics (Gauss–Newton, L-BFGS, incremental), reworded once for all three
+  ("the run has L-BFGS state but its checkpoint has none", "the checkpoint has L-BFGS state
+  the run does not"); no test or doc matched the old texts.
 - **Roadmap.** CM1.9b split into CM1.9b1–b4 (the author's answers Q1–Q4, 2026-12-10).
 - Conventions: none.
 
@@ -78,7 +85,9 @@ checkpointed through serde, with every output unchanged.
   for each optimiser arm; `loss_scale` 0, negative and NaN rejected.
 - `incremental::tests::state_bytes_round_trip` and `checkpoint::tests::incremental_state_round_trips`,
   unedited (the round trip, the decisions after it, broken bytes as errors); one new case:
-  a NaN in the accumulator and a NaN previous loss survive the round trip.
+  a NaN in the accumulator and a NaN previous loss survive the round trip
+  (`state_bytes_keep_nans`), and f64s that serde_json's default parse moves by an ulp
+  round-trip bit for bit (`state_bytes_keep_f64s_exact`, failing before the fix).
 - `trainer/tests/incremental.rs` resume equals uninterrupted; `trainer/tests/resume.rs`;
   `trainer/tests/gauss_newton.rs`.
 

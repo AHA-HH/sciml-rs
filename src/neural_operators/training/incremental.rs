@@ -77,10 +77,13 @@ impl IncrementalAlgorithm {
 #[serde(crate = "burn::serde")]
 enum Criterion {
     LossGap {
+        #[serde(with = "f64_bits")]
         eps: f64,
+        #[serde(with = "f64_bits::option")]
         previous: Option<f64>,
     },
     Grad {
+        #[serde(with = "f64_bits")]
         eps: f64,
         buffer: usize,
         max_iter: usize,
@@ -480,6 +483,38 @@ struct SavedSchedules {
     resolution: Option<IncrementalResolution>,
 }
 
+/// An f64 through serde as its bit pattern, so it round-trips exactly: Burn's serde_json is
+/// built without `float_roundtrip`, which moves some values by an ulp, and JSON has no NaN.
+mod f64_bits {
+    use burn::serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(x: &f64, s: S) -> Result<S::Ok, S::Error> {
+        x.to_bits().serialize(s)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+        u64::deserialize(d).map(f64::from_bits)
+    }
+
+    /// The same for an optional f64.
+    pub(super) mod option {
+        use burn::serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+        pub(in super::super) fn serialize<S: Serializer>(
+            x: &Option<f64>,
+            s: S,
+        ) -> Result<S::Ok, S::Error> {
+            x.map(f64::to_bits).serialize(s)
+        }
+
+        pub(in super::super) fn deserialize<'de, D: Deserializer<'de>>(
+            d: D,
+        ) -> Result<Option<f64>, D::Error> {
+            Option::<u64>::deserialize(d).map(|x| x.map(f64::from_bits))
+        }
+    }
+}
+
 /// The gradient accumulator through serde: each array as its shape and its values' f32 bit
 /// patterns, so it round-trips exactly, NaN and −0 included (JSON has no NaN).
 mod f32_arrays {
@@ -526,9 +561,9 @@ impl IncrementalState {
     ///
     /// # Panics
     /// Before any training (Gauss–Newton and L-BFGS are rejected earlier, by
-    /// [`TrainingConfig::validate`]): for a mode schedule on a model without spectral layers, with the
-    /// gradient criterion on a separable layer 0, or whose maximum modes exceed layer 0's
-    /// stored ones; as [`IncrementalModes::new`] and [`IncrementalResolution::new`].
+    /// [`TrainingConfig::validate`]): for a mode schedule on a model without spectral
+    /// layers, with the gradient criterion on a separable layer 0, or whose maximum modes
+    /// exceed layer 0's stored ones; as [`IncrementalModes::new`] and [`IncrementalResolution::new`].
     pub fn start<M: Operator>(
         train_cfg: &TrainingConfig,
         mut model: M,
@@ -568,15 +603,17 @@ impl IncrementalState {
     /// If one of `self` and `saved` has schedules and the other not; as
     /// [`start`](Self::start)'s hooks.
     pub fn resume<M: Operator>(&mut self, saved: Option<IncrementalState>, model: M) -> M {
-        let Some(((), saved)) = paired((!self.is_empty()).then_some(()), saved, "incremental")
-        else {
-            return model;
-        };
-        self.modes = saved.modes;
-        self.resolution = saved.resolution;
-        match &self.modes {
-            Some(schedule) => with_modes(model, &schedule.modes()),
+        let running = (!self.is_empty()).then_some(());
+        match paired(running, saved, "incremental") {
             None => model,
+            Some(((), saved)) => {
+                self.modes = saved.modes;
+                self.resolution = saved.resolution;
+                match &self.modes {
+                    Some(schedule) => with_modes(model, &schedule.modes()),
+                    None => model,
+                }
+            }
         }
     }
 
@@ -634,10 +671,9 @@ impl IncrementalState {
         self.modes.is_none() && self.resolution.is_none()
     }
 
-    /// The schedules as bytes: the JSON of Burn's `Config` (CM1.9b1). The gradient
-    /// criterion's accumulator is kept bit for bit, so a run resumed inside a round decides
-    /// as an uninterrupted one. A NaN previous loss of the loss gap is written as none,
-    /// which decides the same (no mode on the next epoch either way).
+    /// The schedules as bytes: the JSON of Burn's `Config` (CM1.9b1), every float as its
+    /// bit pattern (the criteria's f64s, the gradient accumulator's f32s), so a resumed run
+    /// decides as an uninterrupted one, non-finite values included.
     pub fn to_bytes(&self) -> Vec<u8> {
         let saved = SavedSchedules {
             modes: self.modes.clone(),
