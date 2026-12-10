@@ -80,7 +80,17 @@ CM1.9b2 (`models/fno/`, `layers/`): no file shared.
 ## Pending runs
 None.
 
+## Item 6 (added by CO2.5's merge, 2026-12-10)
+CO2.5's PR gave this task item (6): `common` on `StepFilePasses::with_metrics_forwards`,
+then `runs::GnPasses` and `training::gn::training_passes` deleted. Done in `run.rs`: the
+two calls of `training_passes` replaced by `with_metrics_forwards`, which `training_passes`
+only forwarded to, so the counts are unchanged by construction. The two deletions are in
+`src/`: Q2.
+
 ## Open questions
+- Q2 (to the orchestrator, 2026-12-10): delete the aliases `runs::GnPasses` and
+  `training::gn::training_passes` (`src/`, a few lines each, no user left after item 6),
+  as item 6 asks, or leave them for a later task?
 - Q1 (to the orchestrator, 2026-12-10): item (4)'s body. "Derived from `Arm`" cannot see
   incremental training (nor mixed precision, the squared loss). (a) recommended: the
   library's own `one_device_only()`, checked before the data loads; (b) `Arm` plus

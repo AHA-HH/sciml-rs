@@ -11,7 +11,6 @@ use sciml_rs::neural_operators::{
     training::{
         config::TrainingConfig,
         data_parallel::replicas,
-        gn::training_passes,
         trainer::{EpochObserver, build_components, train_components},
     },
     utils::backend::{backend_features, git_commit},
@@ -329,7 +328,7 @@ fn passes(
                 .lbfgs_passes()
                 .expect("could not read lbfgs_steps.csv")
                 .expect("an L-BFGS run writes lbfgs_steps.csv");
-            let (forward, backward) = training_passes(&p);
+            let (forward, backward) = p.with_metrics_forwards();
             (p.steps, forward, backward)
         }
         Arm::GaussNewton | Arm::Hybrid => {
@@ -341,7 +340,7 @@ fn passes(
                 p.is_some() || adam > 0,
                 "a Gauss-Newton run writes gn_steps.csv"
             );
-            let (forward, backward) = p.as_ref().map_or((0, 0), training_passes);
+            let (forward, backward) = p.as_ref().map_or((0, 0), |p| p.with_metrics_forwards());
             let gn_steps = p.map_or(0, |p| p.steps);
             (gn_steps + adam, forward + adam, backward + adam)
         }
