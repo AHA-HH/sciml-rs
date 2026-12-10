@@ -30,7 +30,7 @@ the top" too short. Re-read here from the PDF's vector paths (p. 14, panel B, Py
 give the curves' vertices exactly:
 
 - **Axes.** x: the tick marks of 10⁰ and 10⁵ at 341.524 and 527.333 pt (one decade alone drifts
-  by an epoch near 500); y: 10⁻² and 10⁻¹ at
+  by 1 epoch near 500 and 8 near 5,000); y: 10⁻² and 10⁻¹ at
   333.967 and 271.856 pt. Checked by the legends: the curves' last points read 9.9e-3 (REF),
   5.5e-3 (L-BFGS), 4.5e-3 (TR-GN), and LS-GN's minimum 6.9e-3, each its legend.
 - **The epoch.** Every curve's vertices sit at x = 1, 2, 3, …, and all four share the first,
