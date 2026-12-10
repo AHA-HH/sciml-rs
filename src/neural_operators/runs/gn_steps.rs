@@ -9,7 +9,7 @@ use std::path::Path;
 use std::str::FromStr;
 
 use super::csv;
-use crate::neural_operators::optim::gauss_newton::{CgStop, GnStep, StepPasses};
+use crate::neural_operators::optim::gauss_newton::{GnStep, StepPasses};
 
 /// One row of `gn_steps.csv`: a step's diagnostics and where and how long it ran.
 #[derive(Clone, Debug, PartialEq)]
@@ -111,6 +111,8 @@ pub(super) struct GnStepRow {
 /// I/O errors, and [`io::ErrorKind::InvalidData`] naming the line for a header without one
 /// of the columns, a field that does not parse, an empty field other than `adjoint_error`,
 /// or a `cg_stop` that is not a [`CgStop`] as the writer prints it.
+///
+/// [`CgStop`]: crate::neural_operators::optim::gauss_newton::CgStop
 pub(super) fn read_rows(path: impl AsRef<Path>) -> io::Result<Vec<GnStepRow>> {
     let names = [
         "epoch",
@@ -147,19 +149,6 @@ pub(super) fn read_rows(path: impl AsRef<Path>) -> io::Result<Vec<GnStepRow>> {
                 a.parse::<f64>()
                     .map_err(|_| csv::unparsed(i, "adjoint_error"))?;
             }
-            // `CgStop`'s names as the writer prints them (`{:?}`)
-            let cg_stop = match stop.as_deref() {
-                Some("Converged") => CgStop::Converged,
-                Some("Progress") => CgStop::Progress,
-                Some("MaxIters") => CgStop::MaxIters,
-                Some("NegativeCurvature") => CgStop::NegativeCurvature,
-                Some("ZeroRhs") => CgStop::ZeroRhs,
-                other => {
-                    return Err(csv::invalid_data(format!(
-                        "step {step}: cg_stop {other:?} is not a CgStop"
-                    )));
-                }
-            };
             Ok(GnStepRow {
                 epoch: req(epoch, i, "epoch")?,
                 step,
@@ -167,7 +156,8 @@ pub(super) fn read_rows(path: impl AsRef<Path>) -> io::Result<Vec<GnStepRow>> {
                     forward_passes: req(forward, i, "forward_passes")?,
                     backward_passes: req(backward, i, "backward_passes")?,
                     cg_iterations: req(iterations, i, "cg_iterations")?,
-                    cg_stop,
+                    // `CgStop`'s names as the writer prints them (`{:?}`)
+                    cg_stop: req(stop, i, "cg_stop")?,
                     adjoint_checked: adjoint.is_some(),
                 },
                 phi_after: req(phi_after, i, "phi_after")?,
@@ -210,6 +200,7 @@ impl RunDir {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::neural_operators::optim::gauss_newton::CgStop;
 
     fn record(epoch: usize, step: u64, ritz: Option<(f64, f64)>) -> GnStepRecord {
         GnStepRecord {
