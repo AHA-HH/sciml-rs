@@ -52,7 +52,7 @@ impl<'a, const R: usize, const RM1: usize> GridResidual<'a, R, RM1> {
     }
 }
 
-impl<const R: usize, const RM1: usize, M: GridOperator<R>> LeastSquares<M>
+impl<M: GridOperator<R>, const R: usize, const RM1: usize> LeastSquares<M>
     for GridResidual<'_, R, RM1>
 {
     type Batch = Batch<R, RM1>;
@@ -95,7 +95,7 @@ pub fn training_passes(p: &GnPasses) -> (usize, usize) {
 ///
 /// # Panics
 /// If the loader yields no batches or a failed one; as [`GaussNewton::step`].
-pub fn train_epoch_gn<const R: usize, const RM1: usize, M: GridOperator<R>>(
+pub fn train_epoch_gn<M: GridOperator<R>, const R: usize, const RM1: usize>(
     mut model: M,
     loader: &Arc<dyn DataLoader<Batch<R, RM1>>>,
     gn: &mut GaussNewton,

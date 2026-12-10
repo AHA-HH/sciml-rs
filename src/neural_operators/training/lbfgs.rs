@@ -44,7 +44,7 @@ impl ModuleVisitor for HalfSquaredNorm {
 
 /// The closure's objective at `model` on `batch`: Φ = ½‖r‖² of `residual`, plus ½μ‖θ‖²
 /// when `mu` > 0 (at μ = 0 exactly Φ, with no extra operations). A scalar, `[1]`.
-fn objective<const R: usize, const RM1: usize, M: GridOperator<R>>(
+fn objective<M: GridOperator<R>, const R: usize, const RM1: usize>(
     model: &M,
     residual: &GridResidual<'_, R, RM1>,
     batch: &Batch<R, RM1>,
@@ -76,7 +76,7 @@ fn objective<const R: usize, const RM1: usize, M: GridOperator<R>>(
 /// # Panics
 /// If the loader yields no batch, a failed one, or more than one (the batch size must
 /// cover the training set); as `LBFGS::step`.
-pub fn train_epoch_lbfgs<const R: usize, const RM1: usize, M: GridOperator<R>>(
+pub fn train_epoch_lbfgs<M: GridOperator<R>, const R: usize, const RM1: usize>(
     model: M,
     loader: &Arc<dyn DataLoader<Batch<R, RM1>>>,
     lbfgs: &mut LBFGS,

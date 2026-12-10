@@ -44,7 +44,7 @@ mod train_paths;
 /// [`train`] after the build, for the FNO: builds the decoder for `y_norm` and runs the
 /// loop. Split out so tests can give two runs the same initial model.
 fn train_built<const R: usize, const RM1: usize>(
-    components: TrainingComponents<R, RM1, FNO<R>>,
+    components: TrainingComponents<FNO<R>, R, RM1>,
     y_norm: Option<&UnitGaussianNormalizer>,
     train_cfg: &TrainingConfig,
     device: &Device,
@@ -75,7 +75,7 @@ fn tiny_components(
     train_cfg: &TrainingConfig,
     n_train: usize,
     device: &Device,
-) -> TrainingComponents<3, 2, FNO<3>> {
+) -> TrainingComponents<FNO<3>, 3, 2> {
     build_components::<FNO<3>, 3, 2, _>(
         &tiny_model_cfg(),
         train_cfg,
@@ -175,7 +175,7 @@ impl PoissonFixture {
         &self,
         train_cfg: &TrainingConfig,
         device: &Device,
-    ) -> TrainingComponents<4, 3, FNO<4>> {
+    ) -> TrainingComponents<FNO<4>, 4, 3> {
         let (train, test, _) = self.load();
         build_components::<FNO<4>, 4, 3, _>(&self.model_cfg, train_cfg, train, test, device)
     }
@@ -191,7 +191,7 @@ impl PoissonFixture {
 /// epoch `stop`, after its `metrics.csv` row and before its checkpoint: the observer
 /// panics there.
 fn interrupt_at<const R: usize, const RM1: usize>(
-    components: TrainingComponents<R, RM1, FNO<R>>,
+    components: TrainingComponents<FNO<R>, R, RM1>,
     train_cfg: &TrainingConfig,
     decoder: Option<&FlatDecoder>,
     run: &RunDir,
@@ -296,7 +296,7 @@ fn parallel_components(
     train_cfg: &TrainingConfig,
     device: &Device,
     extra: &[Device],
-) -> TrainingComponents<3, 2, FNO<3>> {
+) -> TrainingComponents<FNO<3>, 3, 2> {
     let mut c = tiny_components(train_cfg, 7, device);
     c.replicas = data_parallel::replicas(&tiny_dataset(7), extra, train_cfg);
     c

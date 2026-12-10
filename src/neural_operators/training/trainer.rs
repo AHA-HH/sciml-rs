@@ -71,7 +71,7 @@ pub(crate) fn accumulate(sum: Option<Tensor<1>>, x: Tensor<1>) -> Option<Tensor<
 ///
 /// If the loader yields no batches or a failed one, or if the model has more than one
 /// output channel ([`flatten_pair`](crate::neural_operators::training::step::flatten_pair)).
-pub fn train_epoch<const R: usize, const RM1: usize, M: GridOperator<R>>(
+pub fn train_epoch<M: GridOperator<R>, const R: usize, const RM1: usize>(
     model: M,
     loader: &Arc<dyn DataLoader<Batch<R, RM1>>>,
     optim: &mut ModuleOptimizer,
@@ -98,7 +98,7 @@ struct BatchObjective<'a> {
 /// ([`mixed_precision::forward_loss`], [`mixed_precision::gradients`]); the means it
 /// reports are the same either way. Each batch goes through `prepare` first (an
 /// incremental run's resolution, [`IncrementalState::prepare`], library CM1.7f).
-fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
+fn train_epoch_with_loss<M: GridOperator<R>, const R: usize, const RM1: usize>(
     mut model: M,
     loader: &Arc<dyn DataLoader<Batch<R, RM1>>>,
     optim: &mut ModuleOptimizer,
@@ -168,7 +168,7 @@ fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
 }
 
 /// Everything [`training_loop`] needs, built by [`build_components`]; `M` is the model.
-pub struct TrainingComponents<const R: usize, const RM1: usize, M> {
+pub struct TrainingComponents<M, const R: usize, const RM1: usize> {
     /// The freshly initialised model, on the autodiff device.
     pub model: M,
     /// Adam with coupled weight decay, or AdamW, SOAP or 2.0.0's AdamW when
@@ -222,7 +222,7 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
     train_data: OperatorDataset<T>,
     test_data: OperatorDataset<T>,
     device: &Device,
-) -> TrainingComponents<R, RM1, M> {
+) -> TrainingComponents<M, R, RM1> {
     let (n_train, n_test) = (train_data.len(), test_data.len());
     assert!(
         n_train > 0 && n_test > 0,
@@ -380,8 +380,8 @@ fn epoch_line(m: &EpochMetrics) -> String {
 /// As [`train_epoch`] and [`evaluate`]; if `k` is 0; if a checkpoint cannot be written;
 /// for Gauss–Newton with replicas (data-parallel Gauss–Newton is out of scope), or a
 /// `resume` whose optimiser state does not match the components'.
-pub fn training_loop<const R: usize, const RM1: usize, M: GridOperator<R>>(
-    components: TrainingComponents<R, RM1, M>,
+pub fn training_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
+    components: TrainingComponents<M, R, RM1>,
     train_cfg: &TrainingConfig,
     decoder: Option<&FlatDecoder>,
     on_epoch: &mut EpochObserver<'_, M>,
@@ -428,8 +428,8 @@ impl<'a> StepSinks<'a> {
 /// [`training_loop`] with both step sinks: with `components.lbfgs` each epoch is
 /// [`train_epoch_lbfgs`] (one device, no hybrid), its checkpoints carrying the L-BFGS
 /// record, which `resume` must then hold.
-fn run_loop<const R: usize, const RM1: usize, M: GridOperator<R>>(
-    mut components: TrainingComponents<R, RM1, M>,
+fn run_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
+    mut components: TrainingComponents<M, R, RM1>,
     train_cfg: &TrainingConfig,
     decoder: Option<&FlatDecoder>,
     on_epoch: &mut EpochObserver<'_, M>,
@@ -689,8 +689,8 @@ pub fn train<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>
 // one more than clippy's 7: the optional observer (Phase 8 T1) joins the run's own
 // arguments; a struct for them would change every caller for one optional hook
 #[allow(clippy::too_many_arguments)]
-pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
-    components: TrainingComponents<R, RM1, M>,
+pub fn train_components<M: GridOperator<R>, const R: usize, const RM1: usize>(
+    components: TrainingComponents<M, R, RM1>,
     y_norm: Option<&UnitGaussianNormalizer>,
     train_cfg: &TrainingConfig,
     device: &Device,

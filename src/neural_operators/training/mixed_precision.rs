@@ -94,7 +94,7 @@ pub fn unscale<M: Module>(mut grads: GradientsParams, model: &M, scale: f64) -> 
 /// The training forward and loss of one batch ([`step::forward_loss`]): with `mixed`, the
 /// inputs cast to f16 through [`half_forward_model`], the loss in f32 on the output cast
 /// back; without, in f32 on `model`.
-pub(crate) fn forward_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
+pub(crate) fn forward_loss<M: GridOperator<R>, const R: usize, const RM1: usize>(
     model: &M,
     batch: Batch<R, RM1>,
     decoder: Option<&FlatDecoder>,
