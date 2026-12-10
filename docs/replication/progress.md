@@ -916,6 +916,27 @@ template:
 - Follow-ups: P2's gate lists the oracle-call excess among P3's candidate questions; CP4.5
   after CP4.2; D6 at CP4.2.
 
+## 2026-12-10: P2 gate
+- Done: gate report `docs/replication/gates/P2.md`: the gate met. A verdict per hypothesis:
+  H5 the cause of TR-GN's and LS-GN's 1–3-step plateau (CP2.3), H1 and H6 contribute (H1 at
+  most one step; H6 through the start, not the seed), H2, H3 and H4 ruled out, H7 ruled out on
+  Burgers with Navier–Stokes pending (CP2.1, CP2.5). Fig. 1's long plateau not reproduced on
+  Burgers and not explained; CP4.2 carries it. Our G0 beside theirs on the four axes (CP2.4b):
+  both ramps a few steps, G0's best 3.3–4.4× TR-GN's in 5× the time. P3's candidate questions
+  listed (P3-a, the oracle-call difference of P1's gate, among them). Closed 2026-12-10 on the
+  author's sign-off (D13). The proposal at draft 0.4 (C1); CP3.1 after CP4.2 and CP4.4 (Q2);
+  CP4.6 added before CP4.4 and CP4.5 widened (Q5).
+- Tests: none (no code).
+- Checks: `main`'s CI for each P2 PR (as `gates/P2.md` §2.4 records); the report's numbers
+  checked against their sources by an independent agent (13 mismatches, all fixed); `ruff
+  check` in `tools/petscml/` clean.
+- Decisions: D13 signed off 2026-12-10, all as recommended (C1, Q1–Q6).
+- Review: thermo-nuclear review of the milestone APPROVE with findings, no new blocker; F1–F3
+  into CP4.6, F4, F5 and P1's F5 into CP4.5; P1's B1 still open with CP4.5. Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-10-replication-P2-gate.md` (git-ignored).
+- Existing outputs: not touched (docs only).
+- Follow-ups: CP4.2 (the long plateau, P3-a's oracle axis); CP4.6 before CP4.4; D6 at CP4.2.
+
 ## 2026-12-10: CP4.2a The first Navier–Stokes runs
 - Done: plan `docs/replication/tasks/CP4.2.md`; CP4.2 split by the author into CP4.2a (these
   runs, docs only) and CP4.2b (the runs to D5's 24 h cap, D3's verdicts, P2's ablations and H5

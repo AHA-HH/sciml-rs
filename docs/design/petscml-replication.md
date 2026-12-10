@@ -1,6 +1,6 @@
 # Replicating PETScML's FNO results and explaining their plateau: design proposal
 
-Draft 0.3, 2026-12-10 (P1's gate; Appendix A). Draft 0.1, 2026-12-03, was signed off by the
+Draft 0.4, 2026-12-10 (P2's gate; Appendix A). Draft 0.1, 2026-12-03, was signed off by the
 author 2026-12-03: D0–D8 as recommended (Section 12), so this proposal is the plan of record. No convention changes. It turns the author's supervisor meeting of 2026-12 and the author's
 reading of Zampini, Zerbinati, Turkiyyah and Keyes (2024), "PETScML: Second-order solvers for
 training regression problems in Scientific Machine Learning" (arXiv 2403.12188v1, PASC '24;
@@ -190,14 +190,28 @@ one factor at a time from the published setting, seed as P1 (D4).
 | H2 | **Loose early solves (LS-GN).** ν₀ = 0.9 stops CG after few iterations; the direction is close to steepest descent until ν tightens | CG iterations small, ν near 0.9, Armijo backtracks | ν₀ ∈ {0.9, 0.1, 0.01} |
 | H3 | **L-BFGS's cold start.** The first steps are scaled gradient steps until the history fills | step length α, history length, curvature pairs accepted | initial scaling; history 30 against 5 |
 | H4 | **Epoch accounting.** A full-batch step is one epoch, REF's epoch is 50 updates; a plateau of N epochs is N steps | the plateau in steps and seconds against epochs | none: a re-plot of P1, with our CO1.3 runs on the same axes |
-| H5 | **The landscape near the initialisation.** The Gauss–Newton model is poor there whatever the globalisation, so every second-order solver waits | ρ small or erratic early; small Ritz values; the plateau survives H1–H3's ablations | none; established by elimination, and by our LM showing the same phase |
+| H5 | **The landscape near the initialisation.** The Gauss–Newton model is poor there whatever the globalisation, so every second-order solver waits | ρ small or erratic early; the gradient's place in G's spectrum (gᵀGg / gᵀg against λ_max) small and H/G along it far from 1 (corrected at P2's gate: small Ritz values are everywhere and mark nothing, CP2.3); the plateau survives H1–H3's ablations | none; established by elimination, and by our LM showing the same phase |
 | H7 | **The zero-output saddle.** Near ŷ ≈ 0 (small projection weights) the residual's Jacobian with respect to the inner layers is small, so the Gauss–Newton matrix is nearly singular there and every solver that first drives the output to zero stalls; REF's noise and momentum pass through | ‖ŷ‖ / ‖y‖ near 0 through the plateau; the smallest Ritz values and the projection layer's weight norm small; Burgers' drop from 2.5 to 1 before the stall | start from a larger projection scale; start with the output near zero (CP2.5, D11), where the solvers should stall and REF should not if this is the cause. (Draft 0.2 named the hybrid of Fig. 2 here; CP1.2 runs it as P1's replication and CP2.3's input.) |
 | H6 | **Initialisation and precision.** Their single Haiku initialisation, f64 | the plateau's length across seeds; f32 against f64 | seeds 42–44; an f32 run of TR-GN |
 
 H1 and our own damping (Section 2.4) are the same mechanism in two forms; P2 reports them
-side by side. H4 needs no new runs. H7 is the leading hypothesis after reading the figures
+side by side. H4 needs no new runs. H7 was the leading hypothesis after reading the figures
 (Section 2.2): the stall is at the zero predictor's level in both cases, and our G0 starts
-there (test L² 0.996 at step 0, CO1.3) and stalls for three steps.
+there (test L² 0.996 at step 0, CO1.3) and stalls for three steps. (Superseded at P2's gate:
+H7 is ruled out on Burgers; see below.)
+
+Status after P2 (gate report `docs/replication/gates/P2.md`, signed off 2026-12-10, D13):
+on Burgers the plateau we see lasts 1–6 steps. H5 is the **cause** of TR-GN's and LS-GN's
+1–3 steps (CP2.3: near Haiku's start the gradient lies in G's flat directions, 3.6 % of
+λ_max, and G misjudges the curvature along it, H/G 2.18 then 0.25; He's start and one REF
+epoch start outside that state; L-BFGS, LS-H and TR-H not measured). H1 **contributes** at
+most one step (δ₀ ∈ {2, 10}: 3 → 2 steps; the cap never binds), and H6 contributes through
+the start (via H5), not the seed; H6's precision part is not tested (the f32 run dropped by
+the author). H2, H3 and H4 are **ruled out**. H7 is **ruled out on Burgers**, Navier–Stokes
+pending (CP4.2): a start with ‖ŷ‖ / ‖y‖ 0.03 (CP2.1) and `fc2` scaled down to 1e-4 (CP2.5)
+both plateau 1–4 steps, as the published start. Fig. 1's long plateau (about 5–60 epochs) is
+not reproduced from any start, seed or setting, and none of H1–H7 explains it on Burgers;
+Navier–Stokes (CP4.2, with CP2.3's curvature in solver mode) is its test.
 
 ## 6. Burgers (P1, P2)
 
@@ -227,7 +241,14 @@ there (test L² 0.996 at step 0, CO1.3) and stalls for three steps.
   runs, and longer runs of ours if equal-steps comparisons need them) on the same plots.
   The P2 gate writes the verdict per hypothesis and lists what only P3 can answer (for
   example: does TR-GN in f32 plateau the same; does LM's damping ramp end sooner than the
-  trust-region ramp at matched starting step length).
+  trust-region ramp at matched starting step length). CP2.5 (the zero-output start, D11) and
+  CP2.7 (TR-H) were added during P2; the f32 run and the larger-projection start were dropped
+  by the author (2026-12-09), the evidence having settled them.
+  **Outcome (P2's gate, `docs/replication/gates/P2.md`, 2026-12-10):** the verdicts of
+  Section 5's "Status after P2"; our G0 beside theirs on the four axes (CP2.4b): both ramps
+  last a few steps (G0 3–5, TR-GN 2–3), G0's best 3.3–4.4× TR-GN's, in 5× the time. Of the
+  examples above, the matched-start ramps are answered without P3 and TR-GN in f32 is
+  dropped; no Burgers question needs P3.
 
 ## 7. Navier–Stokes (P4)
 
@@ -287,6 +308,11 @@ see. Measured, not a risk to any verdict: TR-GN, LS-GN and LS-H use 1.6–2.1× 
 oracle calls (TR-H within 10 %); P2's gate lists it among P3's candidate questions (CG
 stopping, PETSc 3.21 against 3.25.6).
 
+Status after P2 (gate report `docs/replication/gates/P2.md`, signed off 2026-12-10): R4
+stands on Burgers and is explained in part: H5 gives the short plateau we see, and no
+hypothesis gives Fig. 1's long one, so CP4.2 (Navier–Stokes, Fig. 3) is its test. The
+oracle-call difference is recorded, with no task, and revisited at CP4.2 (D13, Q1).
+
 ## 10. Phased plan
 
 Milestones P0–P4, tasks `CP<m>.<n>`, a roadmap at `docs/replication/roadmap.md` with a log
@@ -300,6 +326,10 @@ flowchart LR
   P2 --> P4["P4 Navier–Stokes"]
   P3 -.-> P4
 ```
+
+After P2's gate (D13, 2026-12-10), P3 stays open but waits for CP4.2 and CP4.4: on Burgers
+no question needs it, and its one real case is a Navier–Stokes stall in their code that our
+Gauss–Newton does not show (is it the trust region?).
 
 P0 and P1 are Python and VM runs, so they run beside the library lane's Rust work. The
 optimisers objective's CO1.4 (Darcy) is held while P1–P2 use the VM (D8).
@@ -380,3 +410,11 @@ grid within Section 5's values; P0's timing probe; the Navier–Stokes loader's 
   risks' status after P1. Section 12: D3 for TR-H, D6's deferrals, D11. The milestones are
   unchanged; the roadmap adds CP4.5 (the driver's harness) after CP4.2. Signed off by the
   author 2026-12-10.
+- **Draft 0.4 (2026-12-10, P2's gate, C1).** Section 5: a "Status after P2" paragraph with
+  the verdict per hypothesis (H5 the cause of the short plateau, H1 and H6 contribute, H2–H4
+  ruled out, H7 ruled out on Burgers with Navier–Stokes pending); the H7 sentence superseded;
+  H5's evidence column corrected (the gradient's place in G's spectrum and H/G, not small
+  Ritz values). Section 6: P2's outcome, CP2.5 and CP2.7 added, the f32 and larger-projection
+  runs dropped. Section 9: R4's status after P2. Section 10: P3 waits for CP4.2 and CP4.4.
+  The milestones are unchanged; the roadmap adds CP4.6 (our oracle rule and `CgStop` in one
+  place) before CP4.4. Signed off by the author 2026-12-10.

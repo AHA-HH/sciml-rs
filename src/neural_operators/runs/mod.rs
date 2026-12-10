@@ -112,8 +112,8 @@ pub struct RunDir {
 impl RunDir {
     /// Creates `root/<name>_<unix_secs>/` (and `root` if needed), a new directory: if
     /// another run of `name` took that second, `root/<name>_<k>_<unix_secs>/` with the
-    /// first free k = 1, 2, …, so the last `_` segment is always the start second (the
-    /// MLflow export reads it). `name` is also the title of the metrics plot.
+    /// first free k = 1, 2, …, so the last `_` segment is always the start second
+    /// ([`start_secs`](Self::start_secs) reads it). `name` is also the title of the metrics plot.
     ///
     /// Examples pass `Path::new(env!("CARGO_MANIFEST_DIR")).join("runs")` as `root`.
     ///
@@ -128,7 +128,7 @@ impl RunDir {
     }
 
     /// [`create`](Self::create) at the second `stamp`; tests fix it.
-    pub(crate) fn create_at(root: &Path, name: &str, stamp: u64) -> io::Result<Self> {
+    fn create_at(root: &Path, name: &str, stamp: u64) -> io::Result<Self> {
         std::fs::create_dir_all(root)?;
         let mut path = root.join(format!("{name}_{stamp}"));
         let mut k = 0;
@@ -144,6 +144,19 @@ impl RunDir {
             path,
             name: name.to_string(),
         })
+    }
+
+    /// The second the run started, the last `_` segment of its directory's name as
+    /// [`create`](Self::create) writes it; `None` if that segment is not a number (a
+    /// directory named otherwise).
+    pub fn start_secs(&self) -> Option<u64> {
+        self.path
+            .file_name()?
+            .to_str()?
+            .rsplit_once('_')?
+            .1
+            .parse()
+            .ok()
     }
 
     /// Opens an existing run directory. Requires only that `dir` is a directory; each
@@ -327,6 +340,19 @@ mod tests {
             .collect();
         assert_eq!(names, ["run_100", "run_1_100", "run_2_100"]);
         assert!(dirs.iter().all(|d| d.is_dir()));
+        assert!(
+            dirs.iter()
+                .all(|d| RunDir::open(d).unwrap().start_secs() == Some(100))
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn start_secs_is_none_without_a_stamp() {
+        let root = fresh_root("no_stamp");
+        let dir = root.join("learner_run");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(RunDir::open(&dir).unwrap().start_secs(), None);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

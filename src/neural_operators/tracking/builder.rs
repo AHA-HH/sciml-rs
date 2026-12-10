@@ -90,7 +90,7 @@ pub fn export_requests(
     let mut requests = start_requests(run, experiment_id, now_ms)?;
     let costs = run.costs()?;
     let epochs = run.metrics()?;
-    let start_ms = start_ms(&dir_name(run)?, now_ms);
+    let start_ms = start_ms(run, now_ms);
     let end_ms = costs.as_ref().map_or(now_ms, |c| {
         start_ms + (c.training_time_s * 1000.0).round() as i64
     });
@@ -156,7 +156,7 @@ pub fn start_requests(
         json!({
             "experiment_id": experiment_id,
             "run_name": name,
-            "start_time": start_ms(&name, now_ms),
+            "start_time": start_ms(run, now_ms),
             "tags": key_values(&tags),
         }),
     )];
@@ -215,11 +215,9 @@ fn dir_name(run: &RunDir) -> Result<String, Box<dyn Error>> {
         .into_owned())
 }
 
-/// The directory's `_<unix_secs>` suffix in milliseconds, else `now_ms`.
-fn start_ms(name: &str, now_ms: i64) -> i64 {
-    name.rsplit_once('_')
-        .and_then(|(_, secs)| secs.parse::<i64>().ok())
-        .map_or(now_ms, |secs| secs * 1000)
+/// The run's start ([`RunDir::start_secs`]) in milliseconds, else `now_ms`.
+fn start_ms(run: &RunDir, now_ms: i64) -> i64 {
+    run.start_secs().map_or(now_ms, |secs| secs as i64 * 1000)
 }
 
 fn costs_tags(c: &RunCosts) -> Vec<(String, String)> {
@@ -617,12 +615,8 @@ mod tests {
 
     #[test]
     fn collided_run_exports_its_true_start_time() {
-        let root =
-            std::env::temp_dir().join(format!("sciml_rs_tracking_collided_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let first = RunDir::create_at(&root, "poisson_fno", 1_793_188_648).unwrap();
-        let run = RunDir::create_at(&root, "poisson_fno", 1_793_188_648).unwrap();
-        assert_ne!(first.path(), run.path());
+        // the name `RunDir::create` gives the second run of a name in one second
+        let run = fresh_run("collided", "poisson_fno_1_1793188648");
         run.save_configs(&model(), &TrainingConfig::new(), &data(true))
             .unwrap();
         write_epochs(&run, 1);
@@ -636,7 +630,7 @@ mod tests {
             json(requests.last().unwrap())["end_time"],
             1_793_188_748_000_i64
         );
-        std::fs::remove_dir_all(&root).unwrap();
+        std::fs::remove_dir_all(run.path().parent().unwrap()).unwrap();
     }
 
     #[test]
