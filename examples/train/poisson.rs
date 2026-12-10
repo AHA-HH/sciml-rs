@@ -62,7 +62,10 @@
 //! Adam's batch and cosine; the run name gains `_nadamw`. `FNO_PRESET=neuralop` builds a new
 //! run's FNO with 2.0.0's `FNO` defaults (`FNOConfig::with_neuralop_defaults`) on top of the
 //! literals below, its spectral weights drawn as 2.0.0's (`SpectralInit::NeuralopAuto` since
-//! library CM1.8c; earlier `_neuralop` runs used Li's); the run name gains `_neuralop`. `--resume` takes both from the run's
+//! library CM1.8c; earlier `_neuralop` runs used Li's); the run name gains `_neuralop`.
+//! `FNO_PRESET=tfno` (library CM2.1b) builds 2.0.0's `TFNO` instead
+//! (`FNOConfig::with_tfno_defaults`: those defaults with Tucker spectral weights of rank
+//! 0.1); the run name gains `_tfno`. `--resume` takes both from the run's
 //! saved configs, not from the environment. Together they are CM1.8's arm B:
 //! FNO_PRESET=neuralop OPTIMIZER=neuralop-adamw cargo run --release --no-default-features \
 //!     --features cuda --example train_poisson -- 0 129 64 42
@@ -327,15 +330,11 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         // Poisson is non-periodic: pad each axis with zero cells before the
         // spectral layers (cropped after). Some(0) means no padding
         .with_padding(Some(padding));
-    let neuralop = match std::env::var("FNO_PRESET").as_deref() {
-        Err(_) => false,
-        Ok("neuralop") => true,
-        Ok(other) => panic!("FNO_PRESET must be neuralop, got {other:?}"),
-    };
-    let model_cfg = if neuralop {
-        model_cfg.with_neuralop_defaults()
-    } else {
-        model_cfg
+    let (model_cfg, preset_tag) = match std::env::var("FNO_PRESET").as_deref() {
+        Err(_) => (model_cfg, ""),
+        Ok("neuralop") => (model_cfg.with_neuralop_defaults(), "_neuralop"),
+        Ok("tfno") => (model_cfg.with_tfno_defaults(), "_tfno"),
+        Ok(other) => panic!("FNO_PRESET must be neuralop or tfno, got {other:?}"),
     };
 
     let lit = Literals {
@@ -410,7 +409,6 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
         }
         (false, None) => "",
     };
-    let preset_tag = if neuralop { "_neuralop" } else { "" };
     let option_tags = common::option_tags(&train_cfg);
     let name = format!(
         "poisson_fno{grid}_p{padding}{subset_tag}{seed_tag}{preset_tag}{gn_tag}{option_tags}"

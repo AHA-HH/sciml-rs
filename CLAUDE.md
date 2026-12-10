@@ -166,7 +166,9 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `Module`, mode rows in corner order, `reconstruct`), tensorly's `tucker_ranks`, `cp_rank`,
   `tt_ranks`, and `SpectralConv::new_factorized` / `from_factorized`, the forward reconstructing
   then contracting as the dense layer; parity `tests/parity_factorized*.rs` on fixtures from
-  `tools/parity/generate_factorized.py`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
+  `tools/parity/generate_factorized.py`; since CM2.1b `FNOConfig`'s `factorization` and `rank`,
+  and `FNOConfig::with_tfno_defaults` (2.0.0's `TFNO`: Tucker, rank 0.1, kind `"fno"`;
+  `train_poisson`'s `FNO_PRESET=tfno`), parity with gradients `tests/parity_tfno*.rs`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
   2.0.0's `ChannelMlp`, `SkipKind`/`Skip<R>`, `AdaIn`; `layers/pointwise.rs`, the shared
   `conv1x1`; activations are Burn's `ActivationConfig`, instance and group norm Burn's;
   parity in `tests/parity_block_parts*.rs`; since CM1.3b `norm::{NormKind, Norm}`, the
@@ -201,7 +203,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   errors, `ErrorStats`; `pod`, behind `datagen`: `Pod`, the weighted POD of a snapshot set, by LAPACK `gesvd`
   since Accelerate's `gesdd` returned wrong singular values), `utils/fft.rs` (icfft_full_spectrum; since library CM1.5e the spectral layers' N-d
   transforms `fft_ctensor`, `ifft_ctensor` and `ifft_ctensor_to`, the inverse to a new size at
-  2.0.0's forward-norm amplitude), `utils/backend.rs`
+  2.0.0's forward-norm amplitude), `utils/complex.rs` (library CM2.1b: `ComplexTensor`, a complex
+  tensor by its parts, for GaLore and the factorised weights), `utils/backend.rs`
   (`backend_features`, `git_commit`).
 - `training/`: `config` (`TrainingConfig`; since Phase 10 T3 `optimizer`, an
   `OptimizerConfig`, `None` meaning Adam; since T5 `adam_epochs`, the Hybrid arm's Adam

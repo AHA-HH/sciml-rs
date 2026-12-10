@@ -20,7 +20,7 @@ use flex_f64::flex_f64;
 #[cfg(feature = "flex")]
 use parity_galore_common::{run, run_up_to_phase};
 #[cfg(feature = "flex")]
-use sciml_rs::neural_operators::optim::galore::ComplexTensor;
+use sciml_rs::neural_operators::utils::complex::ComplexTensor;
 
 #[cfg(feature = "flex")]
 #[test]

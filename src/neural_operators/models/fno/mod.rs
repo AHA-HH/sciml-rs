@@ -29,7 +29,7 @@ use crate::neural_operators::layers::{
     pointwise::{conv1x1, linear_cf},
     resample::resample,
     skip::{Skip, SkipKind},
-    spectral_convolution::{BlockPrecision, SpectralConv, SpectralInit},
+    spectral_convolution::{BlockPrecision, Factorization, SpectralConv, SpectralInit},
 };
 
 /// The channel MLP after each Fourier layer's convolution, as 2.0.0's `FNOBlocks` builds it
@@ -152,6 +152,17 @@ pub struct FNOConfig {
     /// with its frequency path in f16 ([`SpectralConv::with_precision`]). `None` is 2.0.0's
     /// `"full"`, f32 throughout, and an `Option` so that saved configs load as `None`.
     pub fno_block_precision: Option<BlockPrecision>,
+    // 2.0.0's factorised spectral weights (library CM2.1b). Each `None` is today's model, and
+    // an `Option` so that saved configs load as `None`.
+    /// 2.0.0's `factorization`: each layer's spectral weight held as a Tucker, CP or TT
+    /// decomposition ([`SpectralConv::new_factorized`]), drawn as tltorch draws it (2.0.0's
+    /// `init_std="auto"`; [`FNOConfig::spectral_init`] applies to dense weights only).
+    /// `None` is a dense weight.
+    pub factorization: Option<Factorization>,
+    /// 2.0.0's `rank` for [`FNOConfig::factorization`], a fraction of the dense weight's
+    /// parameters (tensorly's rank rule); only with a factorisation ([`FNOConfig::init`]
+    /// panics otherwise, where 2.0.0 ignores it). `None` is 2.0.0's `FNO` default, 1.0.
+    pub rank: Option<f64>,
 }
 
 /// The FNO's coordinate channels other than CONVENTIONS §2's grid
@@ -283,6 +294,16 @@ impl FNOConfig {
             .with_spectral_init(Some(SpectralInit::NeuralopAuto))
     }
 
+    /// `self` with `neuraloperator` 2.0.0's `TFNO` defaults (library CM2.1b): 2.0.0's `FNO`
+    /// defaults ([`with_neuralop_defaults`](Self::with_neuralop_defaults)) with Tucker
+    /// spectral weights of rank 0.1, as 2.0.0's `TFNO` sets them. Saved under the kind
+    /// `"fno"`: a TFNO is an FNO with these options.
+    pub fn with_tfno_defaults(self) -> Self {
+        self.with_neuralop_defaults()
+            .with_factorization(Some(Factorization::Tucker))
+            .with_rank(Some(0.1))
+    }
+
     /// Builds an `FNO<R>` on `device`, with freshly initialised weights.
     ///
     /// # Panics
@@ -292,7 +313,10 @@ impl FNOConfig {
     /// ([`SpectralConv::with_modes`]), if [`FNOConfig::domain_padding`] has not `R - 2`
     /// entries, or if [`FNOConfig::resolution_scaling_factor`] is not `n_layers` × `(R - 2)`
     /// positive factors or scales (a factor other than 1) with [`FNOConfig::domain_padding`]
-    /// in an FNO of more than one layer.
+    /// in an FNO of more than one layer, if [`FNOConfig::rank`] is set without
+    /// [`FNOConfig::factorization`], or if the factorisation is set with
+    /// [`FNOConfig::separable`] (not supported), or the rank is not positive or gives a CP rank of 0
+    /// ([`SpectralConv::new_factorized`]).
     /// Modes that do not fit the grid panic later, in [`FNO::forward`].
     pub fn init<const R: usize>(&self, device: &Device) -> FNO<R> {
         assert_eq!(
@@ -355,6 +379,10 @@ impl FNOConfig {
         fn layers<T>(n: usize, build: impl Fn() -> T) -> Vec<T> {
             (0..n).map(|_| build()).collect()
         }
+        assert!(
+            self.rank.is_none() || self.factorization.is_some(),
+            "rank is set without a factorization"
+        );
         let stored = self.max_modes.as_deref().unwrap_or(&self.modes);
         let init = self.spectral_init.clone().unwrap_or_default();
         // Empty for no kind, and for `SkipKind::Disabled`, which builds no skip.
@@ -374,10 +402,26 @@ impl FNOConfig {
 
             conv: (0..self.n_layers)
                 .map(|_| {
-                    let conv = if self.separable == Some(true) {
-                        SpectralConv::<R>::new_separable(device, width, stored, init.clone())
-                    } else {
-                        SpectralConv::<R>::new_with_init(device, width, width, stored, init.clone())
+                    let conv = match (self.factorization, self.separable == Some(true)) {
+                        (Some(_), true) => panic!("a factorised separable weight is not supported"),
+                        (Some(f), false) => SpectralConv::<R>::new_factorized(
+                            device,
+                            width,
+                            width,
+                            stored,
+                            f,
+                            self.rank.unwrap_or(1.0),
+                        ),
+                        (None, true) => {
+                            SpectralConv::<R>::new_separable(device, width, stored, init.clone())
+                        }
+                        (None, false) => SpectralConv::<R>::new_with_init(
+                            device,
+                            width,
+                            width,
+                            stored,
+                            init.clone(),
+                        ),
                     };
                     let conv = conv.with_precision(self.fno_block_precision.clone());
                     match self.max_modes {

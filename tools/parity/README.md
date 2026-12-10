@@ -259,6 +259,14 @@ tensorly's Tucker, CP and TT ranks for a table of 36 shapes and fractions (`<i>.
 `<i>.rank`, `<i>.tucker`, `<i>.cp`, `<i>.tt`). There is no `--check`. `tests/parity_factorized.rs` holds the crate to D3 against them (f32; the f64
 binary `#[ignore]`d as `parity_spectral_conv_f64`).
 
+Since CM2.1b it also writes `tfno2d_{f32,f64}`: 2.0.0's whole `TFNO` (its `FNO` with
+`factorization="Tucker"`, `rank=0.1`) at its defaults, `TFNO(n_modes=(8, 8), in=1, out=1,
+hidden=8, n_layers=2)` on (2, 1, 32, 32), with the same arrays (every parameter's gradient;
+each layer's Tucker ranks `[4, 4, 4, 2]` in the sidecar's `ranks`), P = 1,609, files ≤ 96 kB.
+`tests/parity_tfno.rs` loads it into `FNOConfig::with_tfno_defaults`'s `FNO` and holds the
+output and every gradient to D3 (f32; `parity_tfno_f64` `#[ignore]`d). Rerunning the script
+on 2026-12-09 rewrote every CM2.1a `.npz` byte for byte.
+
 ## Training parity (CM1.8)
 
 `train/` is a separate uv project for training on the GPU VM (CM1.8 decision 4): the pins
