@@ -68,7 +68,7 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, NavierStokesConfig) {
     let default_seed = TrainingConfig::new().seed;
     let seed = common::env_var("SEED").unwrap_or(default_seed);
     let lit = Literals {
-        epochs: common::env_var("EPOCHS").unwrap_or(500),
+        epochs: 500,
         batch_size: 10,
         learning_rate: 1e-3,
         weight_decay: 1e-4,
@@ -117,12 +117,10 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, NavierStokesConfig) {
 }
 
 fn main() {
-    // the commit at the start: the checkout may move during the run (CO0.4)
-    let git_commit = sciml_rs::neural_operators::utils::backend::git_commit();
     let device = Device::default().autodiff();
     println!("device: {device:?}");
 
-    let (run, model_cfg, train_cfg, dataset_cfg, resume) =
+    let (run, model_cfg, train_cfg, dataset_cfg, resume, git_commit) =
         common::session::<5, NavierStokesConfig>(&device, new_run);
 
     let data_path = Path::new(env!("CARGO_MANIFEST_DIR"))

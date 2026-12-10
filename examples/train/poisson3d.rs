@@ -52,7 +52,6 @@ use sciml_rs::neural_operators::{
         config::TrainingConfig,
         trainer::{build_components, train_components},
     },
-    utils::backend::git_commit,
 };
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -118,7 +117,7 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     let default_seed = TrainingConfig::new().seed;
     let seed = arg(4, "seed", default_seed);
     let lit = Literals {
-        epochs: common::env_var("EPOCHS").unwrap_or(EPOCHS),
+        epochs: EPOCHS,
         batch_size: BATCH_SIZE,
         learning_rate: LEARNING_RATE,
         weight_decay: WEIGHT_DECAY,
@@ -190,10 +189,8 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
 }
 
 fn main() {
-    // the commit at the start: the checkout may move during the run (CO0.4)
-    let git_commit = git_commit();
     let device = Device::default().autodiff();
-    let (run, model_cfg, train_cfg, dataset_cfg, resume) =
+    let (run, model_cfg, train_cfg, dataset_cfg, resume, git_commit) =
         common::session::<5, PoissonConfig>(&device, || new_run(&device));
     let set = dataset_cfg.set_3d().unwrap_or_else(|e| panic!("{e}"));
 
