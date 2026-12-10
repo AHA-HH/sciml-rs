@@ -1536,3 +1536,23 @@ template:
 - Review: plan review PASS (3, 4, 6, 8 fixed; 5 kept; 7 to CM1.9b); code quality APPROVE
   with findings, B+ (F1–F4, F6 fixed; F5 kept, the harness's pattern).
 - Follow-ups: CM1.9b's line (a second `TFNO` fixture, odd counts under `max_n_modes`).
+
+## 2026-12-10: CM0.9 Parity test tooling
+- Done: (F7) every parity test binary declares its shared helpers `pub mod`, and every
+  `#[allow(dead_code)]` in `tests/` is gone (41), in place of the roadmap's test-support crate
+  (the author's answer, 2026-12-10: no workspace member, no `Cargo.toml` change); the reason
+  in `tests/parity_common/mod.rs`. (F8) `tools/parity/fixtures.py`, the one writer: the
+  format's constants, sidecar text, provenance, `finish`; each generator yields
+  `(name, data, meta)` and `fixtures.main` writes them all or, with `--check`, compares them
+  all (CM0.2's F1). `generate_factorized.py` and `generate_precision.py` gain `--check`.
+- Tests: the parity binaries, bodies unchanged; every CPU generator's `--check` (129
+  fixtures) same bit for bit, and a write run leaves `tests/fixtures/parity/` unchanged.
+- Checks: see the PR (fmt, clippy default/`--examples`/`--all-targets`/`datagen`/Metal,
+  `cargo test`, `--features datagen`, `cargo doc`). Pending: `generate_precision.py --check`
+  on cuda (VM).
+- FNO: no source change.
+- Matrix: none.
+- Review: plan review PASS; code quality APPROVE with findings (F2, F3, F5–F7 fixed; F1, F4
+  left, below).
+- Follow-ups: in the PR text: the format checks (dtype, D8's P bound) and the parameter count
+  still per generator (F1); `tests/gauss_newton_f64.rs` keeps `mod flex_f64` (F4).
