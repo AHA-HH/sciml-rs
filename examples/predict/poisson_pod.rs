@@ -190,6 +190,7 @@ fn main() {
                 .map(|m| match field {
                     PoissonField::F => m.f,
                     PoissonField::U => m.u,
+                    PoissonField::G => unreachable!("a Poisson split has no g"),
                 })
                 .collect();
             FieldReport {

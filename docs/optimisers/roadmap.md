@@ -50,7 +50,22 @@ band (1.05e-3, ratio 0.75); PETScML's gap A1 → G0 is 4.9× at equal time and 5
 none of it the weight decay (A0 equals A1) and all of it the optimiser; G1 and C1 trapped by
 their coupled decay; G0-200 equals G0 at a fifth of the oracle calls. Next in O1 CO1.4 (the
 Darcy 2 × 2, the VM). CO1.6 done 2026-12-04: `trainer/tests.rs` split by subject into
-`trainer/tests/`, the same 36 tests; `training/` free again.
+`trainer/tests/`, the same 36 tests; `training/` free again. O0 gate closed 2026-12-09 (`docs/optimisers/gates/O0.md`): met;
+D1 confirmed; the proposal's O0 corrections applied (draft 0.2); no fix for Burn 0.23's
+Adam slowdown before O4; `gn_profile` and `adam_profile` frozen as CO0.2's and CO0.3's
+measurement tools; CO0.6 (the tidy) added. O1 gate closed 2026-12-09 (`docs/optimisers/gates/O1.md`): met on
+Burgers; CO1.4 (Darcy) moved outside the gate; the verdict worded "the optimiser's, about
+5×, not an order of magnitude"; D14 signed off (Burgers in O4, weight decay 0 only); CO1.7
+and CO1.8 (the tidies) added. O2 gate closed 2026-12-09 (`docs/optimisers/gates/O2.md`): met;
+the proposal's O2 corrections applied; CO2.4 (the flaky strong-Wolfe test) and CO2.5 (the
+second-order arms tidy) added; CO4.1 to set D5's literals explicitly. O3 gate closed
+2026-12-09 (`docs/optimisers/gates/O3.md`): met; the proposal's O3 corrections applied;
+CO3.4 (the SOAP tidy) added; CO4.1's line records what #202 must take in from the four
+gates. O0–O3 closed: next for O4, CO2.4, then CO4.1 when the VM is free. CO2.4 done
+2026-12-09: the strong-Wolfe test deterministic (shared weights at scale 1, no seed); its
+acceptance amended by the author (two pre-existing library flakes left to the library
+objective). Next for O4, CO4.1 when the VM is free; in `training/`, CO2.5 (with the `optim/`
+copies of the helper, item 7).
 
 ## How to read this file
 
@@ -81,7 +96,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | ID | Decision | Proposal's recommendation | Prepared by | Needed by | Status |
 | --- | --- | --- | --- | --- | --- |
 | D0 | Draft 0.2 of the proposal as the plan of record | after the author's review | – | every task | signed off 2026-11-24: draft 0.2, with the corrections of #128, as the plan of record |
-| D1 | The reference Gauss–Newton arm | GN200-D at μ = 0; CG cap 50 or 150 from CO0.1 | CO0.1 | CO4.1 | signed off 2026-11-26: cap 150 (CO0.1's proposal; given with stage 3's go, through the coordinating session) |
+| D1 | The reference Gauss–Newton arm | GN200-D at μ = 0; CG cap 50 or 150 from CO0.1 | CO0.1 | CO4.1 | signed off 2026-11-26: cap 150 (CO0.1's proposal; given with stage 3's go, through the coordinating session); confirmed by the author 2026-12-09 at the O0 gate (Q1) |
 | D2 | Seeds and budgets | seeds 42–46; equal time (CO0.1's Adam mean) and 5,400 s, every arm at both | – | CO0.1 | signed off 2026-11-24: as recommended (seeds 42–46; equal time and 5,400 s, every arm at both); amended 2026-11-25 by the author: seeds 42–44 at 5,400 s, 42–46 at equal time; 2026-11-25, after Adam measured about 3.6× slower on Burn 0.23 (CO0.1): keep 5,400 s |
 | D3 | L-BFGS's objective and weight decay | Φ at μ = 0 | – | CO2.1 | signed off 2026-11-25: Φ, Gauss–Newton's objective, at μ ∈ {0, 1e-4} (widened by D13; ½μ‖θ‖² in the closure) |
 | D4 | L-BFGS's batch | one batch of 1,000; accumulation if memory requires | – | CO2.1 | signed off 2026-11-25: as recommended |
@@ -94,11 +109,11 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D11 | O1's Adam arms | AdamW, lr 1e-3 halved every 100 epochs, batch 20, 500 epochs, ε 1e-8, weight decay 1e-4 (A1) and 0 (A0); our Adam (coupled L2) at 0 and 1e-4 as two more cells | – | CO1.1 | signed off 2026-11-25: as recommended, the coupled-Adam cells included |
 | D12 | O1's Gauss–Newton arm | full batch, CG cap 100, Phase 10's damping, the Hutchinson diagonal (fixed, not D1's), μ = 0 (G0) and 1e-4 (G1); G0-200, G0 at batch 200 | – | CO1.2 | signed off 2026-11-25: as recommended, G0-200 included |
 | D13 | Weight decay as a factor in O4 | every arm at weight decay 0 and 1e-4 (D3 and D6 widened); doubles O4's cost | – | CO2.1, CO3.3, CO4.1 | signed off 2026-11-25: every arm at weight decay 0 and 1e-4 |
-| D14 | Burgers in O4 | the four arms on O1's Burgers setting, equal time, seeds 42–46 | – | CO4.1 | open |
+| D14 | Burgers in O4 | the four arms on O1's Burgers setting, equal time, seeds 42–46 | – | CO4.1 | signed off 2026-12-09 (the O1 gate, Q4): the four arms on O1's Burgers setting at equal time, seeds 42–46, weight decay 0 only (D13 not applied to the Burgers cells; O1 settled the decay there), about 6.7 GPU-h |
 
 ## O0: Re-baseline on Burn 0.23
 
-**Gate:** the reference arms measured on Burn 0.23 with five seeds; the equal-time budget
+**Gate (closed 2026-12-09):** the reference arms measured on Burn 0.23 with five seeds; the equal-time budget
 set; D1 put to the author; where a Gauss–Newton step's time goes.
 
 - [x] **CO0.1 Reference arms on Burn 0.23.** (`docs/optimisers/results/CO0.1.md`) Adam (Phase 5 settings) on seeds 42–46, 500
@@ -145,13 +160,29 @@ set; D1 put to the author; where a Gauss–Newton step's time goes.
   onto `examples/train/common.rs`, which reads the commit at the start). *Done when:* a
   test exports a collided directory with its true start time. *Needs:* CO0.4.
   *Machines:* the Mac.
+- [ ] **CO0.6 The O0 tidy.** From the O0 gate's code-quality review (Q4 (b), the author,
+  2026-12-09; report `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O0-gate.md`,
+  git-ignored). (1) B1: `gn_profile`'s `counts` takes `ObjectiveEvaluations`'s warm-start
+  rule (no warm-start product on a `CgStop::ZeroRhs` step) instead of its own. (2) F1:
+  `RunDir::start_secs`, so `runs` both writes and reads the `<name>[_<k>]_<secs>` rule and
+  `tracking::builder::start_ms` calls it (`create_at` back to private if the test allows).
+  (3) F2: `EPOCHS` read once in `common::training_config`, not in each example; `train_poisson`'s
+  Gauss–Newton check in its per-optimiser `match`; `poisson.rs`'s doc on `EPOCHS` made
+  consistent. (4) F3: the commit read once in `common::session`, not in each example (no
+  `build.rs` stamp, Q4 (c)). Otherwise the profilers stay frozen (Q4 (a): their copies of
+  library code are kept so CO0.2's and CO0.3's reports stay reproducible, and
+  `adam_profile` builds at the fork). Outside O0's gate. *Done when:* the four items, and
+  constraint 1 shown as CO0.4 did (`tests/fno_bit_identity.rs`'s dumps equal, configs
+  byte for byte with no variable set). *Needs:* no open PR of laplace3d or replication on
+  `examples/train/poisson3d.rs` or `examples/train/navier_stokes.rs`. *Machines:* the Mac.
 
 ## O1: The Burgers replication and the Darcy extension
 
-**Gate:** PETScML's Burgers reference reproduced (D10's band) or the gap explained; the
+**Gate (closed 2026-12-09):** PETScML's Burgers reference reproduced (D10's band) or the gap explained; the
 2 × 2 {AdamW, Gauss–Newton} × {weight decay 0, 1e-4} on Burgers over five seeds at equal time and
-three at the long budget (D2); the same on Darcy at equal time; the verdict on how much of PETScML's gap the
-weight decay accounts for.
+three at the long budget (D2); the verdict on how much of PETScML's gap the
+weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the author,
+2026-12-09, O1 gate Q1).
 
 - [x] **CO1.1 The reference recipe.** `OptimizerConfig::AdamW` (Burn's `AdamWConfig`, ε
   1e-8), `TrainingConfig.lr_schedule` (`None` = today's cosine; a step variant halving every
@@ -191,7 +222,9 @@ weight decay accounts for.
   budgets"): both sit on the plateau of their penalised minimiser from half the equal-time
   budget on (G1 1.03e-2 at 0.5T, 1.02e-2 at T). Done 2026-12-03: plan `docs/optimisers/tasks/CO1.3.md`, results
   `docs/optimisers/results/CO1.3.md` (50 runs at `9290193`; T = 1,198.9 s).
-- [ ] **CO1.4 The Darcy 2 × 2.** The same four cells on Darcy at `train_darcy`'s setting,
+- [ ] **CO1.4 The Darcy 2 × 2.** Outside O1's gate (moved 2026-12-09, the O1 gate's Q1):
+  runs when the VM is free of the replication objective, at the author's go, stage 0 (the
+  memory probe) first; draft #195 holds its plan. The same four cells on Darcy at `train_darcy`'s setting,
   seeds 42–46, equal time only. *Done when:* `docs/optimisers/results/CO1.4.md` and whether
   the Burgers verdict carries over. *Needs:* CO1.3. *Machines:* the VM. From CO1.2: G0 and G1
   at D12's full batch (1,000 samples at 85², padded to 94²) need the whole batch's autodiff
@@ -222,10 +255,37 @@ weight decay accounts for.
   beside it. Optional: nothing waits for it.
   Done 2026-12-04: `docs/optimisers/tasks/CO1.6.md`; the tests in `trainer/tests/` (`mod.rs`
   and nine modules beside `incremental`), the same 36.
+- [ ] **CO1.7 The examples' run lifecycle.** From the O1 gate's code-quality review (Q5 (a)
+  and (b), the author, 2026-12-09; report
+  `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O1-gate.md`, git-ignored).
+  (1) B1: the run lifecycle the five training examples copy (seed tag, `RunDir::create`,
+  `save_configs`; the prior time, resumes, timed `build_components` + `train_components`,
+  `Measured`; the save tail) into `common` (e.g. `create_run`, `train_and_save`). (2) B2:
+  the optimiser parsed once in `common`, `run_costs`, `reopen` and the run-name tag derived
+  from it, the counts from the library's `gn_passes`, `lbfgs_passes`, `training_passes`;
+  every new run name tagged by its optimiser (`_adamw`, `_lbfgs`, `_soap`, `_gn`, the same
+  set in every example, `poisson3d` included; existing directories keep their names). (3)
+  F1: `Literals::gn` an `Option`, the allowed optimisers derived from `Literals`. (4) F8:
+  `gn.rs`'s rank-3 test and `assert_same_weights`'s copy shared. (5) F9: the run scripts
+  clear every training variable, not a hand-kept list. Outside O1's gate. *Done when:* the
+  five items; constraint 1 shown (configs byte for byte with no variable set,
+  `tests/fno_bit_identity.rs`'s dumps equal); run names unchanged but for the new tag.
+  *Needs:* CO0.6; no open PR of laplace3d or replication on `examples/train/poisson3d.rs` or
+  `examples/train/navier_stokes.rs`. *Machines:* the Mac.
+- [ ] **CO1.8 The training config tidy.** From the same review (Q5 (c)). (1) F2:
+  `TrainLoss::objective`, retiring `TrainingConfig::squared_loss()`'s `bool` into
+  `BatchObjective`. (2) F3: the squared-loss path's per-sample relative L² computed once,
+  kept only if `tests/fno_bit_identity.rs`'s dumps stay equal, else dropped. (3) F4: one
+  owner for the weight decay across `OptimizerConfig`'s variants. (4) F5: `loss` and
+  `lr_schedule` documented as the Adam path's, and cleared (not asserted) on the other
+  paths, so `train_navier_stokes`'s Gauss–Newton runs keep working. `OPTIMIZER=adamw`'s
+  step schedule stays (the PETScML preset, Q5 (d)). Outside O1's gate. *Done when:* the
+  four items; constraint 1 shown. *Needs:* no other `training/` task open beside it.
+  *Machines:* the Mac.
 
 ## O2: L-BFGS
 
-**Gate:** an L-BFGS arm trains, resumes exactly and counts its passes; its settings piloted.
+**Gate (closed 2026-12-09):** an L-BFGS arm trains, resumes exactly and counts its passes; its settings piloted.
 
 - [x] **CO2.1 The L-BFGS arm.** `OptimizerConfig::Lbfgs`, `train_epoch_lbfgs` with the
   closure over Φ on the full batch, passes into `costs.json`, the checkpoint section,
@@ -264,10 +324,45 @@ weight decay accounts for.
   `models::fno::tests::grid::grid_controls_1d` (seen failing once) seeds the same RNG before
   a lazy init and checks the init's effect, so it likely shares the cause; it is the FNO's,
   left to the library objective.
+- [x] **CO2.4 A deterministic strong-Wolfe test.** (`docs/optimisers/tasks/CO2.4.md`) From the O2 gate (Q3, the author,
+  2026-12-09; review `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O2-gate.md`,
+  F1, git-ignored). `training::lbfgs::tests::strong_wolfe_converges_on_a_small_problem`
+  (CO2.1) failed once under parallel load (2026-12-04; passed here by replication's P0 gate,
+  D10, Q3). Read as CO2.3's cause: `device.seed(7)`, then lazily initialised parameters
+  drawn from Flex's process-wide RNG, which parallel tests reseed. Fix as CO2.3: deterministic
+  weights from one shared test helper (the two copies, `trainer/tests/mod.rs` and
+  `tests/gauss_newton_common/`, merged where the test binaries allow), no `device.seed`, no
+  assertion weakened. Confirm the cause first if it reproduces (forced inits, as CO2.3).
+  First among the `training/` tidies. *Done when:* the cause stated; 50 consecutive full
+  `cargo test` runs pass. *Needs:* `training/` free. *Machines:* the Mac. Acceptance amended,
+  signed off 2026-12-09 by the author: "the strong-Wolfe and L-BFGS tests pass in all 50 full
+  runs; the other failures (`mixed_losses_track_f32`, `step_changes_layer_0_only`) are
+  pre-existing", citing `main`'s CI runs 48341992158 and 47378672713; a separate library task
+  makes those two deterministic. Done 2026-12-09: the cause not reproduced (200 forced inits
+  pass); the test fails when five steps reach the tiny model's f32 floor, where no step lowers
+  Φ, so it now starts from the shared deterministic weights at scale 1 (from CO2.3's 0.3 it
+  reaches the floor every time), no `device.seed`. One in-crate helper,
+  `training/fixtures::deterministic_weights`. 50 full runs: the five L-BFGS tests passed in
+  all 50; 44 runs clean, 6 failed only the two library tests.
+- [ ] **CO2.5 The second-order arms tidy.** From the same review (Q4 (a)). (1) B1: one enum
+  for the second-order arm in `TrainingComponents` and the checkpoint (e.g.
+  `SecondOrder::{GaussNewton, Lbfgs}`), in place of two `Option`s in three places; the
+  checkpoint bytes unchanged, shown. (2) B2: one `run_loop` over one step sink, retiring the
+  pass-through. (3) B3: the per-epoch metrics forward of `gn.rs` and `lbfgs.rs` as one helper
+  in `training/step.rs`. (4) F2: the pass counting named for both arms, its rule documented
+  once. (5) F3: the two resume tests sharing one driver. (6) F5: D4's full-batch assert in
+  `build_components`, before any run file; `train_components`' and `training_loop`'s docs
+  name L-BFGS rows; `Literals::lbfgs` a named struct. (7) From CO2.4's review (2.1): the
+  deterministic-weights helper's two `optim/` copies (`gauss_newton/step/tests.rs::deterministic`,
+  the inline weights in `gauss_newton/products.rs`'s tests) and `training/fixtures`'
+  `deterministic_weights` as one `#[cfg(test)]` helper beside `params` / `with_params`, its
+  0.3 named. Outside O2's gate. *Done when:* the seven
+  items; constraint 1 shown (`tests/fno_bit_identity.rs`'s four dumps equal, `lbfgs_epoch`
+  included). *Needs:* CO2.4; no other `training/` task open beside it. *Machines:* the Mac.
 
 ## O3: SOAP
 
-**Gate:** a SOAP optimiser that passes proposal §9's tests trains the FNO; its settings
+**Gate (closed 2026-12-09):** a SOAP optimiser that passes proposal §9's tests trains the FNO; its settings
 piloted.
 
 - [x] **CO3.1 Burn linear algebra for SOAP.** (`spikes/linalg/REPORT.md`) Enable `linalg`; `qr` and `svd` at 12, 32,
@@ -310,6 +405,20 @@ f32's floor). No reference fixtures (proposal
   amended); then all four cells rerun at the fixed commit. Done 2026-12-02 (the rerun at
   `23c787f`): every cell completed its cosine inside B; lr 1e-3, f = 10 best (error 4
   5.364e-3 against Adam's 9.637e-3, seed 42); D6 proposed.
+- [ ] **CO3.4 The SOAP tidy.** From the O3 gate's code-quality review (Q3, the author,
+  2026-12-09; report `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O3-gate.md`,
+  git-ignored). In order: (1) F1: a `soap_epoch` case in `tests/fno_bit_identity.rs`
+  (refresh frequency 2), first, so the rest is checked against it; (2) F2:
+  `SoapConfig::log_first_refresh`, `SOAP_LOG_FIRST_REFRESH` and `co0_1_runs.sh`'s setting
+  removed (O4 logs no spectra, Q3 (b); old `train_cfg.json` files still load); (3) F4: the
+  stale text in the optimisers' files (`Cargo.toml`'s `linalg` comment, `spikes/linalg/REPORT.md`'s
+  D9 note, `examples/train/poisson.rs`'s "until CO3.3's pilot"); (4) F5:
+  `spikes/linalg/src/bin/fingerprint.rs` deleted (superseded by `tests/fno_bit_identity.rs`;
+  `linalg_check.rs` and `REPORT.md` kept); (5) F6: the SOAP Jacobi's sweep limit named, its
+  behaviour at the limit stated. SOAP's device refusal is settled with CO1.7's one optimiser
+  parse (Q3 (d)). Outside O3's gate; nothing waits for it. *Done when:* the five items;
+  constraint 1 shown with the new case and the four existing dumps. *Needs:* –.
+  *Machines:* the Mac.
 
 ## O4: The 2D comparison
 
@@ -327,7 +436,14 @@ results written.
   stability table as CO0.1's: NaN and inf (non-finite trial losses) reported separately,
   and a step counted wild at |ρ| > 1e3, non-finite ρ included (the author, 2026-11-27,
   CO0.1 audit #179). SOAP's `EPOCHS` set so its cosine completes at the budget (the author,
-  2026-12-02, CO3.3's question 2). *Needs:* CO0.1, CO2.2, CO3.3, D1, D5, D6, D13, D14
+  2026-12-02, CO3.3's question 2). `train_poisson`'s L-BFGS literals set to D5 explicitly,
+  `LBFGS_HISTORY` 10 and `LBFGS_MAX_EVAL` 25, the stale "until CO2.2's pilot" comment
+  removed (the O2 gate, Q4 (b)). Before it runs, its draft plan (#202, 2026-12-02) takes in
+  the O0–O3 gates (the author, 2026-12-09): O0's cost (about 69 GPU-h with D13, proposal
+  §7), D14's Burgers cells (equal time, seeds 42–46, weight decay 0, about 6.7 GPU-h), the
+  explicit L-BFGS literals above, and SOAP's `EPOCHS` matched to the budget; no spectra
+  logged (O3 gate Q3 (b)). CO2.4 runs before any other `training/` change. *Needs:* CO0.1,
+  CO2.2, CO3.3, D1, D5, D6, D13, D14
   (CO1.3 if D14 is taken). *Machines:* the VM.
 
 ## O5: The 3D arms

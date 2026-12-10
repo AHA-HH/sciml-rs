@@ -96,21 +96,33 @@ fn grid_2d_order_is_pinned() {
 /// The `[0, 1)` grid (`i / n`) is off from `i / (n - 1)` by at most
 /// `1 / n`, so its control needs a coarse axis to clear 1e-3 reliably;
 /// hence the small 1D grid below.
+///
+/// The weights and the input are fixed waves, not draws (CM1.9d): Flex's
+/// RNG is process-wide and Burn initialises parameters lazily, so under
+/// parallel tests `device.seed` fixed neither, and some draws fell within
+/// 1e-3 of a wrong grid's output.
 fn check_grid_controls<const R: usize>(
     modes: Vec<usize>,
     data_channels: usize,
     spatial: &[usize],
     padding: Option<usize>,
 ) {
+    use crate::neural_operators::training::fixtures::deterministic_weights;
     let device = Device::default();
-    device.seed(13);
-    let model = with_unit_lift_bias(
+    let model = with_unit_lift_bias(deterministic_weights(
         test_config(modes, data_channels, 6)
-            .with_spectral_init(Some(SpectralInit::SymmetricUniform))
             .with_padding(padding)
             .init::<R>(&device),
-    );
-    let x = random_input::<R>(spatial, data_channels, &device);
+        0.3,
+        &device,
+    ));
+    let mut shape = vec![2];
+    shape.extend_from_slice(spatial);
+    shape.push(data_channels);
+    let n: usize = shape.iter().product();
+    // sin(1.3 i + 0.5): another frequency than the weights', so not their copy.
+    let values: Vec<f32> = (0..n).map(|i| (1.3 * i as f32 + 0.5).sin()).collect();
+    let x = Tensor::<R>::from_data(burn::tensor::TensorData::new(values, shape), &device);
     let out = flat(model.forward(x.clone()));
     let reference = |grids: &[ArrayD<f64>]| {
         let x = with_grid(x.clone(), grids);

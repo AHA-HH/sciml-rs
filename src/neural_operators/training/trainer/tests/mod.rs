@@ -4,7 +4,9 @@ use super::*;
 use crate::neural_operators::data::host_oracle::{HostItems, OperatorBatcher};
 use crate::neural_operators::models::fno::{FNO, FNOConfig};
 use crate::neural_operators::training::config::{LrSchedule, OptimizerConfig, TrainLoss};
-use crate::neural_operators::training::fixtures::{tiny_dataset, tiny_dataset_2d, tiny_model_cfg};
+use crate::neural_operators::training::fixtures::{
+    deterministic_weights, tiny_dataset, tiny_dataset_2d, tiny_model_cfg,
+};
 use crate::neural_operators::{
     chebyshev::nodes,
     data::loaders::{
@@ -183,23 +185,6 @@ impl PoissonFixture {
         run.save_configs(&self.model_cfg, train_cfg, &self.cfg)
             .unwrap();
     }
-}
-
-/// `model` with the weights `0.3 sin(0.37 i + 0.2)`, as `tests/gauss_newton_common`'s
-/// `tiny_fno`. Optimisers CO2.3: Burn initialises parameters lazily, at the first forward,
-/// from Flex's process-wide RNG, which tests running in parallel reseed and draw from; so
-/// `build_components`' seed does not fix the model, and a test asserting that training
-/// makes progress fails for some of the inits it then gets.
-fn deterministic_weights<const R: usize>(model: FNO<R>, device: &Device) -> FNO<R> {
-    use crate::neural_operators::optim::gauss_newton::{params, with_params};
-    let p = params(&model);
-    let values: Vec<f32> = (0..p.numel())
-        .map(|i| (0.3 * (i as f64 * 0.37 + 0.2).sin()) as f32)
-        .collect();
-    with_params(
-        model,
-        &p.from_flat_like(Tensor::from_floats(values.as_slice(), device)),
-    )
 }
 
 /// Runs `components` as a checkpointed run (every `every` epochs) that is killed in

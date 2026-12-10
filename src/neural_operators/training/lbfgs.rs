@@ -146,17 +146,19 @@ mod tests {
     use crate::neural_operators::{
         data::device_batcher::device_loader,
         optim::gauss_newton::params,
-        training::fixtures::{tiny_dataset, tiny_model_cfg},
+        training::fixtures::{deterministic_weights, tiny_dataset, tiny_model_cfg},
     };
     use burn::optim::{LBFGSConfig, LineSearchFn};
 
     const N: usize = 6;
 
-    /// `epochs` epochs of `arm` on the tiny Burgers fixture, full batch; the step rows.
+    /// `epochs` epochs of `arm` on the tiny Burgers fixture, full batch, from deterministic
+    /// weights (CO2.4: not `device.seed`, which parallel tests race on); the step rows.
+    /// Scale 1, not CO2.3's 0.3: from 0.3 five strong-Wolfe steps reach this model's f32
+    /// floor, where no step can lower Φ.
     fn run(arm: &LbfgsArm, epochs: usize, batch_size: usize) -> Vec<LbfgsStepRecord> {
         let device = Device::default().autodiff();
-        device.seed(7);
-        let mut model = tiny_model_cfg().init::<3>(&device);
+        let mut model = deterministic_weights(tiny_model_cfg().init::<3>(&device), 1.0, &device);
         let loader = device_loader::<3, 2, _>(&tiny_dataset(N), &device, batch_size, Some(7));
         let mut lbfgs = arm.lbfgs.init();
         let mut rows = Vec::new();
