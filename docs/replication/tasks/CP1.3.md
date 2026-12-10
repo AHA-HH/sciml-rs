@@ -110,11 +110,11 @@ all EXIT 0, no unused options; initial test metric 2.97350 in every run. Results
 
 About 1 h. Returns: `~/sciml-rs/logs/cp1-3.log` and
 `runs/burgers_petscml_{tr-gn,ls-gn,l-bfgs}_he_seed42_*/` (copied to the main checkout's
-`runs/vm-cp1-3/`); then the worktree is removed. Check first that each `train_cfg.json`'s
+`runs/1d_burgers_petscml_fig1_start/`); then the worktree is removed. Check first that each `train_cfg.json`'s
 `initial.test_metric` is the survey's 2.973 (to about four digits: the GPU's draw differs
 from the CPU's in the last bits). Then on the Mac:
 `cargo run --release --example replication_plots -- docs/replication/results/CP1.3-table.md
-TR-GN-he=… LS-GN-he=… L-BFGS-he=… TR-GN=runs/vm-cp1-1/… LS-GN=runs/vm-cp1-1/…`.
+TR-GN-he=… LS-GN-he=… L-BFGS-he=… TR-GN=runs/1d_burgers_petscml_four_solvers/… LS-GN=runs/1d_burgers_petscml_four_solvers/…`.
 
 ## Open questions
 1. **The choice.** `he` (Haiku's `VarianceScaling(2.0)` for the dense kernels, the spectral

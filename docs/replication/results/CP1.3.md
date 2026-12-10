@@ -71,7 +71,7 @@ said: GPU 0 ran CP1.1's L-BFGS rerun and CP1.4 at the same time, on the same hos
 the seconds here may be perturbed. Every run EXIT 0, PETSc reported no unused options. Every
 `train_cfg.json`'s `initial` is test metric **2.97350**, ‖ŷ‖ / ‖y‖ 2.51008: the survey's
 CPU values (2.973, 2.51) to the digits shown. Run directories and the log `cp1-3.log` in the
-main checkout's `runs/vm-cp1-3/`.
+main checkout's `runs/1d_burgers_petscml_fig1_start/`.
 
 Made by `replication_plots` (Reproduce, below) beside CP1.1's runs (TR-GN, LS-GN, and
 L-BFGS's rerun to 10⁴ steps); the plateau (D5) is counted from the initial point.
@@ -145,12 +145,12 @@ anticipated does not occur from this start, and H7 is neither confirmed nor refu
 
 ```sh
 cargo run --release --example replication_plots -- target/cp1-3.md \
-  TR-GN-he=runs/vm-cp1-3/runs/burgers_petscml_tr-gn_he_seed42_1796638741 \
-  LS-GN-he=runs/vm-cp1-3/runs/burgers_petscml_ls-gn_he_seed42_1796640067 \
-  L-BFGS-he=runs/vm-cp1-3/runs/burgers_petscml_l-bfgs_he_seed42_1796641041 \
-  TR-GN=runs/vm-cp1-1/burgers_petscml_tr-gn_seed42_1796378185 \
-  LS-GN=runs/vm-cp1-1/burgers_petscml_ls-gn_seed42_1796379624 \
-  L-BFGS=runs/vm-cp1-1/burgers_petscml_l-bfgs_seed42_1796638685
+  TR-GN-he=runs/1d_burgers_petscml_fig1_start/runs/burgers_petscml_tr-gn_he_seed42_1796638741 \
+  LS-GN-he=runs/1d_burgers_petscml_fig1_start/runs/burgers_petscml_ls-gn_he_seed42_1796640067 \
+  L-BFGS-he=runs/1d_burgers_petscml_fig1_start/runs/burgers_petscml_l-bfgs_he_seed42_1796641041 \
+  TR-GN=runs/1d_burgers_petscml_four_solvers/burgers_petscml_tr-gn_seed42_1796378185 \
+  LS-GN=runs/1d_burgers_petscml_four_solvers/burgers_petscml_ls-gn_seed42_1796379624 \
+  L-BFGS=runs/1d_burgers_petscml_four_solvers/burgers_petscml_l-bfgs_seed42_1796638685
 ```
 (the main checkout's `runs/`). The curves' tables are from the runs' `steps.csv`
 (`test_metric`, `output_norm_ratio`, `oracle_calls`, `wall_time_s`).

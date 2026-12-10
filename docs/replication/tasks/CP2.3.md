@@ -116,7 +116,7 @@ known agreement (the measurement does not perturb the run).
    2–5 steps), from `init:42` (`haiku`) and `init:42:he`; about 4 × 9 × 4 Lanczos runs of
    100 products, at CP2.1's 0.1–0.4 s a product about 1–2 h a queue, two queues.
 3. CP1.2's REF checkpoints (after CP1.2's runs, `ref-epoch{1,10,20,80}.npz`): file mode,
-   k = 100, on the GPU (or the Mac, once copied to `runs/vm-cp1-2/`). Done on the Mac
+   k = 100, on the GPU (or the Mac, once copied to `runs/1d_burgers_petscml_hybrid/`). Done on the Mac
    2026-12-09 (the orchestrator's word): the table in `progress.md`.
 4. H7's other test (roadmap): TR-GN and LS-GN from a larger projection, `--fc2-scale 10`
    (the driver accepts any c > 0 since CP2.5), CP1.1's caps, seed 42, through

@@ -255,7 +255,7 @@ step, peak memory, CG iterations per step; the projection: per-step time ≈ (fi
 whether 24 h caps bind. If one TR-GN step exceeds 30 min the probe is stopped and the chunk
 or the product revisited.
 
-### The probe, 2026-12-09 (b781dc6, GPU 1, 15:00–15:09; log and runs on the Mac in `~/Code/sciml-rs/runs/vm-cp4-1/`)
+### The probe, 2026-12-09 (b781dc6, GPU 1, 15:00–15:09; log and runs on the Mac in `~/Code/sciml-rs/runs/2d_ns_petscml_data_driver/`)
 
 | Solver | Steps | s / step | First step | Oracle calls | Peak, torch (`costs.json`) | Peak, `nvidia-smi` | Test metric |
 |---|---|---|---|---|---|---|---|
@@ -285,7 +285,7 @@ tmux new -d -s cp4-1-gn "CUDA_VISIBLE_DEVICES=1 SOLVERS='tr-gn ls-gn' CHUNK=20 S
   The run directories are named `…_chunk20_seed42_…`. A chunk of 20 changes only the order of
   the sum: the product is still the full-batch mean.
 
-### The rerun at chunk 20, 2026-12-09 (ca6bd40, GPU 1, TR-GN then LS-GN; log and runs on the Mac in `~/Code/sciml-rs/runs/vm-cp4-1/`, `…_chunk20_seed42_…`)
+### The rerun at chunk 20, 2026-12-09 (ca6bd40, GPU 1, TR-GN then LS-GN; log and runs on the Mac in `~/Code/sciml-rs/runs/2d_ns_petscml_data_driver/`, `…_chunk20_seed42_…`)
 
 Both ran their 5 steps (PETSc reason −5, the step cap). Peak memory: 31.4 GiB by torch's
 allocator (`costs.json`, 32,138 and 32,087 MiB), 69.1 GiB (TR-GN, 70,709 MiB) and 68.3 GiB

@@ -58,7 +58,7 @@ and its output quoted in the results' last section; the trust-region table from 
 
 ## VM runs
 Run by the orchestrator from `replication/cp4-1` at `ca6bd40` (CP4.1's code), GPU 0 and 1;
-copied to the Mac's `~/Code/sciml-rs/runs/vm-cp4-2/`:
+copied to the Mac's `~/Code/sciml-rs/runs/2d_ns_petscml_four_solvers/`:
 
 | Run | GPU | Command (`vm_navier_stokes_probe.sh` settings) | State, 2026-12-10 |
 |---|---|---|---|
@@ -75,7 +75,7 @@ copied to the Mac's `~/Code/sciml-rs/runs/vm-cp4-2/`:
 
 ## Pending runs
 None for CP4.2a. TR-GN δ₀ 0.2 (25 steps, GPU 1) and LS-GN (20 steps, GPU 0) are CP4.2b's
-(the author, 2026-12-10): the orchestrator copies them to `~/Code/sciml-rs/runs/vm-cp4-2/`.
+(the author, 2026-12-10): the orchestrator copies them to `~/Code/sciml-rs/runs/2d_ns_petscml_four_solvers/`.
 
 ## Open questions
 None. Answered 2026-12-10 by the author, through the orchestrator:

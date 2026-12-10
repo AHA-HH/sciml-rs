@@ -89,7 +89,7 @@ template:
 - Checks: ran ruff check and format, pytest, `replication_plots`; no Rust changed (the plan
   review also ran fmt, clippy, doc and `cargo test`: 712 passed). The VM probe (the
   acceptance, `47c10d7`): EXIT 0, four complete run directories (main checkout
-  `runs/vm-cp0-2/`): TR-GN 0.73 s a step, 494 oracle calls, 1,299 MiB; LS-GN 0.56, 368,
+  `runs/1d_burgers_petscml_driver_smoke/`): TR-GN 0.73 s a step, 494 oracle calls, 1,299 MiB; LS-GN 0.56, 368,
   1,295 MiB; L-BFGS 0.051, 46, 1,122 MiB; REF 0.029, 6.06 (2 epochs), 698 MiB. δ_max = 10
   honoured despite pasc.py's deprecated `-snes_tr_deltaM`; no unused options. No plateau
   in 10 steps (TR-GN, LS-GN below 0.5 at step 2, L-BFGS at step 4; Fig. 1 about 10, 5, 20):
@@ -417,7 +417,7 @@ template:
   their oracle calls a step and 2.7× their seconds a step (7.6 s against 2.8 s). λ from 1 by 2/3 a step (floor
   1e-8 at steps 54–72) and δ doubling from 0.2 hold the first 2–4 steps short in the same
   way: H1's mechanism in both forms, a few steps long.
-- CP2.1's 18 runs (theirs at seeds 42–44, default and `he` starts; `runs/vm-cp2-1/runs/`)
+- CP2.1's 18 runs (theirs at seeds 42–44, default and `he` starts; `runs/1d_burgers_petscml_seeds/runs/`)
   added after the first review, at the orchestrator's request: plateaus 0–5 steps (≤ 2.5 s)
   at every seed; G0 to 1e-3 in 41–42 steps against their 36–53; G0's best 3.9× TR-GN's
   seed mean; the verdict unchanged. Our runs have
@@ -718,7 +718,7 @@ template:
   environment at the lock's pins, CPU; `CARGO_TARGET_DIR=~/sciml-rs-target/cp2-3`);
   `ruff format --check` and `ruff check` clean on the new files (the folder's same 18
   findings as `main`); `bash -n` and a dry run of every queue on a fake interpreter. **The
-  Mac check** (M2 Pro CPU, JAX f64, k = 100, seed 42; `runs/mac-cp2-3/` in the main
+  Mac check** (M2 Pro CPU, JAX f64, k = 100, seed 42; `runs/1d_burgers_petscml_saddle_precision_mac/` in the main
   checkout; about 1 s a G product, 2.5 s an H product):
 
   | Start | loss | test | ‖g‖ | G max | G min (grad) | gᵀGg/gᵀg | H max | H min | H negative / 100 | gᵀHg/gᵀg |
@@ -730,8 +730,8 @@ template:
   singular). H: the same λ_min from both starts; about half the Ritz values negative, the
   most negative 16 % (`haiku`) and 22 % (`he`) of the largest. Along the gradient G and H
   agree to a factor 2 (`haiku`) and 1.2 (`he`). **CP1.2's REF checkpoints** (plan VM run 3,
-  run on the Mac at the orchestrator's word, 2026-12-09; `runs/vm-cp1-2/runs/
-  burgers_petscml_ref_seed42_1796817518/ref-epoch{1,10,20,80}.npz`, `runs/mac-cp2-3/
+  run on the Mac at the orchestrator's word, 2026-12-09; `runs/1d_burgers_petscml_hybrid/runs/
+  burgers_petscml_ref_seed42_1796817518/ref-epoch{1,10,20,80}.npz`, `runs/1d_burgers_petscml_saddle_precision_mac/
   mac-ref-k100.jsonl`):
 
   | Point | loss | test | ‖g‖ | G max | G min (grad) | gᵀGg/gᵀg | H max | H min | H negative / 100 | gᵀHg/gᵀg |
@@ -764,7 +764,7 @@ template:
 - Done: the smoke and queues a (TR-GN) and b (LS-GN) at the author's go, by the orchestrator
   (A100, GPU 0, `0f3ba6d`, done 16:11): iterations 0–8 from `init:42` and `init:42:he`,
   k = 100; all `ALL DONE (status 0)`, no unused PETSc option; data in the main checkout's
-  `runs/vm-cp2-3/`. `docs/replication/results/CP2.3.md`: the per-step tables, the REF
+  `runs/1d_burgers_petscml_saddle_precision/`. `docs/replication/results/CP2.3.md`: the per-step tables, the REF
   checkpoints, and the verdicts. PETScML's products equal ours (`ritz_diff_rel` 2.6e-16 to
   5.9e-16 at iteration 0; the GPU's iteration-0 values equal the Mac's). The measurement does
   not perturb the solvers (losses equal CP2.1's to 1e-9 or better through the plateau, then
@@ -780,7 +780,7 @@ template:
   checkpoints). The `.npz` points now read through `bf.load_params` (#245 merged).
 - Tests: `test_curvature.py` 10 (the `.npz` round trip is `bf.load_params`' own test now).
 - Checks: pytest 48 passed (`test_burgers_fno.py` 38 at `main`, `test_curvature.py` 10); ruff: the folder's 18 findings, none new; the per-step numbers from the JSON lines; the trajectories
-  against `runs/vm-cp2-1/`'s `steps.csv`.
+  against `runs/1d_burgers_petscml_seeds/`'s `steps.csv`.
 - Decisions: the larger-projection runs skipped, signed off 2026-12-09 by the author (CP2.5
   already weakened H7). Navier–Stokes' curvature moved to CP4.2's line (with F1–F2), signed off 2026-12-09 by the author: CP2.3's Done-when is met on Burgers; Navier–Stokes' curvature (and F1–F2, the shared PETScML start-up) moved to CP4.2's roadmap line.
 - Existing outputs: not touched.

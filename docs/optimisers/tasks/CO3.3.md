@@ -166,7 +166,7 @@ M2 Pro, flex, release builds; scratch run directories, not kept.
 
 2× A100, cuda, n = 129, s = 64, seed 42, N = 1000, batch 20 (50 steps an epoch), cosine
 over 500 epochs, weight decay 1e-4, budget B = 2,952 s; two cells per GPU, one after the
-other. Logs and run directories: the Mac's `runs/co3-3/` in the main checkout.
+other. Logs and run directories: the Mac's `runs/2d_poisson_soap_pilot/` in the main checkout.
 
 | cell (lr, f) | GPU | training time (s) | epochs | steps | median epoch (s) | lr at the end | final train L² | final test L² | error 4 mean / max | peak memory |
 |---|---|---|---|---|---|---|---|---|---|---|

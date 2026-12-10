@@ -4,12 +4,12 @@ Replication CP0.3, 2026-12-03. Optimisers CO1.3's A1 (AdamW, PETScML's REF setti
 (our Gauss–Newton, full batch, μ = 0) on Burgers, seed 42, at the equal-time budget T
 (`burgers_fno_1795787750`, `burgers_fno_gn_1795800440`) and at 6T
 (`burgers_fno_1796220508`, `burgers_fno_gn_1796240931`); the VM, one A100, cuda, f32
-(CO1.3's report). Made on the Mac from the run directories in `runs/co1-3/runs/` with:
+(CO1.3's report). Made on the Mac from the run directories in `runs/1d_burgers_optimisers_adam_vs_gn/runs/` with:
 
 ```sh
 cargo run --release --example replication_plots -- docs/replication/results/CP0.3.md \
-  A1=runs/co1-3/runs/burgers_fno_1795787750 G0=runs/co1-3/runs/burgers_fno_gn_1795800440 \
-  A1-6T=runs/co1-3/runs/burgers_fno_1796220508 G0-6T=runs/co1-3/runs/burgers_fno_gn_1796240931
+  A1=runs/1d_burgers_optimisers_adam_vs_gn/runs/burgers_fno_1795787750 G0=runs/1d_burgers_optimisers_adam_vs_gn/runs/burgers_fno_gn_1795800440 \
+  A1-6T=runs/1d_burgers_optimisers_adam_vs_gn/runs/burgers_fno_1796220508 G0-6T=runs/1d_burgers_optimisers_adam_vs_gn/runs/burgers_fno_gn_1796240931
 ```
 
 (the command writes the table, and the two plots `CP0.3_test.png` and `CP0.3_loss.png`

@@ -12,7 +12,7 @@ steps an epoch), cosine from the cell's lr to 1e-5 over `EPOCHS` 269 = ⌊0.98 �
 `TIME_BUDGET_S` B = 2,952 s as the stop, decoupled weight decay 1e-4, β (0.95, 0.95); lr ∈
 {1e-3, 3e-3} × f ∈ {10, 50}, two cells per GPU one after the other, both queues started
 after one build. Driver: `docs/optimisers/co0_1_runs.sh`, specs
-`soap:42:<lr>:<f>:2952:269`. Run directories and logs: the Mac's `runs/co3-3/rerun/` in the
+`soap:42:<lr>:<f>:2952:269`. Run directories and logs: the Mac's `runs/2d_poisson_soap_pilot/rerun/` in the
 main checkout.
 
 ## Results

@@ -7,7 +7,7 @@ initial test metric 1.026). `train_cfg.json`: `pasc.py`'s `ls` options (as LS-GN
 `gauss_newton: false`, oracle rule "objective 1, gradient 2, exact Hessian product 4, x
 B/N"; PETSc reported no unused options. GPU 1 ran CP1.3's jobs on the same host meanwhile,
 so the seconds may be slightly perturbed. Run directories and logs in the main checkout's
-`runs/vm-cp1-4/`. Plan: `docs/replication/tasks/CP1.4.md`.
+`runs/1d_burgers_petscml_ls_exact_hessian/`. Plan: `docs/replication/tasks/CP1.4.md`.
 
 - **Smoke** (5 steps): EXIT 0, 0.28 s a step after the first, 2,178 MiB.
 - **Run** (650 steps, D5's cap): SNES −5 (the cap), EXIT 0; 1,812 s, 2.78 s a step,
@@ -81,11 +81,11 @@ reading of a log axis). Recorded, not pursued here.
 
 ```sh
 cargo run --release --example replication_plots -- target/cp1-4.md \
-  REF=runs/vm-cp1-1/burgers_petscml_ref_seed42_1796381174 \
-  TR-GN=runs/vm-cp1-1/burgers_petscml_tr-gn_seed42_1796378185 \
-  LS-GN=runs/vm-cp1-1/burgers_petscml_ls-gn_seed42_1796379624 \
-  L-BFGS=runs/vm-cp1-1/burgers_petscml_l-bfgs_seed42_1796638685 \
-  LS-H=runs/vm-cp1-4/runs/burgers_petscml_ls-h_seed42_1796639330
+  REF=runs/1d_burgers_petscml_four_solvers/burgers_petscml_ref_seed42_1796381174 \
+  TR-GN=runs/1d_burgers_petscml_four_solvers/burgers_petscml_tr-gn_seed42_1796378185 \
+  LS-GN=runs/1d_burgers_petscml_four_solvers/burgers_petscml_ls-gn_seed42_1796379624 \
+  L-BFGS=runs/1d_burgers_petscml_four_solvers/burgers_petscml_l-bfgs_seed42_1796638685 \
+  LS-H=runs/1d_burgers_petscml_ls_exact_hessian/runs/burgers_petscml_ls-h_seed42_1796639330
 ```
-(the main checkout's `runs/`; the logs `cp1-4.log` and `cp1-4-smoke.log` in `runs/vm-cp1-4/`,
+(the main checkout's `runs/`; the logs `cp1-4.log` and `cp1-4-smoke.log` in `runs/1d_burgers_petscml_ls_exact_hessian/`,
 the smoke's run directory in `runs-smoke/`).
