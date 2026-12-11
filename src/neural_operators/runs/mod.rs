@@ -49,7 +49,7 @@ pub use checkpoint::{CheckpointExtras, CheckpointState, OperatorCheckpoint, Seco
 pub use costs::RunCosts;
 pub use csv::StepFilePasses;
 pub use curve::{CurvePoint, InitialPoint, RunCurve};
-pub use gn_steps::{GnPasses, GnStepRecord};
+pub use gn_steps::GnStepRecord;
 pub use lbfgs_steps::LbfgsStepRecord;
 
 /// One row of a second-order run's step file (optimisers CO2.5): what the training loop

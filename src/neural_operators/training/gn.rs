@@ -13,7 +13,7 @@ use crate::neural_operators::{
     data::{batcher::Batch, transforms::normalizers::FlatDecoder},
     models::operator::GridOperator,
     optim::gauss_newton::{GaussNewton, LeastSquares},
-    runs::{GnStepRecord, StepFilePasses},
+    runs::GnStepRecord,
     training::{
         step::{batch_metrics, forward_flat},
         trainer::{EpochMeans, accumulate},
@@ -73,13 +73,6 @@ impl<M: GridOperator<R>, const R: usize, const RM1: usize> LeastSquares<M>
         let w = self.weights(target.clone());
         ((out - target) * w).reshape([b * n])
     }
-}
-
-/// The forward and backward passes of a Gauss–Newton run's training: the old name of
-/// [`StepFilePasses::with_metrics_forwards`], kept until optimisers CO1.9 moves
-/// `examples/train/common.rs` to it.
-pub fn training_passes(p: &StepFilePasses) -> (usize, usize) {
-    p.with_metrics_forwards()
 }
 
 /// One epoch of Gauss–Newton: per batch of `loader`, one [`GaussNewton::step`] on

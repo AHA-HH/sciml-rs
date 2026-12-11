@@ -81,7 +81,7 @@
 //! follow-ups: μ = 0, a higher CG cap). `WEIGHT_DECAY` overrides Adam's literal of that
 //! name (Phase 10 follow-up: Adam at μ = 0, the control for GN at μ = 0).
 //!
-//! `EPOCHS` overrides the literal of that name (`examples/train/common.rs` says what each arm
+//! `EPOCHS` overrides the literal of that name (`examples/train/common/` says what each arm
 //! does with it; not with `hybrid`). For Adam the cosine schedule spans the new count: Adam
 //! at a longer budget is Adam given more epochs, since a time budget would stop it partway
 //! down its schedule (optimisers CO0.1). Saved in `train_cfg.json`, so `--resume` keeps it:
@@ -128,7 +128,7 @@ use burn::{
     optim::{LBFGSConfig, LineSearchFn},
     tensor::Device,
 };
-use common::{Arm, Data, GnLiterals, Literals};
+use common::{Arm, Data, GnLiterals, LbfgsLiterals, Literals};
 use sciml_rs::neural_operators::{
     data::{
         catalogue::{PoissonSet, stage},
@@ -139,7 +139,6 @@ use sciml_rs::neural_operators::{
     },
     models::fno::{FNO, FNOConfig},
     optim::soap::SoapConfig,
-    runs::RunDir,
     training::config::{LbfgsArm, TrainingConfig},
 };
 use std::fmt::Display;
@@ -267,7 +266,7 @@ fn sidecar(set: &PoissonSet, split: &str) -> SidecarRecord {
 
 /// A new run from the command-line arguments and the literals above: creates its
 /// directory and saves its configs there before training, so `--resume` can read them.
-fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig) {
+fn new_run(device: &Device) -> common::Session<FNO<4>, PoissonConfig> {
     let padding = arg(1, "padding", PADDING);
     let n = arg(2, "n", DEFAULT_N);
     let set = stage(n).unwrap_or_else(|e| panic!("{e}"));
@@ -334,8 +333,8 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
             adjoint_check_every: GN_ADJOINT_CHECK_EVERY,
         }),
         hybrid_adam_epochs: Some(HYBRID_ADAM_EPOCHS),
-        lbfgs: Some((
-            LbfgsArm::new(
+        lbfgs: Some(LbfgsLiterals {
+            arm: LbfgsArm::new(
                 LBFGSConfig::new()
                     .with_history_size(LBFGS_HISTORY)
                     .with_max_iter(LBFGS_MAX_ITER)
@@ -343,8 +342,8 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
                     .with_line_search_fn(LineSearchFn::StrongWolfe),
             )
             .with_weight_decay(LBFGS_WEIGHT_DECAY),
-            n_train,
-        )),
+            batch_size: n_train,
+        }),
         soap: Some(
             SoapConfig::new()
                 .with_beta_1(SOAP_BETAS.0)
@@ -369,24 +368,18 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     // Writes configs, metrics, checkpoints, normalizers and weights to
     // runs/<name>_<timestamp>/; the seed, preset, optimiser and option tags follow the stem
     let stem = format!("poisson_fno{grid}_p{padding}{subset_tag}");
-    let run = common::create_run(&stem, preset_tag, &model_cfg, &train_cfg, &dataset_cfg);
-    (run, model_cfg, train_cfg, dataset_cfg)
+    common::create_run(&stem, preset_tag, model_cfg, train_cfg, dataset_cfg)
 }
 
 fn main() {
     let devices = train_devices();
     let device = devices[0].clone();
     let session = common::session::<FNO<4>, PoissonConfig>(&device, || new_run(&device));
-    let train_cfg = &session.train_cfg;
-    let one_device = train_cfg.gauss_newton().is_some()
-        || train_cfg.lbfgs().is_some()
-        || train_cfg.soap().is_some()
-        || train_cfg.incremental.is_some();
-    assert!(
-        !one_device || devices.len() == 1,
-        "Gauss-Newton, L-BFGS, SOAP and incremental training train on one device: unset \
-         TRAIN_DEVICES"
-    );
+    // the trainer's own rule, checked before the data loads (CO1.9 Q1; `replicas` checks it
+    // again after)
+    if let Some(why) = session.train_cfg.one_device_only() {
+        assert!(devices.len() == 1, "{why}: unset TRAIN_DEVICES");
+    }
     let set = stage(session.data_cfg.n).unwrap_or_else(|e| panic!("{e}"));
 
     let train_path = datasets().join(set.npz("train"));
