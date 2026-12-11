@@ -715,7 +715,8 @@ template:
   1e-5); the sidecar's error 2 check skipped (s = 64 sidecar), both values reproduced by the
   perfect-learner measurement; `gpu_parity` 9/9 on cuda before the runs.
 - Checks: docs only (the links). Pending: none.
-- Decisions: Q1, p = 0 (2026-12-10). Open: Q2, CL5.1f at s = 64.
+- Decisions: Q1, p = 0 (2026-12-10). Q2, CL5.1f at s = 64: deferred to after the
+  supervisors' meeting of 2026-12-14 (the author, 2026-12-11); CL5.1f stays proposed.
 - Review: docs only; the results checked against `errors.json`, `costs.json`, `metrics.csv`
   and the logs.
 - 2D: unchanged (no code).
