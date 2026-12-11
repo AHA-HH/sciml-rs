@@ -25,6 +25,7 @@ from fixtures import DTYPES, MAX_PARAMS, PREFIX, platform_name, versions
 
 WEIGHT_SEED = 0
 INPUT_SEED = 1
+DROPOUT_SEED = 3
 
 
 class AdaINWithEmbedding(AdaIN):
@@ -98,7 +99,8 @@ def fno_boundaries(in_channels, **kwargs):
 
 
 class FNOOutputShape(FNO):
-    """2.0.0's `FNO` whose forward passes `output_shape` (a tuple: the last layer's shape)."""
+    """2.0.0's `FNO` whose forward passes `output_shape`: a tuple (the last layer's shape), or a
+    list of one shape or `None` per layer (CM1.9b3)."""
 
     def __init__(self, output_shape, **kwargs):
         super().__init__(**kwargs)
@@ -106,6 +108,16 @@ class FNOOutputShape(FNO):
 
     def forward(self, x):
         return super().forward(x, output_shape=self.output_shape)
+
+
+class ChannelMLPTrainStep(ChannelMLP):
+    """2.0.0's `ChannelMLP` with torch's RNG seeded at `DROPOUT_SEED` before the forward, so a
+    training step's output (one draw of the masks; `build` leaves it in train mode, CM1.9b3) is
+    reproducible."""
+
+    def forward(self, x):
+        torch.manual_seed(DROPOUT_SEED)
+        return super().forward(x)
 
 
 class CrateFNO(torch.nn.Module):
@@ -217,6 +229,12 @@ CONFIGS = {
     # Padding with scaling runs in 2.0.0 only when one layer scales (its unpad lookup).
     "fno2d_padding_scaling": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=1, domain_padding=0.25, resolution_scaling_factor=2), (2, 1, 12, 10)),
     "fno2d_output_shape": (FNOOutputShape, dict(output_shape=(20, 15), n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2), (2, 1, 12, 10)),
+    # CM1.9b3: a list, one shape (or `None`: the layer's own) per layer.
+    "fno2d_layer_shapes": (FNOOutputShape, dict(output_shape=[(16, 13), None, (20, 15)], n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=3), (2, 1, 12, 10)),
+    # CM1.9b3: the block channel MLPs' dropout, off in eval; and one training step of a
+    # dropout MLP (one layer, so a kept entry is the eval output times 1 / (1 - p)).
+    "fno2d_dropout": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2, channel_mlp_dropout=0.5), (2, 1, 12, 10)),
+    "channel_mlp_dropout1d": (ChannelMLPTrainStep, dict(in_channels=4, hidden_channels=4, n_layers=1, dropout=0.5), (2, 4, 512)),
     # CM1.5c: 2.0.0's batch norm (eval: the running statistics), and no FNO skip at all.
     "fno2d_batch_norm": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, norm="batch_norm"), (2, 1, 16, 12)),
     "fno1d_pre_no_skip": (FNO, dict(n_modes=(8,), in_channels=1, out_channels=1, hidden_channels=6, norm="batch_norm", fno_skip=None, preactivation=True), (2, 1, 32)),
@@ -236,6 +254,8 @@ BATCH_NORM = {"fno2d_batch_norm", "fno1d_pre_no_skip"}
 SWEEPS = {"fno3d", "fno2d_instance_pre", "fno1d_group_skips", "fno2d_separable", "fno2d_odd_stabilizer", "fno1d_pre_no_mlp"} | BATCH_NORM
 # CM1.5b's sweeps: padding, scaling, the output shape.
 SWEEPS |= {n for n in CONFIGS if n.endswith(("_padding", "_scaling", "_output_shape"))}
+# CM1.9b3's: the per-layer shapes, the dropout (the training step's MLP has no constant init).
+SWEEPS |= {"fno2d_layer_shapes", "fno2d_dropout"}
 REDRAW = {"soft_gating2d", "group_norm3d"} | {n for n in CONFIGS if n.startswith("fno_blocks")} | SWEEPS
 # f32 only: the legacy layer computes its spectrum in `cfloat` and returns f32 (no bias to
 # promote it), so an f64 reference would be f32-accurate, and torch refuses a norm with f64
@@ -245,6 +265,9 @@ F32_ONLY = {n for n in CONFIGS if n.startswith("fno_blocks")}
 F32_ONLY.add("activations1d")
 # And the sweeps: f32 parity is D3's test; the f64 defaults (`fno1d`, `fno2d`) record the f64 error.
 F32_ONLY |= SWEEPS
+# And the training step: its statistics are the test, not an f64 error.
+TRAIN_STEP = {"channel_mlp_dropout1d"}
+F32_ONLY |= TRAIN_STEP
 # And arm A's model: its f32 parity is CM1.8a's proof, and the training runs in f32.
 F32_ONLY.add("fno2d_crate")
 
@@ -258,7 +281,7 @@ def build(name, dtype):
     """
     cls, kwargs, shape = CONFIGS[name]
     torch.manual_seed(WEIGHT_SEED)
-    model = cls(**kwargs).eval()
+    model = cls(**kwargs).train(name in TRAIN_STEP)
     if name in REDRAW:
         with torch.no_grad():
             for p in model.parameters():
@@ -340,7 +363,7 @@ def sidecar(name, dtype_name, model, x, complex_names):
         "param_prefix": PREFIX,
         "complex_params": complex_names,
         "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
-        "mode": "eval, torch.no_grad, CPU",
+        "mode": "train (one seeded step: dropout on), torch.no_grad, CPU" if name in TRAIN_STEP else "eval, torch.no_grad, CPU",
         "versions": versions(),
         "platform": platform_name(),
     }

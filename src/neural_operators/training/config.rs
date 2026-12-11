@@ -231,6 +231,8 @@ impl TrainingConfig {
     ///   the run trains both optimisers, and 0 would leave the cosine with no steps;
     /// - incremental training and mixed precision run on the plain optimiser path, not with
     ///   Gauss–Newton or L-BFGS;
+    /// - an incremental mode schedule never sets an odd count below `max_n_modes` on a
+    ///   non-last axis ([`IncrementalModes::check_representable`], CM1.9b3);
     /// - a step schedule's `every_epochs` is at least 1;
     /// - a mixed-precision `loss_scale` is positive and finite.
     ///
@@ -251,6 +253,9 @@ impl TrainingConfig {
             self.incremental.is_none() || plain_path,
             "incremental training runs on the plain optimiser path, not Gauss-Newton or L-BFGS",
         )?;
+        if let Some(modes) = self.incremental.as_ref().and_then(|i| i.modes.as_ref()) {
+            modes.schedule().check_representable()?;
+        }
         ensure(self.mixed_precision.is_none() || plain_path, MIXED_PATH)?;
         ensure(
             !matches!(self.lr_schedule, Some(LrSchedule::Step { every_epochs: 0 })),
@@ -457,6 +462,20 @@ mod tests {
             (1e-4, false, 1e-6)
         );
         assert!(back.gauss_newton().is_none() && back.lbfgs().is_none() && back.soap().is_none());
+    }
+
+    /// CM1.9b3: `validate` rejects an incremental mode schedule that reaches an odd count
+    /// below `max_n_modes` on a non-last axis, and accepts one that does not.
+    #[test]
+    fn validate_rejects_unrepresentable_incremental_modes() {
+        let with = |n: Vec<usize>, max: Vec<usize>| {
+            TrainingConfig::new().with_incremental(Some(IncrementalConfig::new().with_modes(Some(
+                IncrementalModesConfig::new(IncrementalAlgorithm::loss_gap(), n, max),
+            ))))
+        };
+        let err = with(vec![2, 2], vec![4, 4]).validate().unwrap_err();
+        assert!(err.contains("odd count 3 below max_n_modes 4"), "{err}");
+        assert_eq!(with(vec![2, 2], vec![3, 4]).validate(), Ok(()));
     }
 
     /// Library CM1.7f: an old config has no incremental training; the option round-trips.

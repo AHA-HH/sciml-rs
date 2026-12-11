@@ -34,6 +34,9 @@ pub struct BlockMlpConfig {
     /// is `Some(SkipKind::Disabled)`.
     #[config(default = "Some(SkipKind::SoftGating)")]
     pub skip: Option<SkipKind>,
+    /// Dropout after each of the MLP's layers in training (2.0.0's `channel_mlp_dropout`;
+    /// library CM1.9b3); `None` is 0. An `Option` so that saved configs load.
+    pub dropout: Option<f64>,
 }
 
 /// Hyperparameters of an [`FNO`], saved with every run
@@ -207,7 +210,7 @@ impl FNOConfig {
     /// in an FNO of more than one layer, if [`FNOConfig::rank`] is set without
     /// [`FNOConfig::factorization`], or if the factorisation is set with
     /// [`FNOConfig::separable`] (not supported), or the rank is not positive or gives a CP rank of 0
-    /// ([`SpectralConv::new_factorized`]).
+    /// ([`SpectralConv::new_factorized`]), or if [`BlockMlpConfig::dropout`] is not in [0, 1).
     /// Modes that do not fit the grid panic later, in [`FNO::forward`].
     pub fn init<const R: usize>(&self, device: &Device) -> FNO<R> {
         assert_eq!(
@@ -338,7 +341,9 @@ impl FNOConfig {
                 Some(mlp) => {
                     let hidden = (width as f64 * mlp.expansion).round_ties_even() as usize;
                     layers(self.n_layers, || {
-                        ChannelMlpConfig::new(width, width, hidden).init(device)
+                        ChannelMlpConfig::new(width, width, hidden)
+                            .with_dropout(mlp.dropout.unwrap_or(0.0))
+                            .init(device)
                     })
                 }
                 None => Vec::new(),

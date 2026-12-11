@@ -36,7 +36,8 @@
 //! - Incremental training (2.0.0's schedules, library CM1.7f; on Adam's path, one device;
 //!   the run name gains `_incr`): `INCREMENTAL` (`loss-gap` or `grad`, at 2.0.0's defaults)
 //!   grows Fourier layer 0's modes from `INCREMENTAL_N_MODES` to `INCREMENTAL_MAX_N_MODES`
-//!   (2.0.0's `n_modes` and `max_n_modes`, the same on every axis; both required), and
+//!   (2.0.0's `n_modes` and `max_n_modes`, the same on every axis; both required; in 2D and
+//!   above an odd count below the maximum is rejected, so at most one step, to an odd one), and
 //!   replaces the FNO's modes and `max_modes`; `INCREMENTAL_RATES` (e.g. `4,2,1`)
 //!   subsamples the training batches, stepping every `INCREMENTAL_EPOCH_GAP` epochs (10).
 //! - Mixed precision (2.0.0's `Trainer(mixed_precision=True)`, library CM1.7h; on the plain

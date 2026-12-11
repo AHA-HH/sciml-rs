@@ -343,3 +343,31 @@ mod start {
         start_with(IncrementalAlgorithm::grad(), [8, 5], true);
     }
 }
+
+/// CM1.9b3, the author's answer of 2026-12-11: a schedule that can set an odd count below
+/// the maximum on a non-last axis is rejected, naming the count; even counts, odd counts
+/// at the maximum, the last axis and 1D are not.
+#[test]
+fn odd_counts_below_the_maximum_are_rejected() {
+    let check = |n: &[usize], max: &[usize]| {
+        IncrementalModes::new(IncrementalAlgorithm::loss_gap(), n, max).check_representable()
+    };
+    // 2.0.0's own 2D schedule fixture grows 4 -> 5 under 8
+    let err = check(&[4, 4], &[8, 8]).unwrap_err();
+    assert!(
+        err.contains("odd count 5 below max_n_modes 8 on axis 0"),
+        "{err}"
+    );
+    // the initial count of a leading axis other than the first
+    let err = check(&[4, 7, 4], &[4, 8, 8]).unwrap_err();
+    assert!(
+        err.contains("odd count 7 below max_n_modes 8 on axis 1"),
+        "{err}"
+    );
+    assert!(
+        check(&[4, 7], &[5, 8]).is_ok(),
+        "one step to an odd maximum"
+    );
+    assert!(check(&[4, 4], &[4, 9]).is_ok(), "no growth, odd last axis");
+    assert!(check(&[7], &[24]).is_ok(), "1D: the last axis only");
+}

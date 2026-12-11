@@ -33,7 +33,7 @@ const FNO3D: Case = Case {
     n_modes: &[4, 4, 4],
     max_n_modes: None,
     options: |c| c,
-    output_shape: None,
+    output_shape: OutputShape::Own,
 };
 /// Instance norm, pre-activation, tanh; `n_modes=(6, 4)`, hidden 6, on (2, 1, 16, 12).
 const FNO2D_INSTANCE_PRE: Case = Case {
@@ -204,9 +204,36 @@ const FNO2D_OUTPUT_SHAPE: Case = Case {
     hidden: 6,
     n_layers: 2,
     n_modes: &[6, 4],
-    output_shape: Some(&[20, 15]),
+    output_shape: OutputShape::Last(&[20, 15]),
     ..FNO1D
 };
+
+/// `forward(x, output_shape=[(16, 13), None, (20, 15)])`, three layers; hidden 6,
+/// `n_modes=(6, 4)`, on (2, 1, 12, 10) (library CM1.9b3).
+const FNO2D_LAYER_SHAPES: Case = Case {
+    stem: "fno2d_layer_shapes",
+    hidden: 6,
+    n_layers: 3,
+    n_modes: &[6, 4],
+    output_shape: OutputShape::PerLayer(&[Some(&[16, 13]), None, Some(&[20, 15])]),
+    ..FNO1D
+};
+/// `channel_mlp_dropout=0.5`, two layers; hidden 6, `n_modes=(6, 4)`, on (2, 1, 12, 10),
+/// in evaluation (library CM1.9b3).
+const FNO2D_DROPOUT: Case = Case {
+    stem: "fno2d_dropout",
+    hidden: 6,
+    n_layers: 2,
+    n_modes: &[6, 4],
+    options: |c| with_dropout(c, 0.5),
+    ..FNO1D
+};
+
+/// `c`'s channel MLPs with dropout `p`.
+fn with_dropout(c: FNOConfig, p: f64) -> FNOConfig {
+    let mlp = c.channel_mlp.clone().map(|m| m.with_dropout(Some(p)));
+    c.with_channel_mlp(mlp)
+}
 
 #[test]
 fn fno1d_padding_matches_2_0_0() {
@@ -246,6 +273,72 @@ fn fno2d_padding_scaling_matches_2_0_0() {
 #[test]
 fn fno2d_output_shape_matches_2_0_0() {
     check::<4>(&FNO2D_OUTPUT_SHAPE, F32, &Device::default());
+}
+
+#[test]
+fn fno2d_layer_shapes_matches_2_0_0() {
+    check::<4>(&FNO2D_LAYER_SHAPES, F32, &Device::default());
+}
+
+/// The per-layer list's edge cases on the `fno2d_layer_shapes` model: all `None` is
+/// `forward`, and `[None, None, Some(s)]` is `forward_with_output_shape(s)`, bit for bit.
+#[test]
+fn layer_shapes_reduce_to_the_other_forwards() {
+    let device = Device::default();
+    let (_, mut fixture, fno) = load::<4>(&FNO2D_LAYER_SHAPES, F32, &device).run_with_model();
+    let x = to_channels_last(fixture.input::<4>(&device));
+    assert_eq!(
+        bits(fno.forward_with_layer_output_shapes(x.clone(), &[None; 3])),
+        bits(fno.forward(x.clone()))
+    );
+    assert_eq!(
+        bits(fno.forward_with_layer_output_shapes(x.clone(), &[None, None, Some(&[20, 15])])),
+        bits(fno.forward_with_output_shape(x, &[20, 15]))
+    );
+}
+
+#[test]
+#[should_panic(expected = "one output shape per layer")]
+fn layer_shapes_of_the_wrong_length_panic() {
+    let device = Device::default();
+    let (_, mut fixture, fno) = load::<4>(&FNO2D_LAYER_SHAPES, F32, &device).run_with_model();
+    let x = to_channels_last(fixture.input::<4>(&device));
+    fno.forward_with_layer_output_shapes(x, &[None, Some(&[20, 15])]);
+}
+
+/// Dropout is off in evaluation: 2.0.0's eval output, on the plain device.
+#[test]
+fn fno2d_dropout_matches_2_0_0() {
+    check::<4>(&FNO2D_DROPOUT, F32, &Device::default());
+}
+
+/// The dropout fixture is not passing vacuously: on the autodiff device (training) the
+/// masks break the f32 bound.
+#[test]
+fn dropout_is_on_in_training() {
+    let (y, mut fixture) = load::<4>(&FNO2D_DROPOUT, F32, &Device::default().autodiff()).run();
+    let err = rel_max_error(y, &fixture.output());
+    assert!(err > D3_F32, "training forward within D3: {err:.3e}");
+}
+
+/// `Some(0.0)` is `None` (no dropout), bit for bit, in training: `fno2d` with and without
+/// it on the autodiff device. That the default path itself is unchanged is
+/// `fno_bit_identity`'s (its `neuralop_epoch` trains the block MLPs on autodiff).
+#[test]
+fn dropout_zero_is_bit_identical_in_training() {
+    let device = Device::default().autodiff();
+    let zero = Case {
+        options: |c| with_dropout(c, 0.0),
+        ..FNO2D
+    };
+    let bytes = |case: &Case| bits(load::<4>(case, F32, &device).run().0);
+    assert_eq!(bytes(&zero), bytes(&FNO2D));
+}
+
+/// `y`'s f32 values as bits, for bit-for-bit comparisons.
+fn bits(y: Tensor<4>) -> Vec<u32> {
+    let v = y.into_data().try_to_vec::<f32>().unwrap();
+    v.iter().map(|x| x.to_bits()).collect()
 }
 
 /// The padding is not passing vacuously: the padded fixture without its padding breaks the

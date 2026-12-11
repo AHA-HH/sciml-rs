@@ -265,6 +265,32 @@ impl IncrementalModes {
         with_modes(model, &self.modes())
     }
 
+    /// Checks that every count this schedule can set on a non-last axis keeps the modes of
+    /// 2.0.0 (library CM1.9b3, the author's answer of 2026-12-11). An odd count `k` below that
+    /// axis's `max_n_modes` does not: 2.0.0 slices it from the larger weight's centred block
+    /// one-sided, and the crate's two corners of `k − k/2` rows cannot hold that
+    /// (`tfno2d_odd`, 8.5e-4 off). The counts checked are the initial ones and every `m`
+    /// from the first axis's count to its maximum, which each update sets on every axis.
+    ///
+    /// # Errors
+    /// The first such count, its axis and that axis's maximum.
+    pub fn check_representable(&self) -> Result<(), String> {
+        let d = self.max_n_modes.len();
+        let grown = self.n_modes[0]..=self.max_n_modes[0];
+        for axis in 0..d - 1 {
+            let max = self.max_n_modes[axis];
+            let mut counts = std::iter::once(self.n_modes[axis]).chain(grown.clone());
+            if let Some(k) = counts.find(|&k| k % 2 == 1 && k < max) {
+                return Err(format!(
+                    "incremental modes reach an odd count {k} below max_n_modes {max} on axis \
+                     {axis}: 2.0.0 slices it from the larger weight one-sided, which the \
+                     crate's corners cannot represent (library CM1.9b3)"
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Whether [`update_host`](Self::update_host) reads the weight: the gradient criterion.
     fn reads_weights(&self) -> bool {
         matches!(self.criterion, Criterion::Grad { .. })
