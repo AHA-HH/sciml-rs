@@ -61,11 +61,12 @@ fn incremental_modes_follow_the_schedule() {
         },
     ];
     let expected_growth = [
-        vec![[2, 2], [3, 2], [4, 3], [4, 3]],
-        vec![[2, 2], [2, 2], [3, 2], [3, 2], [3, 2], [4, 3]],
+        vec![[2, 2], [3, 2], [3, 2], [3, 2]],
+        vec![[2, 2], [2, 2], [3, 2], [3, 2], [3, 2], [3, 2]],
     ];
     for (algorithm, growth) in algorithms.into_iter().zip(expected_growth) {
-        let modes = IncrementalModesConfig::new(algorithm, vec![2, 2], vec![4, 4]);
+        // the maximum 3 on axis 0: an odd count below it is rejected (CM1.9b3)
+        let modes = IncrementalModesConfig::new(algorithm, vec![2, 2], vec![3, 4]);
         let train_cfg = incremental_cfg(
             growth.len(),
             IncrementalConfig::new().with_modes(Some(modes.clone())),
@@ -182,7 +183,7 @@ fn incremental_run_resumes_bit_for_bit() {
             max_iter: 2,
         },
         vec![2, 2],
-        vec![4, 4],
+        vec![3, 4],
     );
     let model_cfg = incremental_fno(&modes);
     let train_cfg = incremental_cfg(

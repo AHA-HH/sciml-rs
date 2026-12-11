@@ -1728,5 +1728,9 @@ template:
   fixed.
 - FNO: unchanged bit for bit (`fno_bit_identity`).
 - Matrix: the `FNO`, `TFNO` and `SpectralConv` rows.
-- Follow-ups: question 1; with (b), a task for the asymmetric odd count. CM1.9b ticked (all
-  four parts).
+- Follow-ups: none: question 1 answered (a) on 2026-12-11, plus the incremental check below.
+  CM1.9b ticked (all four parts).
+- 2026-12-11, the author's answer: (a), the limit recorded. Addition: the incremental mode
+  schedule can reach an odd count below the maximum (2D and above, every growth of two steps
+  or more), so `TrainingConfig::validate` now rejects it (`IncrementalModes::check_representable`,
+  two tests); the two 2D trainer tests' axis-0 maximum is 3 (one growth step). The `IncrementalFNOTrainer` row.

@@ -143,7 +143,27 @@ beside D5's odd-extent limit.
    limit, as D5's odd extents: the feature matrix's `max_n_modes` cell, the failing test, and
    no code change; (b) a follow-up task giving the corners 2.0.0's asymmetric odd count
    (`m` non-negative, `m − 1` negative) through `with_modes`, a CONVENTIONS §5 change with a
-   `CONVENTION_VERSION` bump, for sign-off.
+   `CONVENTION_VERSION` bump, for sign-off. **Answered 2026-12-11 (the author): (a)**, with
+   one addition: check whether the incremental mode schedule can produce an odd count; if it
+   can, make that path fail loudly with a validation error naming the limit, and test it.
+
+## Incremental modes (the author's addition, 2026-12-11)
+
+The schedule can. Each update sets every axis to `m`, the first axis's count, one more when
+it grows, so in 2D and above every growth by two or more steps passes an odd count below the
+maximum on a non-last axis (2.0.0's own `loss_gap_2d` fixture grows 4 → 5 under 8). The last
+axis is safe (its stored half-spectrum count has no negative side), and so is 1D.
+`IncrementalModes::check_representable` rejects a schedule whose initial counts, or any `m`
+from the first axis's count to its maximum, are odd and below that axis's `max_n_modes`;
+`TrainingConfig::validate` runs it, so `build_components` refuses such a run before training
+starts. Tests: `odd_counts_below_the_maximum_are_rejected` (the counts, axes and messages;
+an odd maximum, the last axis and 1D accepted) and
+`validate_rejects_unrepresentable_incremental_modes`. In 2D and above a run can therefore
+grow at most one step, to an odd maximum. The two 2D trainer tests
+(`incremental_modes_follow_the_schedule`, `incremental_run_resumes_bit_for_bit`) grew 2 → 3 → 4
+under 4, through the now-rejected 3: their axis-0 maximum is 3, one growth step. The schedule's
+parity tests (`tests/parity_incremental.rs`) build `IncrementalModes` directly and are
+unchanged; the schedule still matches 2.0.0's, only the forward at such a count would not.
 
 ## Reviews
 

@@ -97,7 +97,8 @@ precision test's flake a draw in its bound's tail, 1 in 200, now on fixed weight
 unchanged bit for bit). CM1.9b3 done 2026-12-10 (`FNO::forward_with_layer_output_shapes`,
 `BlockMlpConfig::dropout`, each within D3 of 2.0.0 and the dropout's masks by their statistics;
 `tfno2d_max_modes` under `max_n_modes`; an odd centred count under a larger `max_n_modes` found not
-representable, a question for the author; FNO outputs unchanged bit for bit).
+representable, recorded as a limit (the author, 2026-12-11), and an incremental schedule reaching
+one rejected by `TrainingConfig::validate`; FNO outputs unchanged bit for bit).
 CM1.9b done with it (all four parts). Next: CM2.2.
 
 ## How to read this file
@@ -586,7 +587,8 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   with odd mode counts under `max_n_modes` (`tfno2d`'s counts are even, so odd counts and
   `with_modes` are shown only by CM2.1a's layer fixtures). Python in `tools/parity/` only.
   *Needs:* CM1.9b1. Done 2026-12-10: `tasks/CM1.9b3.md`; an odd centred count under a larger
-  `max_n_modes` is not representable in the corners (question 1 of its PR).
+  `max_n_modes` is not representable in the corners, a recorded limit (the author, 2026-12-11),
+  and `TrainingConfig::validate` rejects an incremental mode schedule that can reach one.
 - [x] **CM1.9b4 One Poisson stage config.** (F3) `poisson_parity` reusing `train_poisson`'s
   data config: one `PoissonConfig::for_stage` in `data/loaders/poisson`, called by
   `poisson_parity`, `train_poisson` and `train_poisson3d`; (F2, examples side)
