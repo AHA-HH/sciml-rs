@@ -33,8 +33,10 @@ loader; CONVENTIONS version 4 signed off 2026-12-09; n = 33 and 65 written on th
 check max 1.6e-8 at n = 65; 2026-12-09, `results/cl5-1c.md`). CL5.1d (`PROBLEM=laplace
 train_poisson3d`, `predict_poisson3d` by the run's files; `laplace_errors_nd`, error 5
 relative to g on ∂Ω; a 2-epoch n = 33 Mac run evaluated, test L² 0.40, error 5 RMS 0.20;
-2026-12-09, `results/cl5-1d.md`). Next: CL5.1e (the n = 65 baseline on the VM; the n = 65
-files copied there).
+2026-12-09, `results/cl5-1d.md`). CL5.1e (the n = 65 baseline at s = 32, p = 0, seeds 42–44 on
+the VM: error 4 1.92e-2 [1.84e-2–1.99e-2], error 2 1.38e-2 and error 5 3.29e-2, both the
+transfer's; 2026-12-11, `results/cl5-1e.md`). Next: CL5.1f (s = 64, by L5's rule; the
+author's go pending).
 
 ## How to read this file
 
@@ -312,5 +314,18 @@ CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning 
   whose epochs are all done panics on saving the weights again (`train_poisson3d` on `main`
   too); CONVENTIONS §12's Verification names the Laplace boundary test
   (`laplace_boundary_offset_is_measured`) at its next edit; CL4.3 G2 still open.
-- [ ] **CL5.1e Laplace baseline.** n = 65, s = 32, seeds 42–44, on the VM. *Done when:* the
-  results table with errors 2–5. *Needs:* CL5.1d, D8. *Machines:* the VM.
+- [x] **CL5.1e Laplace baseline.** (2026-12-11, plan `tasks/CL5.1e.md`, results
+  `results/cl5-1e.md`; p = 0, signed off 2026-12-10) n = 65, s = 32, seeds 42–44, on the VM.
+  *Done when:* the results table with errors 2–5. *Needs:* CL5.1d, D8. *Machines:* the VM.
+  Error 2 is 72 % of error 4 and a perfect learner gives 97 % of error 5, so the s = 64 rule
+  above applies (CL5.1f), and `predict_poisson3d`'s "ablation warranted" at s = 32 is the
+  transfer's.
+- [ ] **CL5.1f Laplace baseline at s = 64.** (Proposed 2026-12-11 by CL5.1e, under L5's rule
+  "s = 64 only if error 2 or error 5 dominates error 4"; the author's go pending, CL5.1e Q2.)
+  n = 65, s = 64, p = 0, seeds 42–44, on the VM (about 8.9 h a run from CL4.2's s = 64
+  Poisson runs, about 27 GPU-h). The transfer floor there: error 2 1.84e-3, error 5 1.07e-3
+  (CL5.1e). Also `predict_poisson3d` reports a perfect learner's error 5 (R u through P)
+  beside the run's, so the boundary verdict separates the model from the transfer.
+  *Done when:* the results table with errors 2–5 at s = 64 beside s = 32, and the
+  hard-constraint verdict read against the transfer floor. *Needs:* CL5.1e, D8.
+  *Machines:* the Mac (the report), the VM (the runs).
