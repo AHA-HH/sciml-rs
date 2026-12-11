@@ -1001,3 +1001,6 @@ template:
   CG's cap of 100 and took 9.0 h. `results/CP4.2.md` drafted with REF and L-BFGS from CP4.2a's
   runs (REF behind Fig. 3 from epoch 4, 1.24× at epoch 50; L-BFGS ahead from its plateau's end, which is
   half of Fig. 3's); TR-GN δ₀ 0.2 pending; REF to 500 epochs and L-BFGS to 24 h asked for.
+- 2026-12-11, the author: LS-GN's D3 verdict signed off ("accuracy not reached within the cap;
+  plateau reproduced", worded in the D3 row); REF to 500 epochs and L-BFGS to 24 h approved,
+  queued behind CL5.1e (GPU 0) and TR-GN δ₀ 0.2 (GPU 1).

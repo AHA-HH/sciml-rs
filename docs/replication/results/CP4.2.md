@@ -1,7 +1,7 @@
 # CP4.2 Navier–Stokes in their code: results
 
 *Draft, 2026-12-11: REF, L-BFGS and LS-GN written up; TR-GN at δ₀ 0.2 pending (running to
-its 25 steps); REF to 500 epochs and L-BFGS to 24 h not yet run.*
+its 25 steps); REF to 500 epochs and L-BFGS to 24 h approved 2026-12-11, queued on the VM.*
 
 Runs on the VM (2× A100 80GB PCIe, f64), by the orchestrator, from `replication/cp4-1` at
 `ca6bd40` (CP4.1's driver, `tools/petscml/navier_stokes_fno.py` through
@@ -67,10 +67,12 @@ half of Fig. 3's (CP4.2a's run, one seed).
 |---|---|---|---|---|---|
 | REF | 0.0284 at epoch 50 | 9.9e-3 | 2.9× | to judge after the 500-epoch run | none, as Fig. 3 |
 | L-BFGS | 0.1973 at step 60 | 5.5e-3 | 36× | to judge after the 24 h run (about 2,900 steps; Fig. 3 at epoch 2,900: 0.0072, within 2× of the legend) | 16 steps, Fig. 3's 30 |
-| LS-GN | 0.2466 at step 11 | 6.9e-3 | 36× | not reached within the cap (Fig. 3 at epoch 11: 0.2711) | 6 steps, as Fig. 3 |
+| LS-GN | 0.2466 at step 11 | 6.9e-3 | 36× | not reached within the cap (Fig. 3 at epoch 11: 0.2711) | reproduced: 6 steps, as Fig. 3 |
 | TR-GN | pending | 4.5e-3 | | not reached within the cap (expected, signed off) | pending |
 
-The verdicts are the author's to give; the proposed wording is in the PR's questions.
+LS-GN's verdict, signed off 2026-12-11 (the author): "accuracy not reached within the cap
+(0.2466 at step 11, Fig. 3 0.2711 at epoch 11); plateau reproduced (4 steps at the top and
+below 0.5 at step 6, as Fig. 3)". The others wait for their runs.
 
 ## LS-GN's cost
 
