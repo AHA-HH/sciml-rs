@@ -141,13 +141,13 @@ by an independent agent. A driver option, if one is needed, gets a test in
 By the orchestrator (no ssh from here), copied to the Mac's
 `~/Code/sciml-rs/runs/2d_ns_petscml_four_solvers/`:
 
-| Run | Command (`vm_navier_stokes_probe.sh` settings) | State, 2026-12-10 |
+| Run | Command (`vm_navier_stokes_probe.sh` settings) | State, 2026-12-11 |
 |---|---|---|
-| TR-GN δ₀ 0.2 | `SOLVERS=tr-gn CHUNK=20 STEPS=25`, GPU 1 | running all 25 steps, past 24 h (the author, 2026-12-10); GPU 1 free about 03:30; a copy to step 17 (0.1677) on the Mac |
-| LS-GN | `SOLVERS=ls-gn CHUNK=20 STEPS=20`, GPU 0 | running; a copy at step 5 (0.5334) on the Mac |
+| TR-GN δ₀ 0.2 | `SOLVERS=tr-gn CHUNK=20 STEPS=25`, GPU 1 | running all 25 steps, past 24 h (the author, 2026-12-10); step 21 at 03:04 on 2026-12-11 (0.0887, the orchestrator); ends Saturday midday to early Sunday; a copy to step 22 on the Mac |
+| LS-GN | `SOLVERS=ls-gn CHUNK=20 STEPS=20`, GPU 0 | done: stopped at D5's 24 h (2026-12-11 10:10, in step 12), 11 steps, 0.2466; copied (`results/CP4.2.md`) |
 | REF to 500 epochs | `SOLVERS=ref EPOCHS=500` | to start (about 6.1 h) |
 | L-BFGS to 24 h | `SOLVERS=l-bfgs STEPS=2900` | to start (about 2,900 steps at 30 s) |
-| TR-GN, LS-GN to 24 h | as above with `STEPS` past 24 h | after the two above, or by extending them (the orchestrator's call) |
+| TR-GN, LS-GN to 24 h | as above | LS-GN: the run above; TR-GN: the δ₀ 0.2 run above |
 | P2's ablations (H1, H6) and H5's curvature | proposed once the four runs are in | – |
 
 ## Constraints and risks
@@ -157,10 +157,17 @@ By the orchestrator (no ssh from here), copied to the Mac's
   ends: D3's accuracy reads "not reached within the cap" (signed off).
 
 ## Pending runs
-All of the table above.
+TR-GN δ₀ 0.2 (running); REF to 500 epochs and L-BFGS to 24 h (not started; Q3 below);
+P2's ablations and H5's curvature (to propose).
 
 ## Open questions
-None. Answered 2026-12-10 by the author, through the orchestrator:
+3. **REF to 500 epochs and L-BFGS to 24 h**: start them now on GPU 0, free since LS-GN
+   stopped? Without them D3's accuracy for REF and L-BFGS cannot be judged.
+4. **LS-GN's D3 verdict**, proposed: "accuracy not reached within the cap (0.2466 at step 11,
+   Fig. 3 0.2711 at epoch 11); plateau reproduced (4 steps at the top and below 0.5 at step 6,
+   as Fig. 3)".
+
+Answered 2026-12-10 by the author, through the orchestrator:
 1. **The proposal's §2.1 on Navier–Stokes**: yes, corrected in the proposal's next draft. It
    reads Fig. 3 as "test metric at epoch 1 about 1" and the plateau "flat at about 1.0 from
    the start: LS-GN about 5 epochs, TR-GN about 15–20, L-BFGS about 30". The vectors give a

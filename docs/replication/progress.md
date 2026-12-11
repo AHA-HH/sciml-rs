@@ -996,3 +996,8 @@ template:
 - Review: pending (with the runs).
 - Existing outputs: not touched.
 - Follow-ups: the runs to the caps (pending on the VM), P2's ablations, H5's curvature.
+- 2026-12-11: LS-GN stopped at D5's 24 h in step 12 (11 steps, 0.2466; Fig. 3 0.2711 at epoch
+  11): its plateau is Fig. 3's exactly (4 steps at the top, below 0.5 at step 6); step 11 hit
+  CG's cap of 100 and took 9.0 h. `results/CP4.2.md` drafted with REF and L-BFGS from CP4.2a's
+  runs (REF behind Fig. 3 from epoch 4, 1.24× at epoch 50; L-BFGS ahead from its plateau's end, which is
+  half of Fig. 3's); TR-GN δ₀ 0.2 pending; REF to 500 epochs and L-BFGS to 24 h asked for.
