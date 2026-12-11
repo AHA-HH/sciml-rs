@@ -508,6 +508,8 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   (25 steps, GPU 1) and LS-GN (20 steps, GPU 0), started for CP4.2a on CP4.1's code; it also
   checks whether TR-GN's oracle call stays near 80 s when alone (CP4.1's probe: 192–211 s in
   steps 4–5).
+  REF to 500 epochs and L-BFGS to 24 h cancelled 2026-12-11 (the author): REF and L-BFGS rest
+  on CP4.2a's 50-epoch and 60-step runs, their D3 accuracy left open, the plateau judged.
   TR-GN and LS-GN at `--chunk 20` (50 runs out of memory).
   `fourier_3d.py`'s four unused `BatchNorm3d(20)` are removed before PETScML sees the model
   (CP4.1's sign-off, 2026-12-09: `TorchModel` cannot handle a parameter without a gradient),

@@ -1,7 +1,7 @@
 # CP4.2 Navier–Stokes in their code: results
 
 *Draft, 2026-12-11: REF, L-BFGS and LS-GN written up; TR-GN at δ₀ 0.2 pending (running to
-its 25 steps); REF to 500 epochs and L-BFGS to 24 h approved 2026-12-11, queued on the VM.*
+its 25 steps); REF to 500 epochs and L-BFGS to 24 h cancelled 2026-12-11 by the author.*
 
 Runs on the VM (2× A100 80GB PCIe, f64), by the orchestrator, from `replication/cp4-1` at
 `ca6bd40` (CP4.1's driver, `tools/petscml/navier_stokes_fno.py` through
@@ -17,8 +17,8 @@ a step is compared with an epoch (H4).
 
 | Run | Steps | Time | Test metric: last (best) | Fig. 3 at the same epoch | Legend | State |
 |---|---|---|---|---|---|---|
-| REF, batch 10 | 50 epochs | 2,192 s | 0.0284 (best, still falling) | 0.0228 | 9.9e-3 (epoch 500) | CP4.2a's run; to 500 epochs not run |
-| L-BFGS, chunk 50 | 60 | 2,078 s | 0.1973 (best) | 0.2997 | 5.5e-3 (epoch 5,000) | CP4.2a's run; to 24 h not run |
+| REF, batch 10 | 50 epochs | 2,192 s | 0.0284 (best, still falling) | 0.0228 | 9.9e-3 (epoch 500) | CP4.2a's run; to 500 epochs cancelled |
+| L-BFGS, chunk 50 | 60 | 2,078 s | 0.1973 (best) | 0.2997 | 5.5e-3 (epoch 5,000) | CP4.2a's run; to 24 h cancelled |
 | LS-GN, chunk 20 | 11, stopped at D5's 24 h in step 12 | 56,375 s (15.7 h, `costs.json`; the steps' own 56,315 s) | 0.2466 (best) | 0.2711 | 6.9e-3 (best, epoch 143; 7.6e-3 at the curve's end, epoch 190) | done (the cap) |
 | TR-GN δ₀ 0.2, chunk 20 | 25 (running) | | | | 4.5e-3 (epoch 145) | pending |
 
@@ -65,14 +65,17 @@ half of Fig. 3's (CP4.2a's run, one seed).
 
 | Solver | Best | Legend | Ratio | Accuracy | Plateau |
 |---|---|---|---|---|---|
-| REF | 0.0284 at epoch 50 | 9.9e-3 | 2.9× | to judge after the 500-epoch run | none, as Fig. 3 |
-| L-BFGS | 0.1973 at step 60 | 5.5e-3 | 36× | to judge after the 24 h run (about 2,900 steps; Fig. 3 at epoch 2,900: 0.0072, within 2× of the legend) | 16 steps, Fig. 3's 30 |
+| REF | 0.0284 at epoch 50 | 9.9e-3 | 2.9× | open, not judged (stopped at epoch 50 of 500, by choice) | none, as Fig. 3 |
+| L-BFGS | 0.1973 at step 60 | 5.5e-3 | 36× | open, not judged (stopped at step 60 of about 2,900 in 24 h, by choice; Fig. 3 at epoch 2,900: 0.0072) | 16 steps, Fig. 3's 30 |
 | LS-GN | 0.2466 at step 11 | 6.9e-3 | 36× | not reached within the cap (Fig. 3 at epoch 11: 0.2711) | reproduced: 6 steps, as Fig. 3 |
 | TR-GN | pending | 4.5e-3 | | not reached within the cap (expected, signed off) | pending |
 
 LS-GN's verdict, signed off 2026-12-11 (the author): "accuracy not reached within the cap
 (0.2466 at step 11, Fig. 3 0.2711 at epoch 11); plateau reproduced (4 steps at the top and
-below 0.5 at step 6, as Fig. 3)". The others wait for their runs.
+below 0.5 at step 6, as Fig. 3)". REF's and L-BFGS's accuracy is left open: their longer runs were cancelled (the author,
+2026-12-11), and CP4.2a's runs stopped by choice far short of Fig. 3's ends and of D5's cap,
+so neither "reproduced" nor "not reached within the cap" applies. Their curves against Fig. 3
+(above) are the evidence there is. TR-GN's waits for its run.
 
 ## LS-GN's cost
 

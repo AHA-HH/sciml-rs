@@ -1003,4 +1003,5 @@ template:
   half of Fig. 3's); TR-GN δ₀ 0.2 pending; REF to 500 epochs and L-BFGS to 24 h asked for.
 - 2026-12-11, the author: LS-GN's D3 verdict signed off ("accuracy not reached within the cap;
   plateau reproduced", worded in the D3 row); REF to 500 epochs and L-BFGS to 24 h approved,
-  queued behind CL5.1e (GPU 0) and TR-GN δ₀ 0.2 (GPU 1).
+  then cancelled the same day (only TR-GN runs on): their D3 accuracy left open, not judged
+  on CP4.2a's short runs.
