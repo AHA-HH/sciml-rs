@@ -60,7 +60,7 @@ fn squared_loss_steps_on_the_squared_objective() {
     let trained = build();
     let mut by_hand = build();
     let model = trained.model.clone();
-    let (trained, _) = training_loop(trained, &cfg, None, &mut |_, _| {}, None, None);
+    let (trained, _) = training_loop(trained, None, &mut |_, _| {}, None, None);
 
     let batch = by_hand.train_loader.iter().next().unwrap().unwrap();
     let StepLoss { out, target, .. } = forward_loss(&model, batch, None);

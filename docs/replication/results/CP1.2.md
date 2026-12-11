@@ -6,7 +6,7 @@ PETScML `a253a8bf` and PETSc 3.25.6 (CP0.1), seed 42, `haiku` (CP1.1's start, SH
 the smoke and `ref` on GPU 1, queues b (LS-GN) and c (LS-H) on GPU 1, queue a (TR-GN, L-BFGS)
 on GPU 0. Every run EXIT 0 at its cap (TR-GN and LS-GN 500 steps, SNES −5; L-BFGS 10⁴, TAO −2;
 LS-H 650), "There are no unused options" in every log, "ALL DONE (status 0)" in each queue's
-log. Run directories and logs in the main checkout's `runs/vm-cp1-2/` (`runs/`, `runs-smoke/`,
+log. Run directories and logs in the main checkout's `runs/1d_burgers_petscml_hybrid/` (`runs/`, `runs-smoke/`,
 `logs/`). Plan: `docs/replication/tasks/CP1.2.md`.
 
 ## The start files
@@ -144,13 +144,13 @@ two-sided reading of "within a factor 2", was not taken.)
 
 ```sh
 cargo run --release --example replication_plots -- <table.md> \
-  REF=runs/vm-cp1-2/runs/burgers_petscml_ref_seed42_1796817518 \
-  tr-gn-k1=runs/vm-cp1-2/runs/burgers_petscml_tr-gn_from-ref-epoch1_seed42_1796818105 \
-  ... (the 16 hybrid runs in runs/vm-cp1-2/runs/, labelled <solver>-k<K>) \
-  tr-gn-k0=runs/vm-cp1-1/burgers_petscml_tr-gn_seed42_1796378185 \
-  ls-gn-k0=runs/vm-cp1-1/burgers_petscml_ls-gn_seed42_1796379624 \
-  l-bfgs-k0=runs/vm-cp1-1/burgers_petscml_l-bfgs_seed42_1796638685 \
-  ls-h-k0=runs/vm-cp1-4/runs/burgers_petscml_ls-h_seed42_1796639330
+  REF=runs/1d_burgers_petscml_hybrid/runs/burgers_petscml_ref_seed42_1796817518 \
+  tr-gn-k1=runs/1d_burgers_petscml_hybrid/runs/burgers_petscml_tr-gn_from-ref-epoch1_seed42_1796818105 \
+  ... (the 16 hybrid runs in runs/1d_burgers_petscml_hybrid/runs/, labelled <solver>-k<K>) \
+  tr-gn-k0=runs/1d_burgers_petscml_four_solvers/burgers_petscml_tr-gn_seed42_1796378185 \
+  ls-gn-k0=runs/1d_burgers_petscml_four_solvers/burgers_petscml_ls-gn_seed42_1796379624 \
+  l-bfgs-k0=runs/1d_burgers_petscml_four_solvers/burgers_petscml_l-bfgs_seed42_1796638685 \
+  ls-h-k0=runs/1d_burgers_petscml_ls_exact_hessian/runs/burgers_petscml_ls-h_seed42_1796639330
 ```
 
 (the main checkout's `runs/`). The ratios, the k = 0-relative table and the epochs to

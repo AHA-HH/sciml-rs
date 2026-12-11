@@ -1446,3 +1446,257 @@ template:
 - Matrix: the `FNO` row's missing options with their tasks; `ComplexValued` to CM2.8; the
   Darcy and Burgers dataset rows to the M0 gate's rule.
 - Follow-ups: CM1.9a before CM2.1b; CM1.9b after it; CM0.8 before CM2.2; CM2.8 optional.
+
+## 2026-12-09: CM1.9c Two flaky tests made deterministic
+- Done: `mixed_losses_track_f32` (CM1.7h) and `step_changes_layer_0_only` (CM1.7c/f) start
+  from `deterministic_weights` (optimisers CO2.3's `0.3 sin(0.37 i + 0.2)`), moved from
+  `trainer/tests/mod.rs` into `training/fixtures.rs` so both modules share it (CO2.4's
+  planned home). No `device.seed`, no assertion or bound changed; test code only.
+- Tests: the two, unedited but for the init; 50 consecutive runs of the lib binary under
+  `cargo test --lib` (default threads), each passing 50 of 50; the mixed gap 5.60e-3 (no
+  scale) and 5.24e-3 (2^10) in every run, against the bound 6e-3.
+- Checks: ran `/verify` (fmt, the four clippy runs with datagen's, `cargo test`, `cargo doc`)
+  and `fno_bit_identity` against `main` (the four dumps identical); the mixed test on Metal
+  (failed, Q1). Not run: `cargo test --features datagen` (no datagen code touched; CI).
+- Decisions: none; Q1 for sign-off: the mixed test's headroom (5.60e-3 against 6e-3 on
+  Flex; 6.52e-3 on Metal, over it); recommended this test's init at amplitude 0.1 (1.59e-3).
+- Review: plan review PASS; code quality APPROVE with findings, grade A−, no blockers (F1
+  the helper into `fixtures.rs`, done; F3 the caller list in its doc, dropped; F2 the
+  headroom, the PR's Q1)
+  (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-cm1-9c.md`, local).
+- FNO: not touched (test code only; `fno_bit_identity`'s dumps equal `main`'s).
+- Matrix: the mixed-precision row's measured gap.
+- Follow-ups: CM1.9d (`grid_controls_1d`, 2 of 50 failed in the loop).
+
+## 2026-12-09: CM1.9d `grid_controls_1d` made deterministic
+- Done: `models/fno/tests/grid.rs`'s `check_grid_controls` (all four `grid_controls_*`) on
+  `training::fixtures::deterministic_weights` (0.3, on `main` since #260) and a fixed input
+  `sin(1.3 i + 0.5)`; no `device.seed`, no assertion or bound changed; test code only.
+  Root cause (`tasks/CM1.9d.md`): Flex's one process-wide RNG, reseeded and drawn from by
+  other tests in parallel, with Burn's lazy init drawing the weights at the first forward;
+  the bound itself holds for honoured seeds (0 of 400 fail, min 1.28e-3), but the `[0, 1)`
+  control's margin has a thin tail that interleaved, correlated draws push under 1e-3.
+- Tests: the four controls unedited but for the init; 50 runs of the lib binary before (47
+  distinct error sets, margin down to 1.19e-3) and after (50 of 50, the 22 errors identical
+  in every run, margin 1.16e-2).
+- Checks: ran `cargo fmt -- --check`, the four clippy runs (datagen's included),
+  `cargo test` (807 passed), `cargo doc --no-deps`, `fno_bit_identity` against `origin/main`
+  (the four dumps identical). Not run: `cargo test --features datagen` (no datagen code
+  touched; CI), Metal (test code on Flex).
+- Decisions: none.
+- Review: plan review FAIL on pending evidence only (now recorded; the `seed` count
+  corrected); code quality APPROVE with findings, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-09-operators-cm1-9d.md`, local): F4 the
+  Results section, done; F1 and F3 to CM1.9b; F2 advisory; F5 the duplicate roadmap line
+  with #259, whichever merges second drops its copy.
+- FNO: not touched (test code only; `fno_bit_identity`'s dumps equal `main`'s).
+- Matrix: no row (test code only).
+- Follow-ups: in CM1.9b's line: `precision_spectrum_is_normalised_on_large_grids` (failed
+  once in the loop), a `wave_input` helper, the remaining draw-independent `device.seed`
+  calls.
+
+## 2026-12-09: CM1.9a The bit-identity guard for M1's FNO
+- Done: `tests/fno_bit_identity.rs` dumps M1's FNO: `neuralop_forward` (the
+  `with_neuralop_defaults` FNO), `sweep_forward` (1D with group norm, pre-activation, the
+  soft-gating skip, a linear channel-MLP skip, no lifting MLP, no grid, SiLU, the tanh
+  stabiliser, domain padding; 2D separable under `max_modes`, instance norm, half precision;
+  2D with the identity skip, per-layer resolution scaling, mixed precision; 3D; batch norm,
+  no FNO skip, the MLP without its skip, projection 1.5; no channel MLP; 2D domain padding
+  with scaling; `forward_with_output_shape`; each of M1's other activations) and
+  `neuralop_epoch` (one epoch of the preset with `NeuralopAdamW`, saved, reloaded,
+  checkpointed, predicted). The M1 gate's F1, before CM2.1b (the author's order, Q4).
+- Tests: the file's own (each case runs, deterministic in the process).
+- Checks: fmt, clippy `--all-targets`, `cargo test` (the binary builds); the release run
+  on the branch and, the same file, on a `main` worktree: seven dumps `cmp` equal.
+- FNO: no source change.
+- Matrix: none.
+- Review: plan review PASS (its option gaps closed in the sweep); code quality APPROVE with
+  findings, A− (1–4 fixed; 5, the `/verify` skill's wording of the guard, left for a docs
+  change).
+- Follow-ups: none; CM2.1b (#249) resumes on these dumps.
+
+## 2026-12-10: CM2.1b TFNO in the FNO
+- Done: `FNOConfig::factorization` and `rank` (`None`: today's FNO; an unset rank is 1),
+  `FNOConfig::with_tfno_defaults` (the neuralop preset, Tucker, rank 0.1), saved under kind
+  `"fno"` (no second kind, the author's decision of 2026-12-08); `train_poisson`'s
+  `FNO_PRESET=tfno`. `init` panics on a rank without a factorisation, and on factorised
+  separable weights. CM2.1a's F2 first: `ComplexTensor` in `utils::complex` for the
+  factorised layer and GaLore; F6: the factorised parity helpers through the shared harness.
+  Paused 2026-12-09 for CM1.9a (the author's order), resumed on its dumps.
+- Tests: `tests/parity_tfno.rs`, 2.0.0's 2D `TFNO` (fixture `tfno2d`,
+  `tools/parity/generate_factorized.py`), output 2.9e-7, every parameter's gradient ≤ 1.1e-6
+  (D3 1e-5); f64 `#[ignore]`d (4.3e-9). Unit: the preset, tensorly's Tucker ranks in the
+  model, an unset rank, the saved `"kind": "fno"` and the round trip, the panics; f16 input
+  through each factorised layer (Tucker 5.6e-4, CP 6.9e-4, TT 6.7e-4 from f32).
+- Checks: see the PR (fmt, clippy default/`--examples`/`--all-targets`, `cargo test`,
+  `cargo doc`; `--features metal`: `gpu_parity`, `parity_factorized`, `parity_tfno`,
+  `parity_spectral_conv`, `parity_fno`); `fno_bit_identity`'s seven dumps equal `main`'s.
+- FNO: unchanged bit for bit with `factorization` unset.
+- Matrix: `TFNO` done; the `FNO` row's `factorization` and `rank`.
+- Review: plan review PASS (3, 4, 6, 8 fixed; 5 kept; 7 to CM1.9b); code quality APPROVE
+  with findings, B+ (F1–F4, F6 fixed; F5 kept, the harness's pattern).
+- Follow-ups: CM1.9b's line (a second `TFNO` fixture, odd counts under `max_n_modes`).
+
+## 2026-12-10: CM0.8 Connect the registry to the stack
+- Done: (F2) one public reader, `RunDir::model_config::<C>()`, the FNO-only one and
+  `model_config_of` retired, the kind check once in `registry::config_of` and the
+  path-prefixed read once in `registry::read_model_cfg`; `examples/train/common.rs`'s
+  `Session<M, C>`, `session::<M, C>`, `reopen::<M, C>` over `M: Operator`. (F4)
+  `OperatorConfig` in `models/operator.rs`; `registry` imports `operator`, not the other way.
+  (F1) branch (a): `Model<R>` removed. Burn's derived enum `Module` enters the variant name
+  as a module (burn-derive 0.23.0-pre.2 `codegen_enum.rs`, `gen_visit` and `gen_map`), so
+  every parameter would be `Fno.<path>` and no saved run would load; read in the source in
+  place of a spike. (M0 F5) `models/fno/spectral_layers.rs`: `SpectralLayers`
+  (`set_layer_modes`, `layer_spectral_weights`) with `FNO::with_layer_modes` beside it, behind
+  one defaulted hook, `Operator::spectral_layers_mut`.
+- Tests: `registry::tests::config_of_checks_the_kind_once` (new);
+  `operator::tests::spectral_layers_default_to_none_and_reach_the_fno` (the hooks test on the
+  new hook); `trainer::tests::incremental::incremental_grad_criterion_on_a_model_without_spectral_layers_panics`
+  (new: that case now names the missing layers, not a separable layer); the `runs::tests`
+  `a_run_*` tests through `model_config::<FNOConfig>()`, error texts unchanged;
+  `registry`'s `model_builds_by_name_and_forwards_as_the_fno` removed with its subject.
+- Checks: ran `cargo fmt -- --check`; clippy (lib, examples, all targets, `datagen`,
+  `mlflow`); `cargo test --no-fail-fast` (807 passed, 41 binaries; an earlier run hit the
+  known flake `mixed_losses_track_f32`, #259's); `cargo test --features datagen` (all
+  passed); `cargo test --features mlflow --lib` (620 passed); `cargo doc --no-deps` (no
+  warnings); `fno_bit_identity` against the base commit 5323068 (the four dumps identical);
+  old runs against 5323068: `burgers_resolution` on a pre-CM0.4 Burgers run (rates 8, 2) and
+  `poisson_matrix` on 8 pre-CM0.4 2D runs, outputs identical. Metal: the touched lib tests (`models`, `runs`, incremental; 146 passed)
+  and `gpu_parity` (9 passed) with `--features metal`.
+- Decisions: Q1 (touching `fno/mod.rs` and `train/poisson.rs`, also in #249) answered
+  2026-12-10: go ahead; whichever merges second merges `origin/main`.
+- Review: plan review PASS, no blockers (A1 fixed by the new test; A2, a missing
+  `model_cfg.json`'s error text now the io error as `any_model_config`'s, in the PR; A3 these
+  runs recorded here). Code quality APPROVE with findings, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-10-operators-cm0-8.md`, local): F-B and
+  F-C (`read_model_cfg`) fixed; F-A (the trait in `models/fno/`, which generic code imports)
+  left to the author, the roadmap asking for an FNO-side trait; F-D left to keep clear of
+  #249's hunks; F-E pre-existing.
+- FNO: unchanged bit for bit (`fno_bit_identity`, the old-run diffs).
+- Matrix: `BaseModel` and `get_model` rows (CM0.8 added; `Model<R>` gone).
+- Follow-ups: CM2.2's line, a model built by name for the second kind needs its parameter
+  paths remapped or a hand-written `Module`; F-C's `any_model_config` revisited there.
+
+## 2026-12-10: CM0.9 Parity test tooling
+- Done: (F7) every parity test binary declares its shared helpers `pub mod`, and every
+  `#[allow(dead_code)]` in `tests/` is gone (41), in place of the roadmap's test-support crate
+  (the author's answer, 2026-12-10: no workspace member, no `Cargo.toml` change); the reason
+  in `tests/parity_common/mod.rs`. (F8) `tools/parity/fixtures.py`, the one writer: the
+  format's constants, sidecar text, provenance, `finish`; each generator yields
+  `(name, data, meta)` and `fixtures.main` writes them all or, with `--check`, compares them
+  all (CM0.2's F1). `generate_factorized.py` and `generate_precision.py` gain `--check`.
+- Tests: the parity binaries, bodies unchanged; every CPU generator's `--check` (129
+  fixtures) same bit for bit, and a write run leaves `tests/fixtures/parity/` unchanged.
+- Checks: see the PR (fmt, clippy default/`--examples`/`--all-targets`/`datagen`/Metal,
+  `cargo test`, `--features datagen`, `cargo doc`). Pending: `generate_precision.py --check`
+  on cuda (VM).
+- FNO: no source change.
+- Matrix: none.
+- Review: plan review PASS; code quality APPROVE with findings (F2, F3, F5–F7 fixed; F1, F4
+  left, below).
+- Follow-ups: in the PR text: the format checks (dtype, D8's P bound) and the parameter count
+  still per generator (F1); `tests/gauss_newton_f64.rs` keeps `mod flex_f64` (F4).
+
+## 2026-12-10: CM1.9b1 The trainer tidy
+- Done: CM1.9b split into b1–b4 (the author's answers Q1–Q4). (M0 F10) `step::forward_flat`,
+  the one forward, cast, flatten and decode of `forward_loss` and `GridResidual::residual`
+  (the GN residual gains CM1.7h's cast, f32 to f32). (M0 F3) `StepSinks::none()` / `::gn(f)`,
+  the `run_loop` wrapper gone, `run_loop_with` renamed `run_loop`. (M0 F11) every function and
+  struct of `training/` generic in `<M, R, RM1>`; no call site changed. (F2, library side)
+  `TrainingConfig::validate` (adam_epochs, incremental and mixed precision off GN/L-BFGS,
+  `every_epochs ≥ 1`, and new, `loss_scale` positive and finite), called by `build_components`
+  and the loop; `one_device_only` in place of the loop's six asserts and `replicas`' one.
+  (F10) the incremental schedules as Burn `Config` JSON, every float as its bit pattern; no
+  `SCIMLIN1` decoder (Q4: none of the Mac's 371 runs has an incremental config, the VM's runs
+  are not incremental); one `runs::paired` for the three resume mismatch panics, reworded.
+- Tests: `config::tests::validate_accepts_every_arm_and_names_each_rule`,
+  `one_device_only_names_the_option`, `incremental::tests::state_bytes_keep_nans`,
+  `state_bytes_keep_f64s_exact` (failed on the first serde version by one ulp),
+  `checkpoint::tests::paired_needs_both_or_neither` (new); every moved `#[should_panic]` and
+  the codec round-trip tests unedited; trainer tests: call sites only.
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`, `datagen
+  --all-targets`); `cargo doc --no-deps` (no warnings); `cargo test` (824 passed); `cargo test
+  --features datagen` (933 passed); `cargo test --features metal --lib
+  neural_operators::training` (84 passed); `fno_bit_identity` against the base fee93a8: the
+  eight dumps identical.
+- Decisions: Q1–Q4 (the split, b4 after CO1.7, library side only, no `SCIMLIN1` decoder) and
+  Q5–Q6 (no `weight_decay` rejection, the budget's arm rule stays in `common.rs`), the
+  author's, 2026-12-10, as recommended.
+- Review: plan review BLOCKED on one finding, the loss gap's f64s moved by an ulp through
+  serde_json (built without `float_roundtrip`): fixed by bit patterns and a test; its findings
+  2–6 fixed or recorded in the plan. Code quality APPROVE with findings, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-10-operators-cm1-9b1.md`, local): F2–F4,
+  F6–F8 fixed; F1 into CM1.9b4's line; F5 goes with F1.
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: none.
+- Follow-ups: CM1.9b4's line (`TrainingComponents` carrying its config, F1; `common.rs`'s
+  asserts to `validate` and its decay written 0 under SOAP and `NeuralopAdamW`, Q5).
+
+## 2026-12-10: CM1.9b4 One Poisson stage config
+- Done: (F3) `PoissonConfig::for_stage(base, s, file, train, test)` in `data/loaders/poisson`,
+  n and K from the sidecars (which must agree), d `TRANSFER_DEGREE`, each split's commit its
+  sidecar's; `poisson_parity`, `train_poisson` and `train_poisson3d` build their configs with
+  it. (F2, examples side) `TrainingConfig::validate` in `common::create_run`, on the final
+  config before the run directory exists, in place of `common.rs`'s duplicate `LOSS_SCALE`
+  assert; incremental with Gauss–Newton or L-BFGS now fails before the directory is made.
+  (Q5) `train_cfg.json`'s `weight_decay` 0 under SOAP and `NeuralopAdamW`, from the arm match;
+  their optimiser configs keep `WEIGHT_DECAY`. (F1, F5) `TrainingComponents` carries its
+  config (private `cfg`, set by `build_components` after `validate`); `training_loop`,
+  `run_loop` and `train_components` drop `train_cfg` (the last loses its
+  `too_many_arguments` allow); the loop's second `validate` goes, its one-device check stays,
+  against `components.cfg`.
+- Tests: `data::loaders::poisson::tests::for_stage_reads_the_sidecars`,
+  `for_stage_rejects_sidecars_of_two_sets`, `trainer::tests::replicas::
+  replicas_of_another_config_are_refused` (fails with the guard removed); every other test
+  edited at its call only. Examples on the Mac (Flex, release), against `main`'s build: the
+  saved data, model and train configs of seven invocations (2D default, 2D subset N 500,
+  SOAP, neuralop-adamw, mixed precision, 3D Poisson, 3D Laplace) identical but
+  `weight_decay` 1e-4 → 0 under SOAP and neuralop-adamw; `poisson_parity export` the same
+  bytes; `LOSS_SCALE=-1` and `INCREMENTAL` with `gauss-newton` panic with `validate`'s
+  messages and leave no run directory.
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`, `datagen
+  --all-targets`); `cargo test` (827 passed); `cargo test --features datagen` (936 passed);
+  `cargo doc --no-deps`; `fno_bit_identity` (release) against `main`'s 5d20f32: the eight
+  dumps identical. Not run: `--features metal` (no tensor op changed).
+- Decisions: none new (Q5 and Q6 of 2026-12-10 applied).
+- Review: plan review PASS (two advisories, in the PR text). Code quality BLOCKED, grade B
+  (F1: the one-device check dropped while `replicas` is a public field) → APPROVE with
+  findings, grade A− (r2): F1–F5, F7 fixed in round 1; r2's N1 (a test for the guard) and
+  N2 (a closure name) fixed; F6 (`common.rs` at 921 lines) left.
+- FNO: unchanged bit for bit (`fno_bit_identity`, the dumps against `main`'s).
+- Matrix: none.
+- Follow-ups: in the PR text: `TrainingConfig::weight_decay` is unused under Gauss–Newton
+  and L-BFGS too; `NeuralopAdamW`'s decay still goes through f32 (1.0000000475e-4);
+  `TrainingComponents::with_replicas` once a second caller attaches replicas; split
+  `common.rs`'s argument parsing if it grows (F6).
+
+## 2026-12-10: CM1.9b2 The FNO's config and activation
+- Done: (F12) `BlockMlpConfig`, `FNOConfig`, `PositionalEmbedding`, `impl FNOConfig` and
+  `coord_channels` moved unchanged into `models/fno/config.rs` (`mod.rs` 858 → 446 lines),
+  re-exported, so no path changes. (F13) `Activation` moved unchanged to `layers/activation.rs`
+  (re-exported as `models::fno::Activation`); `ChannelMlpConfig::activation` takes it in place
+  of Burn's `ActivationConfig` (default `Gelu`), the field `#[module(skip)]`: Burn's `Gelu`,
+  `Tanh` and `Relu` call the same `burn::tensor::activation` functions, and held no tensors, so
+  weights and checkpoints (Burnpack, by path) are unchanged; Burn's PReLU and other slopes are
+  no longer choosable. CM1.9d's follow-ups: `precision_spectrum_is_normalised_on_large_grids`'s
+  cause (unseeded draws; over 200 honoured seeds 1 over the 2e-3 bound, 2.45e-3 at seed 13, the
+  draws with a small f32 peak, f16's absolute error ~9e-4 in all) and its fix (fixed weights,
+  a mean-1 wave input, the bound unchanged); `wave_input` beside `random_input`; `device.seed`
+  removed from `check_batch_rows_identical`, `check_forward` and `gradients_match_reference`.
+- Tests: the precision test, Half 5.72e-4 and Mixed 5.58e-4, the same in 50 of 50 runs of the
+  lib binary under parallel load (622 passed in each); every other test unedited but
+  `tests/parity_common/block_parts.rs`'s call site (`Activation::Tanh`).
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`, `datagen
+  --all-targets`, `metal --all-targets`); `cargo doc --no-deps` (no warnings); `cargo test`
+  (824 passed); `cargo test --features datagen` (933 passed); `--features metal` the fno (81)
+  and layers (79) lib tests and `gpu_parity` (9); `fno_bit_identity` against `origin/main`
+  (5d20f32): the eight dumps identical.
+- Review: plan review PASS (two advisory notes, no change). Code quality APPROVE with findings,
+  grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-10-operators-cm1-9b2.md`, local): F1 (the
+  feature matrix's `ActivationConfig`) and F4 (a comment) fixed; F2 (the wave formula in two
+  test modules, mean 0 and mean 1) and F3 (`coord_channels` beside `PositionalEmbedding`) left,
+  in the PR text.
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: the `ChannelMLP` row's activation.
+- Follow-ups: none.

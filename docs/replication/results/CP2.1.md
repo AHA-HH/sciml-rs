@@ -13,7 +13,7 @@ plan's "Pending runs" say: one worktree of `replication/cp2-1`, `haiku` on GPU 0
 GPU 1, in parallel. Both queues ended `ALL DONE`, every call `EXIT 0`, and PETSc reported no
 unused options. The VM's network dropped from 13:15 to 15:15, but the VM itself stayed up
 (uptime 32 days), and so did the runs. Run directories and the logs `cp2-1-haiku.log` and
-`cp2-1-he.log` are in the main checkout's `runs/vm-cp2-1/`. At seed 42 every run's
+`cp2-1-he.log` are in the main checkout's `runs/1d_burgers_petscml_seeds/`. At seed 42 every run's
 `init_sha256` and `initial` equal CP1.1's (`haiku`: `ee364c50…`, test metric 1.0258) and
 CP1.3's (`he`: `06c7cf72…`, 2.9735). Settings and versions are equal too. `initial` carries
 `fc1_weight_norm` and `fc2_weight_norm`, so the new columns work end to end in a real
@@ -97,7 +97,7 @@ the same order, LS-GN < TR-GN < L-BFGS. From `he` they are shorter still (TR-GN 
 more), and the order does not hold. Three seeds per start are few, so this is weak evidence. It still
 says that neither the seed nor these two schemes produces Fig. 1's length: H6's
 initialisation part is not supported by seeds 42–44 of either start. The scale of PETScML's
-own draw stays open (D6, deferred 2026-12-08).
+own draw stays open.
 
 **How far reruns repeat.** Seed 42 repeats CP1.1's and CP1.3's runs from the same draw
 (equal `init_sha256` and `initial`). The test metrics are equal bit for bit for the first
@@ -142,32 +142,32 @@ not stall, would point to small projection weights, not small outputs, as the ca
 
 ## Reproduce
 
-From the main checkout (the runs are in its `runs/vm-cp2-1/runs/`):
+From the main checkout (the runs are in its `runs/1d_burgers_petscml_seeds/runs/`):
 
 ```sh
 cargo run --release --example replication_plots -- target/cp2-1.md \
-  TR-GN-42=runs/vm-cp2-1/runs/burgers_petscml_tr-gn_seed42_1796730612 \
-  TR-GN-43=runs/vm-cp2-1/runs/burgers_petscml_tr-gn_seed43_1796732931 \
-  TR-GN-44=runs/vm-cp2-1/runs/burgers_petscml_tr-gn_seed44_1796735210 \
-  LS-GN-42=runs/vm-cp2-1/runs/burgers_petscml_ls-gn_seed42_1796731841 \
-  LS-GN-43=runs/vm-cp2-1/runs/burgers_petscml_ls-gn_seed43_1796734116 \
-  LS-GN-44=runs/vm-cp2-1/runs/burgers_petscml_ls-gn_seed44_1796736417 \
-  L-BFGS-42=runs/vm-cp2-1/runs/burgers_petscml_l-bfgs_seed42_1796737515 \
-  L-BFGS-43=runs/vm-cp2-1/runs/burgers_petscml_l-bfgs_seed43_1796738159 \
-  L-BFGS-44=runs/vm-cp2-1/runs/burgers_petscml_l-bfgs_seed44_1796738828 \
-  TR-GN-he-42=runs/vm-cp2-1/runs/burgers_petscml_tr-gn_he_seed42_1796730105 \
-  TR-GN-he-43=runs/vm-cp2-1/runs/burgers_petscml_tr-gn_he_seed43_1796731900 \
-  TR-GN-he-44=runs/vm-cp2-1/runs/burgers_petscml_tr-gn_he_seed44_1796733619 \
-  LS-GN-he-42=runs/vm-cp2-1/runs/burgers_petscml_ls-gn_he_seed42_1796731259 \
-  LS-GN-he-43=runs/vm-cp2-1/runs/burgers_petscml_ls-gn_he_seed43_1796733004 \
-  LS-GN-he-44=runs/vm-cp2-1/runs/burgers_petscml_ls-gn_he_seed44_1796734865 \
-  L-BFGS-he-42=runs/vm-cp2-1/runs/burgers_petscml_l-bfgs_he_seed42_1796735965 \
-  L-BFGS-he-43=runs/vm-cp2-1/runs/burgers_petscml_l-bfgs_he_seed43_1796736628 \
-  L-BFGS-he-44=runs/vm-cp2-1/runs/burgers_petscml_l-bfgs_he_seed44_1796737283
+  TR-GN-42=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_tr-gn_seed42_1796730612 \
+  TR-GN-43=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_tr-gn_seed43_1796732931 \
+  TR-GN-44=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_tr-gn_seed44_1796735210 \
+  LS-GN-42=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_ls-gn_seed42_1796731841 \
+  LS-GN-43=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_ls-gn_seed43_1796734116 \
+  LS-GN-44=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_ls-gn_seed44_1796736417 \
+  L-BFGS-42=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_l-bfgs_seed42_1796737515 \
+  L-BFGS-43=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_l-bfgs_seed43_1796738159 \
+  L-BFGS-44=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_l-bfgs_seed44_1796738828 \
+  TR-GN-he-42=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_tr-gn_he_seed42_1796730105 \
+  TR-GN-he-43=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_tr-gn_he_seed43_1796731900 \
+  TR-GN-he-44=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_tr-gn_he_seed44_1796733619 \
+  LS-GN-he-42=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_ls-gn_he_seed42_1796731259 \
+  LS-GN-he-43=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_ls-gn_he_seed43_1796733004 \
+  LS-GN-he-44=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_ls-gn_he_seed44_1796734865 \
+  L-BFGS-he-42=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_l-bfgs_he_seed42_1796735965 \
+  L-BFGS-he-43=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_l-bfgs_he_seed43_1796736628 \
+  L-BFGS-he-44=runs/1d_burgers_petscml_seeds/runs/burgers_petscml_l-bfgs_he_seed44_1796737283
 ```
 
 The plots go beside the table (`_test.png`, `_loss.png`; git-ignored). The "Through the
 plateau" table and the rerun comparison are from `steps.csv` and `train_cfg.json`
 (`initial`), read with Python's `csv` and `json`. The rerun comparison is against
-`runs/vm-cp1-1/` (CP1.1) and `runs/vm-cp1-3/runs/` (CP1.3), the directories named in
+`runs/1d_burgers_petscml_four_solvers/` (CP1.1) and `runs/1d_burgers_petscml_fig1_start/runs/` (CP1.3), the directories named in
 CP1.3's results.

@@ -19,7 +19,7 @@
 //! not needed for 3D yet): Gauss–Newton, `TRAIN_DEVICES`, training subsets, MLflow. The
 //! loader transfers every sample from the CGL grid to the uniform grid along each axis
 //! (CONVENTIONS §12); `data_cfg.json` is the 2D `PoissonConfig`, with the 3D split files.
-//! The run records `costs.json` as `train_poisson` does, through `examples/train/common.rs`
+//! The run records `costs.json` as `train_poisson` does, through `examples/train/common/`
 //! (3D CL4.3): `OPTIMIZER` takes only `adam`, `WEIGHT_DECAY` overrides Adam's.
 //! `predict_poisson3d` evaluates the run. Needs the chosen set's dataset: see datasets/README.md.
 //!
@@ -31,31 +31,22 @@
 
 mod common;
 
-use burn::{config::Config, module::Module, tensor::Device};
-use common::{CHECKPOINT_EVERY, GnLiterals, Literals, Measured};
+use burn::{config::Config, tensor::Device};
+use common::{Arm, Data, Literals};
 use sciml_rs::neural_operators::{
-    chebyshev::TRANSFER_DEGREE,
     data::{
         catalogue::{Dataset3d, Problem3d},
-        dataset::OperatorDataset,
         loaders::{
             base_dataset::DatasetConfig,
             poisson::{
-                DatasetSource, PoissonConfig, SidecarRecord, SplitSource, load_laplace_uniform_3d,
-                load_poisson_uniform_3d,
+                PoissonConfig, SidecarRecord, load_laplace_uniform_3d, load_poisson_uniform_3d,
             },
         },
     },
     models::fno::{FNO, FNOConfig},
-    runs::{RunCosts, RunDir},
-    training::{
-        config::TrainingConfig,
-        trainer::{build_components, train_components},
-    },
-    utils::backend::git_commit,
+    training::config::TrainingConfig,
 };
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 
 /// The set used when no n is given: the training set (D5).
 const DEFAULT_N: usize = 65;
@@ -109,35 +100,27 @@ fn sidecar(set: Dataset3d, split: &str) -> SidecarRecord {
 
 /// A new run from the command-line arguments and the literals above: creates its
 /// directory and saves its configs there before training, so `--resume` can read them.
-fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig) {
+fn new_run(device: &Device) -> common::Session<FNO<5>, PoissonConfig> {
     let padding = arg(1, "padding", PADDING);
     let n = arg(2, "n", DEFAULT_N);
     let problem = common::env_var("PROBLEM").unwrap_or(Problem3d::Poisson);
     let set = Dataset3d::lookup(problem, n).unwrap_or_else(|e| panic!("{e}"));
     let s = arg(3, "s", n - 1);
-    let default_seed = TrainingConfig::new().seed;
-    let seed = arg(4, "seed", default_seed);
+    let seed = arg(4, "seed", TrainingConfig::new().seed);
     let lit = Literals {
-        epochs: common::env_var("EPOCHS").unwrap_or(EPOCHS),
+        epochs: EPOCHS,
         batch_size: BATCH_SIZE,
         learning_rate: LEARNING_RATE,
         weight_decay: WEIGHT_DECAY,
         min_lr: MIN_LR,
-        // placeholders, never read: OPTIMIZER takes only adam here (the author, 2026-12-02)
-        gn: GnLiterals {
-            batch_size: BATCH_SIZE,
-            cg_max_iters: 100,
-            lambda_init: 1.0,
-            weight_decay: 1e-4,
-            hutchinson: true,
-            hutchinson_probes: 10,
-            adjoint_check_every: 10,
-        },
+        // OPTIMIZER takes only adam here (the author, 2026-12-02)
+        plain_arms: &[Arm::Adam],
+        gn: None,
         hybrid_adam_epochs: None,
         lbfgs: None,
         soap: None,
     };
-    let train_cfg = common::training_config(&["adam"], seed, &lit);
+    let train_cfg = common::training_config(seed, &lit);
     let epochs = train_cfg.epochs;
     let modes = MAX_MODES.min(s / 2);
 
@@ -149,53 +132,30 @@ fn new_run(device: &Device) -> (RunDir, FNOConfig, TrainingConfig, PoissonConfig
     );
 
     let (train_sidecar, test_sidecar) = (sidecar(set, "train"), sidecar(set, "test"));
-    let split = |split: &str, sidecar: &SidecarRecord| {
-        SplitSource::new(set.npz(split), sidecar.git_commit.clone())
-    };
-    let dataset_cfg = PoissonConfig::new(
+    let dataset_cfg = PoissonConfig::for_stage(
         DatasetConfig {
             n_train: N_TRAIN,
             n_test: N_TEST,
         },
-        n,
-    )
-    .with_s(Some(s))
-    .with_source(Some(DatasetSource::new(
-        set.k,
-        TRANSFER_DEGREE,
-        split("train", &train_sidecar),
-        split("test", &test_sidecar),
-    )));
+        s,
+        |split| set.npz(split),
+        &train_sidecar,
+        &test_sidecar,
+    );
 
     let model_cfg = FNOConfig::new(vec![modes; 3], 1, 1)
         .with_hidden_channels(WIDTH)
         .with_n_layers(N_LAYERS)
         .with_padding(Some(padding));
     let (train_cfg, model_cfg) = common::incremental(train_cfg, model_cfg);
-    let seed_tag = if seed == default_seed {
-        String::new()
-    } else {
-        format!("_seed{seed}")
-    };
-    let name = format!(
-        "{}_fno_n{n}_s{s}_p{padding}{seed_tag}{}",
-        problem.prefix(),
-        common::option_tags(&train_cfg)
-    );
-    let run = RunDir::create(&Path::new(env!("CARGO_MANIFEST_DIR")).join("runs"), &name)
-        .unwrap_or_else(|e| panic!("could not create the run directory: {e}"));
-    run.save_configs(&model_cfg, &train_cfg, &dataset_cfg)
-        .expect("could not save configs");
-    (run, model_cfg, train_cfg, dataset_cfg)
+    let stem = format!("{}_fno_n{n}_s{s}_p{padding}", problem.prefix());
+    common::create_run(&stem, "", model_cfg, train_cfg, dataset_cfg)
 }
 
 fn main() {
-    // the commit at the start: the checkout may move during the run (CO0.4)
-    let git_commit = git_commit();
     let device = Device::default().autodiff();
-    let (run, model_cfg, train_cfg, dataset_cfg, resume) =
-        common::session::<5, PoissonConfig>(&device, || new_run(&device));
-    let set = dataset_cfg.set_3d().unwrap_or_else(|e| panic!("{e}"));
+    let session = common::session::<FNO<5>, PoissonConfig>(&device, || new_run(&device));
+    let set = session.data_cfg.set_3d().unwrap_or_else(|e| panic!("{e}"));
 
     let train_path = datasets().join(set.npz("train"));
     let test_path = datasets().join(set.npz("test"));
@@ -208,72 +168,33 @@ fn main() {
     }
     let (train_sidecar, test_sidecar) = (sidecar(set, "train"), sidecar(set, "test"));
 
-    let load_start = Instant::now();
-    let loaded = match set.problem {
-        Problem3d::Poisson => load_poisson_uniform_3d::<f32>(&train_path, &test_path, &dataset_cfg),
-        Problem3d::Laplace => load_laplace_uniform_3d::<f32>(&train_path, &test_path, &dataset_cfg),
+    let data = Data::load(|| {
+        let loaded = match set.problem {
+            Problem3d::Poisson => {
+                load_poisson_uniform_3d::<f32>(&train_path, &test_path, &session.data_cfg)
+            }
+            Problem3d::Laplace => {
+                load_laplace_uniform_3d::<f32>(&train_path, &test_path, &session.data_cfg)
+            }
+        };
+        let (train, test, normalizers) =
+            loaded.unwrap_or_else(|e| panic!("could not load the 3D data: {e}"));
+        (train, test, Some(normalizers))
+    });
+    let data = Data {
+        dataset_wall_time_s: Some((train_sidecar.wall_time_s, test_sidecar.wall_time_s)),
+        ..data
     };
-    let (train_data, test_data, normalizers) =
-        loaded.unwrap_or_else(|e| panic!("could not load the 3D data: {e}"));
-    let load_time_s = load_start.elapsed().as_secs_f64();
-    // what device_loader uploads: inputs and targets as stored
-    let bytes = |d: &OperatorDataset<f32>| {
-        (d.inputs().len() + d.targets().len()) * std::mem::size_of::<f32>()
-    };
-    let (train_bytes, test_bytes) = (bytes(&train_data), bytes(&test_data));
-    let n_train = train_data.inputs().shape()[0];
     println!(
         "{}: {} train / {} test, n={} -> s={}",
         set.npz("train"),
-        n_train,
-        test_data.inputs().shape()[0],
-        dataset_cfg.n,
-        train_data.inputs().shape()[1]
+        data.train.inputs().shape()[0],
+        data.test.inputs().shape()[0],
+        session.data_cfg.n,
+        data.train.inputs().shape()[1]
     );
 
     // as train_poisson: the y normalizer decodes predictions and targets during training,
-    // predictions only during evaluation; the time includes building the components, and
-    // after a resume the earlier sessions' time up to the checkpoint
-    let (prior_time_s, resumes) = resume
-        .as_ref()
-        .map_or((0.0, 0), |ck| (ck.state.training_time_s, ck.state.resumes));
-    let train_start = Instant::now();
-    let components =
-        build_components::<FNO<5>, 5, 4, _>(&model_cfg, &train_cfg, train_data, test_data, &device);
-    let (model, _) = train_components(
-        components,
-        Some(&normalizers.y),
-        &train_cfg,
-        &device,
-        &run,
-        Some(CHECKPOINT_EVERY),
-        resume,
-        None,
-    );
-    let training_time_s = prior_time_s + train_start.elapsed().as_secs_f64();
-    let measured = Measured {
-        load_time_s,
-        training_time_s,
-        host_to_device_bytes_train: train_bytes,
-        host_to_device_bytes_test: test_bytes,
-        device: format!("{device:?}"),
-        num_params: model.num_params(),
-        resumes,
-        git_commit,
-    };
-    let costs = RunCosts {
-        dataset_train_wall_time_s: Some(train_sidecar.wall_time_s),
-        dataset_test_wall_time_s: Some(test_sidecar.wall_time_s),
-        ..common::run_costs(&run, &train_cfg, n_train, measured)
-    };
-
-    let metrics = run.metrics().expect("could not read metrics.csv");
-    run.save_plot(&metrics);
-    run.save_normalizers(&normalizers)
-        .expect("could not save normalizers");
-    run.save_weights(&model)
-        .unwrap_or_else(|e| panic!("could not save model weights: {e}"));
-    run.save_costs(&costs).expect("could not save costs.json");
-
-    println!("run written to {}", run.path().display());
+    // predictions only during evaluation
+    common::train_and_save::<FNO<5>, 5, 4, _>(session, data, &device, &[], None);
 }

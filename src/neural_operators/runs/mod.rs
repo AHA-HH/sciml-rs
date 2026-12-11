@@ -44,11 +44,34 @@ mod lbfgs_steps;
 mod model;
 mod plots;
 
-pub use checkpoint::{CheckpointExtras, CheckpointState, OperatorCheckpoint};
+pub(crate) use checkpoint::paired;
+pub use checkpoint::{CheckpointExtras, CheckpointState, OperatorCheckpoint, SecondOrderState};
 pub use costs::RunCosts;
+pub use csv::StepFilePasses;
 pub use curve::{CurvePoint, InitialPoint, RunCurve};
-pub use gn_steps::{GnPasses, GnStepRecord};
+pub use gn_steps::GnStepRecord;
 pub use lbfgs_steps::LbfgsStepRecord;
+
+/// One row of a second-order run's step file (optimisers CO2.5): what the training loop
+/// hands its one step sink.
+#[derive(Clone, Copy, Debug)]
+pub enum StepRow<'a> {
+    /// A Gauss–Newton step's row, for `gn_steps.csv`.
+    GaussNewton(&'a GnStepRecord),
+    /// An L-BFGS epoch's row, for `lbfgs_steps.csv`.
+    Lbfgs(&'a LbfgsStepRecord),
+}
+
+impl StepRow<'_> {
+    /// The row and its file, for messages: `"step 3 to gn_steps.csv"`,
+    /// `"epoch 2 to lbfgs_steps.csv"`.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::GaussNewton(r) => format!("step {} to {GN_STEPS_CSV}", r.step.step),
+            Self::Lbfgs(r) => format!("epoch {} to {LBFGS_STEPS_CSV}", r.epoch),
+        }
+    }
+}
 
 use std::error::Error;
 use std::io;
@@ -112,8 +135,8 @@ pub struct RunDir {
 impl RunDir {
     /// Creates `root/<name>_<unix_secs>/` (and `root` if needed), a new directory: if
     /// another run of `name` took that second, `root/<name>_<k>_<unix_secs>/` with the
-    /// first free k = 1, 2, …, so the last `_` segment is always the start second (the
-    /// MLflow export reads it). `name` is also the title of the metrics plot.
+    /// first free k = 1, 2, …, so the last `_` segment is always the start second
+    /// ([`start_secs`](Self::start_secs) reads it). `name` is also the title of the metrics plot.
     ///
     /// Examples pass `Path::new(env!("CARGO_MANIFEST_DIR")).join("runs")` as `root`.
     ///
@@ -128,7 +151,7 @@ impl RunDir {
     }
 
     /// [`create`](Self::create) at the second `stamp`; tests fix it.
-    pub(crate) fn create_at(root: &Path, name: &str, stamp: u64) -> io::Result<Self> {
+    fn create_at(root: &Path, name: &str, stamp: u64) -> io::Result<Self> {
         std::fs::create_dir_all(root)?;
         let mut path = root.join(format!("{name}_{stamp}"));
         let mut k = 0;
@@ -144,6 +167,19 @@ impl RunDir {
             path,
             name: name.to_string(),
         })
+    }
+
+    /// The second the run started, the last `_` segment of its directory's name as
+    /// [`create`](Self::create) writes it; `None` if that segment is not a number (a
+    /// directory named otherwise).
+    pub fn start_secs(&self) -> Option<u64> {
+        self.path
+            .file_name()?
+            .to_str()?
+            .rsplit_once('_')?
+            .1
+            .parse()
+            .ok()
     }
 
     /// Opens an existing run directory. Requires only that `dir` is a directory; each
@@ -205,13 +241,25 @@ impl RunDir {
         csv::truncate_metrics_csv(path, next_epoch)
     }
 
+    /// Appends `row` to its step file ([`append_gn_step`](Self::append_gn_step),
+    /// [`append_lbfgs_step`](Self::append_lbfgs_step)).
+    ///
+    /// # Errors
+    /// As those.
+    pub fn append_step(&self, row: StepRow<'_>) -> io::Result<()> {
+        match row {
+            StepRow::GaussNewton(r) => self.append_gn_step(r),
+            StepRow::Lbfgs(r) => self.append_lbfgs_step(r),
+        }
+    }
+
     /// The passes summed over the step file `name`, `None` without the file.
-    fn step_passes(&self, name: &str) -> io::Result<Option<GnPasses>> {
+    fn step_passes(&self, name: &str) -> io::Result<Option<StepFilePasses>> {
         let path = self.path.join(name);
         if !path.exists() {
             return Ok(None);
         }
-        gn_steps::sum_passes(path).map(Some)
+        csv::sum_passes(path).map(Some)
     }
 
     /// The run's files worth viewing beside its metrics, those present, sorted by name:
@@ -327,6 +375,19 @@ mod tests {
             .collect();
         assert_eq!(names, ["run_100", "run_1_100", "run_2_100"]);
         assert!(dirs.iter().all(|d| d.is_dir()));
+        assert!(
+            dirs.iter()
+                .all(|d| RunDir::open(d).unwrap().start_secs() == Some(100))
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn start_secs_is_none_without_a_stamp() {
+        let root = fresh_root("no_stamp");
+        let dir = root.join("learner_run");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(RunDir::open(&dir).unwrap().start_secs(), None);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -353,7 +414,10 @@ mod tests {
 
         let data: DarcyConfig = opened.data_config().unwrap();
         assert_eq!(data.s(), data_config().s());
-        assert_eq!(opened.model_config().unwrap().modes, model_config().modes);
+        assert_eq!(
+            opened.model_config::<FNOConfig>().unwrap().modes,
+            model_config().modes
+        );
         assert_eq!(
             opened.training_config().unwrap().seed,
             TrainingConfig::new().seed
@@ -581,7 +645,7 @@ mod tests {
         assert!(!json.contains("kind"));
 
         let opened = RunDir::open(run.path()).unwrap();
-        assert_eq!(opened.model_config().unwrap().padding, Some(2));
+        assert_eq!(opened.model_config::<FNOConfig>().unwrap().padding, Some(2));
         let ModelConfig::Fno(any) = opened.any_model_config().unwrap();
         assert_eq!(any.modes, model_config().modes);
         let loaded: FNO<4> = opened.load_model(&device).unwrap();
@@ -622,7 +686,7 @@ mod tests {
         let json = std::fs::read_to_string(&path).unwrap();
 
         std::fs::write(&path, json.replacen('{', "{\"kind\": \"pointwise\",", 1)).unwrap();
-        let err = run.model_config().unwrap_err().to_string();
+        let err = run.model_config::<FNOConfig>().unwrap_err().to_string();
         assert!(
             err.ends_with("a model of kind `pointwise`, not `fno`"),
             "{err}"

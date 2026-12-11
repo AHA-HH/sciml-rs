@@ -24,6 +24,7 @@ use burn::{
 
 use std::ops::Range;
 
+use crate::neural_operators::utils::complex::ComplexTensor;
 use crate::neural_operators::utils::fft::{fft_ctensor, ifft_ctensor, ifft_ctensor_to};
 
 mod factorized;
@@ -727,7 +728,7 @@ impl<const R: usize> SpectralConv<R> {
                 .map(|(re, im)| (re.val(), im.val()))
                 .collect();
         };
-        let (re, im) = w.reconstruct();
+        let ComplexTensor { re, im } = w.reconstruct();
         let shape = re.dims();
         let stored = self.stored_modes();
         (0..1usize << (R - 3))

@@ -1,15 +1,13 @@
 //! Library CM3.6a and CM3.6b in f32: `parity_galore_common` on the f32 fixtures, real and
 //! complex (D3: 1e-5). The f64 fixtures are `tests/parity_galore_f64.rs`.
 
-// Each test binary uses part of the shared harness.
-#[allow(dead_code)]
-mod parity_common;
-mod parity_galore_common;
+pub mod parity_common;
+pub mod parity_galore_common;
 
 use burn::prelude::*;
 use parity_common::{Fixture, Take, rel_max_error, take};
 use parity_galore_common::{config, run, run_up_to_phase};
-use sciml_rs::neural_operators::optim::galore::{ComplexTensor, tucker_factors};
+use sciml_rs::neural_operators::{optim::galore::tucker_factors, utils::complex::ComplexTensor};
 
 #[test]
 fn matrix_f32_matches_2_0_0() {

@@ -148,7 +148,7 @@ Decides Fig. 2's replication (best metric per (solver, k)) and gives CP2.3 its i
 ## Pending runs
 None. The author's go 2026-12-09; the orchestrator ran the smoke, then `ref`, on GPU 1
 (tmux `cp1-2-pre`), then `b` and `c` on GPU 1 and `a` on GPU 0, all "ALL DONE (status 0)"
-by 14:58; the run directories and logs are in the main checkout's `runs/vm-cp1-2/`. Results:
+by 14:58; the run directories and logs are in the main checkout's `runs/1d_burgers_petscml_hybrid/`. Results:
 `docs/replication/results/CP1.2.md`.
 
 ## Open questions
@@ -157,7 +157,7 @@ by 14:58; the run directories and logs are in the main checkout's `runs/vm-cp1-2
    CP2.1, CP2.2, CP2.5). Recommendation: drop that clause and run CP1.2 as Fig. 2's
    replication and CP2.3's input (above); the "first test of H7" sentence becomes "H7 cannot
    be tested by the hybrid from our starts (no plateau at k = 0)". Alternative: hold CP1.2
-   until CP2.3 or a D6 reply yields a plateau, which may never come; P1's gate names the
+   until CP2.3 yields a plateau, which may never come; P1's gate names the
    hybrid, so it would block P1.
 2. **Answered by the author 2026-12-09: add LS-H as queue c (as recommended).** LS-H
    (Fig. 2's LS panel, the one their text singles out with LS-GN) is not in the

@@ -37,7 +37,7 @@ fn device_loaders_train_identically_to_host_loaders() {
     let mut host = build();
     host.model = device_run.model.clone();
 
-    let (new_model, new) = training_loop(device_run, &train_cfg, None, &mut |_, _| {}, None, None);
+    let (new_model, new) = training_loop(device_run, None, &mut |_, _| {}, None, None);
 
     host.train_loader = DataLoaderBuilder::new(OperatorBatcher::<3, 2>::new())
         .set_device(device.clone())
@@ -48,7 +48,7 @@ fn device_loaders_train_identically_to_host_loaders() {
         .set_device(device.clone().inner())
         .batch_size(train_cfg.test_batch_size)
         .build(HostItems(tiny_dataset(n_test)));
-    let (old_model, old) = training_loop(host, &train_cfg, None, &mut |_, _| {}, None, None);
+    let (old_model, old) = training_loop(host, None, &mut |_, _| {}, None, None);
 
     assert_same_metrics(&new, &old);
 
@@ -91,8 +91,8 @@ fn train_none_matches_identity_path() {
     let mut old = build();
     old.model = new.model.clone();
 
-    let (_, new) = train_built(new, None, &train_cfg, &device, &mut |_, _| {});
-    let (_, old) = training_loop(old, &train_cfg, None, &mut |_, _| {}, None, None);
+    let (_, new) = train_built(new, None, &device, &mut |_, _| {});
+    let (_, old) = training_loop(old, None, &mut |_, _| {}, None, None);
 
     assert_same_metrics(&new, &old);
 }
@@ -134,7 +134,7 @@ fn train_loss_matches_old_asymmetric_path() {
     let new = build(physical);
     old.model = new.model.clone();
 
-    let (_, new) = train_built(new, Some(&y), &train_cfg, &device, &mut |_, _| {});
+    let (_, new) = train_built(new, Some(&y), &device, &mut |_, _| {});
 
     // The old path: decode both sides in training.
     let loss = LpLoss::new(2, Reduction::Sum);
@@ -226,7 +226,6 @@ fn time_budget_stops_after_the_epoch_that_reaches_it() {
     save_tiny_configs(&run, &tiny_model_cfg(), &stopped);
     let (_, metrics) = training_loop(
         build(&stopped),
-        &stopped,
         None,
         &mut |_, _| {},
         Some((&run, 10)),
@@ -236,18 +235,11 @@ fn time_budget_stops_after_the_epoch_that_reaches_it() {
     let ck = run.checkpoint_of::<FNO<3>>(&device).unwrap().unwrap();
     assert_eq!(ck.state.next_epoch, 1);
 
-    let (_, resumed) = training_loop(
-        build(&stopped),
-        &stopped,
-        None,
-        &mut |_, _| {},
-        None,
-        Some(ck),
-    );
+    let (_, resumed) = training_loop(build(&stopped), None, &mut |_, _| {}, None, Some(ck));
     assert!(resumed.is_empty(), "{resumed:?}");
 
     let ample = cfg(1e9);
-    let (_, all) = training_loop(build(&ample), &ample, None, &mut |_, _| {}, None, None);
+    let (_, all) = training_loop(build(&ample), None, &mut |_, _| {}, None, None);
     assert_eq!(all.len(), 3);
     let _ = fs::remove_dir_all(&root);
 }
@@ -291,10 +283,8 @@ fn initial_point_is_written_and_changes_nothing_else() {
     let expected = evaluate(&with.model.valid(), &with.test_loader, None);
 
     let run = RunDir::create(&root, "initial").unwrap();
-    let (with_model, with_metrics) =
-        train_components(with, None, &train_cfg, &device, &run, None, None, None);
-    let (without_model, without_metrics) =
-        training_loop(without, &train_cfg, None, &mut |_, _| {}, None, None);
+    let (with_model, with_metrics) = train_components(with, None, &device, &run, None, None, None);
+    let (without_model, without_metrics) = training_loop(without, None, &mut |_, _| {}, None, None);
 
     let initial = run.initial().unwrap().expect("initial.json written");
     let written = run.metrics().unwrap();

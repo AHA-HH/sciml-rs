@@ -1,6 +1,7 @@
 use super::*;
 use crate::neural_operators::models::fno::FNO;
 use crate::neural_operators::models::fno::FNOConfig;
+use crate::neural_operators::training::fixtures::{TINY_WEIGHT_SCALE, deterministic_weights};
 
 fn cfg(max: Option<Vec<usize>>, modes: Vec<usize>) -> FNOConfig {
     FNOConfig::new(modes, 1, 1)
@@ -38,7 +39,12 @@ fn with_layer_modes_equals_building_with_them() {
 #[test]
 fn step_changes_layer_0_only() {
     let device = Device::default();
-    let model: FNO<4> = cfg(Some(vec![4, 5]), vec![2, 3]).init(&device);
+    // CM1.9c: a fixed init; some of Flex's random ones made `other` equal `model`
+    let model: FNO<4> = deterministic_weights(
+        cfg(Some(vec![4, 5]), vec![2, 3]).init(&device),
+        TINY_WEIGHT_SCALE,
+        &device,
+    );
     // 2.0.0's n_modes (4, 4), max (8, 5): stored [4, 3], ours [2, 3]
     let mut schedule = IncrementalModes::new(IncrementalAlgorithm::loss_gap(), &[4, 4], &[8, 5]);
     assert_eq!(schedule.max_modes(), vec![4, 5]);
@@ -187,6 +193,63 @@ fn state_bytes_round_trip() {
     for broken in [&bytes[..bytes.len() - 1], &longer[..], &b"SCIMLCK1"[..]] {
         assert!(IncrementalState::from_bytes(broken).is_err());
     }
+}
+
+/// CM1.9b1 (F10): the serde codec keeps a diverged run's state: a NaN in the gradient
+/// accumulator round-trips bit for bit, and a NaN previous loss decides as before.
+#[test]
+fn state_bytes_keep_nans() {
+    let algorithm = IncrementalAlgorithm::Grad {
+        eps: 2.0,
+        buffer: 1,
+        max_iter: 2,
+    };
+    let mut nan = ArrayD::<f32>::zeros(IxDyn(&[1, 2, 3]));
+    nan[[0, 1, 2]] = f32::NAN;
+    nan[[0, 0, 1]] = -0.0;
+    let parts = [nan.clone(), nan];
+    let mut grad = IncrementalModes::new(algorithm, &[4], &[8]);
+    grad.update_host(0.0, &parts);
+    let mut gap = IncrementalModes::new(IncrementalAlgorithm::loss_gap(), &[4], &[8]);
+    gap.update_host(f64::NAN, &[]);
+    for modes in [grad, gap] {
+        let state = IncrementalState {
+            modes: Some(modes),
+            ..Default::default()
+        };
+        let bytes = state.to_bytes();
+        let back = IncrementalState::from_bytes(&bytes).unwrap();
+        assert_eq!(back.to_bytes(), bytes);
+        let (mut a, mut b) = (state.modes.unwrap(), back.modes.unwrap());
+        for loss in [0.5, 0.5, 0.5] {
+            let (ra, rb) = (a.update_host(loss, &parts), b.update_host(loss, &parts));
+            assert_eq!(ra.map(f64::to_bits), rb.map(f64::to_bits));
+            assert_eq!(a.n_modes(), b.n_modes());
+        }
+    }
+}
+
+/// CM1.9b1 (plan review, finding 1): the loss gap's f64s round-trip bit for bit; serde_json
+/// without `float_roundtrip` moves these by an ulp.
+#[test]
+fn state_bytes_keep_f64s_exact() {
+    let (eps, previous) = (0.1 + 0.2, 5.511_637_860_425_724_4e-5);
+    let mut gap = IncrementalModes::new(IncrementalAlgorithm::LossGap { eps }, &[4], &[8]);
+    gap.update_host(previous, &[]);
+    let state = IncrementalState {
+        modes: Some(gap),
+        ..Default::default()
+    };
+    let back = IncrementalState::from_bytes(&state.to_bytes()).unwrap();
+    let Criterion::LossGap {
+        eps: e,
+        previous: p,
+    } = back.modes.unwrap().criterion
+    else {
+        panic!("not the loss gap");
+    };
+    assert_eq!(e.to_bits(), eps.to_bits());
+    assert_eq!(p.map(f64::to_bits), Some(previous.to_bits()));
 }
 
 /// `kept_points` are the flat indices of the points `regularize` keeps.

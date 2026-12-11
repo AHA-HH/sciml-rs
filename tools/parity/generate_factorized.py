@@ -1,23 +1,29 @@
-"""Write the factorised spectral convolution fixtures from neuraloperator 2.0.0 (library CM2.1a).
+"""Write the factorised spectral convolution fixtures from neuraloperator 2.0.0 (library CM2.1a),
+and 2.0.0's whole `TFNO` (CM2.1b, `tfno2d`).
 
 2.0.0's centred `SpectralConv` with `factorization` Tucker, CP or TT (tltorch's factorised
 tensors), under both `implementation`s: the output on the input, and the gradient of
 `sum(probe * output)` with respect to every parameter, `grad.<2.0.0 name>` (complex as
-`view_as_real`: the derivatives along the real and the imaginary part). The rest of the
+`view_as_real`: the derivatives along the real and the imaginary part); `tfno2d` the same
+for every parameter of 2.0.0's `TFNO` (its `FNO` with Tucker, rank 0.1). The rest of the
 format is generate.py's (README.md); the f64 fixture casts the f32 model, as there.
 
 `factorized_ranks_f64.npz` holds tensorly's ranks for a table of shapes and rank arguments,
 the oracle of the crate's rank rule: per entry `i`, `<i>.shape`, `<i>.rank` (one element),
 `<i>.tucker`, `<i>.cp` (one element) and `<i>.tt`, all f64 (NpzFileReader's types).
 
-    uv run python generate_factorized.py
+    uv run python generate_factorized.py            # write every fixture
+    uv run python generate_factorized.py --check    # regenerate in memory, compare bit for bit
 """
 
 import numpy as np
 import tensorly as tl
 import torch
-from generate import INPUT_SEED, MAX_BYTES, MAX_PARAMS, OUT, PREFIX, WEIGHT_SEED, json_text
+import fixtures
+from fixtures import MAX_PARAMS, PREFIX
+from generate import INPUT_SEED, WEIGHT_SEED
 from neuralop.layers.spectral_convolution import SpectralConv
+from neuralop.models import TFNO
 
 PROBE_SEED = 2
 
@@ -42,16 +48,19 @@ CASES = {
         dict(in_channels=3, out_channels=4, n_modes=(6, 6), max_n_modes=(10, 8), factorization="cp", rank=0.5, implementation="factorized"),
         GRID2D,
     ),
+    # CM2.1b: 2.0.0's whole `TFNO` at its defaults (Tucker, rank 0.1), Darcy-shaped.
+    "tfno2d": (dict(n_modes=(8, 8), in_channels=1, out_channels=1, hidden_channels=8, n_layers=2), (2, 1, 32, 32)),
 }
+MODELS = {"tfno2d": TFNO}
 
 # (shape, rank) for the rank table: the layer's weight shapes and the TFNO's.
 RANK_SHAPES = [(3, 4, 8, 4), (8, 8, 4, 3), (2, 3, 6, 4, 3), (32, 32, 24, 13), (64, 64, 16, 16, 9), (1, 1, 2, 1)]
 RANK_ARGS = [1.0, 0.5, 0.25, 0.1, 0.05, 0.01]
 
 
-def build(kwargs, shape, dtype):
+def build(name, kwargs, shape, dtype):
     torch.manual_seed(WEIGHT_SEED)
-    model = SpectralConv(**kwargs)
+    model = MODELS.get(name, SpectralConv)(**kwargs)
     x = torch.randn(shape, generator=torch.Generator().manual_seed(INPUT_SEED))
     if dtype == torch.float64:
         for t in model.parameters():
@@ -78,6 +87,12 @@ def arrays(model, x):
     return data, complex_names
 
 
+def ranks_of(model):
+    """The factorised weight's ranks; for a model, a list of each layer's."""
+    r = [list(m.weight.rank) if isinstance(m.weight.rank, tuple) else m.weight.rank for m in model.modules() if isinstance(m, SpectralConv)]
+    return r if isinstance(model, TFNO) else r[0]
+
+
 def ranks():
     table = {}
     for i, (shape, rank) in enumerate((s, r) for s in RANK_SHAPES for r in RANK_ARGS):
@@ -90,29 +105,27 @@ def ranks():
     return table
 
 
-def main():
-    torch.use_deterministic_algorithms(True)
+def fixtures_all():
+    """Every case's fixture in both dtypes, then tensorly's rank table (no sidecar)."""
     for name, (kwargs, shape) in CASES.items():
         for dtype, dname in ((torch.float32, "f32"), (torch.float64, "f64")):
-            model, x = build(kwargs, shape, dtype)
+            model, x = build(name, kwargs, shape, dtype)
             data, complex_names = arrays(model, x)
             want = np.dtype(np.float32 if dtype == torch.float32 else np.float64)
             bad = {k: a.dtype for k, a in data.items() if a.dtype != want}
             assert not bad, f"arrays not in {want}: {bad}"
             n_params = sum(p.numel() * (2 if p.is_complex() else 1) for p in model.parameters())
             assert n_params <= MAX_PARAMS, n_params
-            path = OUT / f"{name}_{dname}.npz"
-            np.savez(path, **data)
             meta = {
                 "config": name,
-                "model": "SpectralConv",
+                "model": type(model).__name__,
                 "kwargs": kwargs,
                 "dtype": dname,
                 "weight_seed": WEIGHT_SEED,
                 "input_seed": INPUT_SEED,
                 "probe_seed": PROBE_SEED,
                 "input_shape": list(shape),
-                "ranks": model.weight.rank if not isinstance(model.weight.rank, tuple) else list(model.weight.rank),
+                "ranks": ranks_of(model),
                 "n_params_real": n_params,
                 "param_prefix": PREFIX,
                 "grad_prefix": "grad.",
@@ -122,14 +135,10 @@ def main():
                 "mode": "train mode (no dropout or norm in the layer), CPU, deterministic algorithms",
                 "versions": {"torch": torch.__version__, "tensorly": tl.__version__},
             }
-            path.with_suffix(".json").write_text(json_text(meta))
-            size = path.stat().st_size
-            assert size <= MAX_BYTES, f"{path.name}: {size} bytes"
-            print(f"{path.name}: ranks {meta['ranks']}, P = {n_params}, {size} bytes")
-    table = ranks()
-    np.savez(OUT / "factorized_ranks_f64.npz", **table)
-    print(f"factorized_ranks_f64.npz: {len(table) // 5} entries")
+            yield f"{name}_{dname}", data, meta
+    yield "factorized_ranks_f64", ranks(), None
 
 
 if __name__ == "__main__":
-    main()
+    torch.use_deterministic_algorithms(True)
+    fixtures.main(fixtures_all())

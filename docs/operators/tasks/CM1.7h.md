@@ -137,7 +137,7 @@ then `git -C ~/sciml-rs worktree remove --force ~/sciml-rs-wt/cm1-7h`.
 **Rerun (2026-12-09).** The first run (2026-12-09, 10:26) stopped after the f32 arm: the
 script's run lookup, an `ls` of a glob that matched nothing yet under `pipefail`, exited
 silently. f32 arm: 83.6 s epoch 1, then 38.7–39.2 s; test L² 0.0918 (copied to the Mac's
-`runs/vm-cm1-7h/poisson_fno_p4_1796812266`). The script now finds the newest run directory
+`runs/2d_poisson_neuralop_mixed_precision/poisson_fno_p4_1796812266`). The script now finds the newest run directory
 by a glob loop and takes `ARMS` (default all three), so the rerun does only the mixed arms
 and the fixtures, in the same worktree:
 
@@ -167,7 +167,7 @@ tmux new -d -s cm1-7h "env -i HOME=$HOME USER=$USER PATH=/usr/local/bin:/usr/bin
 ## Pending runs
 None. The VM run is done (2026-12-09; results below): the f32 arm at a6bcd4b, the mixed
 arms and the fixtures at 43c0f65 (a change to the script only). Run directories, logs and
-sidecars copied to the Mac's `runs/vm-cm1-7h/`; the VM worktree and its target dir removed.
+sidecars copied to the Mac's `runs/2d_poisson_neuralop_mixed_precision/`; the VM worktree and its target dir removed.
 
 ## Results (2026-12-08, M2 Pro)
 **Unit test** (`mixed_losses_track_f32`, Flex, 10 epochs, train L² 0.80 → 0.081): worst
@@ -190,7 +190,7 @@ is the VM run's.
 
 ## Results (2026-12-09, A100, cuda)
 **The timing** (`tools/parity/vm_cm1_7h.sh`, GPU 0; `train_poisson` at its defaults,
-`EPOCHS=5`; run directories in the Mac's `runs/vm-cm1-7h/`, not committed). The f32 arm ran
+`EPOCHS=5`; run directories in the Mac's `runs/2d_poisson_neuralop_mixed_precision/`, not committed). The f32 arm ran
 at a6bcd4b, the two mixed arms at 43c0f65 (the rerun after the script's run lookup stopped
 the first run; a change to the script only):
 

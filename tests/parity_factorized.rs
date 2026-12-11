@@ -3,8 +3,8 @@
 //! within D3. The f64 fixtures are `tests/parity_factorized_f64.rs`.
 
 #[path = "parity_common/factorized.rs"]
-mod factorized;
-mod parity_common;
+pub mod factorized;
+pub mod parity_common;
 
 use burn::prelude::*;
 use factorized::{Case, check};

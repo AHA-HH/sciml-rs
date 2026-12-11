@@ -14,16 +14,14 @@ as 2.0.0's. Drawn in f32; the f64 fixture casts the draws.
     uv run python generate_patching.py --check    # regenerate in memory, compare bit for bit
 """
 
-import argparse
-import sys
 import warnings
 
 import torch
 from neuralop.data.transforms.data_processors import MGPatchingDataProcessor
 from neuralop.training.patching import make_patches
 
-from generate import DTYPES
-from generate_losses import emit, finish, provenance
+import fixtures
+from fixtures import DTYPES, finish, provenance
 
 SEED = 13
 X_SHAPE = (2, 1, 32, 40)
@@ -89,17 +87,13 @@ def sidecar(dtype_name):
     }
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true", help="compare with the committed fixtures")
-    check = ap.parse_args().check
-    torch.use_deterministic_algorithms(True)
-    warnings.simplefilter("ignore", DeprecationWarning)
-    failed = False
+def fixtures_all():
+    """The patching fixtures, in both dtypes."""
     for dtype_name, dtype in DTYPES.items():
-        failed |= not emit(f"patching_{dtype_name}", arrays(dtype), sidecar(dtype_name), check)
-    sys.exit(1 if failed else 0)
+        yield f"patching_{dtype_name}", arrays(dtype), sidecar(dtype_name)
 
 
 if __name__ == "__main__":
-    main()
+    torch.use_deterministic_algorithms(True)
+    warnings.simplefilter("ignore", DeprecationWarning)
+    fixtures.main(fixtures_all())

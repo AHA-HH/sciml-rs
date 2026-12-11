@@ -4,14 +4,11 @@
 //! float dtype to f64. No FFT is involved, so the tests run.
 
 #[cfg(feature = "flex")]
-mod flex_f64;
-// Each test binary uses part of the shared harness.
+pub mod flex_f64;
 #[cfg(feature = "flex")]
-#[allow(dead_code)]
-mod parity_common;
+pub mod parity_common;
 #[cfg(feature = "flex")]
-#[allow(dead_code)]
-mod parity_galore_common;
+pub mod parity_galore_common;
 
 #[cfg(feature = "flex")]
 use burn::prelude::*;
@@ -20,7 +17,7 @@ use flex_f64::flex_f64;
 #[cfg(feature = "flex")]
 use parity_galore_common::{run, run_up_to_phase};
 #[cfg(feature = "flex")]
-use sciml_rs::neural_operators::optim::galore::ComplexTensor;
+use sciml_rs::neural_operators::utils::complex::ComplexTensor;
 
 #[cfg(feature = "flex")]
 #[test]

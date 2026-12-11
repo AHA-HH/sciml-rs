@@ -163,6 +163,9 @@ const ADJOINT_CHECK: (usize, usize) = (3, 1);
 // backward, and an objective evaluation is the one pass kind without a backward
 const _: () =
     assert!(GRADIENT.0 == GRADIENT.1 && PROBE.0 == PROBE.1 && OBJECTIVE.0 == 1 && OBJECTIVE.1 == 0);
+// and every other pass kind costs one backward pass, so the backward passes count the
+// gradient-like oracle calls and the adjoint check (replication CP4.6, P2's gate F1)
+const _: () = assert!(GRADIENT.1 == 1 && PROBE.1 == 1 && CG_PRODUCT.1 == 1 && ADJOINT_CHECK.1 == 1);
 
 /// What a step's record says about its passes: the inputs of [`ObjectiveEvaluations`]
 /// (replication CP2.6), from a [`GnStep`] or a `gn_steps.csv` row.
@@ -192,10 +195,23 @@ impl From<&GnStep> for StepPasses {
     }
 }
 
-/// The objective (Φ) evaluations of each step of a run (its ρ check and backtracking
-/// trials), recovered from what the steps record (replication CP2.4a, moved beside the step
-/// in CP2.6): the forward passes left after the gradient, the Hutchinson probes, CG's
-/// products and the adjoint check. CG's products are its iterations, one more for a warm
+/// A step's oracle calls by kind, before PETScML's weights (replication CP4.6): what
+/// [`ObjectiveEvaluations::next`] recovers from a step's record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StepOracleCalls {
+    /// Objective (Φ) evaluations: the ρ check and the backtracking trials.
+    pub objective: usize,
+    /// Gradient-like calls, one backward pass each: the gradient, the Hutchinson probes and
+    /// CG's products G v (the adjoint check is a diagnostic, not counted).
+    pub gradient: usize,
+}
+
+/// The oracle calls of each step of a run ([`StepOracleCalls`]), recovered from what the
+/// steps record (replication CP2.4a, moved beside the step in CP2.6, the gradient-like calls
+/// added in CP4.6). The gradient-like calls are the backward passes less the adjoint
+/// check's. The objective (Φ) evaluations (the ρ check and backtracking trials) are the
+/// forward passes left after the gradient, the Hutchinson probes, CG's products and the
+/// adjoint check. CG's products are its iterations, one more for a warm
 /// start's residual r₀ = b − A x₀ (none when CG returns at once on [`CgStop::ZeroRhs`]),
 /// and one more on a [`CgStop::NegativeCurvature`] stop (its last product is not an
 /// iteration). It follows the optimiser's warm start as [`GaussNewton::step`] keeps it: none
@@ -207,10 +223,12 @@ pub struct ObjectiveEvaluations {
 }
 
 impl ObjectiveEvaluations {
-    /// The objective evaluations of step `step` (its [`GnStep::step`]), the run's steps
-    /// taken in order; `None` if its forward passes are fewer than its other passes need (a
-    /// record this rule cannot explain).
-    pub fn next(&mut self, step: u64, p: StepPasses) -> Option<usize> {
+    /// The oracle calls of step `step` (its [`GnStep::step`]), the run's steps taken in
+    /// order: its objective evaluations, and its backward passes less the adjoint check's as
+    /// the gradient-like calls; `None` if its forward passes are fewer than its other passes
+    /// need, or its backward passes fewer than the adjoint check's (a record this rule cannot
+    /// explain).
+    pub fn next(&mut self, step: u64, p: StepPasses) -> Option<StepOracleCalls> {
         if step == 0 {
             self.warm = false;
         }
@@ -221,9 +239,15 @@ impl ObjectiveEvaluations {
             + usize::from(p.adjoint_checked) * (ADJOINT_CHECK.0 - ADJOINT_CHECK.1);
         // `step` keeps its warm start through a ZeroRhs step
         self.warm |= p.cg_stop != CgStop::ZeroRhs;
-        p.forward_passes
-            .checked_sub(p.backward_passes)?
-            .checked_sub(unbalanced)
+        Some(StepOracleCalls {
+            objective: p
+                .forward_passes
+                .checked_sub(p.backward_passes)?
+                .checked_sub(unbalanced)?,
+            gradient: p
+                .backward_passes
+                .checked_sub(usize::from(p.adjoint_checked) * ADJOINT_CHECK.1)?,
+        })
     }
 }
 

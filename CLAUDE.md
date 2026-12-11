@@ -33,7 +33,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   identical.
 - Objective replication (PETScML's FNO results, Burgers 1D then Navier–Stokes, for REF,
   TR-GN, LS-GN and L-BFGS in their own library, and why their second-order solvers
-  plateau): proposal docs/design/petscml-replication.md (draft 0.2, 2026-12-07; P0 closed 2026-12-07; D0–D8
+  plateau): proposal docs/design/petscml-replication.md (draft 0.4, 2026-12-10; P0 closed 2026-12-07, P1 and P2 2026-12-10; D0–D8
   signed off 2026-12-03); milestones P0–P4, tasks `CP<m>.<n>`, decisions in
   docs/replication/roadmap.md; log docs/replication/progress.md. Python in
   `tools/petscml/` (GPL-3.0, outside the crate and CI). Constraint 1: every existing output
@@ -144,16 +144,21 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `-D warnings` rejects an undocumented public item.
 
 ## Layout
-- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNOConfig, FNO, `Activation`: ReLU, or GELU since optimisers CO1.1; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`),
+- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNO; since library CM1.9b2 `config.rs`: FNOConfig, `BlockMlpConfig`, `PositionalEmbedding`, `init`; `Activation` (ReLU, or GELU since optimisers CO1.1) re-exported from `layers/activation.rs`; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
+  since library CM0.8 `spectral_layers.rs`: `SpectralLayers` (`set_layer_modes`,
+  `layer_spectral_weights`), the FNO's incremental hooks, and `FNO::with_layer_modes`),
   `models/operator.rs` (library CM0.3, D4: `Operator`, the trait every model implements for
   the training stack, with associated `Config`, `Input` and `Output` (its name is the config's
-  `OperatorConfig::KIND`; `NAME` retired in CM0.7);
+  `OperatorConfig::KIND`; `NAME` retired in CM0.7; `OperatorConfig` here since CM0.8, and
+  one defaulted hook `spectral_layers_mut`, `None` but on the FNO);
   `GridOperator<R>`, rank-R tensors in and out, which `training/`, `runs` and
   `predict_host` are generic over; since CM0.6 the generic names only: `train::<FNO<R>, …>`,
   `build_components`, `RunDir::load_model`, `checkpoint_of`, `OperatorCheckpoint<M>`),
-  `models/registry.rs` (library CM0.4: `OperatorConfig::KIND`, the `kind` written first in
-  `model_cfg.json`, absent meaning `"fno"`; `ModelConfig` and `Model<R>`, one enum variant
-  per kind, built by name; `RunDir::any_model_config`),
+  `models/registry.rs` (library CM0.4: the `kind` written first in `model_cfg.json`, absent
+  meaning `"fno"`; `ModelConfig`, one enum variant per kind; `RunDir::any_model_config`;
+  since CM0.8 `config_of`, the one kind check behind `RunDir::model_config::<C>()`, the one
+  model-config reader (the FNO-only one retired); `Model<R>` removed in CM0.8: Burn's enum
+  `Module` puts the variant in every parameter path),
   `models/predict.rs` (`predict_host`: batched inference to host f64, any rank, any
   `GridOperator`), `layers/spectral_convolution/`
   (SpectralConv, SpectralInit; since library CM1.2 `new_separable` and `with_modes`, modes
@@ -166,9 +171,11 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `Module`, mode rows in corner order, `reconstruct`), tensorly's `tucker_ranks`, `cp_rank`,
   `tt_ranks`, and `SpectralConv::new_factorized` / `from_factorized`, the forward reconstructing
   then contracting as the dense layer; parity `tests/parity_factorized*.rs` on fixtures from
-  `tools/parity/generate_factorized.py`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
+  `tools/parity/generate_factorized.py`; since CM2.1b `FNOConfig`'s `factorization` and `rank`,
+  and `FNOConfig::with_tfno_defaults` (2.0.0's `TFNO`: Tucker, rank 0.1, kind `"fno"`;
+  `train_poisson`'s `FNO_PRESET=tfno`), parity with gradients `tests/parity_tfno*.rs`), `layers/activation.rs` (library CM1.9b2: `Activation`, the one nonlinearity of the FNO and `ChannelMlp`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
   2.0.0's `ChannelMlp`, `SkipKind`/`Skip<R>`, `AdaIn`; `layers/pointwise.rs`, the shared
-  `conv1x1`; activations are Burn's `ActivationConfig`, instance and group norm Burn's;
+  `conv1x1`; activations `layers/activation.rs`'s since CM1.9b2, instance and group norm Burn's;
   parity in `tests/parity_block_parts*.rs`; since CM1.3b `norm::{NormKind, Norm}`, the
   block's norm choice, and `pointwise::linear_cf`; the FNO's block options are `FNOConfig`'s
   `activation` (CO1.1's `Activation`, ten functions since CM1.3b), `fno_skip`, `channel_mlp` (`BlockMlpConfig`), `norm`, `preactivation`, each
@@ -201,7 +208,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   errors, `ErrorStats`; `pod`, behind `datagen`: `Pod`, the weighted POD of a snapshot set, by LAPACK `gesvd`
   since Accelerate's `gesdd` returned wrong singular values), `utils/fft.rs` (icfft_full_spectrum; since library CM1.5e the spectral layers' N-d
   transforms `fft_ctensor`, `ifft_ctensor` and `ifft_ctensor_to`, the inverse to a new size at
-  2.0.0's forward-norm amplitude), `utils/backend.rs`
+  2.0.0's forward-norm amplitude), `utils/complex.rs` (library CM2.1b: `ComplexTensor`, a complex
+  tensor by its parts, for GaLore and the factorised weights), `utils/backend.rs`
   (`backend_features`, `git_commit`).
 - `training/`: `config` (`TrainingConfig`; since Phase 10 T3 `optimizer`, an
   `OptimizerConfig`, `None` meaning Adam; since T5 `adam_epochs`, the Hybrid arm's Adam
@@ -209,9 +217,14 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `lr_schedule` (`None` the cosine, `LrSchedule::Step` halving every k epochs) and `loss`
   (`TrainLoss::SquaredRelL2`, PETScML's eq. 6, for the Adam path); since CO3.3
   `OptimizerConfig::Soap(SoapConfig)`, SOAP built in Adam's place, one device; since library
-  CM1.7a `OptimizerConfig::NeuralopAdamW(NeuralopAdamWConfig)`, 2.0.0's AdamW in Adam's place), `step` (`flatten_pair`, `forward_loss`,
-  `evaluate`: the per-sample mean test loss), `trainer` (components, `train_epoch`,
-  `training_loop` with its `EpochObserver<'_, M>`, `train`), `gn` (Phase 10 T3:
+  CM1.7a `OptimizerConfig::NeuralopAdamW(NeuralopAdamWConfig)`, 2.0.0's AdamW in Adam's place;
+  since CM1.9b1 `TrainingConfig::validate`, the config's rules, and `one_device_only`), `step` (`flatten_pair`,
+  `forward_flat`, the one forward of the Adam loss and the GN residual, `forward_loss`,
+  `evaluate`: the per-sample mean test loss; since optimisers CO2.5 `batch_metrics`, the
+  second-order epochs' metrics forward), `trainer` (components, `train_epoch`,
+  `training_loop` with its `EpochObserver<'_, M>`, `train`; since CO2.5 `SecondOrder`
+  (`GaussNewton` or `Lbfgs`), the components' one `second_order`, and one step sink over
+  `runs::StepRow`), `gn` (Phase 10 T3:
   `GridResidual`, any `GridOperator`'s Gauss–Newton residual, and `train_epoch_gn`, the epoch the loop
   runs when the config asks for Gauss–Newton), `incremental` (library CM1.7c: 2.0.0's
   `IncrementalModes`, the mode schedule of layer 0 applied by `FNO::with_layer_modes`, and
@@ -219,8 +232,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `training_loop` for `TrainingConfig::incremental` (`IncrementalConfig`) through
   `IncrementalState` (`start`, `resume`, `begin_epoch`, `prepare`, `end_epoch`; tests in
   `incremental/tests.rs`, the trainer's in `trainer/tests/incremental.rs`), the mode
-  schedule (`IncrementalModes::step`, `step_fno` retired) through `Operator`'s hooks
-  `try_with_layer_modes` and `layer_spectral_weights` (`None` but on the FNO), the
+  schedule (`IncrementalModes::step`, `step_fno` retired) through
+  `Operator::spectral_layers_mut` (CM0.8: `SpectralLayers`, `None` but on the FNO), the
   resolution on training batches with the decoder's points (`FlatDecoder::select_points`),
   the state in `checkpoint.bin`; the examples' `INCREMENTAL*` variables), `lbfgs` (optimisers CO2.1:
   `train_epoch_lbfgs`, one Burn `LBFGS::step` per epoch on the full batch, its closure Φ +
@@ -251,8 +264,8 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   eigendecomposition (CO3.3; Burn's `svd` failed on rank-deficient factors), refreshes by a
   host f64 Householder QR, D9; M kept in the original space, V in the bases),
   `SoapState` (`RecordState` by hand: Burn's derive works only inside `burn-optim`) and
-  `Factor`; tests in `soap/tests.rs`; since CO3.3 `log_first_refresh` (the factors'
-  eigenvalue ratios at the first refresh, f64 Jacobi). The trainer builds it for
+  `Factor`; tests in `soap/tests.rs` (CO3.3's `log_first_refresh` removed in CO3.4; old
+  configs still load). The trainer builds it for
   `OptimizerConfig::Soap`.
 - `optim/adamw.rs` (library CM1.7a; imports nothing from `models/` or
   `training/`): `NeuralopAdamWConfig` (2.0.0's defaults: ε 1e-6, `correct_bias`, decay 0),
@@ -286,7 +299,10 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   `save_checkpoint_gn` and `save_checkpoint_lbfgs`), `truncate_metrics`, and since Phase 10 T3
   `append_gn_step` (`gn_steps.csv`, `GnStepRecord`, the only writer), `truncate_gn_steps`
   and `gn_passes`; since CO2.1 `append_lbfgs_step` (`lbfgs_steps.csv`, `LbfgsStepRecord`),
-  `truncate_lbfgs_steps` and `lbfgs_passes`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); `open(dir)`, `load_model::<M>`, `model_config`,
+  `truncate_lbfgs_steps` and `lbfgs_passes`; since CO2.5 `SecondOrderState` (the
+  checkpoint's one second-order section, `CheckpointExtras::second_order`), `StepRow` and
+  `append_step` (either step file), `StepFilePasses` (was `GnPasses`; the alias deleted in CO1.9)
+  and its `with_metrics_forwards`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); `open(dir)`, `load_model::<M>`, `model_config`,
   `training_config`, `data_config::<C>`, `normalizers()`, `costs()`, `metrics()`, `artifacts()` (the files the MLflow export uploads). Run-file names appear
   nowhere else; examples pass `CARGO_MANIFEST_DIR/runs` as the root.
 - `tracking/` (behind `mlflow`, Phase 8 T1): `export_requests` (pure: a Poisson
@@ -394,8 +410,7 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
 - `spikes/`: standalone packages, never built by CI: Phase 0 measurements, and
   `metal_diag` (op-by-op GPU vs Flex diagnostics behind `upstream/burn/*`; a non-default
   workspace member sharing the root's lock and Burn pin: `cargo test -p metal-diag-spike`),
-  and `linalg` (optimisers CO3.1: Burn's `qr` and `svd` at SOAP's sizes, and the
-  constraint 1 fingerprint; a member the same way:
+  and `linalg` (optimisers CO3.1: Burn's `qr` and `svd` at SOAP's sizes; a member the same way:
   `cargo run -p linalg-spike --release --bin linalg_check`), and `half` (library CM1.7e:
   Burn's f16 and bf16 on the FNO's operations against f32; a member the same way:
   `cargo run -p half-spike --release [--features metal]`; its cuda run `spikes/half/vm.sh`).
@@ -406,11 +421,18 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
   GPU feature. `tests/flex_f64/` is the one Flex-in-f64 device helper, included by the f64 test
   binaries (`gauss_newton_f64`, `parity_*_f64`).
 - Examples are registered in `Cargo.toml`; hyperparameters are literals at the top of
-  each file. Training writes `runs/<name>_<unix_secs>/`. `examples/train/common.rs`
-  (optimisers CO1.2) is no example but `mod common;` of `train_burgers`, `train_darcy` and
+  each file. Training writes `runs/<name>_<unix_secs>/`. On the Mac, runs are grouped in
+  folders named `<dim>_<pde>_<purpose>` (`1d_burgers_petscml_seeds`, `3d_poisson_baseline`,
+  `2d_ns_petscml_four_solvers`; logs without runs `vm_logs_<date>`), never by task code
+  (`vm-cp2-1`): runs copied from the VM go straight into such a folder, and docs cite it.
+  `runs/RENAMES.tsv` maps the task-code names of before 2026-12-10. `examples/train/common/`
+  (optimisers CO1.2; since CO1.9 `mod.rs`, `config.rs`, `run.rs`) is no example but `mod common;` of `train_burgers`, `train_darcy` and
   `train_poisson`, and since 3D CL4.3 `train_poisson3d`: `training_config` (`OPTIMIZER`, `WEIGHT_DECAY`, `TIME_BUDGET_S`, the
-  `GN_*` variables over each example's `Literals`), `session` (new run or `--resume`),
-  `run_costs`; every item must be used by all five, `train_navier_stokes` (replication
+  `GN_*` variables over each example's `Literals`); since optimisers CO1.7 `Arm` (the
+  optimiser, parsed once; the allowed arms from `Literals`, the run-name tag, the costs'
+  and `reopen`'s dispatch), `create_run` (name and configs; since CO1.9, as `reopen`, a whole `Session`), `session` (a `Session`: new
+  run or `--resume`), `Data` and `train_and_save` (timed training, `costs.json`, the save
+  tail); `docs/optimisers/train_vars.sh` the run scripts' variables to clear; every item must be used by all five, `train_navier_stokes` (replication
   CP4.3) included (no `dead_code` allows). `examples/train/fourier_3d.rs` is no example
   either: `mod fourier_3d;` of `train_navier_stokes`, `#[path]`-included by `tests/navier_stokes_fno.rs`.
   `examples/predict/poisson_score.rs` (library CM1.8a) is no example either: the scoring tail
@@ -536,8 +558,8 @@ than trusting prose when checking how an API behaves.
   overridden by `LBFGS_HISTORY`, `LBFGS_MAX_ITER`, `LBFGS_MAX_EVAL`, `LBFGS_WEIGHT_DECAY`;
   `TIME_BUDGET_S`; one device; run name `_lbfgs`; writes `lbfgs_steps.csv`).
   `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP on Adam's batch and cosine (the
-  `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`,
-  `SOAP_LOG_FIRST_REFRESH=1`; `TIME_BUDGET_S`; one device; run name `_soap`. `MIXED_PRECISION=1` (library CM1.7h, every training
+  `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`;
+  `TIME_BUDGET_S`; one device; run name `_soap`. `MIXED_PRECISION=1` (library CM1.7h, every training
   example) runs each training forward in f16 on f32 master weights, `LOSS_SCALE` its static
   loss scale (e.g. `1024`; none by default); plain optimiser path, one device; run name
   `_mixed`)

@@ -508,14 +508,46 @@ fn mixed_2d_separable_is_close_to_f32() {
     precision_close_to_f32::<4>(BlockPrecision::Mixed, &[4, 5], [2, 4, 16, 16], true);
 }
 
+/// Half precision through each factorised layer (library CM2.1b): the reconstruction in f32,
+/// then the dense path's f16 rounding, within CM1.7g's 2e-3 of the same weights in f32
+/// (CM1.7h's probe: Tucker 1.5e-3, CP 8.1e-4, TT 1.2e-3).
+#[test]
+fn half_factorised_2d_is_close_to_f32() {
+    let device = Device::default();
+    for f in [Factorization::Tucker, Factorization::Cp, Factorization::Tt] {
+        let full = SpectralConv::<4>::new_factorized(&device, 4, 4, &[4, 5], f, 0.5);
+        let half = full.clone().with_precision(Some(BlockPrecision::Half));
+        let x = Tensor::<4>::random([2, 4, 16, 16], Distribution::Normal(0.0, 1.0), &device);
+        let a = half.forward(x.clone());
+        assert_eq!(a.dtype(), DType::F32, "{f:?}: output dtype");
+        let err = rel_max_error(a, full.forward(x));
+        println!("{f:?} half: {err:.2e} from f32");
+        assert!(err > 0.0, "{f:?}: the option changed nothing");
+        assert!(err <= 2e-3, "{f:?}: {err:.2e} from f32");
+    }
+}
+
 /// On a 256² grid (N = 65,536, above f16's largest finite value) the unnormalised spectrum of
 /// a field with mean 1 would overflow f16; 2.0.0 rounds the spectrum after its forward norm
 /// (÷ N), and so does the layer: finite, and as close to f32 as on a small grid.
+///
+/// Fixed weights and input (CM1.9b2): drawn, 1 draw in 200 put the error over 2e-3, those
+/// whose f32 output has a small peak (f16's absolute error is ~9e-4 in every draw).
 #[test]
 fn precision_spectrum_is_normalised_on_large_grids() {
+    use crate::neural_operators::training::fixtures::deterministic_weights;
     let device = Device::default();
-    let full = SpectralConv::<4>::new_with_init(&device, 4, 4, &[8, 8], SpectralInit::Normal);
-    let x = Tensor::<4>::random([1, 4, 256, 256], Distribution::Normal(1.0, 0.5), &device);
+    let full = deterministic_weights(
+        SpectralConv::<4>::new_with_init(&device, 4, 4, &[8, 8], SpectralInit::Normal),
+        0.3,
+        &device,
+    );
+    // Mean 1, as the draw N(1, 0.5) it replaces: each channel sums to ~65536 > f16's 65504.
+    let shape = [1, 4, 256, 256];
+    let values: Vec<f32> = (0..shape.iter().product::<usize>())
+        .map(|i| 1.0 + 0.5 * (1.3 * i as f32 + 0.5).sin())
+        .collect();
+    let x = Tensor::<4>::from_data(burn::tensor::TensorData::new(values, shape), &device);
     let e = full.clone().forward(x.clone());
     for precision in [BlockPrecision::Half, BlockPrecision::Mixed] {
         let a = full
@@ -525,6 +557,7 @@ fn precision_spectrum_is_normalised_on_large_grids() {
         let v = a.clone().into_data().try_to_vec::<f32>().unwrap();
         assert!(v.iter().all(|v| v.is_finite()), "{precision:?}: not finite");
         let err = rel_max_error(a, e.clone());
+        println!("{precision:?} on 256²: {err:e} from f32");
         assert!(err <= 2e-3, "{precision:?}: {err:.2e} from f32");
     }
 }
@@ -613,7 +646,7 @@ fn factorized_layer_corners_are_the_reconstructions_halves() {
     for f in [Factorization::Tucker, Factorization::Cp, Factorization::Tt] {
         let conv = SpectralConv::<4>::new_factorized(&device, 3, 5, &[4, 3], f, 0.5);
         assert_eq!(conv.stored_modes(), vec![4, 3]);
-        let (re, im) = conv.factorized.as_ref().unwrap().reconstruct();
+        let ComplexTensor { re, im } = conv.factorized.as_ref().unwrap().reconstruct();
         assert_eq!(re.dims(), [3, 5, 8, 3]);
         let corners = conv.corner_weights();
         assert_eq!(corners.len(), 2);

@@ -10,13 +10,13 @@
 
 #[cfg(feature = "flex")]
 #[path = "parity_common/biased_conv.rs"]
-mod biased_conv;
+pub mod biased_conv;
 #[cfg(feature = "flex")]
 #[path = "parity_common/centred_conv.rs"]
-mod centred_conv;
+pub mod centred_conv;
 #[cfg(feature = "flex")]
-mod flex_f64;
-mod parity_common;
+pub mod flex_f64;
+pub mod parity_common;
 
 #[cfg(feature = "flex")]
 use centred_conv::*;

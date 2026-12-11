@@ -64,6 +64,20 @@ impl From<InitialPoint> for CurvePoint {
     }
 }
 
+/// PETScML's oracle weights (Python's `ORACLE_WEIGHTS`): an objective evaluation 1, a
+/// gradient or a Gauss–Newton product 2.
+const ORACLE_WEIGHTS: OracleWeights = OracleWeights {
+    objective: 1.0,
+    gradient: 2.0,
+};
+
+/// [`ORACLE_WEIGHTS`]' fields, by
+/// [`StepOracleCalls`](crate::neural_operators::optim::gauss_newton::StepOracleCalls)' kinds.
+struct OracleWeights {
+    objective: f64,
+    gradient: f64,
+}
+
 /// The keys of a shared layout's `train_cfg.json` this reader uses.
 #[derive(Config, Debug)]
 struct SharedTrainConfig {
@@ -91,10 +105,16 @@ struct SharedTrainConfig {
 /// **Our runs**: `metrics.csv`, `gn_steps.csv` for Gauss–Newton epochs, `costs.json`. Oracle
 /// calls by PETScML's whole rule (objective 1, gradient 2, Gauss–Newton product 2, × B/N;
 /// replication CP2.4a): an Adam epoch 2 (a gradient on every sample once); a Gauss–Newton
-/// step (2 × (backward passes, less the adjoint check's one) + s) × B/N, with B/N = 1 / the
-/// epoch's steps and s its objective evaluations (the ρ check and backtracking trials).
-/// `gn_steps.csv` has no column for s; [`ObjectiveEvaluations`] recovers it from the
-/// steps' passes, beside the step that counts them (CP2.6).
+/// step (2 g + s) × B/N, with B/N = 1 / the epoch's steps, g its gradient-like calls (its
+/// backward passes, less the adjoint check's one) and s its objective evaluations (the ρ
+/// check and backtracking trials). `gn_steps.csv` has no column for s;
+/// [`ObjectiveEvaluations`] recovers both counts from the steps' passes, beside the step
+/// that counts them (CP2.6, CP4.6); this reader applies only the weights.
+/// **`cg_stop`** is a column of both `gn_steps.csv` and the shared `steps.csv`, with two
+/// vocabularies: [`CgStop`](crate::neural_operators::optim::gauss_newton::CgStop)'s names in
+/// ours, PETSc's `KSP.ConvergedReason` names (or the raw integer) or `cauchy` in the
+/// shared layout's. This reader ignores the shared column, and refuses a `gn_steps.csv`
+/// value that is not a `CgStop`.
 /// The loss is 2 Φ after the epoch's last Gauss–Newton step (eq. 6 when μ = 0; Φ includes
 /// ½μ‖θ‖² otherwise); Adam epochs have none, since our `metrics.csv` holds the MSE.
 /// Adam epochs share `costs.json`'s `optimisation_steps` left after the Gauss–Newton steps
@@ -256,16 +276,15 @@ impl RunDir {
         if gn_path.exists() {
             let mut evaluations = ObjectiveEvaluations::default();
             for row in in_file(gn_steps::read_rows(&gn_path), &gn_path)? {
-                let s = evaluations.next(row.step, row.passes).ok_or_else(|| {
+                let c = evaluations.next(row.step, row.passes).ok_or_else(|| {
                     invalid(format!(
-                        "{}: step {}: forward passes below the rule's",
+                        "{}: step {}: passes below the rule's",
                         gn_path.display(),
                         row.step
                     ))
                 })?;
-                // gradients and products 2 × (backward − adjoint check), + the evaluations
-                let checked = if row.passes.adjoint_checked { 1.0 } else { 0.0 };
-                let calls = 2.0 * (row.passes.backward_passes as f64 - checked) + s as f64;
+                let calls = ORACLE_WEIGHTS.gradient * c.gradient as f64
+                    + ORACLE_WEIGHTS.objective * c.objective as f64;
                 gn.entry(row.epoch)
                     .or_default()
                     .push((calls, 2.0 * row.phi_after));
@@ -308,7 +327,7 @@ impl RunDir {
                 }
                 None => {
                     adam_done += 1;
-                    oracle_calls += 2.0;
+                    oracle_calls += ORACLE_WEIGHTS.gradient;
                     None
                 }
             };
@@ -560,16 +579,13 @@ mod tests {
         // fewer forward passes than the products need: a row the rule cannot explain
         let bad = [gn_step(0, Some(2), (2, Converged), false, (6, 3))];
         let err = read_ours_with_gn_steps("bad", &bad, |text| text).unwrap_err();
-        assert!(
-            err.ends_with("step 0: forward passes below the rule's"),
-            "{err}"
-        );
+        assert!(err.ends_with("step 0: passes below the rule's"), "{err}");
 
         // a cg_stop the writer never prints, or none
         for (tag, to) in [("unknown", "Bogus"), ("empty", "")] {
             let err = read_ours_with_gn_steps(tag, &steps[..1], |t| t.replace("Converged", to))
                 .unwrap_err();
-            assert!(err.ends_with("is not a CgStop"), "{err}");
+            assert!(err.ends_with("line 2: could not parse cg_stop"), "{err}");
         }
     }
 

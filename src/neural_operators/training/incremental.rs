@@ -15,17 +15,22 @@
 
 use std::io;
 
-use burn::{config::Config, prelude::*};
+use burn::{
+    config::{Config, config_to_json},
+    prelude::*,
+    serde::{Deserialize, Serialize},
+};
 use ndarray::{ArrayD, Axis, IxDyn};
 
 use crate::neural_operators::{
     data::{batcher::Batch, transforms::normalizers::FlatDecoder},
-    models::operator::Operator,
+    models::{fno::SpectralLayers, operator::Operator},
+    runs::paired,
     training::config::{IncrementalModesConfig, TrainingConfig},
-    utils::bytes::{LeReader, invalid},
+    utils::bytes::invalid,
 };
 
-/// Why a mode schedule cannot run on a model: its hooks are `None`.
+/// Why a mode schedule cannot run on a model: it has no spectral layers.
 const NO_SPECTRAL_LAYERS: &str = "the incremental mode schedule needs a model with spectral layers";
 const SEPARABLE: &str = "the gradient criterion needs a non-separable spectral layer 0";
 
@@ -68,13 +73,17 @@ impl IncrementalAlgorithm {
 }
 
 /// An algorithm with its own state.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(crate = "burn::serde")]
 enum Criterion {
     LossGap {
+        #[serde(with = "f64_bits")]
         eps: f64,
+        #[serde(with = "f64_bits::option")]
         previous: Option<f64>,
     },
     Grad {
+        #[serde(with = "f64_bits")]
         eps: f64,
         buffer: usize,
         max_iter: usize,
@@ -82,12 +91,14 @@ enum Criterion {
         iter: usize,
         /// The summed weight: the corners' real parts, then their imaginary ones, in f32
         /// as 2.0.0's complex64.
+        #[serde(with = "f32_arrays")]
         accumulated: Option<Vec<ArrayD<f32>>>,
     },
 }
 
 /// 2.0.0's incremental mode schedule of Fourier layer 0.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(crate = "burn::serde")]
 pub struct IncrementalModes {
     /// 2.0.0's stored `n_modes`: the last axis as `k // 2 + 1`.
     n_modes: Vec<usize>,
@@ -198,7 +209,7 @@ impl IncrementalModes {
 
     /// [`IncrementalModes::update`] with layer 0's weight on the host: the corners' real
     /// parts, then their imaginary ones, each `[in, out, stored..]` (as
-    /// [`Operator::layer_spectral_weights`]
+    /// [`SpectralLayers::layer_spectral_weights`]
     /// gives them). The loss gap ignores `parts`.
     ///
     /// # Panics
@@ -235,18 +246,18 @@ impl IncrementalModes {
     }
 
     /// [`IncrementalModes::update_host`] on `model`'s spectral layer 0, through
-    /// [`Operator`]'s hooks: the model with layer 0's modes set to
+    /// [`Operator::spectral_layers_mut`]: the model with layer 0's modes set to
     /// [`IncrementalModes::modes`]. Only the gradient criterion copies the weight to the host.
     ///
     /// # Panics
-    /// For a model whose hooks are `None` (no spectral layers); for the gradient criterion on
+    /// For a model without spectral layers; for the gradient criterion on
     /// a separable layer (2.0.0's `weight[:, j]` then indexes a mode axis, which depends on
     /// the layout); as the hook, e.g. [`FNO::with_layer_modes`](crate::neural_operators::models::fno::FNO::with_layer_modes)
     /// when the halved last axis exceeds the stored count (2.0.0 then indexes past its
     /// weight).
-    pub fn step<M: Operator>(&mut self, model: M, loss: f64) -> M {
+    pub fn step<M: Operator>(&mut self, mut model: M, loss: f64) -> M {
         let weights = if self.reads_weights() {
-            model.layer_spectral_weights(0).expect(SEPARABLE)
+            layer_0_weights(&mut model)
         } else {
             Vec::new()
         };
@@ -347,7 +358,8 @@ fn variance(x: &[f64]) -> f64 {
 
 /// 2.0.0's `IncrementalDataProcessor` schedule: the training data subsampled by a rate
 /// that steps through `subsampling_rates` every `epoch_gap` epochs.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(crate = "burn::serde")]
 pub struct IncrementalResolution {
     rates: Vec<usize>,
     dataset_resolution: usize,
@@ -463,7 +475,83 @@ pub struct IncrementalState {
     spatial: Vec<usize>,
 }
 
-const MAGIC: &[u8; 8] = b"SCIMLIN1";
+/// What a checkpoint holds of an [`IncrementalState`]: both schedules, as JSON through
+/// Burn's `Config` (CM1.9b1, the M1 gate's F10).
+#[derive(Config, Debug)]
+struct SavedSchedules {
+    modes: Option<IncrementalModes>,
+    resolution: Option<IncrementalResolution>,
+}
+
+/// An f64 through serde as its bit pattern, so it round-trips exactly: Burn's serde_json is
+/// built without `float_roundtrip`, which moves some values by an ulp, and JSON has no NaN.
+mod f64_bits {
+    use burn::serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(x: &f64, s: S) -> Result<S::Ok, S::Error> {
+        x.to_bits().serialize(s)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+        u64::deserialize(d).map(f64::from_bits)
+    }
+
+    /// The same for an optional f64.
+    pub(super) mod option {
+        use burn::serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+        pub(in super::super) fn serialize<S: Serializer>(
+            x: &Option<f64>,
+            s: S,
+        ) -> Result<S::Ok, S::Error> {
+            x.map(f64::to_bits).serialize(s)
+        }
+
+        pub(in super::super) fn deserialize<'de, D: Deserializer<'de>>(
+            d: D,
+        ) -> Result<Option<f64>, D::Error> {
+            Option::<u64>::deserialize(d).map(|x| x.map(f64::from_bits))
+        }
+    }
+}
+
+/// The gradient accumulator through serde: each array as its shape and its values' f32 bit
+/// patterns, so it round-trips exactly, NaN and −0 included (JSON has no NaN).
+mod f32_arrays {
+    use burn::serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
+    use ndarray::{ArrayD, IxDyn};
+
+    type Raw = Option<Vec<(Vec<usize>, Vec<u32>)>>;
+
+    pub(super) fn serialize<S: Serializer>(
+        arrays: &Option<Vec<ArrayD<f32>>>,
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
+        let raw: Raw = arrays.as_ref().map(|parts| {
+            parts
+                .iter()
+                .map(|p| (p.shape().to_vec(), p.iter().map(|v| v.to_bits()).collect()))
+                .collect()
+        });
+        raw.serialize(s)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Option<Vec<ArrayD<f32>>>, D::Error> {
+        Raw::deserialize(d)?
+            .map(|parts| {
+                parts
+                    .into_iter()
+                    .map(|(shape, bits)| {
+                        let values = bits.into_iter().map(f32::from_bits).collect();
+                        ArrayD::from_shape_vec(IxDyn(&shape), values).map_err(D::Error::custom)
+                    })
+                    .collect()
+            })
+            .transpose()
+    }
+}
 
 impl IncrementalState {
     /// The schedules `train_cfg.incremental` asks for, at their start, on training data of
@@ -472,28 +560,24 @@ impl IncrementalState {
     /// `dataset_resolution` the first extent.
     ///
     /// # Panics
-    /// Before any training: with Gauss–Newton or L-BFGS (2.0.0's schedules run on the plain
-    /// optimiser path); for a mode schedule on a model whose hooks are `None`, with the
-    /// gradient criterion on a separable layer 0, or whose maximum modes exceed layer 0's
-    /// stored ones; as [`IncrementalModes::new`] and [`IncrementalResolution::new`].
+    /// Before any training (Gauss–Newton and L-BFGS are rejected earlier, by
+    /// [`TrainingConfig::validate`]): for a mode schedule on a model without spectral
+    /// layers, with the gradient criterion on a separable layer 0, or whose maximum modes
+    /// exceed layer 0's stored ones; as [`IncrementalModes::new`] and [`IncrementalResolution::new`].
     pub fn start<M: Operator>(
         train_cfg: &TrainingConfig,
-        model: M,
+        mut model: M,
         spatial: &[usize],
     ) -> (M, Self) {
         let Some(cfg) = &train_cfg.incremental else {
             return (model, Self::default());
         };
-        assert!(
-            train_cfg.gauss_newton().is_none() && train_cfg.lbfgs().is_none(),
-            "incremental training runs on the plain optimiser path, not Gauss-Newton or L-BFGS"
-        );
         let modes = cfg.modes.as_ref().map(IncrementalModesConfig::schedule);
         let model = match &modes {
             None => model,
             Some(schedule) => {
                 if schedule.reads_weights() {
-                    model.layer_spectral_weights(0).expect(SEPARABLE);
+                    layer_0_weights(&mut model);
                 }
                 // the maximum must fit the stored weight now, not when the modes reach it
                 let _ = with_modes(model.clone(), &schedule.max_modes());
@@ -519,9 +603,10 @@ impl IncrementalState {
     /// If one of `self` and `saved` has schedules and the other not; as
     /// [`start`](Self::start)'s hooks.
     pub fn resume<M: Operator>(&mut self, saved: Option<IncrementalState>, model: M) -> M {
-        match (self.is_empty(), saved) {
-            (true, None) => model,
-            (false, Some(saved)) => {
+        let running = (!self.is_empty()).then_some(());
+        match paired(running, saved, "incremental") {
+            None => model,
+            Some(((), saved)) => {
                 self.modes = saved.modes;
                 self.resolution = saved.resolution;
                 match &self.modes {
@@ -529,8 +614,6 @@ impl IncrementalState {
                     None => model,
                 }
             }
-            (false, None) => panic!("an incremental run's checkpoint has no incremental state"),
-            (true, Some(_)) => panic!("the checkpoint has an incremental state the run does not"),
         }
     }
 
@@ -588,174 +671,59 @@ impl IncrementalState {
         self.modes.is_none() && self.resolution.is_none()
     }
 
-    /// The state as bytes, little-endian: the magic `SCIMLIN1`, then each schedule behind a
-    /// presence byte. The gradient criterion's accumulator is kept, so a run resumed inside
-    /// a round decides as an uninterrupted one.
+    /// The schedules as bytes: the JSON of Burn's `Config` (CM1.9b1), every float as its
+    /// bit pattern (the criteria's f64s, the gradient accumulator's f32s), so a resumed run
+    /// decides as an uninterrupted one, non-finite values included.
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = MAGIC.to_vec();
-        let u64s = |out: &mut Vec<u8>, xs: &[usize]| {
-            out.extend_from_slice(&(xs.len() as u64).to_le_bytes());
-            for &x in xs {
-                out.extend_from_slice(&(x as u64).to_le_bytes());
-            }
+        let saved = SavedSchedules {
+            modes: self.modes.clone(),
+            resolution: self.resolution.clone(),
         };
-        let flag = |out: &mut Vec<u8>, b: bool| out.push(u8::from(b));
-        flag(&mut out, self.modes.is_some());
-        if let Some(m) = &self.modes {
-            u64s(&mut out, &m.n_modes);
-            u64s(&mut out, &m.max_n_modes);
-            match &m.criterion {
-                Criterion::LossGap { eps, previous } => {
-                    out.push(0);
-                    out.extend_from_slice(&eps.to_le_bytes());
-                    flag(&mut out, previous.is_some());
-                    out.extend_from_slice(&previous.unwrap_or(0.0).to_le_bytes());
-                }
-                Criterion::Grad {
-                    eps,
-                    buffer,
-                    max_iter,
-                    iter,
-                    accumulated,
-                } => {
-                    out.push(1);
-                    out.extend_from_slice(&eps.to_le_bytes());
-                    u64s(&mut out, &[*buffer, *max_iter, *iter]);
-                    flag(&mut out, accumulated.is_some());
-                    let parts = accumulated.as_deref().unwrap_or(&[]);
-                    out.extend_from_slice(&(parts.len() as u64).to_le_bytes());
-                    for p in parts {
-                        u64s(&mut out, p.shape());
-                        for v in p {
-                            out.extend_from_slice(&v.to_le_bytes());
-                        }
-                    }
-                }
-            }
-        }
-        flag(&mut out, self.resolution.is_some());
-        if let Some(r) = &self.resolution {
-            u64s(&mut out, &r.rates);
-            u64s(&mut out, &r.axes);
-            let scalars = [r.dataset_resolution, r.epoch_gap, r.index, r.logged_epoch];
-            u64s(&mut out, &scalars);
-        }
-        out
+        config_to_json(&saved).into_bytes()
     }
 
-    /// Decodes [`to_bytes`](Self::to_bytes).
+    /// Decodes [`to_bytes`](Self::to_bytes). Checkpoints written before CM1.9b1 (the
+    /// `SCIMLIN1` codec) are not read (the author's answer, 2026-12-10).
     ///
     /// # Errors
-    /// [`io::ErrorKind::InvalidData`] for a wrong magic, an unknown tag, a truncated input,
-    /// an array whose values do not fill its shape, or trailing bytes.
+    /// [`io::ErrorKind::InvalidData`] for bytes that are not such JSON, or an array whose
+    /// values do not fill its shape.
     pub fn from_bytes(bytes: &[u8]) -> io::Result<Self> {
-        let mut r = LeReader::new(bytes, "incremental state");
-        if r.take(8)? != MAGIC {
-            return Err(invalid("not an incremental state"));
-        }
-        fn usizes(r: &mut LeReader<'_>) -> io::Result<Vec<usize>> {
-            let n = r.u64()? as usize;
-            // collected through Result: no allocation from a corrupt length
-            (0..n).map(|_| Ok(r.u64()? as usize)).collect()
-        }
-        fn flag(r: &mut LeReader<'_>) -> io::Result<bool> {
-            match r.u8()? {
-                0 => Ok(false),
-                1 => Ok(true),
-                _ => Err(invalid("incremental state: a flag is neither 0 nor 1")),
-            }
-        }
-        let modes = if flag(&mut r)? {
-            let n_modes = usizes(&mut r)?;
-            let max_n_modes = usizes(&mut r)?;
-            let criterion = match r.u8()? {
-                0 => {
-                    let eps = r.f64()?;
-                    let some = flag(&mut r)?;
-                    let previous = r.f64()?;
-                    Criterion::LossGap {
-                        eps,
-                        previous: some.then_some(previous),
-                    }
-                }
-                1 => {
-                    let eps = r.f64()?;
-                    let [buffer, max_iter, iter] = usizes(&mut r)?[..] else {
-                        return Err(invalid("incremental state: a bad gradient round"));
-                    };
-                    let some = flag(&mut r)?;
-                    let n = r.u64()? as usize;
-                    let mut parts = Vec::new();
-                    for _ in 0..n {
-                        let shape = usizes(&mut r)?;
-                        let len = shape.iter().try_fold(4usize, |a, &d| a.checked_mul(d));
-                        let raw =
-                            r.take(len.ok_or_else(|| {
-                                invalid("incremental state: an array overflows")
-                            })?)?;
-                        let values = raw
-                            .as_chunks::<4>()
-                            .0
-                            .iter()
-                            .map(|c| f32::from_le_bytes(*c))
-                            .collect();
-                        parts.push(
-                            ArrayD::from_shape_vec(IxDyn(&shape), values)
-                                .map_err(|e| invalid(format!("incremental state: {e}")))?,
-                        );
-                    }
-                    Criterion::Grad {
-                        eps,
-                        buffer,
-                        max_iter,
-                        iter,
-                        accumulated: some.then_some(parts),
-                    }
-                }
-                _ => return Err(invalid("incremental state: an unknown criterion")),
-            };
-            Some(IncrementalModes {
-                n_modes,
-                max_n_modes,
-                criterion,
-            })
-        } else {
-            None
-        };
-        let resolution = if flag(&mut r)? {
-            let rates = usizes(&mut r)?;
-            let axes = usizes(&mut r)?;
-            let [dataset_resolution, epoch_gap, index, logged_epoch] = usizes(&mut r)?[..] else {
-                return Err(invalid("incremental state: a bad resolution schedule"));
-            };
-            Some(IncrementalResolution {
-                rates,
-                dataset_resolution,
-                axes,
-                epoch_gap,
-                index,
-                logged_epoch,
-            })
-        } else {
-            None
-        };
-        r.finish()?;
+        let saved = SavedSchedules::load_binary(bytes)
+            .map_err(|e| invalid(format!("incremental state: {e}")))?;
         Ok(Self {
-            modes,
-            resolution,
+            modes: saved.modes,
+            resolution: saved.resolution,
             spatial: Vec::new(),
         })
     }
 }
 
+/// `model`'s spectral layers.
+///
+/// # Panics
+/// If it has none.
+fn spectral_layers<M: Operator>(model: &mut M) -> &mut dyn SpectralLayers {
+    model.spectral_layers_mut().expect(NO_SPECTRAL_LAYERS)
+}
+
+/// `model`'s spectral layer 0 on the host ([`SpectralLayers::layer_spectral_weights`]).
+///
+/// # Panics
+/// If it has no spectral layers, or layer 0 is separable.
+fn layer_0_weights<M: Operator>(model: &mut M) -> Vec<ArrayD<f32>> {
+    spectral_layers(model)
+        .layer_spectral_weights(0)
+        .expect(SEPARABLE)
+}
+
 /// `model` with spectral layer 0 keeping `modes`.
 ///
 /// # Panics
-/// If the model's hook is `None`; as the hook.
-fn with_modes<M: Operator>(model: M, modes: &[usize]) -> M {
+/// If it has no spectral layers; as [`SpectralLayers::set_layer_modes`].
+fn with_modes<M: Operator>(mut model: M, modes: &[usize]) -> M {
+    spectral_layers(&mut model).set_layer_modes(0, modes);
     model
-        .try_with_layer_modes(0, modes)
-        .expect(NO_SPECTRAL_LAYERS)
 }
 
 /// The row-major flat indices of the points [`IncrementalResolution::regularize`] keeps on a

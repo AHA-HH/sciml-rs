@@ -5,7 +5,7 @@ use crate::neural_operators::data::host_oracle::{HostItems, OperatorBatcher};
 use crate::neural_operators::models::fno::{FNO, FNOConfig};
 use crate::neural_operators::training::config::{LrSchedule, OptimizerConfig, TrainLoss};
 use crate::neural_operators::training::fixtures::{
-    deterministic_weights, tiny_dataset, tiny_dataset_2d, tiny_model_cfg,
+    TINY_WEIGHT_SCALE, deterministic_weights, tiny_dataset, tiny_dataset_2d, tiny_model_cfg,
 };
 use crate::neural_operators::{
     chebyshev::nodes,
@@ -44,21 +44,13 @@ mod train_paths;
 /// [`train`] after the build, for the FNO: builds the decoder for `y_norm` and runs the
 /// loop. Split out so tests can give two runs the same initial model.
 fn train_built<const R: usize, const RM1: usize>(
-    components: TrainingComponents<R, RM1, FNO<R>>,
+    components: TrainingComponents<FNO<R>, R, RM1>,
     y_norm: Option<&UnitGaussianNormalizer>,
-    train_cfg: &TrainingConfig,
     device: &Device,
     on_epoch: &mut EpochObserver<'_, FNO<R>>,
 ) -> (FNO<R>, Vec<EpochMetrics>) {
     let decoder = y_norm.map(|y| FlatDecoder::new(y, device));
-    training_loop(
-        components,
-        train_cfg,
-        decoder.as_ref(),
-        on_epoch,
-        None,
-        None,
-    )
+    training_loop(components, decoder.as_ref(), on_epoch, None, None)
 }
 
 /// `sciml_rs_<tag>_<pid>` in the temporary directory, emptied and created.
@@ -75,7 +67,7 @@ fn tiny_components(
     train_cfg: &TrainingConfig,
     n_train: usize,
     device: &Device,
-) -> TrainingComponents<3, 2, FNO<3>> {
+) -> TrainingComponents<FNO<3>, 3, 2> {
     build_components::<FNO<3>, 3, 2, _>(
         &tiny_model_cfg(),
         train_cfg,
@@ -175,7 +167,7 @@ impl PoissonFixture {
         &self,
         train_cfg: &TrainingConfig,
         device: &Device,
-    ) -> TrainingComponents<4, 3, FNO<4>> {
+    ) -> TrainingComponents<FNO<4>, 4, 3> {
         let (train, test, _) = self.load();
         build_components::<FNO<4>, 4, 3, _>(&self.model_cfg, train_cfg, train, test, device)
     }
@@ -188,20 +180,18 @@ impl PoissonFixture {
 }
 
 /// Runs `components` as a checkpointed run (every `every` epochs) that is killed in
-/// epoch `stop`, after its `metrics.csv` row and before its checkpoint: the observer
-/// panics there.
+/// epoch `stop`, after its `metrics.csv` row (and its step rows, for a second-order run)
+/// and before its checkpoint: the observer panics there.
 fn interrupt_at<const R: usize, const RM1: usize>(
-    components: TrainingComponents<R, RM1, FNO<R>>,
-    train_cfg: &TrainingConfig,
+    components: TrainingComponents<FNO<R>, R, RM1>,
     decoder: Option<&FlatDecoder>,
     run: &RunDir,
     every: usize,
     stop: usize,
 ) {
     let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        training_loop(
+        run_loop(
             components,
-            train_cfg,
             decoder,
             &mut |m, _| {
                 run.append_metrics(m).unwrap();
@@ -209,11 +199,92 @@ fn interrupt_at<const R: usize, const RM1: usize>(
                     panic!("simulated interruption in epoch {stop}");
                 }
             },
+            &mut |row| run.append_step(row).unwrap(),
             Some((run, every)),
             None,
         )
     }));
     assert!(killed.is_err(), "the run was not interrupted");
+}
+
+/// The uninterrupted run of [`second_order_resumes_exactly`]: its directory, metrics and
+/// step-file lines without the wall times.
+struct StraightRun {
+    run: RunDir,
+    metrics: Vec<EpochMetrics>,
+    step_rows: Vec<String>,
+}
+
+/// Optimisers CO2.5: the resume check of the second-order arms. A 3-epoch run of `train_cfg`
+/// on `fixture` from `init`, uninterrupted and killed in epoch 1 then resumed from epoch 0's
+/// checkpoint (both checkpointing every epoch, in `dir`), must agree: metrics and weights
+/// bit for bit on flex, and `step_file` but for its last column, the wall times.
+fn second_order_resumes_exactly(
+    fixture: &PoissonFixture,
+    dir: &Path,
+    train_cfg: &TrainingConfig,
+    init: &FNO<4>,
+    step_file: &str,
+) -> StraightRun {
+    assert_eq!(train_cfg.epochs, 3);
+    let device = Device::default().autodiff();
+    let (_, _, normalizers) = fixture.load();
+    let build = || {
+        let mut c = fixture.components(train_cfg, &device);
+        c.model = init.clone();
+        c
+    };
+
+    let straight = RunDir::create(dir, "straight").unwrap();
+    fixture.save_configs(&straight, train_cfg);
+    let (straight_model, metrics) = train_components(
+        build(),
+        Some(&normalizers.y),
+        &device,
+        &straight,
+        Some(1),
+        None,
+        None,
+    );
+    assert_eq!(metrics.len(), 3);
+
+    let run = RunDir::create(dir, "resumed").unwrap();
+    fixture.save_configs(&run, train_cfg);
+    let decoder = FlatDecoder::new(&normalizers.y, &device);
+    interrupt_at(build(), Some(&decoder), &run, 1, 1);
+    let ck = run.checkpoint_of::<FNO<4>>(&device).unwrap().unwrap();
+    assert_eq!(ck.state.next_epoch, 1);
+    run.truncate_metrics(ck.state.next_epoch).unwrap();
+    run.truncate_gn_steps(ck.state.next_epoch).unwrap();
+    run.truncate_lbfgs_steps(ck.state.next_epoch).unwrap();
+    let (resumed_model, _) = train_components(
+        build(),
+        Some(&normalizers.y),
+        &device,
+        &run,
+        Some(1),
+        Some(ck),
+        None,
+    );
+    assert_same_metrics(&run.metrics().unwrap(), &straight.metrics().unwrap());
+    assert_same_weights(&resumed_model, &straight_model);
+    let rows = |r: &RunDir| -> Vec<String> {
+        fs::read_to_string(r.path().join(step_file))
+            .unwrap()
+            .lines()
+            .map(|l| l.rsplit_once(',').unwrap().0.to_string())
+            .collect()
+    };
+    let (resumed_rows, step_rows) = (rows(&run), rows(&straight));
+    assert_eq!(resumed_rows.len(), step_rows.len());
+    if exact_backend() {
+        assert_eq!(resumed_rows, step_rows);
+    }
+    StraightRun {
+        run: straight,
+        metrics,
+        step_rows,
+    }
 }
 
 /// Every parameter's values, by name.
@@ -270,22 +341,31 @@ fn assert_same_metrics(a: &[EpochMetrics], b: &[EpochMetrics]) {
 }
 
 /// Bit for bit on flex; on the fused GPU backends to a relative 1e-5 (see
-/// `device_loaders_train_identically_to_host_loaders`).
+/// `device_loaders_train_identically_to_host_loaders`), [`assert_weights_within`].
 fn assert_same_weights<const R: usize>(a: &FNO<R>, b: &FNO<R>) {
-    let exact = exact_backend();
+    if !exact_backend() {
+        assert_weights_within(a, b, 1e-5);
+        return;
+    }
+    let (a, b) = (weights(a), weights(b));
+    assert_eq!(a.len(), b.len());
+    let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    for ((name, a), (_, b)) in a.iter().zip(&b) {
+        assert_eq!(bits(a), bits(b), "{name}");
+    }
+}
+
+/// Every weight of `a` within `tol` of `b`'s, relative to the larger of |b| and 1, on any
+/// backend (optimisers CO2.5: the one comparison loop of the trainer tests).
+fn assert_weights_within<const R: usize>(a: &FNO<R>, b: &FNO<R>, tol: f32) {
     let (a, b) = (weights(a), weights(b));
     assert_eq!(a.len(), b.len());
     for ((name, a), (_, b)) in a.iter().zip(&b) {
-        if exact {
-            let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
-            assert_eq!(bits(a), bits(b), "{name}");
-        } else {
-            for (x, y) in a.iter().zip(b) {
-                assert!(
-                    (x - y).abs() <= 1e-5 * y.abs().max(1.0),
-                    "{name}: {x} != {y}"
-                );
-            }
+        for (x, y) in a.iter().zip(b) {
+            assert!(
+                (x - y).abs() <= tol * y.abs().max(1.0),
+                "{name}: {x} != {y}"
+            );
         }
     }
 }
@@ -296,7 +376,7 @@ fn parallel_components(
     train_cfg: &TrainingConfig,
     device: &Device,
     extra: &[Device],
-) -> TrainingComponents<3, 2, FNO<3>> {
+) -> TrainingComponents<FNO<3>, 3, 2> {
     let mut c = tiny_components(train_cfg, 7, device);
     c.replicas = data_parallel::replicas(&tiny_dataset(7), extra, train_cfg);
     c
@@ -315,7 +395,7 @@ fn trained_pair(
     let mut cb = build(b);
     cb.model = ca.model.clone();
     [
-        training_loop(ca, a, None, &mut |_, _| {}, None, None),
-        training_loop(cb, b, None, &mut |_, _| {}, None, None),
+        training_loop(ca, None, &mut |_, _| {}, None, None),
+        training_loop(cb, None, &mut |_, _| {}, None, None),
     ]
 }

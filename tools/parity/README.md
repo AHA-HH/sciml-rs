@@ -118,6 +118,11 @@ is a constant are redrawn (soft gating, group norm), and the block fixtures are 
 would be f32-accurate. AdaIN's 512-wide MLP keeps its fixtures to one layer and 2 channels
 (D8).
 
+Every generator builds its fixtures and hands them to `fixtures.py` (CM0.9), the one
+writer: it holds the format's constants, the sidecar text and provenance, and either writes
+every fixture (D8's size bound) or, with `--check`, compares every one with the committed
+files (arrays, dtypes, keys and sidecar text) and exits 1 on a difference.
+
 Torch's CPU kernels can differ in the last bits between machines, so `--check` is a
 reproducibility check on one machine; the committed files are the reference, and the
 sidecar names the platform that wrote them.
@@ -240,7 +245,8 @@ GPU VM in `train/`'s environment (the command in `docs/operators/tasks/CM1.7g.md
 with `generate.py`'s seeds (f32 weights), run on cuda in eval under `no_grad`; `output` is
 cast to f32, and `output_full` is the same model in `"full"` on the same device (2.0.0's own
 half error, for the record). A rerun on cuda must reproduce the output bit for bit
-(asserted); there is no `--check` (cuda is not the machine the other fixtures come from).
+(asserted). Its `--check` (CM0.9) runs on cuda only: cuda is not the machine the other
+fixtures come from.
 `tests/parity_precision.rs` holds the crate to D3's 2e-3 (the layer) and 2e-4 (the whole FNO) against them.
 
 ## Factorised spectral weights (CM2.1a)
@@ -256,8 +262,16 @@ TT (tltorch's factorised tensors), defaults otherwise (bias on), with `generate.
 (complex as `view_as_real`, the derivatives along each part), the forward in train mode (the
 layer has no dropout or norm). P ≤ 992, files ≤ 149 kB. `factorized_ranks_f64.npz` holds
 tensorly's Tucker, CP and TT ranks for a table of 36 shapes and fractions (`<i>.shape`,
-`<i>.rank`, `<i>.tucker`, `<i>.cp`, `<i>.tt`). There is no `--check`. `tests/parity_factorized.rs` holds the crate to D3 against them (f32; the f64
+`<i>.rank`, `<i>.tucker`, `<i>.cp`, `<i>.tt`). `--check` as `generate.py` (CM0.9). `tests/parity_factorized.rs` holds the crate to D3 against them (f32; the f64
 binary `#[ignore]`d as `parity_spectral_conv_f64`).
+
+Since CM2.1b it also writes `tfno2d_{f32,f64}`: 2.0.0's whole `TFNO` (its `FNO` with
+`factorization="Tucker"`, `rank=0.1`) at its defaults, `TFNO(n_modes=(8, 8), in=1, out=1,
+hidden=8, n_layers=2)` on (2, 1, 32, 32), with the same arrays (every parameter's gradient;
+each layer's Tucker ranks `[4, 4, 4, 2]` in the sidecar's `ranks`), P = 1,609, files ≤ 96 kB.
+`tests/parity_tfno.rs` loads it into `FNOConfig::with_tfno_defaults`'s `FNO` and holds the
+output and every gradient to D3 (f32; `parity_tfno_f64` `#[ignore]`d). Rerunning the script
+on 2026-12-09 rewrote every CM2.1a `.npz` byte for byte.
 
 ## Training parity (CM1.8)
 

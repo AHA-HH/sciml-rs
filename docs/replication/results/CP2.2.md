@@ -6,7 +6,7 @@ on GPU 1, each started after CP2.1's queue on that GPU had ended. Everything is 
 CP1.1's initialisation (test metric 1.026), except B4, which starts from CP1.3's `he`
 (2.973). Each run changes one option of `pasc.py`'s published setting (`--set`, recorded in
 `train_cfg.json`'s `overrides`). Plan: `docs/replication/tasks/CP2.2.md`. Run directories and
-logs: the main checkout's `runs/vm-cp2-2/`.
+logs: the main checkout's `runs/1d_burgers_petscml_globalisation_ablations/`.
 
 - **Smoke** (5 runs of 5 steps, GPU 0): every run EXIT 0.
   - TR-GN's δ is 0.2 on the first row, and the trial log `petsc_info.log.0` is in the run

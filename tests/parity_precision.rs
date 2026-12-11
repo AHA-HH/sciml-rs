@@ -5,16 +5,14 @@
 //! FNO (tightened 2026-12-08 on these fixtures, worst measured 5.7e-5).
 
 #[path = "parity_common/biased_conv.rs"]
-mod biased_conv;
-#[allow(dead_code, reason = "shared harness; this binary uses part of it")]
+pub mod biased_conv;
 #[path = "parity_common/centred_conv.rs"]
-mod centred_conv;
-#[allow(dead_code, reason = "shared harness; this binary uses part of it")]
+pub mod centred_conv;
 #[path = "parity_common/fno.rs"]
-mod fno;
+pub mod fno;
 #[path = "parity_common/fno_map.rs"]
-mod fno_map;
-mod parity_common;
+pub mod fno_map;
+pub mod parity_common;
 
 use burn::prelude::*;
 use parity_common::{Fixture, Precision::F32, assert_parity, centred_to_corners, rel_max_error};
