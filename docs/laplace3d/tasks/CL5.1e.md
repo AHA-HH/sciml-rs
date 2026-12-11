@@ -122,3 +122,5 @@ LS-GN run was stopped), not GPU 1; `predict_poisson3d` on each. Logs
    so L5's rule "s = 64 only if error 2 or error 5 dominates error 4" applies. Run CL5.1f,
    the same three seeds at s = 64 (about 8.9 h each from CL4.2's s = 64 Poisson runs,
    about 27 GPU-h), and read the hard-constraint verdict there? Recommendation: yes.
+   **The author, 2026-12-11: deferred until after the supervisors' meeting (2026-12-14);
+   CL5.1f stays proposed, not run.**
