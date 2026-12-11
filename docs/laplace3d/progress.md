@@ -699,3 +699,25 @@ template:
 - Follow-ups: the roadmap's CL5.1d line (resume of a finished run; CONVENTIONS §12
   Verification; CL4.3 G2); the Laplace boundary verdict compares error 5 relative to g with
   error 4 relative to u (CL5.1e reads it).
+
+## 2026-12-11: CL5.1e Laplace baseline
+- Done: the 3D Laplace baseline on the VM (A100, GPU 0, the three seeds in sequence,
+  2026-12-11 10:10–16:04 GMT, commit `20995cb`): n = 65, s = 32, p = 0 (Q1, signed off
+  2026-12-10), D4's model, 500 epochs of Adam, seeds 42–44. Error 4 1.92e-2 [1.84e-2–1.99e-2],
+  error 3 1.27e-2, error 2 1.376e-2, error 5 relative RMS 3.29e-2 and max ratio 5.19e-2
+  (relative to g on ∂Ω), worst sample 140 on every seed; about 7,000 s a run (13.9 s per
+  epoch on a shared GPU, against CL4.2's 11.4 s). A perfect learner (R u) on the Mac gives
+  error 2 1.376e-2 and error 5 3.20e-2 at s = 32, 1.84e-3 and 1.07e-3 at s = 64: at s = 32 the
+  transfer dominates both, and `predict_poisson3d`'s "ablation warranted" (ratio 1.67–1.78)
+  is the transfer's. Against CL4.2's Poisson at s = 32: error 3 1.3×, error 4 2×. Plan
+  `docs/laplace3d/tasks/CL5.1e.md`, results `docs/laplace3d/results/cl5-1e.md`.
+- Tests: none (measurements). Per run: mean error 3 against `metrics.csv` (≤ 7.2e-8, tolerance
+  1e-5); the sidecar's error 2 check skipped (s = 64 sidecar), both values reproduced by the
+  perfect-learner measurement; `gpu_parity` 9/9 on cuda before the runs.
+- Checks: docs only (the links). Pending: none.
+- Decisions: Q1, p = 0 (2026-12-10). Open: Q2, CL5.1f at s = 64.
+- Review: docs only; the results checked against `errors.json`, `costs.json`, `metrics.csv`
+  and the logs.
+- 2D: unchanged (no code).
+- Follow-ups: CL5.1f (the roadmap line: s = 64, and the perfect learner's error 5 in
+  `predict_poisson3d`).

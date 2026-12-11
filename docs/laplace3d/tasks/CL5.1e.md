@@ -26,7 +26,9 @@ entry.
 ## Tests that prove it
 No new tests: the runs are measurements. Their checks, per run, from `predict_poisson3d`:
 error 2 equals the test sidecar's (1e-12), mean error 3 equals `metrics.csv`'s last test L²
-(1e-5); the run directories distinct.
+(1e-5); the run directories distinct. As run: the error 2 check is skipped at s = 32 (the
+sidecar's error 2 is at s = 64); a transfer-only measurement on the Mac reproduces both
+(`results/cl5-1e.md`).
 
 ## Checks
 `/verify` on the branch (docs only: the link check). On the VM: `gpu_parity` on cuda before
@@ -105,13 +107,18 @@ compared.
 - The boundary verdict's meaning for Laplace (above).
 
 ## Pending runs
-Queued 2026-12-10 by the orchestrator in tmux `cl5-1e` (`~/sciml-rs/logs/q/cl5-1e.sh`): the
-worktree, `gpu_parity` and the build at once; seeds 42, 43, 44 in sequence on GPU 1 once
-CP4.2's TR-GN run ends (about 15:00–20:00); then `predict_poisson3d` on each. Logs
-`~/sciml-rs/logs/cl5-1e-{queue,parity,g1,predict}.log`. The orchestrator copies the run
-directories to the Mac.
+None. Queued 2026-12-10 by the orchestrator in tmux `cl5-1e` (`~/sciml-rs/logs/q/cl5-1e.sh`);
+run 2026-12-11 10:10–16:04 GMT, the three seeds in sequence on GPU 0 (free once CP4.2's
+LS-GN run was stopped), not GPU 1; `predict_poisson3d` on each. Logs
+`cl5-1e-{queue,parity,g0,predict}.log`; runs and logs copied to the Mac's
+`runs/3d_laplace_baseline/`. Results `results/cl5-1e.md`.
 
 ## Open questions
 1. Padding p = 0, as CL4.2's baseline (like for like, and its timings), rather than
    `train_poisson3d`'s default p = 4 (CL5.1d's short run)? Recommendation: p = 0.
    **Signed off 2026-12-10: p = 0, as recommended.**
+2. (2026-12-11, from the results) Error 2 and error 5 dominate error 4 at s = 32, almost
+   all of it the transfer's (a perfect learner gives error 5 RMS 3.20e-2, the runs 3.29e-2),
+   so L5's rule "s = 64 only if error 2 or error 5 dominates error 4" applies. Run CL5.1f,
+   the same three seeds at s = 64 (about 8.9 h each from CL4.2's s = 64 Poisson runs,
+   about 27 GPU-h), and read the hard-constraint verdict there? Recommendation: yes.
