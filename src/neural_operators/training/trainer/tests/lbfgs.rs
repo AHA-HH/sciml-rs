@@ -27,6 +27,7 @@ fn lbfgs_smoke_run_resumes_exactly() {
     let init = deterministic_weights(
         fixture.components(&train_cfg, &device).model,
         TINY_WEIGHT_SCALE,
+        TINY_WEIGHT_PHASE,
         &device,
     );
 

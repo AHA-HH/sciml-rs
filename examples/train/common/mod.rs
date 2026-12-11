@@ -22,7 +22,8 @@
 //!   epochs are a literal chosen against the `EPOCHS` literal.
 //! - `WEIGHT_DECAY`: Adam's, AdamW's, SOAP's and 2.0.0's AdamW's (decoupled) weight decay. Under
 //!   SOAP and 2.0.0's AdamW it is the optimiser config's, and `train_cfg.json`'s
-//!   `weight_decay` is 0 (library CM1.9b4).
+//!   `weight_decay` is 0 (library CM1.9b4); Gauss–Newton and L-BFGS ignore it and record 0
+//!   there too (optimisers CO1.8), a hybrid run's Adam epochs use it.
 //! - `LEARNING_RATE`: the initial learning rate of Adam, AdamW, SOAP and 2.0.0's AdamW (and
 //!   of a hybrid run's Adam epochs; Gauss–Newton and L-BFGS ignore it).
 //! - `SOAP_FREQUENCY` (steps between basis refreshes): SOAP's setting.

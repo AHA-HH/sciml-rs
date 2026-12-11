@@ -32,12 +32,12 @@ use crate::neural_operators::{
     },
     training::incremental::IncrementalState,
     training::{
-        config::{LbfgsArm, LrSchedule, OptimizerConfig, TrainingConfig},
+        config::{LbfgsArm, LrSchedule, OptimizerConfig, TrainLoss, TrainingConfig},
         data_parallel::{Peers, Replica, train_epoch_parallel},
         gn::train_epoch_gn,
         lbfgs::train_epoch_lbfgs,
         mixed_precision::{self, MixedPrecisionConfig},
-        step::{StepLoss, evaluate, squared_rel_l2},
+        step::evaluate,
     },
 };
 
@@ -79,7 +79,7 @@ pub fn train_epoch<M: GridOperator<R>, const R: usize, const RM1: usize>(
     decoder: Option<&FlatDecoder>,
 ) -> (M, EpochMeans) {
     let objective = BatchObjective {
-        squared_loss: false,
+        loss: &TrainLoss::RelL2,
         mixed_precision: None,
     };
     train_epoch_with_loss(model, loader, optim, scheduler, decoder, objective, &|b| b)
@@ -87,9 +87,8 @@ pub fn train_epoch<M: GridOperator<R>, const R: usize, const RM1: usize>(
 
 /// What [`train_epoch_with_loss`] back-propagates, and in which precision.
 struct BatchObjective<'a> {
-    /// The batch mean of the squared relative L² (PETScML's eq. 6, optimisers CO1.1)
-    /// instead of the summed relative L².
-    squared_loss: bool,
+    /// The loss back-propagated ([`TrainLoss::objective`], optimisers CO1.8).
+    loss: &'a TrainLoss,
     /// Each forward in f16 on the f32 master weights (library CM1.7h); `None` in f32.
     mixed_precision: Option<&'a MixedPrecisionConfig>,
 }
@@ -122,21 +121,15 @@ fn train_epoch_with_loss<M: GridOperator<R>, const R: usize, const RM1: usize>(
 
         let batch = prepare(batch.expect("dataset error during training"));
 
-        let StepLoss {
-            l2_sum: l2,
-            out,
-            target,
-        } = mixed_precision::forward_loss(&model, batch, decoder, objective.mixed_precision);
+        let step = mixed_precision::forward_loss(&model, batch, decoder, objective.mixed_precision);
 
-        let loss = if objective.squared_loss {
-            squared_rel_l2(out.clone(), target.clone())
-        } else {
-            l2.clone()
-        };
+        let loss = objective.loss.objective(&step);
 
-        let mse = (out.inner() - target.inner()).powf_scalar(2.0).mean();
+        let mse = (step.out.inner() - step.target.inner())
+            .powf_scalar(2.0)
+            .mean();
 
-        let l2_metric = l2.clone().inner();
+        let l2_metric = step.l2_sum.inner();
 
         mse_sum_tensor = accumulate(mse_sum_tensor, mse);
         l2_sum_tensor = accumulate(l2_sum_tensor, l2_metric);
@@ -561,7 +554,7 @@ fn run_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
                     &mut components.scheduler,
                     decoder.as_ref(),
                     BatchObjective {
-                        squared_loss: train_cfg.squared_loss(),
+                        loss: train_cfg.loss.as_ref().unwrap_or(&TrainLoss::RelL2),
                         mixed_precision: train_cfg.mixed_precision.as_ref(),
                     },
                     &|b| incremental.prepare(b),

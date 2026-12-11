@@ -129,7 +129,8 @@ mod tests {
     use crate::neural_operators::{
         data::device_batcher::device_loader,
         optim::gauss_newton::params,
-        training::fixtures::{deterministic_weights, tiny_dataset, tiny_model_cfg},
+        optim::gauss_newton::{TINY_WEIGHT_PHASE, deterministic_weights},
+        training::fixtures::{tiny_dataset, tiny_model_cfg},
     };
     use burn::optim::{LBFGSConfig, LineSearchFn};
 
@@ -141,7 +142,12 @@ mod tests {
     /// floor, where no step can lower Φ.
     fn run(arm: &LbfgsArm, epochs: usize, batch_size: usize) -> Vec<LbfgsStepRecord> {
         let device = Device::default().autodiff();
-        let mut model = deterministic_weights(tiny_model_cfg().init::<3>(&device), 1.0, &device);
+        let mut model = deterministic_weights(
+            tiny_model_cfg().init::<3>(&device),
+            1.0,
+            TINY_WEIGHT_PHASE,
+            &device,
+        );
         let loader = device_loader::<3, 2, _>(&tiny_dataset(N), &device, batch_size, Some(7));
         let mut lbfgs = arm.lbfgs.init();
         let mut rows = Vec::new();

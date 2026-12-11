@@ -30,7 +30,7 @@ mod step;
 pub use cg::{CgConfig, CgIterate, CgResult, CgStop, cg, lanczos};
 pub use param_vec::{ParamVec, params, with_params};
 #[cfg(test)]
-pub(crate) use param_vec::{TINY_WEIGHT_SCALE, deterministic_weights};
+pub(crate) use param_vec::{TINY_WEIGHT_PHASE, TINY_WEIGHT_SCALE, deterministic_weights};
 pub use products::{LeastSquares, adjoint_error, default_rel_step, jvp, vjp};
 pub use state::GaussNewtonState;
 pub use step::{

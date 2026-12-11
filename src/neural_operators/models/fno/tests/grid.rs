@@ -107,13 +107,14 @@ fn check_grid_controls<const R: usize>(
     spatial: &[usize],
     padding: Option<usize>,
 ) {
-    use crate::neural_operators::training::fixtures::deterministic_weights;
+    use crate::neural_operators::optim::gauss_newton::{TINY_WEIGHT_PHASE, deterministic_weights};
     let device = Device::default();
     let model = with_unit_lift_bias(deterministic_weights(
         test_config(modes, data_channels, 6)
             .with_padding(padding)
             .init::<R>(&device),
         0.3,
+        TINY_WEIGHT_PHASE,
         &device,
     ));
     let x = wave_input::<R>(spatial, data_channels, &device);

@@ -275,10 +275,15 @@ pub(super) fn replace<M: Module>(model: M, values: &ParamVec, keep_autodiff: boo
 }
 
 /// The scale of the test models' deterministic weights: [`deterministic_weights`] at this
-/// scale and phase 0.2 are `tests/gauss_newton_common`'s `tiny_fno` weights and the
-/// training tests' (optimisers CO2.3–CO2.5).
+/// scale and [`TINY_WEIGHT_PHASE`] are `tests/gauss_newton_common`'s `tiny_fno` weights and
+/// the training tests' (optimisers CO2.3–CO2.5).
 #[cfg(test)]
 pub(crate) const TINY_WEIGHT_SCALE: f64 = 0.3;
+
+/// The phase of the training tests' deterministic weights (optimisers CO1.8): with
+/// [`TINY_WEIGHT_SCALE`], `tests/gauss_newton_common`'s `tiny_fno` weights.
+#[cfg(test)]
+pub(crate) const TINY_WEIGHT_PHASE: f64 = 0.2;
 
 /// `model` with the weights `scale · sin(0.37 i + phase)`, i the index in [`params`]'
 /// order, each computed in f64 and rounded to f32 (optimisers CO2.5: the one copy of the
