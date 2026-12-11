@@ -14,6 +14,8 @@ objective with the number ("2D Phase 10 T3", "3D L2").
 | Neural operator library (`neuraloperator` 2.0.0 and beyond) | [`design/neural-operator-library.md`](design/neural-operator-library.md) (draft 0.1) | [`operators/`](operators/): `roadmap.md`, `progress.md`, `feature-matrix.md`, later `tasks/` and `gates/` | D0 and D1 signed off; M0 runnable |
 | Optimiser benchmarks (L-BFGS, SOAP against Adam and Gauss–Newton) | [`design/optimisers.md`](design/optimisers.md) (draft 0.1) | [`optimisers/`](optimisers/): `roadmap.md`, `progress.md`, `references.md`, later `tasks/`, `results/` and `gates/` | draft 0.2; D0 and D2 signed off; O0 and CO3.1 runnable |
 | PETScML replication and its plateau | [`design/petscml-replication.md`](design/petscml-replication.md) (draft 0.1) | [`replication/`](replication/): `roadmap.md`, `progress.md`, later `tasks/`, `results/` and `gates/` | D0–D8 signed off 2026-12-03; P0 runnable |
+| NTK preconditioning (a hierarchical preconditioner for Gauss–Newton's output-space solve; main line) | [`design/ntk-preconditioning.md`](design/ntk-preconditioning.md) (draft 0.1) | `preconditioning/` (from sign-off): `roadmap.md`, `progress.md`, later `tasks/`, `results.md` and `gates/` | draft 0.1 for review, nothing signed off |
+| Fitted residual preconditioner (a hierarchical inverse fitted from labels for the residual loss; side track) | [`design/fitted-residual-preconditioner.md`](design/fitted-residual-preconditioner.md) (draft 0.1) | `fitted-residual/` (from sign-off): `roadmap.md`, `progress.md`, later `tasks/`, `results/` and `gates/` | draft 0.1 for review, nothing signed off; after the main line |
 
 Other folders: `code-quality/` holds repository-wide reviews.
 
