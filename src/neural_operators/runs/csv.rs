@@ -144,6 +144,42 @@ pub(super) fn read_required_columns<T: FromStr, const N: usize>(
         .collect()
 }
 
+/// The passes a step file records (`gn_steps.csv`, `lbfgs_steps.csv`), summed over its rows
+/// ([`RunDir::gn_passes`], [`RunDir::lbfgs_passes`]); optimisers CO2.5 (was `GnPasses`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StepFilePasses {
+    /// Forward passes of the optimiser's steps (each finite-difference J v as two).
+    pub forward: usize,
+    /// Backward passes of the optimiser's steps.
+    pub backward: usize,
+    /// Steps, one per row.
+    pub steps: usize,
+}
+
+impl StepFilePasses {
+    /// The forward and backward passes of the run's training: the optimiser's, plus the
+    /// one forward per step that both second-order epochs (`train_epoch_gn`,
+    /// `train_epoch_lbfgs`) spend measuring the batch's metrics for `metrics.csv` (their
+    /// shared `step::batch_metrics`, without autodiff, so no backward).
+    pub fn with_metrics_forwards(&self) -> (usize, usize) {
+        (self.forward + self.steps, self.backward)
+    }
+}
+
+/// The rows' summed `forward_passes` and `backward_passes`, and the row count.
+///
+/// # Errors
+/// I/O errors, and [`io::ErrorKind::InvalidData`] naming the line for a header without
+/// those columns or a field that is empty or does not parse.
+pub(super) fn sum_passes(path: impl AsRef<Path>) -> io::Result<StepFilePasses> {
+    let rows = read_required_columns(path, ["forward_passes", "backward_passes"])?;
+    Ok(StepFilePasses {
+        forward: rows.iter().map(|[f, _]| f).sum(),
+        backward: rows.iter().map(|[_, b]| b).sum(),
+        steps: rows.len(),
+    })
+}
+
 /// Rewrites a CSV whose first column is the epoch (`metrics.csv`, `gn_steps.csv`),
 /// keeping the header and the rows whose epoch is below `next_epoch`, byte for byte.
 pub(super) fn truncate_metrics_csv(path: impl AsRef<Path>, next_epoch: usize) -> io::Result<()> {

@@ -16,6 +16,11 @@
 //! so no binary compiles dead code; the FNO family's shared map pieces are `fno_map.rs`,
 //! included the same way (library CM1.5a).
 //! 2.0.0's centred spectral weights as corners (`centred_to_corners`) are here.
+//!
+//! Each binary declares these modules `pub mod` (library CM0.9): rustc counts a `pub` item of
+//! a `pub mod` at a test binary's root as exported, so a binary that uses only part of the
+//! harness needs no `#[allow(dead_code)]`. A plain `mod` brings the warnings back; the cost is
+//! that a helper no binary uses is not reported either.
 
 use std::{collections::BTreeMap, path::Path};
 
@@ -39,10 +44,6 @@ const PARAM_PREFIX: &str = "param.";
 
 /// Which part of a fixture array a map entry takes.
 #[derive(Clone, Copy, Debug)]
-#[allow(
-    dead_code,
-    reason = "every parity binary includes this harness; each maps with only some variants"
-)]
 pub enum Take {
     /// The array as stored.
     Whole,
@@ -96,10 +97,6 @@ pub struct Conversion {
 
 impl Conversion {
     /// `from` replaced by one array under its own name (a layout change, no split).
-    #[allow(
-        dead_code,
-        reason = "every parity binary includes this harness; only layouts converted at load use it"
-    )]
     pub fn whole(from: &str, array: ArrayD<f64>) -> Self {
         Self {
             from: from.to_owned(),
@@ -135,10 +132,6 @@ impl Fixture {
     ///
     /// # Panics
     /// As [`open`](Self::open).
-    #[allow(
-        dead_code,
-        reason = "every parity binary includes this harness; some open fixtures by full name"
-    )]
     pub fn open_as(stem: &str, precision: Precision) -> Self {
         Self::open(&format!("{stem}_{}", precision.suffix()))
     }
@@ -212,10 +205,6 @@ impl Fixture {
     ///
     /// # Panics
     /// As [`take`], or if the parts are not of rank `R`.
-    #[allow(
-        dead_code,
-        reason = "every parity binary includes this harness; only the GaLore ones read complex arrays"
-    )]
     pub fn complex_tensor<const R: usize>(
         &mut self,
         key: &str,
@@ -285,10 +274,6 @@ pub fn take(a: ArrayD<f64>, take: Take) -> ArrayD<f64> {
 /// once, `Whole` or `Transposed`), every map entry names such a parameter and is applied
 /// without error (shapes included), and no module parameter is left out; or if a
 /// conversion names a parameter the fixture lacks or gives a part another parameter's name.
-#[allow(
-    dead_code,
-    reason = "every parity binary includes this harness; some load only part of a module"
-)]
 pub fn load_into<M: ModuleSnapshot>(
     module: &mut M,
     fixture: &mut Fixture,
@@ -449,10 +434,6 @@ pub fn assert_parity<const R: usize>(
 ///
 /// # Panics
 /// As [`assert_parity`].
-#[allow(
-    dead_code,
-    reason = "every parity binary includes this harness; some compare parts of an output"
-)]
 pub fn check_d3<const R: usize>(actual: Tensor<R>, fixture: &mut Fixture) -> f64 {
     let name = fixture.name.clone();
     let err = assert_parity(actual, &fixture.output(), fixture.precision.d3(), &name);
@@ -478,10 +459,6 @@ pub fn check_d3<const R: usize>(actual: Tensor<R>, fixture: &mut Fixture) -> f64
 ///
 /// # Panics
 /// If `a` has fewer than `d + 1` axes or no trailing axis of 2.
-#[allow(
-    dead_code,
-    reason = "every parity binary includes this harness; only the centred layer's use it"
-)]
 pub fn centred_to_corners(a: ArrayD<f64>, d: usize) -> Vec<ArrayD<f64>> {
     assert!(
         a.ndim() > d,
@@ -511,10 +488,6 @@ pub fn centred_to_corners(a: ArrayD<f64>, d: usize) -> Vec<ArrayD<f64>> {
 /// frequencies `0..m`, then `−m..−1`, with `m = K − K/2` and a zero row for odd `K`, the
 /// frequency 2.0.0 does not keep ([`centred_to_corners`] takes each corner's half of it;
 /// library CM2.1a's factors are rolled whole).
-#[allow(
-    dead_code,
-    reason = "every parity binary includes this harness; only the centred layer's use it"
-)]
 pub fn to_corners(a: &ArrayD<f64>, axis: usize) -> ArrayD<f64> {
     let k = a.shape()[axis];
     let half = k / 2;
@@ -527,10 +500,6 @@ pub fn to_corners(a: &ArrayD<f64>, axis: usize) -> ArrayD<f64> {
 }
 
 /// The inverse of [`to_corners`] for a centred count `k`: the padded row dropped.
-#[allow(
-    dead_code,
-    reason = "every parity binary includes this harness; only the factorised ones use it"
-)]
 pub fn to_centred(a: &ArrayD<f64>, axis: usize, k: usize) -> ArrayD<f64> {
     let (half, m) = (k / 2, k - k / 2);
     let low = a.slice_axis(Axis(axis), Slice::from(0..m));
@@ -543,7 +512,6 @@ pub fn to_centred(a: &ArrayD<f64>, axis: usize, k: usize) -> ArrayD<f64> {
 /// layer's `factorized` (Burn names an enum module's parameters after the variant), and the
 /// axis of it that runs over a non-last mode axis of the weight, if any (centred in 2.0.0,
 /// in corner order in the crate, D5: rolled by [`to_corners`], back by [`to_centred`]).
-#[allow(dead_code, reason = "only the factorised parity binaries use it")]
 pub struct FactorParam {
     /// 2.0.0's name under the layer.
     pub name: String,
@@ -556,7 +524,6 @@ pub struct FactorParam {
 /// The parameters of a rank-`r` weight factorised as `f`, in 2.0.0's order: Tucker's core
 /// then one factor `(n_k, r_k)` per axis, CP's weights then its factors, TT's cores
 /// `(r_k, n_k, r_{k+1})`.
-#[allow(dead_code, reason = "only the factorised parity binaries use it")]
 pub fn factorized_params(f: Factorization, r: usize) -> Vec<FactorParam> {
     let param = |name: String, path: String, mode_axis| FactorParam {
         name,
@@ -585,7 +552,6 @@ pub fn factorized_params(f: Factorization, r: usize) -> Vec<FactorParam> {
 /// A complex parameter's gradient, its real and imaginary parts, in 2.0.0's layout: (re, im)
 /// as a trailing axis, and `mode` (`(axis, k)`, a mode axis of `k` centred entries) back in
 /// centred order.
-#[allow(dead_code, reason = "only the factorised parity binaries use it")]
 pub fn complex_to_fixture(
     re: ArrayD<f64>,
     im: ArrayD<f64>,

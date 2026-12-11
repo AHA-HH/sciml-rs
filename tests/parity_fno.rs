@@ -6,10 +6,10 @@
 //! harness's own checks (CM0.5's, on the library `FNO`).
 
 #[path = "parity_common/fno.rs"]
-mod fno;
+pub mod fno;
 #[path = "parity_common/fno_map.rs"]
-mod fno_map;
-mod parity_common;
+pub mod fno_map;
+pub mod parity_common;
 
 use burn::prelude::*;
 use fno::*;

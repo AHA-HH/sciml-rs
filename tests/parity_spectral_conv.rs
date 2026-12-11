@@ -5,10 +5,10 @@
 //! `tests/parity_spectral_conv_f64.rs`.
 
 #[path = "parity_common/biased_conv.rs"]
-mod biased_conv;
+pub mod biased_conv;
 #[path = "parity_common/centred_conv.rs"]
-mod centred_conv;
-mod parity_common;
+pub mod centred_conv;
+pub mod parity_common;
 
 use burn::prelude::*;
 use centred_conv::*;

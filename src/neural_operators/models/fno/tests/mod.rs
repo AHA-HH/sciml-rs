@@ -12,8 +12,15 @@ mod resolution;
 mod spectral;
 
 use super::*;
+// The layer types the FNO tests build configs with.
 use crate::neural_operators::data::host_float::HostFloat;
+use crate::neural_operators::layers::{
+    embedding::GridEmbeddingNd,
+    skip::SkipKind,
+    spectral_convolution::{BlockPrecision, Factorization, SpectralInit},
+};
 use burn::tensor::Distribution;
+use burn::{config::Config, tensor::activation::relu};
 use ndarray::{Array1, ArrayD, Dimension, IxDyn};
 
 /// max |a - b| relative to max(1, max |b|).
@@ -184,6 +191,19 @@ fn random_input<const R: usize>(spatial: &[usize], channels: usize, device: &Dev
     shape.push(channels);
     let shape: [usize; R] = shape.try_into().unwrap();
     Tensor::<R>::random(shape, Distribution::Normal(0.0, 1.0), device)
+}
+
+/// `[2, spatial.., channels]` filled with `sin(1.3 i + 0.5)`, `i` the flat index: a fixed
+/// input for tests whose assertions depend on it, where [`random_input`]'s draw from Flex's
+/// process-wide RNG is not fixed by `device.seed` under parallel tests (CM1.9d). Another
+/// frequency than `deterministic_weights`', so not a copy of the weights.
+fn wave_input<const R: usize>(spatial: &[usize], channels: usize, device: &Device) -> Tensor<R> {
+    let mut shape = vec![2];
+    shape.extend_from_slice(spatial);
+    shape.push(channels);
+    let n: usize = shape.iter().product();
+    let values: Vec<f32> = (0..n).map(|i| (1.3 * i as f32 + 0.5).sin()).collect();
+    Tensor::<R>::from_data(burn::tensor::TensorData::new(values, shape), device)
 }
 
 /// `m` with `fc0`'s bias set to 1. The lifted field then sits ~1 away

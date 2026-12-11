@@ -4,14 +4,11 @@
 //! float dtype to f64. No FFT is involved, so the tests run.
 
 #[cfg(feature = "flex")]
-mod flex_f64;
-// Each test binary uses part of the shared harness.
+pub mod flex_f64;
 #[cfg(feature = "flex")]
-#[allow(dead_code)]
-mod parity_common;
+pub mod parity_common;
 #[cfg(feature = "flex")]
-#[allow(dead_code)]
-mod parity_galore_common;
+pub mod parity_galore_common;
 
 #[cfg(feature = "flex")]
 use burn::prelude::*;

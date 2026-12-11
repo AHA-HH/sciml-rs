@@ -68,7 +68,8 @@ the branches `<objective>/*` of every objective with a roadmap. For each, in roa
    in the same way.
 3. **Draft waiting for VM runs** (its plan's "Pending runs"): check each on the VM
    (`ssh cricket 'tmux ls; tail -n 20 ~/sciml-rs/logs/<id>.log'`). Finished: fetch the
-   output (`scp`), copy the run directories from the run's worktree to `~/sciml-rs/runs/`,
+   output (`scp`) into the Mac's `runs/<dim>_<pde>_<purpose>/` (CLAUDE.md's rule for
+   `runs/`, never a task code), copy the run directories from the run's worktree to `~/sciml-rs/runs/`,
    remove that worktree (`git -C ~/sciml-rs worktree remove ~/sciml-rs-wt/<id>`, the one
    step 6 made, nothing else), write the results into the task's report, check the
    acceptance again, update the plan and the progress entry, push, and if nothing else is

@@ -68,7 +68,19 @@ objective). Next for O4, CO4.1 when the VM is free; in `training/`, CO2.5 (with 
 copies of the helper, item 7). CO0.6 done 2026-12-10 (Q1 signed off 2026-12-10: (a)): `gn_profile`'s
 warm-start rule the library's, `RunDir::start_secs`, `EPOCHS` read in `training_config`
 and the commit in `session`; configs byte for byte as `main`'s. Next in the examples, CO1.7
-once CO0.6 is merged.
+once CO0.6 is merged. CO3.4 done 2026-12-10: a `soap_epoch` bit-identity case,
+`log_first_refresh` removed, stale text, the spike's fingerprint deleted, SOAP's Jacobi
+limit named; every dump equal to `main`'s. CO1.7 done 2026-12-10: the examples' run lifecycle and the
+optimiser (`Arm`) once in `common`, new AdamW runs named `_adamw`, the run scripts' variables
+from the sources; its item 4 moved to CO2.5 (Q1 (a)); CO1.9 (the second pass) added. CO2.5
+done 2026-12-10: the second-order arms tidy (one enum, one step sink, one metrics forward,
+the pass rule once, shared test helpers); `Literals::lbfgs` moved to CO1.9 by the author,
+the old pass names kept for CO1.9 and the fixtures wrapper for CO1.8. CO1.9 done 2026-12-10:
+`examples/train/common/` in `config.rs` and `run.rs`, a `Session` from `create_run` and
+`reopen`, `costs.json` built once, `LbfgsLiterals` (from CO2.5, the author, 2026-12-10), the
+one-device assert kept, its body `one_device_only()` (Q1 (a)), the passes through
+`StepFilePasses::with_metrics_forwards`; configs and run names equal to `main`'s in 42 cells.
+Next in `training/`, CO1.8 after CM1.9b; in the examples, CO1.10.
 
 ## How to read this file
 
@@ -261,7 +273,7 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   beside it. Optional: nothing waits for it.
   Done 2026-12-04: `docs/optimisers/tasks/CO1.6.md`; the tests in `trainer/tests/` (`mod.rs`
   and nine modules beside `incremental`), the same 36.
-- [ ] **CO1.7 The examples' run lifecycle.** From the O1 gate's code-quality review (Q5 (a)
+- [x] **CO1.7 The examples' run lifecycle.** (2026-12-10, `docs/optimisers/tasks/CO1.7.md`) From the O1 gate's code-quality review (Q5 (a)
   and (b), the author, 2026-12-09; report
   `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O1-gate.md`, git-ignored).
   (1) B1: the run lifecycle the five training examples copy (seed tag, `RunDir::create`,
@@ -272,14 +284,17 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   every new run name tagged by its optimiser (`_adamw`, `_lbfgs`, `_soap`, `_gn`, the same
   set in every example, `poisson3d` included; existing directories keep their names). (3)
   F1: `Literals::gn` an `Option`, the allowed optimisers derived from `Literals`. (4) F8:
-  `gn.rs`'s rank-3 test and `assert_same_weights`'s copy shared. (5) F9: the run scripts
+  moved to CO2.5 (item 8; Q1 (a), the author, 2026-12-10: it is in `training/`). (5) F9: the run scripts
   clear every training variable, not a hand-kept list. (6) From CO0.6's review (F-1):
   `common::Session` a struct with named fields, not a six-element tuple (the run, the
   three configs, the checkpoint, the commit). Outside O1's gate. *Done when:* the
   six items; constraint 1 shown (configs byte for byte with no variable set,
   `tests/fno_bit_identity.rs`'s dumps equal); run names unchanged but for the new tag.
   *Needs:* CO0.6; no open PR of laplace3d or replication on `examples/train/poisson3d.rs` or
-  `examples/train/navier_stokes.rs`. *Machines:* the Mac.
+  `examples/train/navier_stokes.rs`. *Machines:* the Mac. Done 2026-12-10: configs byte for
+  byte and run names equal to `main`'s in 30 cells (every example, every `OPTIMIZER` it
+  takes; new AdamW names gain `_adamw`); `fno_bit_identity`'s 8 dumps `cmp`-equal;
+  `costs.json` and a resume equal on short Burgers and Poisson runs.
 - [ ] **CO1.8 The training config tidy.** From the same review (Q5 (c)). (1) F2:
   `TrainLoss::objective`, retiring `TrainingConfig::squared_loss()`'s `bool` into
   `BatchObjective`. (2) F3: the squared-loss path's per-sample relative L² computed once,
@@ -289,7 +304,35 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   paths, so `train_navier_stokes`'s Gauss–Newton runs keep working. `OPTIMIZER=adamw`'s
   step schedule stays (the PETScML preset, Q5 (d)). Outside O1's gate. *Done when:* the
   four items; constraint 1 shown. *Needs:* no other `training/` task open beside it.
-  *Machines:* the Mac.
+  *Machines:* the Mac. Also, from CO2.5 (Q2 (a), the author, 2026-12-10): every caller of
+  `training::fixtures::deterministic_weights` (the training tests,
+  `models/fno/tests/grid.rs`, and CM1.9b2's `layers/spectral_convolution/tests.rs`) on
+  `optim::gauss_newton::deterministic_weights` with its phase, and the wrapper deleted;
+  needs CM1.9b2 merged and `models/fno/`, `layers/` free.
+
+- [x] **CO1.9 The examples' common, second pass.** (2026-12-10, `docs/optimisers/tasks/CO1.9.md`) From CO1.7's code-quality review
+  (`docs/code-quality/thermo-nuclear-review-2026-12-10-optimisers-co1-7.md`, git-ignored).
+  (1) F1: `new_run`, `create_run` and `reopen` hand the configs over as a struct, not 4- and
+  5-tuples repacked into `Session`. (2) F2: `Measured` retired: `run_costs` split into the
+  passes and the initial evaluation's time, `RunCosts` built once in `train_and_save`.
+  (3) F5: `common.rs` (about 900 lines) split into `common/{mod,config,run}.rs`, after (1)
+  and (2). (4) F3, the author's call: `train_poisson`'s one-device assert (before the data
+  loads) kept and derived from `Arm`, or deleted for the trainer's own, which also covers
+  mixed precision and the squared loss. (5) From CO2.5 (its item 6, moved here by the
+  author, 2026-12-10; the O2 gate review's §4, CO2.1's F10): `Literals::lbfgs` a named
+  struct, not `(LbfgsArm, usize)`, the `usize` the training-set size. (6) From CO2.5's
+  item 4 (Q1 (a)): `common.rs` on `StepFilePasses` and `with_metrics_forwards`, then
+  `runs::GnPasses` and `training::gn::training_passes` deleted. *Done when:* the six items;
+  constraint 1 shown as CO1.7 did. *Needs:* CO1.7; CO2.5 (for item 6). *Machines:* the Mac.
+  Done 2026-12-10: item 4 by the author's rule: `validate` does not call `one_device_only`
+  (only `replicas` and `build_components` do, after the data loads), so the assert stays,
+  its body `one_device_only()` (Q1 (a), the author, 2026-12-10: `Arm` does not cover
+  incremental training, mixed precision or the squared loss); item 6 after CO2.5 merged;
+  configs and run names equal to `main`'s in 42 cells, `costs.json` equal on a Burgers run
+  and its resume and on one-epoch L-BFGS, Gauss–Newton and SOAP runs at N = 50.
+- [ ] **CO1.10 The Gauss–Newton literals.** From CO1.9's code-quality review F2 (CO1.7's
+  F4): `Literals::hybrid_adam_epochs` inside the Gauss–Newton literals. *Done when:* that;
+  constraint 1 shown as CO1.9 did. *Needs:* CO1.9. *Machines:* the Mac.
 
 ## O2: L-BFGS
 
@@ -352,7 +395,7 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   reaches the floor every time), no `device.seed`. One in-crate helper,
   `training/fixtures::deterministic_weights`. 50 full runs: the five L-BFGS tests passed in
   all 50; 44 runs clean, 6 failed only the two library tests.
-- [ ] **CO2.5 The second-order arms tidy.** From the same review (Q4 (a)). (1) B1: one enum
+- [x] **CO2.5 The second-order arms tidy.** (`docs/optimisers/tasks/CO2.5.md`) From the same review (Q4 (a)). (1) B1: one enum
   for the second-order arm in `TrainingComponents` and the checkpoint (e.g.
   `SecondOrder::{GaussNewton, Lbfgs}`), in place of two `Option`s in three places; the
   checkpoint bytes unchanged, shown. (2) B2: one `run_loop` over one step sink, retiring the
@@ -360,13 +403,24 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   in `training/step.rs`. (4) F2: the pass counting named for both arms, its rule documented
   once. (5) F3: the two resume tests sharing one driver. (6) F5: D4's full-batch assert in
   `build_components`, before any run file; `train_components`' and `training_loop`'s docs
-  name L-BFGS rows; `Literals::lbfgs` a named struct. (7) From CO2.4's review (2.1): the
+  name L-BFGS rows; `Literals::lbfgs` a named struct moved to CO1.9 (the author, 2026-12-10:
+  this task stays out of `examples/train/`). (7) From CO2.4's review (2.1): the
   deterministic-weights helper's two `optim/` copies (`gauss_newton/step/tests.rs::deterministic`,
   the inline weights in `gauss_newton/products.rs`'s tests) and `training/fixtures`'
   `deterministic_weights` as one `#[cfg(test)]` helper beside `params` / `with_params`, its
-  0.3 named. Outside O2's gate. *Done when:* the seven
+  0.3 named. (8) From CO1.7 (its item 4, the O1 gate's F8; Q1 (a), the author,
+  2026-12-10): `gn.rs`'s rank-3 and rank-4 half-residual tests through one generic helper,
+  and `trainer/tests/optimizers.rs`'s weight comparison through `assert_same_weights` with
+  a `tol` argument. Outside O2's gate. *Done when:* the eight
   items; constraint 1 shown (`tests/fno_bit_identity.rs`'s four dumps equal, `lbfgs_epoch`
   included). *Needs:* CO2.4; no other `training/` task open beside it. *Machines:* the Mac.
+  Done 2026-12-10: `SecondOrder` and `SecondOrderState` in place of the two `Option`s (the
+  tail's layout fixed by a test against Burn's own `LBFGS::into_bytes`); one `StepRow` sink,
+  `RunDir::append_step`; `step::batch_metrics`; `StepFilePasses::with_metrics_forwards`; one
+  resume driver; D4 asserted in `build_components`; one deterministic-weights helper,
+  `TINY_WEIGHT_SCALE`; item 2's remainder after CM1.9b1 (`StepSinks`). Q1 and Q2 (a), the
+  author: `GnPasses`, `gn::training_passes` and the fixtures wrapper kept for CO1.9 and
+  CO1.8. `fno_bit_identity`'s 8 dumps `cmp`-equal to `main`'s.
 
 ## O3: SOAP
 
@@ -413,7 +467,7 @@ f32's floor). No reference fixtures (proposal
   amended); then all four cells rerun at the fixed commit. Done 2026-12-02 (the rerun at
   `23c787f`): every cell completed its cosine inside B; lr 1e-3, f = 10 best (error 4
   5.364e-3 against Adam's 9.637e-3, seed 42); D6 proposed.
-- [ ] **CO3.4 The SOAP tidy.** From the O3 gate's code-quality review (Q3, the author,
+- [x] **CO3.4 The SOAP tidy.** From the O3 gate's code-quality review (Q3, the author,
   2026-12-09; report `docs/code-quality/thermo-nuclear-review-2026-12-09-optimisers-O3-gate.md`,
   git-ignored). In order: (1) F1: a `soap_epoch` case in `tests/fno_bit_identity.rs`
   (refresh frequency 2), first, so the rest is checked against it; (2) F2:
@@ -425,7 +479,9 @@ f32's floor). No reference fixtures (proposal
   `linalg_check.rs` and `REPORT.md` kept); (5) F6: the SOAP Jacobi's sweep limit named, its
   behaviour at the limit stated. SOAP's device refusal is settled with CO1.7's one optimiser
   parse (Q3 (d)). Outside O3's gate; nothing waits for it. *Done when:* the five items;
-  constraint 1 shown with the new case and the four existing dumps. *Needs:* –.
+  constraint 1 shown with the new case and the four existing dumps. *Needs:* –. Done
+  2026-12-10: plan `docs/optimisers/tasks/CO3.4.md`; all eight dumps of
+  `fno_bit_identity` (`soap_epoch` included) `cmp`-equal to `main`'s.
   *Machines:* the Mac.
 
 ## O4: The 2D comparison

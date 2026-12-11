@@ -32,14 +32,12 @@ use burn::{config::Config, tensor::Device};
 use ndarray::{Array1, ArrayD, Axis, Ix3};
 use ndarray_npy::{NpzReader, NpzWriter};
 use sciml_rs::neural_operators::{
-    chebyshev::TRANSFER_DEGREE,
     data::{
         catalogue::stage,
         loaders::{
             base_dataset::DatasetConfig,
             poisson::{
-                DatasetSource, PoissonConfig, SidecarRecord, SplitSource, load_poisson_uniform,
-                load_poisson_uniform_test,
+                PoissonConfig, SidecarRecord, load_poisson_uniform, load_poisson_uniform_test,
             },
         },
     },
@@ -67,24 +65,17 @@ fn sidecar(path: PathBuf) -> SidecarRecord {
 /// The baseline's dataset config, as `train_poisson -- 0 129 64` builds it.
 fn baseline_config() -> PoissonConfig {
     let set = stage(N).unwrap_or_else(|e| panic!("{e}"));
-    let split = |split: &str| {
-        let commit = sidecar(datasets().join(set.json(split))).git_commit;
-        SplitSource::new(set.npz(split), commit)
-    };
-    PoissonConfig::new(
+    let sidecar_of = |split: &str| sidecar(datasets().join(set.json(split)));
+    PoissonConfig::for_stage(
         DatasetConfig {
             n_train: N_TRAIN,
             n_test: N_TEST,
         },
-        N,
+        S,
+        |split| set.npz(split),
+        &sidecar_of("train"),
+        &sidecar_of("test"),
     )
-    .with_s(Some(S))
-    .with_source(Some(DatasetSource::new(
-        set.k,
-        TRANSFER_DEGREE,
-        split("train"),
-        split("test"),
-    )))
 }
 
 /// `[N, s, s, 1]` inputs without their channel axis.

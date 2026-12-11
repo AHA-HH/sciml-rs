@@ -22,10 +22,11 @@
 //! - `OPTIMIZER=adamw`: AdamW with the learning rate halved every `EPOCHS / 5` epochs (every
 //!   100 at 500), PETScML's reference (D11); `adam` (the default) is Adam with coupled weight
 //!   decay and the cosine; `gauss-newton` is O1's Gauss–Newton arm (D12: full batch, CG cap
-//!   100, the Hutchinson diagonal, μ = 1e-4), the run name gaining `_gn`.
+//!   100, the Hutchinson diagonal, μ = 1e-4). The run name gains the arm's tag, `_adamw`
+//!   or `_gn` (`common::Arm`).
 //! - `WEIGHT_DECAY` and `SUBSAMPLE` override those literals; `GN_WEIGHT_DECAY` (μ; 0 for
 //!   G0), `GN_BATCH_SIZE` (200 for G0-200), `GN_CG_MAX_ITERS` and `GN_PRECONDITIONER`
-//!   Gauss–Newton's (`examples/train/common.rs`).
+//!   Gauss–Newton's (`examples/train/common/`).
 //! - `SEED` (default 42, `_seed<n>` in the run name), `EPOCHS` (default 500) and, with
 //!   Gauss–Newton, `TIME_BUDGET_S` (stop after the first epoch that ends at or over it).
 //!
@@ -44,8 +45,8 @@
 mod common;
 
 // Import the necessary modules for training a Fourier Neural Operator
-use burn::{module::Module, tensor::Device};
-use common::{CHECKPOINT_EVERY, GnLiterals, Literals, Measured};
+use burn::tensor::Device;
+use common::{Arm, Data, GnLiterals, Literals};
 use sciml_rs::neural_operators::data::catalogue::BurgersFiles;
 use sciml_rs::neural_operators::{
     data::loaders::{
@@ -53,18 +54,13 @@ use sciml_rs::neural_operators::{
         burgers::{BurgersConfig, load_burgers_uniform},
     },
     models::fno::{Activation, FNO, FNOConfig},
-    runs::RunDir,
-    training::{
-        config::{TrainLoss, TrainingConfig},
-        trainer::{build_components, train_components},
-    },
+    training::config::{TrainLoss, TrainingConfig},
 };
 use std::path::Path;
-use std::time::Instant;
 
 /// A new run from the literals below and the environment: creates its directory and saves
 /// its configs there before training, so `--resume` can read them.
-fn new_run() -> (RunDir, FNOConfig, TrainingConfig, BurgersConfig) {
+fn new_run() -> common::Session<FNO<3>, BurgersConfig> {
     // PETScML's setting (RECIPE=petscml) or today's
     let petscml = match std::env::var("RECIPE").as_deref() {
         Err(_) => false,
@@ -111,21 +107,19 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, BurgersConfig) {
     // PETScML's network uses GELU; ReLU (None) otherwise
     .with_activation(petscml.then_some(Activation::Gelu));
 
-    // Set the training configuration, test_batch_size = 20 by default
-    // Adam with weight decay for regularization and the Cosine Annealing learning rate
-    // scheduler from learning rate down to minimum learning rate, unless OPTIMIZER says
-    // otherwise
-    let default_seed = TrainingConfig::new().seed;
-    let seed = common::env_var("SEED").unwrap_or(default_seed);
+    // Set the training configuration, test_batch_size = 20 by default; the optimiser and
+    // its schedule are OPTIMIZER's (common::training_config)
+    let seed = common::env_var("SEED").unwrap_or(TrainingConfig::new().seed);
     let lit = Literals {
         epochs: 500,
         batch_size: 20,
         learning_rate: 1e-3,
         weight_decay: 1e-4,
         min_lr: 1e-5,
+        plain_arms: &[Arm::Adam, Arm::AdamW],
         // O1's Gauss-Newton arm (D12); the other GaussNewtonConfig settings keep their
         // defaults
-        gn: GnLiterals {
+        gn: Some(GnLiterals {
             // the full batch
             batch_size: data_cfg.n_train,
             cg_max_iters: 100,
@@ -135,42 +129,20 @@ fn new_run() -> (RunDir, FNOConfig, TrainingConfig, BurgersConfig) {
             hutchinson: true,
             hutchinson_probes: 10,
             adjoint_check_every: 10,
-        },
+        }),
         hybrid_adam_epochs: None,
         lbfgs: None,
         soap: None,
     };
-    let mut train_cfg = common::training_config(&["adam", "adamw", "gauss-newton"], seed, &lit);
+    let mut train_cfg = common::training_config(seed, &lit);
     if petscml {
         // PETScML's eq. 6
         train_cfg = train_cfg.with_loss(Some(TrainLoss::SquaredRelL2));
     }
     let (train_cfg, model_cfg) = common::incremental(train_cfg, model_cfg);
 
-    // Writes configs, metrics, checkpoints and weights to runs/<name>_<timestamp>/.
-    // Created before training: train_components appends each epoch's row of metrics.csv
-    // to it
-    let seed_tag = if seed == default_seed {
-        String::new()
-    } else {
-        format!("_seed{seed}")
-    };
-    let gn_tag = if train_cfg.gauss_newton().is_some() {
-        "_gn"
-    } else {
-        ""
-    };
-    let run = RunDir::create(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("runs"),
-        &format!(
-            "burgers_fno{seed_tag}{gn_tag}{}",
-            common::option_tags(&train_cfg)
-        ),
-    )
-    .unwrap_or_else(|e| panic!("could not create the run directory: {e}"));
-    run.save_configs(&model_cfg, &train_cfg, &dataset_cfg)
-        .expect("could not save configs");
-    (run, model_cfg, train_cfg, dataset_cfg)
+    // Writes configs, metrics, checkpoints and weights to runs/<name>_<timestamp>/
+    common::create_run("burgers_fno", "", model_cfg, train_cfg, dataset_cfg)
 }
 
 fn main() {
@@ -179,8 +151,7 @@ fn main() {
     let device = Device::default().autodiff();
     println!("device: {device:?}");
 
-    let (run, model_cfg, train_cfg, dataset_cfg, resume, git_commit) =
-        common::session::<3, BurgersConfig>(&device, new_run);
+    let session = common::session::<FNO<3>, BurgersConfig>(&device, new_run);
 
     // Automatically finds the path for the Burgers dataset as long as the file is in
     // the datasets folder at the repository root
@@ -195,64 +166,19 @@ fn main() {
 
     // Load and preprocess the Burgers dataset for training and testing using the dataset config values
     // The dataset contains fields initial condition `a` and solution at t=1 `u`
-    let load_start = Instant::now();
-    let (train_data, test_data) = load_burgers_uniform::<f32>(&data_path, &dataset_cfg)
-        .unwrap_or_else(|e| panic!("could not load Burgers data: {e}"));
-    let load_time_s = load_start.elapsed().as_secs_f64();
-    // what device_loader uploads: inputs [n, s, 1] and targets [n, s], f32
-    let s = train_data.inputs().shape()[1];
-    let upload_bytes = |n: usize| n * s * 2 * size_of::<f32>();
-    let (n_train, n_test) = (train_data.len(), test_data.len());
+    // No normaliser: train and evaluate in physical units
+    let data = Data::load(|| {
+        let (train, test) = load_burgers_uniform::<f32>(&data_path, &session.data_cfg)
+            .unwrap_or_else(|e| panic!("could not load Burgers data: {e}"));
+        (train, test, None)
+    });
     println!(
         "burgers: {} train / {} test at s={}",
-        train_data.inputs().shape()[0],
-        test_data.inputs().shape()[0],
-        train_data.inputs().shape()[1]
+        data.train.inputs().shape()[0],
+        data.test.inputs().shape()[0],
+        data.train.inputs().shape()[1]
     );
 
-    // No normaliser: train and evaluate in physical units
-    // Use the L2 loss for training and evaluation
-    // After a resume the recorded time adds the earlier sessions' up to the checkpoint
-    let (prior_time_s, resumes) = resume
-        .as_ref()
-        .map_or((0.0, 0), |ck| (ck.state.training_time_s, ck.state.resumes));
-    let train_start = Instant::now();
-    let components =
-        build_components::<FNO<3>, 3, 2, _>(&model_cfg, &train_cfg, train_data, test_data, &device);
-    let (model, _) = train_components(
-        components,
-        None,
-        &train_cfg,
-        &device,
-        &run,
-        Some(CHECKPOINT_EVERY),
-        resume,
-        None,
-    );
-    let training_time_s = prior_time_s + train_start.elapsed().as_secs_f64();
-
-    let costs = common::run_costs(
-        &run,
-        &train_cfg,
-        n_train,
-        Measured {
-            load_time_s,
-            training_time_s,
-            host_to_device_bytes_train: upload_bytes(n_train),
-            host_to_device_bytes_test: upload_bytes(n_test),
-            device: format!("{device:?}"),
-            num_params: model.num_params(),
-            resumes,
-            git_commit,
-        },
-    );
-
-    // every epoch's metrics, the earlier sessions' included
-    let metrics = run.metrics().expect("could not read metrics.csv");
-    run.save_plot(&metrics);
-    run.save_weights(&model)
-        .unwrap_or_else(|e| panic!("could not save model weights: {e}"));
-    run.save_costs(&costs).expect("could not save costs.json");
-
-    println!("run written to {}", run.path().display());
+    // Use the L2 loss for training and evaluation; writes the plot, weights and costs.json
+    common::train_and_save::<FNO<3>, 3, 2, _>(session, data, &device, &[], None);
 }

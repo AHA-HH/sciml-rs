@@ -97,7 +97,7 @@ the same order, LS-GN < TR-GN < L-BFGS. From `he` they are shorter still (TR-GN 
 more), and the order does not hold. Three seeds per start are few, so this is weak evidence. It still
 says that neither the seed nor these two schemes produces Fig. 1's length: H6's
 initialisation part is not supported by seeds 42–44 of either start. The scale of PETScML's
-own draw stays open (D6, deferred 2026-12-08).
+own draw stays open.
 
 **How far reruns repeat.** Seed 42 repeats CP1.1's and CP1.3's runs from the same draw
 (equal `init_sha256` and `initial`). The test metrics are equal bit for bit for the first

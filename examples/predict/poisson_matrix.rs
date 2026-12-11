@@ -45,6 +45,7 @@ use gnuplot::{AutoOption::Fix, AxesCommon, Caption, Figure, FillAlpha, PointSymb
 use sciml_rs::neural_operators::{
     data::loaders::poisson::PoissonConfig,
     metrics::poisson::{ERRORS_JSON, PoissonErrorsRecord},
+    models::fno::FNOConfig,
     optim::gauss_newton::Preconditioner,
     runs::{EpochMetrics, RunCosts, RunDir},
     training::config::TrainingConfig,
@@ -95,7 +96,7 @@ impl Run {
         };
         let run = RunDir::open(dir).unwrap_or_else(|e| fail("open", &e));
         let model_cfg = run
-            .model_config()
+            .model_config::<FNOConfig>()
             .unwrap_or_else(|e| fail("model config", &e));
         // a 3D run saves the 2D configs and record (3D CL4.1): refuse it by its model
         assert_eq!(

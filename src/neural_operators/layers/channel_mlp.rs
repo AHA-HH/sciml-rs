@@ -5,15 +5,12 @@
 // Burn's `#[derive(Config)]` writes `field: field` in the `new` it generates.
 #![allow(clippy::redundant_field_names)]
 
-use super::pointwise::conv1x1;
+use super::{activation::Activation, pointwise::conv1x1};
 use burn::{
     Tensor,
     config::Config,
     module::Module,
-    nn::{
-        activation::{Activation, ActivationConfig},
-        conv::{Conv1d, Conv1dConfig},
-    },
+    nn::conv::{Conv1d, Conv1dConfig},
     tensor::Device,
 };
 
@@ -31,9 +28,9 @@ pub struct ChannelMlpConfig {
     #[config(default = 2)]
     pub n_layers: usize,
     /// The activation between layers (none after the last); 2.0.0's default `F.gelu`, the
-    /// erf form, is [`ActivationConfig::Gelu`].
-    #[config(default = "ActivationConfig::Gelu")]
-    pub activation: ActivationConfig,
+    /// erf form, is [`Activation::Gelu`].
+    #[config(default = "Activation::Gelu")]
+    pub activation: Activation,
 }
 
 /// 2.0.0's `ChannelMLP` on channels-first `[B, C, s_1..s_D]` tensors of any rank: `n_layers`
@@ -43,6 +40,8 @@ pub struct ChannelMlpConfig {
 pub struct ChannelMlp {
     /// The layers, as 2.0.0's `fcs`: `Conv1d` of kernel size 1, weight `[out, in, 1]`.
     fcs: Vec<Conv1d>,
+    /// Not a parameter.
+    #[module(skip)]
     activation: Activation,
 }
 
@@ -62,7 +61,7 @@ impl ChannelMlpConfig {
             fcs: (0..self.n_layers)
                 .map(|i| Conv1dConfig::new(width(i), width(i + 1), 1).init(device))
                 .collect(),
-            activation: self.activation.init(device),
+            activation: self.activation.clone(),
         }
     }
 }
@@ -75,7 +74,7 @@ impl ChannelMlp {
     pub fn forward<const R: usize>(&self, mut x: Tensor<R>) -> Tensor<R> {
         let (last, hidden) = self.fcs.split_last().expect("at least one layer");
         for fc in hidden {
-            x = self.activation.forward(conv1x1(fc, x));
+            x = self.activation.apply(conv1x1(fc, x));
         }
         conv1x1(last, x)
     }
@@ -92,7 +91,7 @@ mod tests {
     fn two_layers_by_hand() {
         let device = Device::default();
         let mut mlp = ChannelMlpConfig::new(2, 1, 2)
-            .with_activation(ActivationConfig::Relu)
+            .with_activation(Activation::Relu)
             .init(&device);
         // Layer 0: identity weights, bias (0, -1); layer 1: weights (1, 2), bias 0.5.
         mlp.fcs[0].weight = Param::from_tensor(Tensor::<3>::from_data(

@@ -19,7 +19,8 @@ pub const S: usize = 4;
 /// A 2D FNO small enough for an explicit Jacobian (591 parameters), with deterministic
 /// weights 0.3 sin(0.37 i + 0.2) in place of the random initialisation, so every run
 /// measures the same model. Its twin for the crate's own tests is
-/// `training::fixtures::deterministic_weights` (`#[cfg(test)]`, out of this crate's reach).
+/// `optim::gauss_newton::deterministic_weights` at `TINY_WEIGHT_SCALE` and phase 0.2
+/// (`#[cfg(test)]`, out of this crate's reach).
 pub fn tiny_fno(device: &Device) -> FNO<4> {
     let model = FNOConfig::new(vec![2, 2], 1, 1)
         .with_hidden_channels(2)

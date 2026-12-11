@@ -9,10 +9,10 @@
 
 #[cfg(feature = "flex")]
 #[path = "parity_common/factorized.rs"]
-mod factorized;
+pub mod factorized;
 #[cfg(feature = "flex")]
-mod flex_f64;
-mod parity_common;
+pub mod flex_f64;
+pub mod parity_common;
 
 #[cfg(feature = "flex")]
 use factorized::{Case, check};

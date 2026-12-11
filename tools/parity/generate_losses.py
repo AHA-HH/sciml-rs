@@ -17,15 +17,10 @@ See README.md.
     uv run python generate_losses.py --check    # regenerate in memory, compare bit for bit
 """
 
-import argparse
-import json
-import platform
-import sys
 import warnings
 from fractions import Fraction
 from pathlib import Path
 
-import neuralop
 import numpy as np
 import torch
 from neuralop.losses.data_losses import H1Loss, HdivLoss, LpLoss, MSELoss, PointwiseQuantileLoss
@@ -40,7 +35,8 @@ from neuralop.losses.equation_losses import (
 from neuralop.layers.fourier_continuation import FCGram, FCLegendre
 from neuralop.losses.meta_losses import FieldwiseAggregatorLoss, Relobralo, SoftAdapt, WeightedSumLoss
 
-from generate import DTYPES, MAX_BYTES, OUT, same_as_committed
+import fixtures
+from fixtures import DTYPES, finish, provenance
 
 INPUT_SEED = 2
 GRIDS = {1: (32,), 2: (16, 12), 3: (8, 6, 5)}  # non-square, so a swapped axis fails parity
@@ -460,29 +456,6 @@ def equation_sidecar(dtype_name):
     }
 
 
-def finish(out, dtype):
-    # Scalars as shape (1,): the Rust losses return [1].
-    # C order: einsum's outputs are strided views, which np.savez would store in Fortran order.
-    data = {k: np.ascontiguousarray(np.atleast_1d(t.detach().numpy())) for k, t in out.items()}
-    want = np.dtype(np.float32 if dtype == torch.float32 else np.float64)
-    bad = {k: a.dtype for k, a in data.items() if a.dtype != want}
-    assert not bad, f"arrays not in {want} (NpzFileReader reads f32/f64 only): {bad}"
-    return data
-
-
-def provenance():
-    """The sidecars' `versions` and `platform` entries."""
-    return {
-        "versions": {
-            "python": platform.python_version(),
-            "neuraloperator": neuralop.__version__,
-            "torch": torch.__version__,
-            "numpy": np.__version__,
-        },
-        "platform": f"{platform.system()} {platform.machine()}",
-    }
-
-
 def meta_sidecar(dtype_name):
     return {
         "config": "meta_losses",
@@ -519,56 +492,33 @@ def sidecar(d, dtype_name):
     }
 
 
-def emit(name, data, meta, check):
-    """Write fixture `name` and its sidecar, or with `check` compare them with the committed
-    ones; whether it succeeded."""
-    path = OUT / f"{name}.npz"
-    if check:
-        return same_as_committed(path, data, meta)
-    np.savez(path, **data)
-    path.with_suffix(".json").write_text(json.dumps(meta, indent=2) + "\n")
-    size = path.stat().st_size
-    assert size <= MAX_BYTES, f"{path.name}: {size} bytes"
-    print(f"{path.name}: {len(data)} arrays, {size} bytes")
-    return True
-
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true", help="compare with the committed fixtures")
-    check = ap.parse_args().check
-    torch.use_deterministic_algorithms(True)
-    warnings.simplefilter("ignore", DeprecationWarning)
-    OUT.mkdir(parents=True, exist_ok=True)
-    failed = False
+def fixtures_all():
+    """Every loss fixture, in both dtypes."""
     for d in GRIDS:
         for dtype_name, dtype in DTYPES.items():
             with torch.no_grad():
                 data = arrays(d, dtype)
-            failed |= not emit(f"losses{d}d_{dtype_name}", data, sidecar(d, dtype_name), check)
+            yield f"losses{d}d_{dtype_name}", data, sidecar(d, dtype_name)
     for dtype_name, dtype in DTYPES.items():
-        data = meta_arrays(dtype)
-        failed |= not emit(f"meta_losses_{dtype_name}", data, meta_sidecar(dtype_name), check)
+        yield f"meta_losses_{dtype_name}", meta_arrays(dtype), meta_sidecar(dtype_name)
     for dtype_name, dtype in DTYPES.items():
-        data = equation_arrays(dtype)
-        failed |= not emit(f"equation_losses_{dtype_name}", data, equation_sidecar(dtype_name), check)
+        yield f"equation_losses_{dtype_name}", equation_arrays(dtype), equation_sidecar(dtype_name)
     for dtype_name, dtype in DTYPES.items():
         with torch.no_grad():
             data = derivative_arrays(dtype)
-        failed |= not emit(f"derivatives_{dtype_name}", data, derivative_sidecar(dtype_name), check)
+        yield f"derivatives_{dtype_name}", data, derivative_sidecar(dtype_name)
     for dtype_name, dtype in DTYPES.items():
         with torch.no_grad(), warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)  # FCGram's odd count, rounded down
             data = fc_arrays(dtype)
-        failed |= not emit(f"fourier_continuation_{dtype_name}", data, fc_sidecar(dtype_name), check)
+        yield f"fourier_continuation_{dtype_name}", data, fc_sidecar(dtype_name)
     for dtype_name, dtype in DTYPES.items():
         with torch.no_grad():
             data = fd_options_arrays(dtype)
-        failed |= not emit(
-            f"fourier_diff_options_{dtype_name}", data, fd_options_sidecar(dtype_name), check
-        )
-    sys.exit(1 if failed else 0)
+        yield f"fourier_diff_options_{dtype_name}", data, fd_options_sidecar(dtype_name)
 
 
 if __name__ == "__main__":
-    main()
+    torch.use_deterministic_algorithms(True)
+    warnings.simplefilter("ignore", DeprecationWarning)
+    fixtures.main(fixtures_all())

@@ -7,7 +7,7 @@ the CPU with generate.py's seeds (f32 weights, as `"full"`), then run on cuda in
 cuda, for the record (2.0.0's own half error). The format is generate.py's (README.md).
 Run on the VM with tools/parity/train's cuda environment (docs/operators/tasks/CM1.7g.md):
 
-    uv run --no-sync --project tools/parity/train python tools/parity/generate_precision.py
+    uv run --no-sync --project tools/parity/train python tools/parity/generate_precision.py [--check]
 """
 
 import os
@@ -18,18 +18,9 @@ import copy  # noqa: E402
 
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
-from generate import (  # noqa: E402  (this directory is on sys.path when run as a script)
-    CONFIGS,
-    INPUT_SEED,
-    MAX_BYTES,
-    MAX_PARAMS,
-    OUT,
-    PREFIX,
-    WEIGHT_SEED,
-    json_text,
-    platform_name,
-    versions,
-)
+import fixtures  # noqa: E402  (this directory is on sys.path when run as a script)
+from fixtures import MAX_PARAMS, PREFIX, platform_name, versions  # noqa: E402
+from generate import CONFIGS, INPUT_SEED, WEIGHT_SEED  # noqa: E402
 from neuralop.layers.spectral_convolution import SpectralConv  # noqa: E402
 
 # name -> (model class, kwargs, input shape). Power-of-two grids: cuFFT runs half only there.
@@ -53,11 +44,8 @@ def forward(model, x, dev):
         return copy.deepcopy(model).to(dev)(x.to(dev)).float().cpu()
 
 
-def main():
-    dev = torch.device(os.environ.get("DEVICE", "cuda"))  # DEVICE=mps: a local smoke of `mixed`
-    # Warn only: a cuFFT op without a flagged deterministic version must not stop the run; the
-    # rerun below asserts the bits.
-    torch.use_deterministic_algorithms(True, warn_only=True)
+def fixtures_all(dev):
+    """The half and mixed fixtures of each model, run on `dev`."""
     for stem, (cls, kwargs, shape) in MODELS.items():
         full, _ = build(cls, kwargs, shape, "full")
         for precision in PRECISIONS:
@@ -81,8 +69,6 @@ def main():
             n_params = sum(p.numel() * (2 if p.is_complex() else 1) for p in model.parameters())
             assert n_params <= MAX_PARAMS, n_params
             name = f"{stem}_{precision}"
-            path = OUT / f"{name}_f32.npz"
-            np.savez(path, **data)
             meta = {
                 "config": name,
                 "model": cls.__name__,
@@ -100,13 +86,14 @@ def main():
                 "versions": {**versions(), "cuda": torch.version.cuda},
                 "platform": platform_name(),
             }
-            path.with_suffix(".json").write_text(json_text(meta))
-            size = path.stat().st_size
-            assert size <= MAX_BYTES, f"{path.name}: {size} bytes"
             e = data["output_full"]
             err = np.abs(data["output"] - e).max() / np.abs(e).max()
-            print(f"{path.name}: P = {n_params}, {size} bytes; 2.0.0's {precision} {err:.2e} from its f32")
+            print(f"{name}_f32: P = {n_params}; 2.0.0's {precision} {err:.2e} from its f32")
+            yield f"{name}_f32", data, meta
 
 
 if __name__ == "__main__":
-    main()
+    # Warn only: a cuFFT op without a flagged deterministic version must not stop the run; the
+    # rerun in `fixtures_all` asserts the bits.
+    torch.use_deterministic_algorithms(True, warn_only=True)
+    fixtures.main(fixtures_all(torch.device(os.environ.get("DEVICE", "cuda"))))  # DEVICE=mps: a local smoke of `mixed`

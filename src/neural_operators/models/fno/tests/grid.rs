@@ -116,13 +116,7 @@ fn check_grid_controls<const R: usize>(
         0.3,
         &device,
     ));
-    let mut shape = vec![2];
-    shape.extend_from_slice(spatial);
-    shape.push(data_channels);
-    let n: usize = shape.iter().product();
-    // sin(1.3 i + 0.5): another frequency than the weights', so not their copy.
-    let values: Vec<f32> = (0..n).map(|i| (1.3 * i as f32 + 0.5).sin()).collect();
-    let x = Tensor::<R>::from_data(burn::tensor::TensorData::new(values, shape), &device);
+    let x = wave_input::<R>(spatial, data_channels, &device);
     let out = flat(model.forward(x.clone()));
     let reference = |grids: &[ArrayD<f64>]| {
         let x = with_grid(x.clone(), grids);
@@ -220,7 +214,6 @@ fn resolution_change_builds_that_grid() {
 /// channels-first concatenation lost grid entries.
 fn check_batch_rows_identical<const R: usize>(modes: Vec<usize>, spatial: &[usize]) {
     let device = Device::default();
-    device.seed(13);
     let model = with_unit_lift_bias(
         test_config(modes, 1, 6)
             .with_spectral_init(Some(SpectralInit::SymmetricUniform))

@@ -1,10 +1,8 @@
 //! Library CM1.6a–c, CM2.5, CM2.4a and CM2.4b in f32: `parity_losses_common` on the f32 fixtures (D3: 1e-5). The f64
 //! fixtures are `tests/parity_losses_f64.rs`.
 
-// Each test binary uses part of the shared harness.
-#[allow(dead_code)]
-mod parity_common;
-mod parity_losses_common;
+pub mod parity_common;
+pub mod parity_losses_common;
 
 use burn::prelude::*;
 use parity_common::{Fixture, rel_max_error};

@@ -98,20 +98,68 @@ pub(crate) fn forward_loss<const R: usize, const RM1: usize>(
     batch: Batch<R, RM1>,
     decoder: Option<&FlatDecoder>,
 ) -> StepLoss {
-    // In the targets' dtype: an f16 forward (mixed precision, library CM1.7h) has its loss
-    // in f32; on an f32 forward the cast is to its own dtype, a no-op.
-    let out = model.forward(batch.inputs).cast(batch.targets.dtype());
-    let (out, target) = flatten_pair::<R, RM1>(out, batch.targets);
-    let out = match decoder {
-        Some(d) => d.decode(out),
-        None => out,
-    };
+    let (out, target) = forward_flat(model, batch.inputs, batch.targets, decoder);
     let l2_sum = LpLoss::new(2, Reduction::Sum).rel(out.clone(), target.clone());
     StepLoss {
         l2_sum,
         out,
         target,
     }
+}
+
+/// `model`'s output on `inputs` and `targets`, both `[b, n_points]`: the output cast to the
+/// targets' dtype, the pair collapsed by [`flatten_pair`], and the output decoded with
+/// `decoder` if given (targets are physical, CONVENTIONS §10). The one forward of the Adam
+/// path's [`forward_loss`] and the Gauss–Newton residual.
+///
+/// # Panics
+///
+/// If the output has more than one channel ([`flatten_pair`]).
+pub(crate) fn forward_flat<const R: usize, const RM1: usize>(
+    model: &impl GridOperator<R>,
+    inputs: Tensor<R>,
+    targets: Tensor<RM1>,
+    decoder: Option<&FlatDecoder>,
+) -> (Tensor<2>, Tensor<2>) {
+    // In the targets' dtype: an f16 forward (mixed precision, library CM1.7h) has its loss
+    // in f32; on an f32 forward the cast is to its own dtype, a no-op.
+    let out = model.forward(inputs).cast(targets.dtype());
+    let (out, target) = flatten_pair::<R, RM1>(out, targets);
+    let out = match decoder {
+        Some(d) => d.decode(out),
+        None => out,
+    };
+    (out, target)
+}
+
+/// The metrics [`train_epoch`](crate::neural_operators::training::trainer::train_epoch)
+/// reports, for `batch` at `model`'s parameters, without autodiff: the measurement both
+/// second-order epochs (Gauss–Newton's per batch, L-BFGS's per epoch) spend one forward on
+/// (optimisers CO2.5), counted in a run's passes by
+/// [`StepFilePasses::with_metrics_forwards`](crate::neural_operators::runs::StepFilePasses::with_metrics_forwards).
+/// Returns the batch's summed relative L² and its mean squared error, each `[1]`.
+///
+/// `model` and `batch` are on the autodiff device; `decoder` is on the inner one
+/// ([`FlatDecoder::inner`]).
+///
+/// # Panics
+///
+/// If the output has more than one channel ([`flatten_pair`]).
+pub(crate) fn batch_metrics<const R: usize, const RM1: usize>(
+    model: &impl GridOperator<R>,
+    batch: &Batch<R, RM1>,
+    decoder: Option<&FlatDecoder>,
+) -> (Tensor<1>, Tensor<1>) {
+    let plain = Batch {
+        inputs: batch.inputs.clone().inner(),
+        targets: batch.targets.clone().inner(),
+    };
+    let StepLoss {
+        l2_sum,
+        out,
+        target,
+    } = forward_loss(&model.valid(), plain, decoder);
+    (l2_sum, (out - target).powf_scalar(2.0).mean())
 }
 
 /// Mean relative L² per sample of `model` over every batch of `loader`: the test loss

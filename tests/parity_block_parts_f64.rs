@@ -4,10 +4,10 @@
 
 #[cfg(feature = "flex")]
 #[path = "parity_common/block_parts.rs"]
-mod block_parts;
+pub mod block_parts;
 #[cfg(feature = "flex")]
-mod flex_f64;
-mod parity_common;
+pub mod flex_f64;
+pub mod parity_common;
 
 #[cfg(feature = "flex")]
 use block_parts::*;

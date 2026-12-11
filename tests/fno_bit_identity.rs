@@ -34,8 +34,9 @@ use sciml_rs::neural_operators::{
     optim::{
         adamw::NeuralopAdamWConfig,
         gauss_newton::{GaussNewtonConfig, params},
+        soap::SoapConfig,
     },
-    runs::{EpochMetrics, RunDir},
+    runs::{EpochMetrics, RunDir, SecondOrderState},
     training::{
         config::{LbfgsArm, OptimizerConfig, TrainingConfig},
         trainer::{build_components, train_components},
@@ -264,7 +265,6 @@ fn one_epoch(
     let (model, metrics) = train_components(
         components,
         Some(&y_norm),
-        train_cfg,
         &device,
         &run,
         Some(1),
@@ -281,14 +281,17 @@ fn one_epoch(
     let resumed = ck.model;
     let state = [ck.state.next_epoch, ck.state.resumes].map(|v| v as u64);
     // its fields, not `to_bytes`, which records the random `ParamId`s
-    let gn_state = ck.gn.map_or_else(Vec::new, |g| {
-        let mut b = g.lambda.to_le_bytes().to_vec();
-        b.extend(g.step.to_le_bytes());
-        if let Some(w) = &g.warm_start {
-            b.extend(tensor_bytes(w.to_flat()));
+    let gn_state = match ck.second_order {
+        Some(SecondOrderState::GaussNewton(g)) => {
+            let mut b = g.lambda.to_le_bytes().to_vec();
+            b.extend(g.step.to_le_bytes());
+            if let Some(w) = &g.warm_start {
+                b.extend(tensor_bytes(w.to_flat()));
+            }
+            b
         }
-        b
-    });
+        Some(SecondOrderState::Lbfgs(_)) | None => Vec::new(),
+    };
     let predict = |m: &FNO<4>| {
         let p = predict_host::<4>(m, inputs.view(), 1, &plain);
         f32_bytes(&p.iter().map(|&v| v as f32).collect::<Vec<_>>())
@@ -354,6 +357,23 @@ fn lbfgs_epoch() -> Vec<u8> {
     one_epoch("lbfgs_epoch", &model_cfg, &train_cfg, 8, (4, 2))
 }
 
+/// One SOAP epoch (optimisers CO3.3, the reference's defaults; the O3 gate's review,
+/// CO3.4) on the Gauss–Newton case's tiny model: three batches of 2, refresh frequency 2,
+/// so the first call builds the bases (Jacobi), the next two take Adam steps in them, and
+/// the second of those refreshes them (power step and QR).
+fn soap_epoch() -> Vec<u8> {
+    let model_cfg = FNOConfig::new(vec![2, 2], 1, 1)
+        .with_hidden_channels(4)
+        .with_n_layers(2);
+    let soap = SoapConfig::new().with_precondition_frequency(2);
+    let train_cfg = TrainingConfig::new()
+        .with_epochs(1)
+        .with_batch_size(2)
+        .with_test_batch_size(2)
+        .with_optimizer(Some(OptimizerConfig::Soap(soap)));
+    one_epoch("soap_epoch", &model_cfg, &train_cfg, 8, (6, 2))
+}
+
 /// One epoch of [`neuralop_model`] with 2.0.0's AdamW (library CM1.7a) on 30 samples at
 /// s = 32, Phase 5's batch, cosine and seed: M1's gradients through every block option of
 /// the preset (library CM1.9a).
@@ -381,6 +401,7 @@ fn fno_outputs_dumped_and_deterministic() {
         ("neuralop_forward", neuralop_forward),
         ("sweep_forward", sweep_forward),
         ("neuralop_epoch", neuralop_epoch),
+        ("soap_epoch", soap_epoch),
     ] {
         let first = f();
         assert!(!first.is_empty(), "{case}: nothing dumped");

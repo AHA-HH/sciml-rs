@@ -4179,7 +4179,6 @@ name = "linalg-spike"
 version = "0.0.0"
 dependencies = [
  "burn",
- "ndarray",
  "num-traits",
  "sciml-rs",
 ]

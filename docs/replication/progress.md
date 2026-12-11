@@ -18,7 +18,6 @@ template:
 - Done: `docs/design/petscml-replication.md` draft 0.1 (#209) and this roadmap; D0–D8
   signed off by the author 2026-12-03, as recommended.
 - Decisions: D0–D8 signed off.
-- Follow-ups: D6, the authors asked for their FNO drivers (the author's action).
 
 ## 2026-12-03: CP0.3 Plots and the plateau statistic
 - Done: `RunDir::curve` (`runs/curve.rs`: `RunCurve`, `CurvePoint`), one reader for our run
@@ -96,7 +95,7 @@ template:
   R4, CP1.1's first question.
 - Decisions: D9 signed off by the author 2026-12-03 (Flax with Haiku's initialisation; §13
   amended). Signed off 2026-12-03 on the PR: the spectral weights Li's U[0, 1/(c_in c_out))
-  per part; GELU JAX's tanh default, an assumption about their code for the D6 email.
+  per part; GELU JAX's tanh default, an assumption about their code.
   Question: CP0.4, the initial point in the reader (proposed).
 - Review: plan review FAIL → fixed (the layout additions recorded in the roadmap; the plan's
   σ bound for 128-draw kernels); code quality APPROVE with findings (builders without
@@ -104,7 +103,7 @@ template:
   header test against the Rust source, versions; the rest in the PR).
 - Existing outputs: not touched (no Rust, no existing file changed outside the docs).
 - Follow-ups: TR-GN's radius δ and CG values on Cauchy-point steps, first in CP2.2's line;
-  CP0.4, the initial point (proposed); the D6 email asks the authors about GELU.
+  CP0.4, the initial point (proposed).
 
 ## 2026-12-04: CP0.4a The reader (the initial point)
 - Done: `RunCurve` starts at the run's state before its first step where the run records
@@ -245,15 +244,14 @@ template:
 - Checks: `replication_plots` (release) over CP0.2's probe runs and CO1.3's A1 and G0;
   `main`'s CI for each P0 PR (green; the failures after #211, an apt timeout, and after
   #220, operators CM1.7f's flaky test, outside the code P0 changed).
-- Decisions: D10 signed off 2026-12-07 (C1–C3, Q1–Q5, all as recommended). D6: the email
-  not sent yet; it will also report PETScML's packaging bug.
+- Decisions: D10 signed off 2026-12-07 (C1–C3, Q3–Q5 as recommended; Q2 no report made).
 - Review: thermo-nuclear review of the milestone BLOCKED on B1 (three CSV-by-column readers
   in `runs/`), taken into CP1.5 with findings 1, 2 (minimum) and 5 and the Metal check of
   CP0.4b; findings 3 and 4 and the `runs/mod.rs` split as notes. Report
   `docs/code-quality/thermo-nuclear-review-2026-12-07-replication-P0-gate.md` (git-ignored).
 - Existing outputs: not touched (docs only).
-- Follow-ups: CP1.5; the D6 email (the author); the L-BFGS rerun (CP1.1's); two flaky
-  tests passed to their lanes (optimisers' and operators' progress logs, 2026-12-07).
+- Follow-ups: CP1.5; the L-BFGS rerun (CP1.1's); two flaky tests passed to their lanes
+  (optimisers' and operators' progress logs, 2026-12-07).
 
 ## 2026-12-07: CP1.1 follow-up: the L-BFGS rerun
 - Done: L-BFGS to 10⁴ steps without `blmvm`'s 4,000-evaluation default (`main` `44f8bb5`,
@@ -300,8 +298,8 @@ template:
   hashes at seeds 0, 42, 43 on the Mac; the default's description, run name and command
   line unchanged. Found: the same seed draws differently on the VM's GPU and the Mac's CPU
   in the last bits (`init_sha256` `ee364c50…` against `582cad03…`).
-- Follow-ups: none new; CP1.2 and CP2.1 as planned (another kind of large start, or
-  PETScML's own draw after the D6 email, would be a new task for the author to add).
+- Follow-ups: none new; CP1.2 and CP2.1 as planned (another kind of large start would
+  be a new task for the author to add).
 
 ## 2026-12-07: CP1.5 Tidy `runs/` and the shared layout
 - Done: P0 gate's B1: one CSV-by-column reader, `runs/csv.rs::read_columns<T>`, under
@@ -457,14 +455,12 @@ template:
   `origin/main`), `cargo test --lib neural_operators::runs` (34 passed), ruff format (clean),
   ruff check (18 findings, the same as `main`'s), `bash -n`; `replication_plots` (release) over
   the 18 runs; an independent check of the results' numbers against the run files.
-- Decisions: D6 deferred 2026-12-08 (the author): "D6 deferred: the email is not sent until
-  CP2.1 and CP2.5 report. We have the model (Li et al.'s FNO; counts 549,569 and 6,558,537
-  match), Haiku's initialisation and pasc.py's settings unchanged; their unpublished driver
-  is asked for only if neither CP2.1's seeds nor CP2.5's zero-output start shows the stall.
-  Found 2026-12-08: no FNO driver in any commit of gitlab.com/stefanozampini/petscml (main or
-  develop); develop fixes the packaging and petsc4py 3.26 issues; the paper predates the
-  first public commit (80717a49, 2024-05-30)." CP2.1's start (both `haiku` and `he`) chosen
-  in the plan, accepted by the orchestrator.
+- Decisions: the author, 2026-12-08: we have the model (Li et al.'s FNO; counts 549,569 and
+  6,558,537 match), Haiku's initialisation and pasc.py's settings unchanged. Found 2026-12-08:
+  no FNO driver in any commit of gitlab.com/stefanozampini/petscml (main or develop); develop
+  fixes the packaging and petsc4py 3.26 issues; the paper predates the first public commit
+  (80717a49, 2024-05-30).
+  CP2.1's start (both `haiku` and `he`) chosen in the plan, accepted by the orchestrator.
 - Review: plan review PASS (advisories fixed or noted: long lines, CP1.4's citation, the
   `initial` norms confirmed by the runs, the weak evidence of three seeds stated); code
   quality APPROVE with findings, all four fixed (one source for the column names,
@@ -837,7 +833,7 @@ template:
 ## 2026-12-09: CP4.1 Navier–Stokes data and their driver, Mac part
 - Done: started on the author's decisions of 2026-12-09 (recorded in the roadmap and the plan):
   *Needs: P2's gate* waived (Navier–Stokes now the main test of the stall; CP2.3 and P2's gate
-  in parallel); D6 not sent, revisited after CP4.2. `tools/petscml/navier_stokes_fno.py`:
+  in parallel). `tools/petscml/navier_stokes_fno.py`:
   `fourier_3d.py` (fd7b0ded5370) through PETScML's `TorchModel`, PyTorch's default
   initialisation, 1,000 / 200, 64 × 64, 10 → 40, REF at batch 10, TR-GN, LS-GN, L-BFGS full
   batch in chunks of 50, the shared layout through `burgers_fno.py`'s writer and monitor
@@ -859,7 +855,7 @@ template:
   the probe, the CPU smoke on 20 / 10 samples (test metric 0.5824 → 0.5810 in 5 AdamW steps).
   Pending: the VM probe (5 steps of each solver, s/step, memory, CG per step, the projection),
   at the author's go after CP1.2's queues.
-- Decisions: the waiver and D6's deferral (the author, 2026-12-09). Signed off 2026-12-09 (the
+- Decisions: the waiver (the author, 2026-12-09). Signed off 2026-12-09 (the
   author, through the orchestrator), all as recommended: "Q1 remove the four unused BatchNorm3d
   before PETScML sees the model (6,558,377 trained, as CP4.3); Q2 no conversion, the N1200 file
   with its hash and the equality to N5000's split recorded; Q3 the driver's protocol_dlpack
@@ -906,15 +902,15 @@ template:
   flaky incremental test; the run after #253 failed operators CM1.7h's
   `mixed_losses_track_f32`, outside the code P1 changed); the report's numbers checked
   against their sources by an independent agent (about 15 mismatches, all fixed).
-- Decisions: D12 signed off 2026-12-10 (C1, Q1, Q3 as recommended; Q2 not: D6's email not
-  sent, deferred by the author until CP4.2; Q4 scheduled after CP4.2).
+- Decisions: D12 signed off 2026-12-10 (C1, Q1, Q3 as recommended; Q4 scheduled after
+  CP4.2).
 - Review: thermo-nuclear review of the milestone BLOCKED on B1 (the start set three ways in
   `burgers_fno.py`), taken into CP4.5 with F2–F4, F6 and F7; P0's findings 3 and 4 closed as
   won't-do. Report
   `docs/code-quality/thermo-nuclear-review-2026-12-09-replication-P1-gate.md` (git-ignored).
 - Existing outputs: not touched (docs only).
 - Follow-ups: P2's gate lists the oracle-call excess among P3's candidate questions; CP4.5
-  after CP4.2; D6 at CP4.2.
+  after CP4.2.
 
 ## 2026-12-10: P2 gate
 - Done: gate report `docs/replication/gates/P2.md`: the gate met. A verdict per hypothesis:
@@ -935,7 +931,7 @@ template:
   into CP4.6, F4, F5 and P1's F5 into CP4.5; P1's B1 still open with CP4.5. Report
   `docs/code-quality/thermo-nuclear-review-2026-12-10-replication-P2-gate.md` (git-ignored).
 - Existing outputs: not touched (docs only).
-- Follow-ups: CP4.2 (the long plateau, P3-a's oracle axis); CP4.6 before CP4.4; D6 at CP4.2.
+- Follow-ups: CP4.2 (the long plateau, P3-a's oracle axis); CP4.6 before CP4.4.
 
 ## 2026-12-10: CP4.2a The first Navier–Stokes runs
 - Done: plan `docs/replication/tasks/CP4.2.md`; CP4.2 split by the author into CP4.2a (these
@@ -960,6 +956,28 @@ template:
 - Existing outputs: not touched.
 - Follow-ups: CP4.2b (TR-GN δ₀ 0.2 and LS-GN, running on the VM, are its first runs); CP4.5
   takes CP4.1's F2 and CP2.3's F1–F2.
+
+## 2026-12-10: CP4.6 Our oracle rule and `CgStop` in one place
+- Done: plan and record `docs/replication/tasks/CP4.6.md`. P2's gate F1: `ObjectiveEvaluations::next`
+  returns `StepOracleCalls` (objective evaluations and gradient-like calls), a const-assert
+  in `optim/gauss_newton/step.rs` pins every pass kind's backward cost, and
+  `runs/curve.rs` keeps only `ORACLE_WEIGHTS` (objective 1, gradient 2, as Python's). F3:
+  `CgStop: FromStr`; `gn_steps.csv`'s reader parses `cg_stop` like any column, its error
+  now `line N: could not parse cg_stop`. F2: `RunCurve`'s docs name the two `cg_stop`
+  vocabularies (the roadmap's sentence was added at P2's close).
+- Tests: `cg_stop_parses_its_debug_names`; the step tests check both counts, real steps and
+  hand cases (negative curvature with the adjoint check added).
+- Checks: fmt, clippy (lib, examples, all targets, datagen all targets), `cargo test`,
+  `cargo test --features datagen`, `cargo doc`: all pass. `replication_plots` on all 383
+  run directories and CP0.3's command, `main` against the branch: identical (thread ids
+  aside). `fno_bit_identity` dumps `cmp` equal. Metal not run (host-side counting only).
+- Decisions: none (D13's Q5 created the task).
+- Review: plan review PASS; code quality APPROVE with findings, fixed but two kept
+  (`OracleWeights` a struct; the real-step gradient count not independent of the rule).
+  Report `docs/code-quality/thermo-nuclear-review-2026-12-10-replication-cp4-6.md`
+  (git-ignored).
+- Existing outputs: unchanged; two error texts changed (the plan's record).
+- Follow-ups: none new; CP4.4 compares these counts with theirs.
 
 ## 2026-12-10: CP4.2b Navier–Stokes to the caps (started, draft)
 - Done: plan `docs/replication/tasks/CP4.2b.md`. Fig. 3 re-read from the PDF's vector paths
