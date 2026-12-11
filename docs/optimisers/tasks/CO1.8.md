@@ -88,8 +88,24 @@ None.
    (b) also record 0 in `weight_decay` for new Gauss–Newton and L-BFGS runs in the examples,
    so the field is only ever Adam's and AdamW's (a hybrid run keeps it, for its Adam epochs);
    (c) (b) without the accessor, the rule in the docs alone.
+   Signed off 2026-12-11: option (c), after checking that nothing groups or labels runs by
+   `train_cfg.weight_decay` (the author, through the orchestrator). Checked: `poisson_matrix`'s
+   arms (`optimizer_arm`: the optimiser, `adam_epochs`, batch, preconditioner),
+   `replication_plots` and `runs::curve` do not read it; the MLflow export copies every
+   config field as a param, so a new run's `train.weight_decay` reads 0 there; `tools/` only
+   writes its own `train_cfg.json`. So (c): the accessor and its test deleted, the examples'
+   Gauss–Newton and L-BFGS arms record 0 (a hybrid run keeps its Adam epochs' decay), the
+   rule in `OptimizerConfig`'s and the field's docs and `common`'s.
 
 ## Outcome
+- Question 1, (c) (2026-12-11): `effective_weight_decay()` and
+  `effective_weight_decay_names_each_arms_source` deleted; `common::training_config` records 0
+  for `gauss-newton` and `lbfgs`. Run-file change, new runs only: a new Gauss–Newton or L-BFGS
+  run's `train_cfg.json` has `weight_decay: 0` (was `WEIGHT_DECAY`'s, which those runs
+  ignore); old runs load and tabulate unchanged. Library code: one unused method removed, so
+  the bit-identity dumps are unaffected (not rerun). Checks rerun: fmt, clippy (lib, examples,
+  all targets, `datagen` all targets), `cargo doc`, `cargo test` (832 passed),
+  `cargo test --features datagen` (941 passed).
 - Items 1–5 done; the review fixes below. Constraint 1: `tests/fno_bit_identity.rs`'s 8 dumps
   (release, flex, this Mac) `cmp`-equal to `main`'s (`ae7ca89`, its own worktree and target
   directory), on the final HEAD.

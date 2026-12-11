@@ -13,8 +13,10 @@ use crate::neural_operators::{
 const MIXED_PATH: &str =
     "mixed precision trains on the plain optimiser path, on one device (library CM1.7h)";
 
-/// Which optimiser trains the model (Phase 10 T3). Which field supplies each variant's weight
-/// decay: [`TrainingConfig::effective_weight_decay`] (optimisers CO1.8).
+/// Which optimiser trains the model (Phase 10 T3). Adam and AdamW take
+/// [`TrainingConfig::weight_decay`]; every other variant carries its own decay, and the
+/// examples record 0 in `weight_decay` for it (SOAP and 2.0.0's AdamW since CO3.3 and CM1.7a,
+/// Gauss–Newton and L-BFGS since optimisers CO1.8; a hybrid run keeps its Adam epochs' decay).
 #[derive(Config, Debug)]
 pub enum OptimizerConfig {
     /// Adam with coupled weight decay and the run's schedule (the cosine unless
@@ -145,8 +147,8 @@ pub struct TrainingConfig {
     /// Initial learning rate: the cosine's peak, or the step schedule's starting rate.
     #[config(default = 1e-3)]
     pub learning_rate: f64,
-    /// Adam's and AdamW's weight decay; the other arms carry their own
-    /// ([`effective_weight_decay`](Self::effective_weight_decay)). f32 to match
+    /// Adam's and AdamW's weight decay, and a hybrid run's Adam epochs'; the other arms carry
+    /// their own ([`OptimizerConfig`]). f32 to match
     /// `WeightDecayConfig::penalty`, unlike the f64 types above.
     #[config(default = 1e-4)]
     pub weight_decay: f32,
@@ -335,23 +337,6 @@ impl TrainingConfig {
                 | OptimizerConfig::NeuralopAdamW(_),
             )
             | None => None,
-        }
-    }
-
-    /// The weight decay this run's optimiser applies, from the one field that supplies it
-    /// (optimisers CO1.8): [`weight_decay`](Self::weight_decay) for Adam (coupled) and AdamW
-    /// (decoupled, lr-scaled); the variant's own for the others, Gauss–Newton's and L-BFGS's
-    /// μ, SOAP's and 2.0.0's AdamW's decoupled decay, `weight_decay` then unused. A hybrid
-    /// run's Adam epochs use `weight_decay`; this returns its Gauss–Newton μ.
-    pub fn effective_weight_decay(&self) -> f64 {
-        match &self.optimizer {
-            None | Some(OptimizerConfig::Adam | OptimizerConfig::AdamW) => {
-                f64::from(self.weight_decay)
-            }
-            Some(OptimizerConfig::GaussNewton(gn)) => gn.weight_decay,
-            Some(OptimizerConfig::Lbfgs(arm)) => arm.weight_decay,
-            Some(OptimizerConfig::Soap(soap)) => f64::from(soap.weight_decay),
-            Some(OptimizerConfig::NeuralopAdamW(adamw)) => adamw.weight_decay,
         }
     }
 
@@ -658,48 +643,6 @@ mod tests {
                 reason.contains(message),
                 "{reason:?} does not say {message:?}"
             );
-        }
-    }
-
-    /// Optimisers CO1.8 (F4): each arm's decay from the one field that supplies it.
-    #[test]
-    fn effective_weight_decay_names_each_arms_source() {
-        let cfg = |arm| {
-            TrainingConfig::new()
-                .with_weight_decay(0.5)
-                .with_optimizer(arm)
-        };
-        let cases = [
-            (None, 0.5),
-            (Some(OptimizerConfig::Adam), 0.5),
-            (Some(OptimizerConfig::AdamW), 0.5),
-            (
-                Some(OptimizerConfig::GaussNewton(
-                    GaussNewtonConfig::new().with_weight_decay(0.25),
-                )),
-                0.25,
-            ),
-            (
-                Some(OptimizerConfig::Lbfgs(
-                    LbfgsArm::new(LBFGSConfig::new()).with_weight_decay(0.125),
-                )),
-                0.125,
-            ),
-            (
-                Some(OptimizerConfig::Soap(
-                    SoapConfig::new().with_weight_decay(2.0),
-                )),
-                2.0,
-            ),
-            (
-                Some(OptimizerConfig::NeuralopAdamW(
-                    NeuralopAdamWConfig::new().with_weight_decay(4.0),
-                )),
-                4.0,
-            ),
-        ];
-        for (arm, decay) in cases {
-            assert_eq!(cfg(arm).effective_weight_decay(), decay);
         }
     }
 

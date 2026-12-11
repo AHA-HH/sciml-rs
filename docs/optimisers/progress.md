@@ -849,26 +849,27 @@ template:
   exhaustive match; `BatchObjective` carries the `&TrainLoss`; `TrainingConfig::squared_loss()`
   deleted. (2) `StepLoss::rel`, the per-sample relative L², computed once: `l2_sum` is its
   `sum()`, what `Reduction::Sum` applies, and the squared loss its squares' mean;
-  `squared_rel_l2` kept as the tests' oracle only. (3) `TrainingConfig::effective_weight_decay()`,
-  the one place that names each arm's decay field; `gauss_newton()`, `lbfgs()` and `soap()`
-  exhaustive. (4) `loss` and `lr_schedule` documented as the Adam path's;
+  `squared_rel_l2` kept as the tests' oracle only. (3) The decay's owner: Adam and AdamW take `weight_decay`, every other arm its
+  config's, and new Gauss–Newton and L-BFGS runs record 0 in `weight_decay` (Q1 (c));
+  `gauss_newton()`, `lbfgs()` and `soap()` exhaustive. (4) `loss` and `lr_schedule` documented as the Adam path's;
   `without_unused_adam_settings()` clears them for a run with no Adam epochs (Gauss–Newton
   without `adam_epochs`, L-BFGS), applied by `common::create_run` before `save_configs`.
   (5) Every caller on `optim::gauss_newton::deterministic_weights` with `TINY_WEIGHT_PHASE`;
   the `training::fixtures` wrapper and re-export deleted. Plan `docs/optimisers/tasks/CO1.8.md`.
 - Tests: `train_loss_objective_is_each_loss_bit_for_bit`, `forward_loss`'s oracle on `rel`,
-  `effective_weight_decay_names_each_arms_source`,
   `without_unused_adam_settings_clears_only_off_the_adam_path`; the existing
   `squared_loss_steps_on_the_squared_objective` (bit for bit against the recomputed loss).
 - Checks: fmt, clippy (lib, examples, all targets, `datagen` all targets), `cargo doc`,
-  `cargo test` (833 passed), `cargo test --features datagen` (942 passed): all pass (this
+  `cargo test` (832 passed), `cargo test --features datagen` (941 passed): all pass (this
   Mac, flex). Metal not run (no new tensor operation: the same ops in the same order).
-- Decisions: question 1 open (the decay's owner: also record 0 in new Gauss–Newton and
-  L-BFGS configs?).
+- Decisions: question 1 signed off 2026-12-11: option (c) (record 0 in new Gauss–Newton
+  and L-BFGS configs, no accessor), after checking that no reader groups or labels runs by
+  `train_cfg.weight_decay`.
 - Review: plan review PASS (advisories fixed, one is question 1). Code quality APPROVE with
   findings, no blockers: F4, F6, F8 fixed; F1/F2 question 1; F2's other half and F3 declined
   with reasons (the plan's Outcome).
 - Adam, Gauss–Newton, L-BFGS and SOAP: unchanged bit for bit: `fno_bit_identity`'s 8 dumps
-  (release) `cmp`-equal to `ae7ca89`'s. The one intended difference: a new Gauss–Newton or
-  L-BFGS run of `train_navier_stokes` or `RECIPE=petscml train_burgers` saves `loss: null`.
-- Follow-ups: question 1's answer, if (b) or (c), as a line in CO1.10 or a new task.
+  (release) `cmp`-equal to `ae7ca89`'s. The intended differences, run files of new runs only: a new
+  Gauss–Newton or L-BFGS run saves `weight_decay: 0`, and of `train_navier_stokes` or
+  `RECIPE=petscml train_burgers` also `loss: null`; old runs load unchanged.
+- Follow-ups: none.

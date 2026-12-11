@@ -312,9 +312,9 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   `models/fno/tests/grid.rs`, and CM1.9b2's `layers/spectral_convolution/tests.rs`) on
   `optim::gauss_newton::deterministic_weights` with its phase, and the wrapper deleted;
   needs CM1.9b2 merged and `models/fno/`, `layers/` free. Done 2026-12-10:
-  `TrainLoss::objective` on `StepLoss`'s one per-sample `rel`; `effective_weight_decay()`
-  (question 1 of the PR: whether new Gauss–Newton and L-BFGS configs also record 0 in
-  `weight_decay`); `without_unused_adam_settings()`, applied by the examples' `create_run`;
+  `TrainLoss::objective` on `StepLoss`'s one per-sample `rel`; new Gauss–Newton and L-BFGS runs
+  record 0 in `weight_decay`, their decay being their config's (Q1 (c), the author,
+  2026-12-11); `without_unused_adam_settings()`, applied by the examples' `create_run`;
   `TINY_WEIGHT_PHASE` and the wrapper deleted (CM1.9b3 touched neither caller's file).
   `fno_bit_identity`'s 8 dumps `cmp`-equal to `main`'s.
 

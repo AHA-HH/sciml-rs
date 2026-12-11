@@ -217,8 +217,9 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
     // allowed only with its literals (Arm::allowed)
     let gn_lit = || lit.gn.as_ref().expect("Gauss-Newton's literals");
     let lbfgs_lit = || lit.lbfgs.as_ref().expect("L-BFGS's literals");
-    // SOAP's and 2.0.0's AdamW's decay is their optimiser config's: the field records 0 (the
-    // author's answer Q5, 2026-12-10)
+    // SOAP's, 2.0.0's AdamW's, Gauss–Newton's and L-BFGS's decay is their optimiser config's:
+    // the field records 0 (the author's answers CO3.3 Q5, 2026-12-10, and CO1.8 Q1, 2026-12-11);
+    // a hybrid run's Adam epochs use it
     let (optimizer, lr_schedule, adam_epochs, weight_decay) = match arm {
         Arm::Adam => (None, None, None, weight_decay),
         Arm::AdamW => {
@@ -239,7 +240,7 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
             Some(OptimizerConfig::GaussNewton(gauss_newton(seed, gn_lit()))),
             None,
             None,
-            weight_decay,
+            0.0,
         ),
         Arm::Hybrid => {
             assert!(
@@ -257,7 +258,7 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
             Some(OptimizerConfig::Lbfgs(lbfgs(lbfgs_lit()))),
             None,
             None,
-            weight_decay,
+            0.0,
         ),
         Arm::Soap => (
             Some(OptimizerConfig::Soap(soap(
