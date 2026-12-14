@@ -1017,3 +1017,33 @@ template:
   curvature on Navier–Stokes moved to CP4.2c, parked until the author decides the stall belongs
   in the paper. CP4.2b done.
 - Follow-ups: CP4.2c (parked); the proposal's §2.1 correction in its next draft.
+
+## 2026-12-14: CP4.5 The driver's harness
+- Done: plan and record `docs/replication/tasks/CP4.5.md`. `tools/petscml/petscml_run.py`, the
+  drivers' harness (P1's F2, CP4.1's F2, CP2.3's F1–F2): the layout writer and monitor, the
+  oracle rule, TR's trial log, the solver table `SECOND_ORDER` with a configure hook per solver
+  (F4), the builders with explicit parameters, `start_petscml` and `train`; `burgers_fno.py`
+  down from 1,007 to 527 lines, `curvature.py` and `navier_stokes_fno.py` on the harness, the
+  latter importing no JAX module. B1: one `--start <spec>` (`Start`: `init:<seed>[:<init>[:<c>]]`
+  or `<file>.npz`) in place of `--init`, `--fc2-scale` and the file `--start`, run names
+  unchanged; `parse_args`' checks seven to six (P1's F5). F3: `vm_env.sh`, sourced by every
+  queue (`drive`, `DRY_RUN=1`); the five flag variables gone. F6 (`Init`), F7 (`Run.saves`),
+  P2's F4 (`curvature.py`'s `--solver` from the table, TR-H and LS-H too) and F5
+  (`Trial.no_solve`).
+- Tests: 66 pass (the run-name forms of every old flag set, `Start`'s refusals, the table,
+  the default draw's hash literal unchanged, the writer fixture, no JAX in the Navier–Stokes
+  driver).
+- Checks: ruff format clean, ruff check as `main`; `bash -n`; the fixture's Rust reader. On
+  the Mac (CPU, PETSc 3.25.6), `main` against the branch: every queue's 119 driver calls
+  resolved identically (fake interpreter); every Burgers solver path, `curvature.py` both
+  modes, `init_survey.py` and Navier–Stokes REF identical but for wall times. Pending:
+  Navier–Stokes TR-GN, LS-GN, L-BFGS on the branch (stopped by the host for low memory).
+- Decisions: none.
+- Review: plan review FAIL (the Navier–Stokes comparison pending; REF since shown
+  identical); code quality APPROVE with findings: F3, F4, F11, F12 fixed; F1 (the trial log
+  through five signatures), F2 (`Start`'s two kinds in one type, the seed twice), F6–F10 left
+  (PR text). Report `docs/code-quality/thermo-nuclear-review-2026-12-14-replication-cp4-5.md`
+  (git-ignored).
+- Existing outputs: unchanged (the comparisons above); no crate file.
+- Follow-ups: a queue smoke on the VM compares `peak_gpu_memory` with an earlier run (the
+  import order changed); `runs/curve.rs:640` still names `--init` in a comment (a crate task's).

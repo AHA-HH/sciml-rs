@@ -118,8 +118,53 @@ does not use them) is its own smoke.
 - Risk: the queues' documented env-variable forms in older task plans (`INIT=he`, `SET=…`)
   stop working. Those plans are records of what ran; the README gives the new form.
 
+## Results (2026-12-14, M2 Pro, CPU)
+
+Environment: a uv venv at the lock's pins (Python 3.12, jax/jaxlib 0.12.1, flax 0.12.12,
+optax 0.2.9, dm-haiku 0.0.17, dm-tree, torch 2.14.1), PETSc and petsc4py 3.25.6 built from
+PyPI's sources against Homebrew's MPICH (CP2.7's build, from uv's cache), mpi4py 4.1.2,
+PETScML `a253a8bf` on `PYTHONPATH`. `origin/main` (`2358909`) extracted beside the branch.
+
+- `pytest tools/petscml/`: 66 passed (65 on `main`; the new
+  `test_the_driver_imports_no_jax`). `ruff format --check` clean; `ruff check` the same 18
+  findings as `main` (two moved with their lines into `petscml_run.py`). `bash -n` on every
+  script. `cargo test --lib reads_the_writers_fixture`: 1 passed (the fixture unchanged).
+- **Every queue:** each `vm_*.sh` queue (`vm_burgers_probe.sh`, `vm_cp1_2.sh` smoke, ref, a,
+  b, c, `vm_cp2_2.sh` smoke, a, b, `vm_cp2_3.sh` smoke, a, b, ref, `vm_cp2_5.sh` smoke, a, b,
+  seeds, `vm_navier_stokes_probe.sh`) and the probe variants of CP1.1, CP1.3, CP1.4, CP2.1
+  (`haiku` and `he`), CP2.7 and a `--set` run of each probe, on a fake interpreter
+  (`PETSCML_ROOT`) that parses each driver call and prints the run name at t = 0, the start's
+  SHA-256 and every parsed option, with a stub `nvidia-smi`: 119 driver calls on each side,
+  identical. The other log lines differ only where meant: the probes' inner `EXIT 0` lines
+  (the queues now call the drivers directly) and the `FAILED` line's wording.
+- **Burgers and `curvature.py`:** TR-GN, LS-GN, L-BFGS (3 steps), LS-H, TR-H (2), REF (1
+  epoch, saving `ref-epoch1.npz`), TR-GN from `he` × 1e-3 with `snes_tr_delta0=2` at seed 43,
+  REF from `he` at seed 43, LS-GN from a saved file with `snes_ksp_ew_rtol0=0.1`;
+  `curvature.py` file mode (three points, k = 5) and solver mode (TR-GN, 1 step, k = 5):
+  run names, `train_cfg.json`, `metrics.csv`, `steps.csv`, `costs.json`,
+  `petsc_info.log.0`, the saved `.npz` and every JSON line identical but for wall times
+  (rerun after the review's fixes: identical again). The run first found a bug, the
+  trial-log assert refusing `curvature.py`'s TR-GN without a log; fixed.
+- **`init_survey.py`** (CP1.3's table): output identical.
+- **Navier–Stokes** (20 / 10 samples, chunk 10): REF (1 epoch, 2 steps) identical but for
+  wall times: `train_cfg.json`, `metrics.csv`, `steps.csv`, `costs.json`. So REF's Optax
+  path, whose f64 now comes from PETScML's import rather than `burgers_fno`'s, is unchanged.
+  TR-GN, LS-GN and L-BFGS: `main`'s side run (about 8 min a TR-GN step on the CPU); the
+  branch's side was stopped by the host for low memory (two runs of about 8 GB side by side)
+  and waits for a rerun on its own.
+
 ## Pending runs
-None.
+- The Mac: the branch's Navier–Stokes TR-GN, LS-GN and L-BFGS runs (about 25 min, one
+  process), compared with `main`'s, at the author's go.
+
+Otherwise none here. On the VM, at the author's go (not needed for this task's acceptance): the next
+queue smoke compares its `costs.json` (`peak_gpu_memory`) with an earlier run's, since
+PETScML's sub-packages now load in another order (`petsc` and `torch` before `jax` in the
+Burgers driver), which the CPU cannot show for GPU memory.
 
 ## Open questions
-None.
+None blocking. The code-quality review's F2 (a choice for the author): an `init:` start
+names its seed, so a run at seed s passes it twice (`--seed s --start init:s:he`) and
+`SEEDS=... ` with a draw other than the default needs a loop. Kept as the roadmap asked
+(`curvature.py`'s spec); an `init` spec without the seed, meaning `--seed`'s, would end the
+repetition at the cost of a second spec form.
