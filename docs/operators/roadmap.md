@@ -761,7 +761,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     main (every channel, against the label, any spatial rank). *Needs:* CM2.0b.
   - [ ] **CM2.0g The re-pin's close.** The feature matrix read against main (its title, every
     row's status, the options appendix regenerated with `ast` from `a6648ee`, the main appendix
-    folded in), `tools/parity/README.md`, and the proposal's 2.0.0 references as a correction for
+    folded in), `tools/parity/README.md`, root `CLAUDE.md`'s 2.0.0 lines, and the proposal's 2.0.0 references as a correction for
     sign-off. *Done when:* the matrix names main throughout and no row cites a 2.0.0 behaviour
     main lacks without saying so. *Needs:* CM2.0b–f. Docs only.
 - [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1. As the second

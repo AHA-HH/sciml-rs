@@ -1764,7 +1764,9 @@ template:
 - Review: plan review FAIL, five blocking items, all fixed: the Hermitian default changes
   resized outputs (`fno3d_scaling`); `generate_galore.py`'s fixtures change at main;
   `spectral_conv2d_odd_extent` changes; CM3.7 and CM3.8 lacked *Done when*; `ICLoss`'s change
-  misdescribed. Advisories fixed. No code-quality review (docs-only task).
+  misdescribed. Advisories fixed. After the author's decisions A2 and B, an independent check's
+  fixes, re-review FAIL (two blocking: `generate_adamw.py` imports the frozen generator;
+  question 2's kept text), fixed; third review PASS. No code-quality review (docs-only task).
 - FNO: not touched.
 - Matrix: the reference note; "Appendix: neuraloperator main at `a6648ee`" (changes to
   existing rows, new items).
