@@ -49,7 +49,7 @@ Totals: 139 `.npz` files; 128 regenerated at main (123 bit for bit, 1 within D3,
 2.0.0, regenerated at main in CM2.0c" (skipped and named at main), so the two tests that read
 them pass unedited until CM2.0c edits them (question 1 (c), the author's request of
 2026-12-14); `spectral_conv2d_backward_f64` is committed as main wrote it. In every changed file only `output` differs; inputs and parameters
-are bit for bit. The 104 sidecars of the regenerated files that carry
+are bit for bit. The 101 committed sidecars of the regenerated files that carry
 `versions` change in that line only.
 
 ## Finding 1: `spectral_conv2d_backward` changes at main
