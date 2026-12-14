@@ -39,9 +39,12 @@ queues; `tools/petscml/README.md`.
   <file>.npz`, `curvature.py`'s spec, moved here from `parse_point`) and one `--start <spec>`
   in place of `--init`, `--fc2-scale` and `--start <file>`; `--start` defaults to
   `init:<--seed>`, and an `init:` start whose seed is not `--seed` is refused (the run name
-  carries one seed). `parse_args`' seven checks become four (a file start or `--set` with
-  REF, `--save-epochs` without REF or past `--epochs`) plus the seed's. `run_name` gives the
-  same names as before for every old flag set (tested).
+  carries one seed). `parse_args`' seven checks become six: the four that `--init` and
+  `--fc2-scale` against a file `--start` needed go, the seed's comes (a file start or `--set`
+  with REF, a missing file, a seed not `--seed`'s, `--save-epochs` without REF or past
+  `--epochs`). `run_name` gives the same names as before for every old flag set (tested).
+  `--steps` against `--epochs` (F5's last point) stays a help-text convention: REF reads only
+  `--epochs`, the others only `--steps`, and the queues pass both.
 - **F4.** `SECOND_ORDER` becomes one entry per solver: its `pasc.py` option set, its Hessian
   product and its configure hook (L-BFGS's TAO evaluation cap and α, the trust region's
   update parameters and trial log, the line search's pre-check); the string tests on the
@@ -65,7 +68,8 @@ queues; `tools/petscml/README.md`.
   only to the full-batch solvers, as `SET` was); `INIT`, `SET`, `FC2_SCALE`, `START` and
   `SAVE_EPOCHS` go. `vm_cp1_2.sh`, `vm_cp2_2.sh`, `vm_cp2_3.sh`, `vm_cp2_5.sh` call `drive`
   directly. Their queue names, arguments, run order and final lines stay.
-- `README.md`: the new layout and flags.
+- `README.md`: the new layout and flags. `init_survey.py`: `INITS['he'].kwargs` (its printed
+  labels unchanged).
 - No convention, no dependency, nothing in the crate; P0's findings 3 and 4 won't-do
   (the roadmap).
 

@@ -329,7 +329,7 @@ def test_tr_h_is_tr_gn_with_the_exact_product():
         'l-bfgs': ('l-bfgs', 'tao', pr.GN_PRODUCT),
     }
     assert bf.SOLVERS == ('ref', *table)
-    # the trust regions are the `tr` option sets, and only they read a trial log
+    # the trust regions are the `tr` option sets, the only ones a trial log may serve
     assert [s for s in bf.SOLVERS if pr.uses_trial_log(s)] == ['tr-gn', 'tr-h']
     assert all(e.trust_region == (e.options == 'tr') for e in pr.SECOND_ORDER.values())
 

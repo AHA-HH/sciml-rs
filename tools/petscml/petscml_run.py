@@ -565,9 +565,10 @@ def _pasc_options(petscml):
 
 def second_order_run(pl, model, solver, steps, sets=(), trial_log=None):
     """`SECOND_ORDER[solver]` on a built PETScML `model` for `steps` steps, with `pasc.py`'s
-    options and the `--set` overrides `sets`; `trial_log`: a trust region's `TrialLog`."""
+    options and the `--set` overrides `sets`; `trial_log`: a trust region's `TrialLog` (its δ
+    and ρ in each step's row; `curvature.py` runs without one)."""
     entry = SECOND_ORDER[solver]
-    assert (trial_log is not None) == entry.trust_region, (solver, trial_log)
+    assert trial_log is None or entry.trust_region, f'{solver} has no trust region to log'
     model.gauss_newton = entry.product is GN_PRODUCT  # Flax/TorchModel's default True
     opts, overrides = with_overrides(_pasc_options(pl.petscml)[entry.options], sets)
     option_db = pl.PETSc.Options()
