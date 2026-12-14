@@ -1754,9 +1754,11 @@ template:
 - Checks: none (docs only; CI's changes job skips the three jobs).
 - Decisions: the preset, the author 2026-12-14: option (a), `with_neuralop_defaults` follows
   main's default FNO, a recorded exception to constraint 1 for that preset only (D1's note).
-  Questions for sign-off in `tasks/CM2.0a.md`: GaLore's default, `ICLoss`, the linear-lifting
-  fixtures, the pin and where main's fixtures go, the order of the new items, main's Hermitian
-  zeroing on resized outputs.
+  Questions 1–6, answered by the author 2026-12-14 (`tasks/CM2.0a.md`, Decisions): GaLore's
+  main behaviour as options, the defaults 2.0.0's; `ic_loss` follows main; the linear-lifting
+  pair frozen as 2.0.0 fixtures; yes to the pin (a git dependency on `a6648ee`), fixtures
+  regenerated in place; the new items after M2's existing 2.0.0 tasks; the crate keeps its
+  inverse on resized outputs, a known difference against main's default, not reported upstream.
 - Review: plan review FAIL, five blocking items, all fixed: the Hermitian default changes
   resized outputs (`fno3d_scaling`); `generate_galore.py`'s fixtures change at main;
   `spectral_conv2d_odd_extent` changes; CM3.7 and CM3.8 lacked *Done when*; `ICLoss`'s change

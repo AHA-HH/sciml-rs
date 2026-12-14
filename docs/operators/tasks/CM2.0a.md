@@ -227,10 +227,27 @@ None.
   default FNO gives 2.0.0's outputs on outputs of the input's extents (every other new option
   defaults to 2.0.0's behaviour), but not on a resized output whose kept modes fill the last
   axis, where main's Hermitian default zeroes an ordinary bin (fact 1). So the preset changes
-  only if `resolution_scaling_factor` or `output_shape` is set; question 6 asks whether to
-  follow main there. 2.0.0's behaviour is main's `enforce_hermitian_symmetry=False`.
+  only if `resolution_scaling_factor` or `output_shape` is set; there the preset keeps the
+  crate's inverse (question 6, (b)). 2.0.0's behaviour is main's `enforce_hermitian_symmetry=False`.
+- **Questions 1–6: the author's answers of 2026-12-14** (signed off 2026-12-14, as given):
+  1. (a) Main's GaLore behaviour (refresh every `update_proj_gap`, warm start, at most 10
+     sweeps) as option values; the defaults stay 2.0.0's, every saved config unchanged.
+  2. (a) `ic_loss` follows main (every channel, against the label, any spatial rank).
+  3. (a) `fno_lift_project2d_linear` and `fno1d_group_skips` kept as frozen 2.0.0 fixtures: a
+     2.0.0-only list that `--check` at main skips and names; parity tests unchanged.
+  4. Yes to the pin: `tools/parity` moves from `neuraloperator==2.0.0` to a git dependency on
+     `a6648ee` (with `setuptools<80`), in CM2.0b. Fixtures (a): regenerated in place, git
+     keeps 2.0.0's; those main cannot produce kept as in 3.
+  5. The new items (CM2.9, CM2.10, CM3.7, CM3.8) come after M2's existing 2.0.0 tasks (UNO,
+     LocalNO, UQNO, the divergence-free projection); their order is chosen when reached.
+  6. (b) The crate keeps its inverse (2.0.0's = main's `enforce_hermitian_symmetry=False`); the
+     resized-output case is recorded as a known difference against main's default and checked
+     against main with the option off. Reporting the bug upstream is the author's call: it is
+     not reported.
 
 ## Open questions
+
+None: 1–6 below were answered by the author 2026-12-14 (Decisions above). Kept as asked.
 
 1. **GaLore's default.** Main refreshes the factors every `update_proj_gap` steps, warm-started,
    with at most 10 sweeps; the crate's `TensorGaLoreConfig` defaults to 2.0.0's (no refresh, a
