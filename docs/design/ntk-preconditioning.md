@@ -2,7 +2,8 @@
 
 Draft 0.2, 2026-12-14 (the sign-offs; Appendix A). Draft 0.1, 2026-12-11, was signed off by
 the author 2026-12-14 as the plan of record: D0, D1 and D6 as recommended (Section 12); D2–D5
-and D7 open. No convention changes. It is the main line after the supervisors' meeting (a preconditioner, 2D
+and D7 open; no
+convention changes. It is the main line after the supervisors' meeting (a preconditioner, 2D
 first, the FNO only, deterministic full-batch Gauss–Newton allowed) and the author's idea of
 2026-12-11: assume a hierarchical-matrix structure (HODLR, HSS, H²) and use the fitted matrix
 as a preconditioner. Here it preconditions the inner linear solve of Gauss–Newton, written
