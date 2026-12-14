@@ -1,6 +1,8 @@
 # Hierarchical preconditioning of the neural tangent kernel in Gauss–Newton training: design proposal
 
-Draft 0.1, 2026-12-11. A proposal for review, not a plan: nothing here is signed off, and no
+Draft 0.2, 2026-12-14 (the sign-offs; Appendix A). Draft 0.1, 2026-12-11, was signed off by
+the author 2026-12-14 as the plan of record: D0, D1 and D6 as recommended (Section 12); D2–D5
+and D7 open; no
 convention changes. It is the main line after the supervisors' meeting (a preconditioner, 2D
 first, the FNO only, deterministic full-batch Gauss–Newton allowed) and the author's idea of
 2026-12-11: assume a hierarchical-matrix structure (HODLR, HSS, H²) and use the fitted matrix
@@ -280,6 +282,9 @@ Milestones K0–K3, tasks `CK<m>.<n>` (D0). Each task's plan is written when it 
 
 ## 12. Decisions needed
 
+D0, D1 and D6 signed off by the author 2026-12-14, as recommended; D2–D5 and D7 open. The
+roadmap's table (`docs/preconditioning/roadmap.md`) records each when it is taken.
+
 | # | Decision | Recommendation |
 | --- | --- | --- |
 | D0 | The objective's name, folder and IDs | "NTK preconditioning", `docs/preconditioning/`, milestones K0–K3 (κ, the condition number), tasks `CK<m>.<n>` |
@@ -321,3 +326,5 @@ All the external references are from memory, unverified until CK0.1.
 - Draft 0.1, 2026-12-11: first draft, after the supervisors' meeting and the author's
   hierarchical-matrix idea; track C of the combined draft of the same day, made the main
   line, with the side track in its own proposal.
+- Draft 0.2, 2026-12-14: the author's sign-offs, D0, D1 and D6 as recommended; no other
+  change.
