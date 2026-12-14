@@ -76,8 +76,20 @@ fixture that changes silently; the comparison script classes every file.
 
 ## Pending runs
 
-- `generate_precision.py` (cuda, the VM), on the author's go.
+- `generate_precision.py` (cuda, the VM; the four `*_{half,mixed}_f32` files), on the author's
+  go: four tiny models, minutes (most of it `uv sync`), in a worktree of its own
+  (`~/sciml-rs-wt/cm2-0b`, `tools/parity` synced with `uv sync --locked`), then
+  `generate_precision.py --check` and the comparison against 2.0.0's files as here. Decides
+  whether the cuda fixtures change through #702's inverse.
 
 ## Open questions
 
-None yet.
+1. **Merging with CI red.** Against main's fixtures two parity tests fail, as traced
+   (`odd_extent_is_not_representable`, `fno3d_scaling_matches_2_0_0`; `results/cm2-0b.md`), so
+   CI's `run-tests` and `run-tests-datagen` fail on this PR, and `main` requires them green. The
+   tests are not edited here (the fixes are CM2.0c's). (a, recommended) CM2.0c branches from
+   this branch and this PR stays a draft until CM2.0c is green; the author then merges this PR
+   and CM2.0c's together (or CM2.0c's alone, which contains this one); (b) the author merges
+   this one past the red jobs with `--admin`, main red until CM2.0c lands; (c) the two changed
+   files of those tests stay at 2.0.0 in this PR and are regenerated in CM2.0c (a departure
+   from "regenerated in place").
