@@ -1734,3 +1734,40 @@ template:
   schedule can reach an odd count below the maximum (2D and above, every growth of two steps
   or more), so `TrainingConfig::validate` now rejects it (`IncrementalModes::check_representable`,
   two tests); the two 2D trainer tests' axis-0 maximum is 3 (one growth step). The `IncrementalFNOTrainer` row.
+
+## 2026-12-14: CM2.0a The 2.0.0 → main review
+- Done: D1 amended (the author, 2026-12-11: the reference is `neuraloperator` main at
+  `a6648ee`, 2.0.0 the earlier pin); CM2.0 added ahead of CM2.2. The diff 2.0.0 → `a6648ee`
+  (70 commits, 38 touching `neuralop/`; 63 files) read module by module and classified in `tasks/CM2.0a.md`. On the
+  paths the crate matches, main's defaults give 2.0.0's outputs except: the spectral layer on
+  odd grid extents (#688, a fix), on a resized output whose kept modes fill the last axis
+  (`enforce_hermitian_symmetry`'s default zeroes an ordinary bin there, #702, apparently a bug
+  of main's), `ICLoss`'s target (the label in place of the input, every channel; #683), the GaLore projector (refresh every
+  gap, warm start, at most 10 sweeps; #730) and the linear lifting (removed). Existing fixtures
+  that change: `spectral_conv2d_odd_extent`, `fno3d_scaling` (`generate_galore.py`'s would,
+  frozen at 2.0.0 by the author's decision B). The other
+  new FNO options (`conv_bias_kernel`, `norm_groups`) default to 2.0.0's behaviour. New items: ConditionalFNO,
+  RNO, OTNO, TensorGRaD. CM2.0 split into CM2.0a–g; CM2.9, CM2.10, CM3.7, CM3.8 added.
+- Tests: none (docs). Checked in `tools/parity`'s environment (torch 2.9.0, CPU): main's
+  Hermitian inverse is bit for bit 2.0.0's `irfftn` (f32, f64, 1D–3D, odd and even extents)
+  when the output keeps the input's extents, 0.50 off on an upsampled last axis;
+  `lifting_channel_ratio=0` fails in main's forward.
+- Checks: none (docs only; CI's changes job skips the three jobs).
+- Decisions: the preset, the author 2026-12-14: option (a), `with_neuralop_defaults` follows
+  main's default FNO; decision A2 (2026-12-14): no exception to constraint 1, the preset
+  changing no output today; decision B: `generate_galore.py`'s fixtures frozen at 2.0.0.
+  Questions 1–6, answered by the author 2026-12-14 (`tasks/CM2.0a.md`, Decisions): GaLore's
+  main behaviour as options, the defaults 2.0.0's; `ic_loss` follows main; the linear-lifting
+  pair frozen as 2.0.0 fixtures; yes to the pin (a git dependency on `a6648ee`), fixtures
+  regenerated in place; the new items after M2's existing 2.0.0 tasks; the crate keeps its
+  inverse on resized outputs, a known difference against main's default, not reported upstream.
+- Review: plan review FAIL, five blocking items, all fixed: the Hermitian default changes
+  resized outputs (`fno3d_scaling`); `generate_galore.py`'s fixtures change at main;
+  `spectral_conv2d_odd_extent` changes; CM3.7 and CM3.8 lacked *Done when*; `ICLoss`'s change
+  misdescribed. Advisories fixed. After the author's decisions A2 and B, an independent check's
+  fixes, re-review FAIL (two blocking: `generate_adamw.py` imports the frozen generator;
+  question 2's kept text), fixed; third review PASS. No code-quality review (docs-only task).
+- FNO: not touched.
+- Matrix: the reference note; "Appendix: neuraloperator main at `a6648ee`" (changes to
+  existing rows, new items).
+- Follow-ups: CM2.0b–g, CM2.9, CM2.10, CM3.7, CM3.8 (roadmap).

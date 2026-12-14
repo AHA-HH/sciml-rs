@@ -16,6 +16,11 @@ items are imported by module path. From `neuralop` itself: `FNO`, `TFNO`, `get_m
 `Trainer`, `LpLoss`, `H1Loss`, `BurgersEqnLoss`, `ICLoss`, `WeightedSumLoss`, `Aggregator`,
 `Relobralo`, `SoftAdapt`, `FourierDiff`, `non_uniform_fd`, `FiniteDiff`. Rows reach **have** as parity is shown (first: CM1.6a, 2026-11-25).
 
+The reference moves to `neuraloperator` main at `a6648ee` (D1 amended by the author
+2026-12-11; CM2.0). Until CM2.0g reads the rows against main, they describe 2.0.0, and
+"Appendix: neuraloperator main at `a6648ee`" below says, row by row, what main changes
+(CM2.0a, 2026-12-14; the full review in `docs/operators/tasks/CM2.0a.md`).
+
 ## Models
 
 The registry (`get_model`) holds every subclass of `BaseModel`, by its `name=` or class
@@ -145,6 +150,45 @@ name lower-cased: `fno`, `tfno`, `sfno`, `localno`, `uqno`, `fnogno`, `gino`. `U
 | `validate_scaling_factor` (internal) | `utils.py` | – (`FNOConfig::resolution_scaling_factor` takes its normalised form, per layer and axis) | not needed (internal) | CM1.5b |
 | `compute_rank`, `compute_stable_rank`, `compute_explained_variance` | `utils.py` | POD energy (`metrics::pod`, behind `datagen`: `cumulative_energy`, `energy_rank_of`), a different method | partial (the rest not planned; M0 gate) | – |
 | `wandb_login`, `set_wandb_api_key`, `get_wandb_api_key`, `get_project_root` | `utils.py` | MLflow export and live logging instead | not planned | – |
+
+## Appendix: neuraloperator main at `a6648ee`
+
+Read 2026-12-14 (CM2.0a) from `git diff 2.0.0 a6648ee -- neuralop/` (70 commits in the range, 38 touching `neuralop/`; the last
+"Conditioning Refactored (#739)", 2026-10-17; no release since, and main's `__version__`
+still reads 2.0.0). *Main* is the class of the change: **output** (an output we match
+changes), **option** (new, its default 2.0.0's behaviour), **item** (new), **internal**
+(none of our outputs changes). Rows not listed are unchanged at main, or changed only in
+docstrings and dead code.
+
+### Changes to existing rows
+
+| Row | Main | Change | Task |
+| --- | --- | --- | --- |
+| `SpectralConv` (centred) | output | `ifftshift` after the contraction (#688): 2.0.0's one-bin shift on an odd grid extent on a non-last axis is fixed, so that "not representable" is expected to go (`spectral_conv2d_odd_extent` changes at main); the odd centred count under `max_n_modes` (CM1.9b3) stays | CM2.0c |
+| `SpectralConv` (centred), `FNO` | output | `enforce_hermitian_symmetry=True` (#702): the inverse as `ifftn`, the imaginary parts of the 0th and last stored bins zeroed (the last when the output's last extent is even), `irfft`. Bit for bit 2.0.0's `irfftn` on the CPU when the output keeps the input's extents (torch 2.9.0, f32 and f64, 1D–3D); on a resized output whose kept modes fill the last axis it zeroes an ordinary bin (`fno3d_scaling` 0.437; `resolution_scaling_factor`, `output_shape`); `False` is 2.0.0's. The crate keeps its inverse, the resized case a known difference against main's default (the author, 2026-12-14) | CM2.0c |
+| `SpectralConv` (centred) | internal | `rank` default 1.0 (was 0.5; the FNO and every fixture pass it); `_modulate_modes` hook (identity) | – |
+| `FNOBlocks` | option | `conv_bias_kernel` (1: the linear skip; k > 1: a bias-free `"same"` convolution, 1D–3D, only with `fno_skip="linear"`), `norm_groups` (1) | CM2.0d |
+| `FNO`, `TFNO` | option | `norm_groups`, `conv_bias_kernel`, `enforce_hermitian_symmetry`; `block_factory` (internal) | CM2.0d |
+| `FNO` | output | the linear lifting removed: `lifting_channel_ratio=0` builds a 0-channel layer and fails in torch; fixtures `fno_lift_project2d_linear`, `fno1d_group_skips` not producible at main, kept as frozen 2.0.0 fixtures (the author, 2026-12-14) | CM2.0b |
+| `FNO` (`with_neuralop_defaults`) | – | the preset follows main (the author, 2026-12-14); main's default FNO gives 2.0.0's outputs except in two cases: an odd grid extent on a non-last axis (the first row; the crate never had 2.0.0's shift, so it already gives main's output), and a resized output whose kept modes fill the last axis (the Hermitian row), where the crate keeps its inverse. The preset changes no output (the author, 2026-12-14) | CM2.0b, CM2.0c |
+| `BurgersEqnLoss`, `ICLoss`, … | output | `ICLoss(y_pred, y)`: every channel at the first time, against the label (#683); 2.0.0's `ICLoss(y_pred, x)` took the first channel against the input. Through the `Trainer` (`training_loss(out, **sample)`) the target changes even with one channel; only a positional one-channel call, the fixture's `ICLoss()(u, x)`, is unchanged. Both any spatial rank, the crate's `ic_loss` 1D; `ic_loss` follows main (the author, 2026-12-14), its second argument becoming the label | CM2.0f |
+| `FourierDiff` | internal | `use_fc` case-insensitive, an unknown value an error (the crate's is an enum) | – |
+| `AdamW`, `TensorGaLoreProjector` | output | `tensor_galore_projector.py` removed; `AdamW` uses `tensorgrad.TensorGRaDProjector` (#730): factors recomputed every `update_proj_gap` steps (2.0.0 once), `tucker_n_iter_max=10` passed (2.0.0 tensorly's 100), `warm_restart` effective and on by `AdamW`'s default; `generate_adamw.py`'s fixtures (5 steps, gap 50) expected unchanged, once its import of `generate_galore.structured` is moved out (CM2.0b); `generate_galore.py` imports the removed module and its `low2` (at `iter == gap`) is refreshed at main, so its fixtures would change; they stay frozen at 2.0.0, main's refresh getting new fixtures in CM2.0e. Main's behaviour as option values, the defaults 2.0.0's (the author, 2026-12-14) | CM2.0b, CM2.0e |
+| `PTDataset` | option, its default changed | `dtype=None` keeps the saved dtype (2.0.0 cast `x` to f32); `DarcyDataset` keeps f32; not matched by the crate | – |
+| `UNO` | option | `integral_operator` now reaches the blocks (2.0.0 ignored it); `norm_groups`, `enforce_hermitian_symmetry` | CM2.2 |
+| `LocalNO`, `LocalNOBlocks` | option | `norm_groups`, `enforce_hermitian_symmetry` | CM2.3 |
+| `CODANO`, `FNOGNO`, `GINO` | option | `enforce_hermitian_symmetry` (FNOGNO and GINO: `fno_norm_groups` too) | CM3.4, CM3.5 |
+
+### New items at main
+
+| Item | Source | sciml-rs | Status | Task |
+| --- | --- | --- | --- | --- |
+| `ConditionalFNO` (exported from `neuralop.models`), `ConditionalFNOBlocks`, `ConditionalSpectralConv` | `models/fno.py`, `layers/fno_block.py`, `layers/spectral_convolution.py` | – | missing | CM2.9 |
+| `RNO` (exported), `RNOBlock`, `RNOCell` | `models/rno.py`, `layers/rno_block.py` | – | missing | CM2.10 |
+| `OTNO` (exported from `neuralop.models`) | `models/otno.py` | – | missing | CM3.7 |
+| `OTDataModule`, `CarOTDataset`, `load_saved_ot`, `CFDDataProcessor` (exported) | `data/datasets/ot_datamodule.py`, `car_ot_dataset.py` | – | missing | CM3.7 |
+| `TensorGRaD`, `fno_tensorgrad_param_groups` (exported from `neuralop.training`), `TensorGRaDProjector`, `UnstructuredSparseProjector` | `training/tensorgrad.py` | `TensorGRaDProjector` is 2.0.0's projector renamed (the `TensorGaLoreProjector` row); the rest – | missing | CM2.0e, CM3.8 |
+| `cselu` | `layers/complex.py` | – | missing | CM2.8 |
 
 ## Beyond 2.0.0 (this crate only)
 
