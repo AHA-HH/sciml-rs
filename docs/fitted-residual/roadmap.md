@@ -42,7 +42,8 @@ for D10.
   identical (proposal §1.4). The new loss is a new `TrainLoss` variant; the fitting code
   extends the main line's new `hmatrix/` module (D7).
 - **Priority** (D9): the side track uses the Mac and the GPUs only when the main line does
-  not.
+  not, except F0 (CF0.1, CF0.2), which runs right after the main line's CK0.2, beside its
+  CK0.1 and CK0.3; from F1 on the side track yields to the main line.
 
 ## Decisions
 
