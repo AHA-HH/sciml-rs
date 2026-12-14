@@ -1,8 +1,8 @@
 # CP4.2 Navier–Stokes in their code: results
 
 *All four solvers in, 2026-12-14. REF to 500 epochs and L-BFGS to 24 h were cancelled
-2026-12-11 by the author, so REF and L-BFGS rest on CP4.2a's runs. TR-GN's, REF's and
-L-BFGS's verdicts wait for the author's sign-off (the PR's questions).*
+2026-12-11 by the author, so REF and L-BFGS rest on CP4.2a's runs. Every verdict signed off
+by the author (LS-GN 2026-12-11; TR-GN, REF and L-BFGS 2026-12-14).*
 
 Runs on the VM (2× A100 80GB PCIe, f64), by the orchestrator, from `replication/cp4-1` at
 `ca6bd40` (CP4.1's driver, `tools/petscml/navier_stokes_fno.py` through
@@ -77,24 +77,24 @@ plateau by one step only.
 
 ## D3
 
-LS-GN's row is signed off; the others are proposals until the author signs them off. "Not
+Every row is signed off (the author: LS-GN 2026-12-11, the others 2026-12-14). "Not
 reproduced" for a plateau means shorter than Fig. 3's, though one is visible (D3 asks for a
 visible plateau; Fig. 3's length is the measure here, as on Burgers).
 
 | Solver | Best | Legend | Ratio | Accuracy | Plateau |
 |---|---|---|---|---|---|
-| REF | 0.0284 at epoch 50 | 9.9e-3 | 2.9× | open, not judged (stopped at epoch 50 of 500, by choice) | none, as Fig. 3 (proposed) |
-| L-BFGS | 0.1973 at step 60 | 5.5e-3 | 36× | open, not judged (stopped at step 60 of about 2,900 in 24 h, by choice; Fig. 3 at epoch 2,900: 0.0072) | not reproduced: 16 steps, Fig. 3's 30 (proposed) |
+| REF | 0.0284 at epoch 50 | 9.9e-3 | 2.9× | open, not judged (stopped at epoch 50 of 500, by choice) | none, as Fig. 3 |
+| L-BFGS | 0.1973 at step 60 | 5.5e-3 | 36× | open, not judged (stopped at step 60 of about 2,900 in 24 h, by choice; Fig. 3 at epoch 2,900: 0.0072) | not reproduced: 16 steps, Fig. 3's 30 |
 | LS-GN | 0.2466 at step 11 | 6.9e-3 | 36× | not reached within the cap (Fig. 3 at epoch 11: 0.2711) | reproduced: 6 steps, as Fig. 3 |
-| TR-GN | 0.1309 at step 19 (24 h); 0.0567 at step 25 (52 h) | 4.5e-3 | 29×; 12.6× | not reached within the cap (Fig. 3 at epoch 19: 0.4139; proposed) | not reproduced: 6 steps, Fig. 3's 14 (proposed) |
+| TR-GN | 0.1309 at step 19 (24 h); 0.0567 at step 25 (52 h) | 4.5e-3 | 29×; 12.6× | not reached within the cap (Fig. 3 at epoch 19: 0.4139) | not reproduced: 6 steps, Fig. 3's 14 |
 
 LS-GN's verdict, signed off 2026-12-11 (the author): "accuracy not reached within the cap
 (0.2466 at step 11, Fig. 3 0.2711 at epoch 11); plateau reproduced (4 steps at the top and
 below 0.5 at step 6, as Fig. 3)". REF's and L-BFGS's accuracy is left open: their longer runs were cancelled (the author,
 2026-12-11), and CP4.2a's runs stopped by choice far short of Fig. 3's ends and of D5's cap,
 so neither "reproduced" nor "not reached within the cap" applies. Their curves against Fig. 3
-(above) are the evidence there is. TR-GN's, REF's and L-BFGS's verdicts are proposed in the
-PR for the author's sign-off.
+(above) are the evidence there is. TR-GN's, REF's and L-BFGS's verdicts, signed off 2026-12-14
+(the author) as worded in the plan's answered Q5–Q6 and in the roadmap's D3 row.
 
 ## LS-GN's cost
 

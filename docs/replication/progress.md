@@ -1011,3 +1011,9 @@ template:
   then pulls ahead of Fig. 3 (0.23× at step 25). Its oracle call costs about 155 s alone, not
   CP4.1's 80. `results/CP4.2.md` complete with the `replication_plots` table; verdicts for
   TR-GN, REF and L-BFGS and the fate of P2's ablations asked for (the plan's Q5–Q7).
+- 2026-12-14, the author: Q5–Q6 signed off as worded (TR-GN "accuracy not reached within the
+  cap; plateau not reproduced", REF and L-BFGS "accuracy not judged", REF's plateau "none, as
+  Fig. 3", L-BFGS's "not reproduced"; the D3 row). Q7: P2's ablations (H1, H6) and H5's
+  curvature on Navier–Stokes moved to CP4.2c, parked until the author decides the stall belongs
+  in the paper. CP4.2b done.
+- Follow-ups: CP4.2c (parked); the proposal's §2.1 correction in its next draft.

@@ -148,7 +148,7 @@ By the orchestrator (no ssh from here), copied to the Mac's
 | REF to 500 epochs | `SOLVERS=ref EPOCHS=500`, GPU 0 | cancelled 2026-12-11 by the author; it had just started, no epoch to use |
 | L-BFGS to 24 h | `SOLVERS=l-bfgs STEPS=2900`, GPU 1 | cancelled 2026-12-11 by the author; never started |
 | TR-GN, LS-GN to 24 h | as above | LS-GN: the run above; TR-GN: the δ₀ 0.2 run above |
-| P2's ablations (H1, H6) and H5's curvature | proposed once the four runs are in | – |
+| P2's ablations (H1, H6) and H5's curvature | moved to CP4.2c, parked (the author, 2026-12-14, Q7) | – |
 
 ## Constraints and risks
 - Constraint 1: nothing in the crate or the Burgers driver changes.
@@ -158,22 +158,23 @@ By the orchestrator (no ssh from here), copied to the Mac's
 
 ## Pending runs
 None. TR-GN δ₀ 0.2 done 2026-12-12; REF to 500 epochs and L-BFGS to 24 h cancelled (the author, 2026-12-11);
-P2's ablations and H5's curvature not run (Q7).
+P2's ablations and H5's curvature not run: CP4.2c's, parked (Q7).
 
 ## Open questions
-5. **TR-GN's D3 verdict**, proposed: "accuracy not reached within the cap (0.1309 at step 19,
+None.
+
+Answered 2026-12-14 by the author, through the orchestrator:
+5. **TR-GN's D3 verdict**: signed off as worded: "accuracy not reached within the cap (0.1309 at step 19,
    the last within 24 h, Fig. 3 0.4139 at epoch 19; 0.0567 after all 25 steps, 52 h, 12.6× the
    legend); plateau not reproduced (3 steps at the top and below 0.5 at step 6, against Fig.
    3's 7 and 14)". "Not reproduced": a plateau is visible, but half Fig. 3's length.
-6. **REF's and L-BFGS's D3 verdicts**, proposed: REF "accuracy not judged (CP4.2a's 50 epochs
+6. **REF's and L-BFGS's D3 verdicts**: signed off as worded: REF "accuracy not judged (CP4.2a's 50 epochs
    of 500; 1.24× Fig. 3 at epoch 50); no plateau, as Fig. 3"; L-BFGS "accuracy not judged
    (CP4.2a's 60 steps; ahead of Fig. 3 after its plateau); plateau not reproduced (8 steps at
    the top and below 0.5 at step 16, against Fig. 3's 15 and 30)".
-7. **P2's ablations (H1, H6) and H5's curvature on Navier–Stokes**, in the roadmap's line but
-   not run here. Recommended: a follow-up task, CP4.2c (*Needs:* CP4.2b; the VM; about 3–4 h
-   for TR-GN's first 8 steps a run, the plateau's whole length), so that CP4.2b closes with the
-   four solvers' verdicts. Alternatives: run them on this branch first; or drop them (TR-GN's
-   log already shows H1's ramp, `results/CP4.2.md`).
+7. **P2's ablations (H1, H6) and H5's curvature on Navier–Stokes**: moved to a new task,
+   CP4.2c, parked: no VM runs until the author decides the Navier–Stokes stall belongs in the
+   paper.
 
 Answered 2026-12-11 by the author, through the orchestrator:
 3. **REF to 500 epochs and L-BFGS to 24 h**: approved, then cancelled the same day (the
