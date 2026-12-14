@@ -720,6 +720,9 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     `a6648ee` with `setuptools<80`; fixtures regenerated in place, the linear-lifting pair
     frozen as 2.0.0 fixtures on a 2.0.0-only list that `--check` at main skips and names, with
     `generate_galore.py`'s fixtures, decision B).
+    `generate_adamw.py` imports `structured` from the frozen `generate_galore.py` (which imports
+    the module main deleted): the helper moves to `fixtures.py` so `generate_adamw.py` reruns at
+    main, its fixtures expected unchanged.
     Python and fixtures only. *Machines:* the VM (cuda) for `generate_precision.py`. *Sign-off.*
   - [ ] **CM2.0c The spectral layer at main.** Main's `ifftshift` (#688) removes the one-bin
     shift of 2.0.0's output on an odd extent on a non-last axis (the `SpectralConv` row's "not
@@ -749,8 +752,10 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     decision B), the parity tests unchanged; FNO outputs unchanged bit for bit. Question 1 signed off 2026-12-14:
     (a), main's behaviour as option values, the defaults 2.0.0's, every saved config unchanged.
     *Needs:* CM2.0b.
-  - [ ] **CM2.0f `ICLoss` at main.** Every channel at the first time, against `y` (#683; 2.0.0
-    took the first channel), as CM2.0a question 2 decides; any number of spatial axes (a gap
+  - [ ] **CM2.0f `ICLoss` at main.** Every channel at the first time, against the label `y` (#683;
+    2.0.0 took the first channel against the input `x`, so through the `Trainer` the target
+    changes even with one channel), as CM2.0a question 2 decides: `ic_loss`'s second argument
+    becomes the label and its doc (`equation_losses.rs`, "against the input") is rewritten; any number of spatial axes (a gap
     the crate already had against 2.0.0). *Done when:* a multi-channel 2D fixture within D3;
     the one-channel fixture unchanged. Question 2 signed off 2026-12-14: (a), `ic_loss` follows
     main (every channel, against the label, any spatial rank). *Needs:* CM2.0b.

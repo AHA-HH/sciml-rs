@@ -1738,7 +1738,7 @@ template:
 ## 2026-12-14: CM2.0a The 2.0.0 → main review
 - Done: D1 amended (the author, 2026-12-11: the reference is `neuraloperator` main at
   `a6648ee`, 2.0.0 the earlier pin); CM2.0 added ahead of CM2.2. The diff 2.0.0 → `a6648ee`
-  (70 commits, 63 files) read module by module and classified in `tasks/CM2.0a.md`. On the
+  (70 commits, 38 touching `neuralop/`; 63 files) read module by module and classified in `tasks/CM2.0a.md`. On the
   paths the crate matches, main's defaults give 2.0.0's outputs except: the spectral layer on
   odd grid extents (#688, a fix), on a resized output whose kept modes fill the last axis
   (`enforce_hermitian_symmetry`'s default zeroes an ordinary bin there, #702, apparently a bug
