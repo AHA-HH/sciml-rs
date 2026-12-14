@@ -104,7 +104,8 @@ library's parity moves from the 2.0.0 tag to `neuraloperator` main at `a6648ee` 
 CM2.0 added ahead of CM2.2. CM2.0a done 2026-12-14 (the 2.0.0 → main review; CM2.0 split into
 CM2.0a–g; the preset decided by the author 2026-12-14; CM2.9, CM2.10, CM3.7 and CM3.8 added for
 main's new items; its questions 1–6 answered by the author 2026-12-14, the pin approved).
-Next: CM2.0b.
+CM2.0b done 2026-12-14 on the CPU (fixtures at main; its cuda fixtures pending the VM, and its
+merge waiting for CM2.0c, as two parity tests fail until then). Next: CM2.0c, from CM2.0b's branch.
 
 ## How to read this file
 
@@ -705,7 +706,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     classified (output, option, item, internal, not planned). *Done when:* the review in
     `tasks/CM2.0a.md`, the matrix's main appendix, this split. Docs only. Done 2026-12-14:
     `tasks/CM2.0a.md` (questions 1–6 there, answered by the author 2026-12-14).
-  - [ ] **CM2.0b Fixtures at main.** `tools/parity` on `neuraloperator` at `a6648ee` (a git
+  - [x] **CM2.0b Fixtures at main.** `tools/parity` on `neuraloperator` at `a6648ee` (a git
     dependency; main adds only `setuptools<80`), every CPU generator rerun at main, and a report
     per fixture file: bit for bit, within D3, changed (each traced to a change in CM2.0a's
     review), not producible (the linear-lifting pair, CM2.0a question 3), or frozen at 2.0.0
@@ -724,6 +725,10 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     the module main deleted): the helper moves to `fixtures.py` so `generate_adamw.py` reruns at
     main, its fixtures expected unchanged.
     Python and fixtures only. *Machines:* the VM (cuda) for `generate_precision.py`. *Sign-off.*
+    Done 2026-12-14 (CPU): `results/cm2-0b.md` (123 files bit for bit, 1 within D3, 4 changed,
+    7 frozen; the two parity tests expected to fail fail, traced; finding 1:
+    `spectral_conv2d_backward` changes through #702 under `fft_norm="backward"`, f32 rounding);
+    `generate_precision.py` (cuda) pending the author's go.
   - [ ] **CM2.0c The spectral layer at main.** Main's `ifftshift` (#688) removes the one-bin
     shift of 2.0.0's output on an odd extent on a non-last axis (the `SpectralConv` row's "not
     representable"): the existing `spectral_conv2d_odd_extent` and its test
@@ -736,7 +741,9 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     included (D1's note). Question 6 signed off 2026-12-14: (b), the crate
     keeps its inverse (main's `enforce_hermitian_symmetry=False`), the resized case a known
     difference against main's default, checked against main with the option off; not reported
-    upstream (the author's call). *Needs:* CM2.0b.
+    upstream (the author's call). CM2.0b's finding 1 (`results/cm2-0b.md`): under
+    `fft_norm="backward"` main's default also differs from `False` by f32 rounding
+    (`spectral_conv2d_backward`, 1.4e-7), to be recorded with it. *Needs:* CM2.0b.
   - [ ] **CM2.0d The FNO block options of main.** `conv_bias_kernel` (with the linear skip, a
     bias-free `"same"` convolution of kernel k, 1D–3D; an even kernel's extra cell on the high
     side, as torch) and `norm_groups` (group norm with G groups), on `FNOConfig`, `None` today's.

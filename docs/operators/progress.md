@@ -1771,3 +1771,30 @@ template:
 - Matrix: the reference note; "Appendix: neuraloperator main at `a6648ee`" (changes to
   existing rows, new items).
 - Follow-ups: CM2.0b–g, CM2.9, CM2.10, CM3.7, CM3.8 (roadmap).
+
+## 2026-12-14: CM2.0b Fixtures at main
+- Done: `tools/parity` on `neuraloperator` main at `a6648ee` (a git dependency, `setuptools<80`
+  from main's `doc` extra; relocked); every sidecar's version names the commit (from
+  `direct_url.json`); `structured` moved to `fixtures.py`, so `generate_adamw.py` runs at main;
+  `fixtures.FROZEN`, the 2.0.0-only list (the linear-lifting pair, `generate_galore.py`'s four),
+  skipped and named at main. Six CPU generators rerun at main, 128 files regenerated in place:
+  123 bit for bit, `spectral_conv2d_backward_f32` within D3, `spectral_conv2d_odd_extent` (#688),
+  `fno3d_scaling_f32` (#702) and `spectral_conv2d_backward_f64` (#702) changed, each traced
+  by switching the change off (`results/cm2-0b.md`).
+- Tests: the changed scripts' `--check` at 2.0.0 (a scratch environment from main's lock): all
+  135 CPU files the same; at main each generator's `--check` after writing: exit 0. Parity
+  binaries, unedited: 159 passed, 2 failed (`odd_extent_is_not_representable`: the crate now
+  within D3 of main, 3.6e-7; `fno3d_scaling_matches_2_0_0`: 5.6e-3, question 6 (b)), 23
+  ignored; the ignored ones fail alike on both fixture sets.
+- Checks: `cargo fmt -- --check`; `cargo clippy --no-deps --all-targets -- -D warnings`;
+  `cargo test` (842 passed, the 2 traced failures); `cargo doc --no-deps`; links. Not run:
+  datagen and metal (no Rust changed). Pending: `generate_precision.py` on the VM.
+- Decisions: question for sign-off: how to merge with the two failing tests (`tasks/CM2.0b.md`,
+  open question 1; recommended: CM2.0c from this branch, merged together).
+- Review: plan review PASS (advisories fixed). Code quality APPROVE with findings, grade A−, no
+  blockers (`docs/code-quality/thermo-nuclear-review-2026-12-14-operators-cm2-0b.md`, local):
+  F1–F5 fixed; F6 (the README's 2.0.0 text) is CM2.0g's.
+- FNO: not touched (no Rust).
+- Matrix: the main appendix's Hermitian row (finding 1) and `AdamW` row (unchanged at main).
+- Follow-ups: finding 1 for CM2.0c (its roadmap line: the backward-norm rounding recorded with
+  question 6); the cuda run; the README's rewrite in CM2.0g.
