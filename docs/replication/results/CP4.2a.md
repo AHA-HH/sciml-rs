@@ -27,40 +27,46 @@ The δ₀ 10 run was stopped by the orchestrator after 14 steps, on the author's
 
 ## The plateau statistic (D5) and Fig. 3
 
-Every run starts at test metric 0.5666, below D5's 1.1 and above Fig. 3's top edge, so D5's plateau runs from step 0 to
-the first step below 0.5. Fig. 3's curves start above its top edge (0.56), so its D5 plateau
-is read as the first epoch below 0.5 (CP4.1's table); "at the top" counts the steps at or
-above 0.56.
+*Corrected 2026-12-10 (CP4.2b's plan, "Fig. 3, re-read"): this section first used CP4.1's
+reading of Fig. 3 (at the top 1, 5, 1, 6 epochs for REF, TR-GN, LS-GN, L-BFGS; below 0.5 at
+2, 15, 6, 30), which took x for the epoch (it is epoch + 1) and 0.56 for a clipped top edge
+(the curves start inside the panel, at 0.568). Its conclusion that L-BFGS's time at the top
+agrees with Fig. 3 was wrong; the numbers below are the re-read ones.*
+
+Every run starts at test metric 0.5666, below D5's 1.1, so D5's plateau runs from step 0 to the
+first step below 0.5. Fig. 3's curves start at 0.568, also below 1.1, so its plateau is read
+the same way; "at the top" counts the steps (epochs) at or above 0.56.
 
 | Solver | Ours: first below 0.5 (D5 plateau) | Ours: steps at the top (≥ 0.56) | Fig. 3: first below 0.5 | Fig. 3: epochs at the top |
 |---|---|---|---|---|
-| REF | epoch 1 (< 1 epoch) | 0 epochs | 2 | 1 |
-| L-BFGS | step 16 (15 steps), 0.4861 | 8 | 30 | 6 |
-| TR-GN δ₀ 0.2 | step 6 (5 steps; orchestrator) | CP4.2b | 15 | 5 |
+| REF | epoch 1 (< 1 epoch) | 0 epochs | 1 | 0 |
+| L-BFGS | step 16 (15 steps), 0.4861 | 8 | 30 | 15 |
+| TR-GN δ₀ 0.2 | step 6 (5 steps; orchestrator) | CP4.2b | 14 | 7 |
 | TR-GN δ₀ 10 | step 5 (4 steps), 0.4853 | 2 (0.56023, 0.56000) | – | – |
-| LS-GN | CP4.2b | CP4.2b | 6 | 1 |
+| LS-GN | CP4.2b | CP4.2b | 6 | 4 |
 
-So on Navier–Stokes, unlike Burgers, L-BFGS sits at the top: 8 steps against Fig. 3's 6
-epochs. TR-GN's time at the top is measured only at δ₀ 10 (2 steps, against Fig. 3's 5 at
-δ₀ 0.2); δ₀ 0.2's is CP4.2b's, from its files. After the top, ours fall faster than Fig. 3's curves:
-L-BFGS below 0.5 at step 16 against epoch 30, TR-GN at step 5 (δ₀ 10; 6 at δ₀ 0.2 by the
-orchestrator's figure) against 15.
+So on Navier–Stokes, unlike Burgers, L-BFGS sits at the top, but for 8 steps against Fig. 3's
+15 epochs. TR-GN's time at the top is measured only at δ₀ 10 (2 steps, against Fig. 3's 7 at
+δ₀ 0.2); δ₀ 0.2's is CP4.2b's, from its files. Ours fall below 0.5 about twice as soon as
+Fig. 3's curves: L-BFGS at step 16 against epoch 30, TR-GN at step 5 (δ₀ 10; 6 at δ₀ 0.2 by
+the orchestrator's figure) against 14.
 
 ## H4: epoch accounting
 
 H4 (proposal §5): a full-batch step is one epoch, so a plateau of N epochs is N steps. Fig. 3's
 x-axis is epochs. Two readings of a full-batch solver's epoch, compared like with like:
-- **A step is an epoch** (H4). Time at the top: L-BFGS 8 steps against 6 epochs; TR-GN not
-  yet comparable (δ₀ 10's 2 steps against Fig. 3's δ₀ 0.2 at 5; δ₀ 0.2's count is CP4.2b's).
+- **A step is an epoch** (H4). Time at the top: L-BFGS 8 steps against 15 epochs; TR-GN not
+  yet comparable (δ₀ 10's 2 steps against Fig. 3's δ₀ 0.2 at 7; δ₀ 0.2's count is CP4.2b's).
   First below 0.5: L-BFGS step 16 against epoch 30; TR-GN step 5 at δ₀ 10 (6 at δ₀ 0.2, the
-  orchestrator's figure) against 15. So under H4 L-BFGS's time at the top agrees with Fig. 3
-  and both solvers fall below 0.5 about 2–3× sooner than Fig. 3's curves.
+  orchestrator's figure) against 14. So under H4 L-BFGS stays at the top about half as long
+  as in Fig. 3, and both solvers fall below 0.5 about 2–3× sooner.
 - **An oracle call is an epoch** (each call one full pass over the 1,000 samples). First below
   0.5: L-BFGS after 84 calls against 30; TR-GN after 68 calls at δ₀ 10 (δ₀ 0.2's in CP4.2b)
-  against 15. Further from Fig. 3 than the step reading, not closer.
+  against 14. Further from Fig. 3 than the step reading, not closer.
 
-So H4 does not lengthen Fig. 3's plateau against ours: with a step as an epoch L-BFGS's stall at
-the top is reproduced (8 against 6); TR-GN's is CP4.2b's (δ₀ 0.2's files).
+So H4 does not explain the gap: with a step as an epoch Fig. 3's plateau is about twice ours
+(L-BFGS 15 against 8 at the top); counting oracle calls overshoots it. TR-GN's comparison is
+CP4.2b's (δ₀ 0.2's files).
 
 ## H1: the trust region's initial radius (TR-GN δ₀ 10)
 
@@ -120,11 +126,11 @@ call's cost alone is not the measure: a Gauss–Newton product's is.
 
 Not judged here (CP4.2b, at D5's 24 h cap, signed off 2026-12-10): no run reaches its legend's metric (REF 9.9e-3, TR-GN 4.5e-3,
 LS-GN 6.9e-3, L-BFGS 5.5e-3) yet. The plateau half of D3 is above: visible for L-BFGS at the top
-edge (8 steps against 6); TR-GN's (δ₀ 0.2) and LS-GN's are CP4.2b's.
+edge (8 steps against Fig. 3's 15, corrected 2026-12-10); TR-GN's (δ₀ 0.2) and LS-GN's are CP4.2b's.
 
 ## How the numbers were computed
 
-The trust-region table from `petsc_info.log.0`; Fig. 3's numbers from CP4.1's plan; the rest
+The trust-region table from `petsc_info.log.0`; Fig. 3's numbers from CP4.2b's plan (re-read 2026-12-10; CP4.1's plan at first); the rest
 from each run directory by this script (`python3 cp4_2a_numbers.py ~/Code/sciml-rs/runs/2d_ns_petscml_four_solvers/runs-cp4-2`;
 REF's rows are its epoch ends, so its calls and seconds there are not REF's totals, which are
 `costs.json`'s):

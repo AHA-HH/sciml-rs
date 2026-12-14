@@ -978,3 +978,42 @@ template:
   (git-ignored).
 - Existing outputs: unchanged; two error texts changed (the plan's record).
 - Follow-ups: none new; CP4.4 compares these counts with theirs.
+
+## 2026-12-10: CP4.2b Navier–Stokes to the caps (started, draft)
+- Done: plan `docs/replication/tasks/CP4.2b.md`. Fig. 3 re-read from the PDF's vector paths
+  after the orchestrator's pixel measurement found CP4.1's "epochs at the top" too short: x is
+  epoch + 1 and the curves start inside the panel at 0.568 (our runs 0.5666). At the top
+  (≥ 0.56): REF 0, LS-GN 4, TR-GN 7, L-BFGS 15 epochs (CP4.1: 1, 1, 5, 6); first below 0.5 at
+  1, 6, 14, 30. So Fig. 3's L-BFGS and TR-GN stay at the top about twice as long as ours (8
+  and 3 steps) and fall below 0.5 about twice as late; LS-GN's time at the top agrees so far.
+  CP4.2a's results and CP4.1's plan corrected with dated notes (CP4.2a's "L-BFGS's time at the
+  top agrees" was wrong).
+- Tests: none (docs).
+- Checks: link check; the script quoted in the plan rerun and its output compared.
+- Decisions: signed off 2026-12-10 (the author, through the orchestrator): the proposal's
+  §2.1 Navier–Stokes column corrected in its next draft (the plateau at 0.56–0.568, not at
+  1.0); a dated erratum in `gates/P2.md` (done). TR-GN δ₀ 0.2 runs all 25 steps, past 24 h.
+- Review: pending (with the runs).
+- Existing outputs: not touched.
+- Follow-ups: the runs to the caps (pending on the VM), P2's ablations, H5's curvature.
+- 2026-12-11: LS-GN stopped at D5's 24 h in step 12 (11 steps, 0.2466; Fig. 3 0.2711 at epoch
+  11): its plateau is Fig. 3's exactly (4 steps at the top, below 0.5 at step 6); step 11 hit
+  CG's cap of 100 and took 9.0 h. `results/CP4.2.md` drafted with REF and L-BFGS from CP4.2a's
+  runs (REF behind Fig. 3 from epoch 4, 1.24× at epoch 50; L-BFGS ahead from its plateau's end, which is
+  half of Fig. 3's); TR-GN δ₀ 0.2 pending; REF to 500 epochs and L-BFGS to 24 h asked for.
+- 2026-12-11, the author: LS-GN's D3 verdict signed off ("accuracy not reached within the cap;
+  plateau reproduced", worded in the D3 row); REF to 500 epochs and L-BFGS to 24 h approved,
+  then cancelled the same day (only TR-GN runs on): their D3 accuracy left open, not judged
+  on CP4.2a's short runs.
+- 2026-12-14: TR-GN δ₀ 0.2 done (25 steps, 52.2 h, 0.0567; 0.1309 at step 19, the last within
+  24 h). Its plateau is half of Fig. 3's (3 steps at the top, below 0.5 at step 6, against 7
+  and 14), as L-BFGS's; its first four steps ride the trust region's ramp from δ₀ 0.2 (H1); it
+  then pulls ahead of Fig. 3 (0.23× at step 25). Its oracle call costs about 155 s alone, not
+  CP4.1's 80. `results/CP4.2.md` complete with the `replication_plots` table; verdicts for
+  TR-GN, REF and L-BFGS and the fate of P2's ablations asked for (the plan's Q5–Q7).
+- 2026-12-14, the author: Q5–Q6 signed off as worded (TR-GN "accuracy not reached within the
+  cap; plateau not reproduced", REF and L-BFGS "accuracy not judged", REF's plateau "none, as
+  Fig. 3", L-BFGS's "not reproduced"; the D3 row). Q7: P2's ablations (H1, H6) and H5's
+  curvature on Navier–Stokes moved to CP4.2c, parked until the author decides the stall belongs
+  in the paper. CP4.2b done.
+- Follow-ups: CP4.2c (parked); the proposal's §2.1 correction in its next draft.
