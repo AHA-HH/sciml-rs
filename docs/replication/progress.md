@@ -1005,3 +1005,9 @@ template:
   plateau reproduced", worded in the D3 row); REF to 500 epochs and L-BFGS to 24 h approved,
   then cancelled the same day (only TR-GN runs on): their D3 accuracy left open, not judged
   on CP4.2a's short runs.
+- 2026-12-14: TR-GN δ₀ 0.2 done (25 steps, 52.2 h, 0.0567; 0.1309 at step 19, the last within
+  24 h). Its plateau is half of Fig. 3's (3 steps at the top, below 0.5 at step 6, against 7
+  and 14), as L-BFGS's; its first four steps ride the trust region's ramp from δ₀ 0.2 (H1); it
+  then pulls ahead of Fig. 3 (0.23× at step 25). Its oracle call costs about 155 s alone, not
+  CP4.1's 80. `results/CP4.2.md` complete with the `replication_plots` table; verdicts for
+  TR-GN, REF and L-BFGS and the fate of P2's ablations asked for (the plan's Q5–Q7).
