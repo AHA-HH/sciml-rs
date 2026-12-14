@@ -49,7 +49,8 @@ PARAM_COUNT = 6_558_537
 TRAINED_PARAM_COUNT = PARAM_COUNT - LAYERS * 2 * WIDTH  # without them: 6,558,377 (CP4.3)
 REF_BATCH = 10
 CHUNK = 50  # the full-batch solvers' minibatch: memory only, the mean is the full batch's
-SOLVERS = ('ref', 'tr-gn', 'ls-gn', 'l-bfgs')  # no exact Hessian: the paper's ran out of memory
+# no exact Hessian: the paper's ran out of memory
+SOLVERS = ('ref', *(s for s, e in pr.SECOND_ORDER.items() if e.product is pr.GN_PRODUCT))
 PROJECTION_LAYERS = ('fno.fc1.weight', 'fno.fc2.weight')
 EPS = 1e-5  # utilities3.UnitGaussianNormalizer's
 

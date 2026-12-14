@@ -463,16 +463,13 @@ def _lbfgs(pl, solver, model, settings, trial_log):
     return lbfgs_info
 
 
-def _krylov(pl, snes, settings, trial_log):
+def _krylov(pl, snes, settings):
     """The SNES solvers' KSP: its residual history and norm; per step its iterations, stop
-    reason, relative residual and Eisenstat-Walker's rtol, through `trial_log` if given."""
+    reason, relative residual and Eisenstat-Walker's rtol."""
     ksp = snes.getKSP()
     ksp.setConvergenceHistory(reset=True)  # one solve's residuals, in the KSP's own norm
     settings['ksp_norm_type'] = str(ksp.getNormType())
     reasons = {v: k for k, v in vars(pl.PETSc.KSP.ConvergedReason).items() if isinstance(v, int)}
-    if trial_log is not None:
-        trial_log.attach(ksp)
-        settings['trial_log'] = trial_log.path.name
 
     def snes_info():
         history = ksp.getConvergenceHistory()
@@ -482,27 +479,33 @@ def _krylov(pl, snes, settings, trial_log):
             'cg_rel_residual': history[-1] / history[0] if len(history) and history[0] else None,
             'nu': ksp.getTolerances()[0],  # the rtol Eisenstat-Walker set for this solve
         }
-        return trial_log.step(info) if trial_log is not None else info
+        return info
 
     return snes_info
 
 
 def _trust_region(pl, solver, model, settings, trial_log):
-    """TR (`newtontr`): its update parameters and tolerances; δ and ρ from `trial_log`."""
+    """TR (`newtontr`): its update parameters and tolerances; δ and ρ from `trial_log` if given
+    (`curvature.py` runs without one)."""
     snes = solver.snes
     settings['gauss_newton'] = model.gauss_newton
     names = ('eta1', 'eta2', 'eta3', 't1', 't2')
     settings['tr_update'] = dict(zip(names, snes.getTRUpdateParameters()))
     names = ('delta_min', 'delta_max', 'delta_0')
     settings['tr_tolerances'] = dict(zip(names, snes.getTRTolerances()))
-    return _krylov(pl, snes, settings, trial_log)
+    snes_info = _krylov(pl, snes, settings)
+    if trial_log is None:
+        return snes_info
+    trial_log.attach(snes.getKSP())
+    settings['trial_log'] = trial_log.path.name
+    return lambda: trial_log.step(snes_info())
 
 
 def _line_search(pl, solver, model, settings, trial_log):
     """LS (`newtonls`): the search direction's norm, for α."""
     snes = solver.snes
     settings['gauss_newton'] = model.gauss_newton
-    snes_info = _krylov(pl, snes, settings, trial_log)
+    snes_info = _krylov(pl, snes, settings)
     direction = {}
 
     # the search direction before the line search scales it in place
@@ -635,7 +638,8 @@ def _versions(petscml, petsc):
 
 def train(pl, run, run_dir, head, tail, evaluate, x0, flatten, save=None, trial_log=None,
           peak_bytes=lambda: None):  # fmt: skip
-    """A built `run` trained from `x0` into `run_dir`, the shared tail of each driver's `main`:
+    """A built `run` trained from `x0` into `run_dir`, the shared tail of each driver's `main`
+    (`head` and `tail` apart so `train_cfg.json` keeps its key order):
     `train_cfg.json` (`head`, the run's settings and oracle rule, `tail`, the versions), a
     row per step, `save(path, params)` at `run.saves`, the costs with `peak_bytes()`, then the
     summary on stdout. Returns 0."""

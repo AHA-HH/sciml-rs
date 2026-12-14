@@ -6,7 +6,7 @@
 # smoke: TR-GN 5 steps as published, then with δ₀ 1e-6 (Cauchy trials); 5 steps of each other
 #   override (PETSc's -options_left must report none unused); about 5 min.
 # a: TR-GN as published (for δ), δ₀ 2, δ₀ 10, the cap 1e3; about 1.7 h.
-# b: LS-GN ν₀ 0.1, 0.01; LS-H ν₀ 0.1, and as published from --init he; L-BFGS history 5,
+# b: LS-GN ν₀ 0.1, 0.01; LS-H ν₀ 0.1, and as published from the `he` draw; L-BFGS history 5,
 #    initial scaling scalar and none; about 2.3 h.
 # Ends "ALL DONE"; exit 1 if any run failed (the others still ran).
 set -uo pipefail
