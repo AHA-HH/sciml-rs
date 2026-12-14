@@ -15,7 +15,9 @@ needed in K1 or K2. CK0.1 and CK0.2 can start at once, beside each other, on the
 after CK0.2. The side track's F0 runs right after CK0.2 (its D9, changed 2026-12-14), and
 its F1 waits on an author decision taken after F0's gate and this objective's CK0.3.
 
-Next: CK0.2 (the HODLR core), with CK0.1 (the literature check) beside it; then CK0.3.
+CK0.2 (the HODLR core) done 2026-12-14, in review; the product count of its *Done when* is
+put to the author (its plan's Open question 1). Next: CK0.3 (the NTK study) once CK0.2 is
+merged, with CK0.1 beside it; the side track's CF0.1 can start on `hmatrix/`.
 
 ## How to read this file
 
@@ -74,7 +76,9 @@ products (proposal §10); D3 and D4 put to the author.
   reference (`docs/preconditioning/tasks/CK0.1.md`), the closest prior work stated, and the
   proposals' corrections listed for K0's gate. *Needs:* –. May run beside CK0.2.
   *Machines:* the Mac.
-- [ ] **CK0.2 The HODLR core.** `src/neural_operators/hmatrix/` (proposal §6, D6):
+- [x] **CK0.2 The HODLR core.** Done 2026-12-14: `src/neural_operators/hmatrix/`, plan and
+  record `docs/preconditioning/tasks/CK0.2.md`; peel's count is 2(k + p)·levels + leaf size
+  (the plan's Open question 1, for the author's sign-off in its PR). `src/neural_operators/hmatrix/` (proposal §6, D6):
   `ClusterTree` (tensor-grid bisection), `Hodlr` (`from_dense`, `apply`, `solve` by recursive
   Woodbury, `to_dense`), `peel` (construction from a product closure and designed probes).
   *Done when:* proposal §9's tests: `from_dense` then `to_dense` of a planted HODLR matrix
