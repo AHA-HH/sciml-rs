@@ -1734,3 +1734,27 @@ template:
   schedule can reach an odd count below the maximum (2D and above, every growth of two steps
   or more), so `TrainingConfig::validate` now rejects it (`IncrementalModes::check_representable`,
   two tests); the two 2D trainer tests' axis-0 maximum is 3 (one growth step). The `IncrementalFNOTrainer` row.
+
+## 2026-12-14: CM2.0a The 2.0.0 → main review
+- Done: D1 amended (the author, 2026-12-11: the reference is `neuraloperator` main at
+  `a6648ee`, 2.0.0 the earlier pin); CM2.0 added ahead of CM2.2. The diff 2.0.0 → `a6648ee`
+  (70 commits, 63 files) read module by module and classified in `tasks/CM2.0a.md`. On the
+  paths the crate matches, main's defaults give 2.0.0's outputs except: the spectral layer on
+  odd grid extents (#688, a fix), `ICLoss` with more than one channel (#683), the GaLore
+  projector (refresh every gap, warm start, at most 10 sweeps; #730) and the linear lifting
+  (removed). Every new FNO option (`conv_bias_kernel`, `norm_groups`,
+  `enforce_hermitian_symmetry`) defaults to 2.0.0's behaviour. New items: ConditionalFNO,
+  RNO, OTNO, TensorGRaD. CM2.0 split into CM2.0a–g; CM2.9, CM2.10, CM3.7, CM3.8 added.
+- Tests: none (docs). Checked in `tools/parity`'s environment (torch 2.9.0, CPU): main's
+  Hermitian inverse is bit for bit 2.0.0's `irfftn` (f32, f64, 1D–3D, odd and even extents);
+  `lifting_channel_ratio=0` fails in main's forward.
+- Checks: none (docs only; CI's changes job skips the three jobs).
+- Decisions: the preset, the author 2026-12-14: option (a), `with_neuralop_defaults` follows
+  main's default FNO, a recorded exception to constraint 1 for that preset only (D1's note).
+  Questions for sign-off in `tasks/CM2.0a.md`: GaLore's default, `ICLoss`, the linear-lifting
+  fixtures, the pin and where main's fixtures go, the order of the new items.
+- Review: plan review only (docs-only task).
+- FNO: not touched.
+- Matrix: the reference note; "Appendix: neuraloperator main at `a6648ee`" (changes to
+  existing rows, new items).
+- Follow-ups: CM2.0b–g, CM2.9, CM2.10, CM3.7, CM3.8 (roadmap).

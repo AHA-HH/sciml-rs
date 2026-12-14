@@ -1,0 +1,244 @@
+# CM2.0a The 2.0.0 → main review
+
+Started 2026-12-14 on `operators/cm2-0a`. Roadmap: "CM2.0a The 2.0.0 → main review" (added
+by this task, with CM2.0, the author's decision of 2026-12-11). Proposal: §10; §1.4, §2; D1.
+
+## Goal
+
+Read every change from `neuraloperator` 2.0.0 to main at `a6648ee` in the modules the crate
+matches, classify each, record it in the feature matrix, and split the rest of the re-pin
+(CM2.0) into tasks.
+
+## Acceptance (from the author's brief of 2026-12-11)
+
+- "classify each change (changes an output we match / new option / new item / internal /
+  not planned), add a 'main' column or appendix to docs/operators/feature-matrix.md, and
+  split the rest of CM2.0 into tasks (CM2.0b, ...) in the roadmap. Docs only; no code, no
+  fixtures regenerated. Done when: the review in docs/operators/tasks/CM2.0a.md, the matrix
+  updated, the split written."
+- Constraint 1 (proposal §1.4): every existing FNO output stays bit for bit identical. Docs
+  only, so this holds trivially.
+
+## Read first
+
+- `git diff 2.0.0 a6648ee -- neuralop/` (the same diff as `gh api
+  repos/neuraloperator/neuraloperator/compare/2.0.0...a6648ee`, read from a clone so it can
+  be read module by module): 70 commits, 63 files, +4,369 −485. 2.0.0 is
+  `b307030d9b7ee530823d6a05bddb8238ba22a743`, main is
+  `a6648eeeb60fe0837f2d7d021517a945a159a0c8` (2026-10-17, "Conditioning Refactored (#739)").
+  No release since 2.0.0: main's `neuralop/__init__.py` still says `__version__ = "2.0.0"`.
+- `docs/operators/feature-matrix.md` (the rows), `tools/parity/generate*.py` (which fixtures
+  each change can reach).
+
+## Changes
+
+Docs only: this file, `feature-matrix.md` (an appendix for main, the header), `roadmap.md`
+(CM2.0, its split, D1 amended, four tasks for main's new items), `progress.md`.
+
+## Tests that prove it
+
+None (docs). Three facts were checked by running code, on the Mac, in `tools/parity`'s
+environment (torch 2.9.0, CPU):
+1. main's Hermitian inverse (`ifftn` over the leading axes, the imaginary parts of the 0th
+   and Nyquist bins zeroed, `irfft` on the last) against 2.0.0's `irfftn`, `norm="forward"`:
+   **bit for bit** in f32 and f64, 1D (n 8 and 9), 2D (odd and even extents, odd and even last
+   axis) and 3D. In 1D main's `ifftn(…, s=[], dim=[])` is the identity (checked).
+2. main's lifting at `lifting_channel_ratio=0`: torch's forward fails (`Given groups=1,
+   expected weight to be at least 1 at dimension 0, but got weight of size [0, 2, 1]`).
+3. The rest is read from the source.
+
+## Checks
+
+None to run beyond the diff itself (no code). `/verify` on a docs-only branch: the changes
+job skips CI's three jobs.
+
+## VM runs
+
+None.
+
+## Constraints and risks
+
+Constraint 1 binds the tasks this split creates, not this one. The risk this review guards
+against is a parity test that passes on 2.0.0 fixtures and no longer describes main; each
+change below names the fixtures it can reach.
+
+## The review
+
+Classes: **output** (changes an output we match), **option** (a new option, its default
+2.0.0's behaviour), **item** (a new public item), **internal** (no output we match changes:
+docs, dead code, refactors, warnings), **not planned** (outside proposal §1.2, or an item the
+matrix already has as not planned).
+
+### Summary
+
+On the paths the crate matches, main's defaults give 2.0.0's outputs, with four exceptions:
+the spectral layer on odd grid extents (a fix), `ICLoss` with more than one channel, the
+GaLore projector (it now refreshes, warm-started, with a sweep cap), and the linear lifting
+(`lifting_channel_ratio=0`, removed). Every new FNO option defaults to 2.0.0's behaviour.
+`enforce_hermitian_symmetry=True`, main's new default, changes no CPU output (fact 1): it
+is a workaround for cuFFT's `irfftn` on some GPUs. So the `with_neuralop_defaults` FNO's
+outputs are expected to equal main's with no code change (to be shown by CM2.0b's fixtures).
+
+### `layers/spectral_convolution.py` (#688, #702, #739, cleaning #689)
+
+| Change | Class | Effect on the crate |
+| --- | --- | --- |
+| After the contraction, `ifftshift` in place of `fftshift` over the leading axes (#688). For an even extent the two are the same; for an odd one `fftshift∘fftshift` moves every bin one place, `ifftshift∘fftshift` is the identity. | output (a fix) | 2.0.0's outputs on an odd grid extent on a non-last axis were shifted by one bin: the matrix's "not representable" limit of CM1.2. Main's should equal the crate's corner layout, which is already the unshifted one: the limit is expected to go, shown by a fixture (CM2.0c). Every fixture on even extents is unchanged. **Not** CM1.9b3's limit (an odd centred count under a larger `max_n_modes`): the weight and mode slicing are unchanged at main, so that limit stays. |
+| `enforce_hermitian_symmetry=True` (default; #702): the inverse as `ifftn` on the leading axes, the imaginary parts of the 0th and (even n) Nyquist bins zeroed, then `irfft`; `False` is 2.0.0's `irfftn`. | option (default changes no CPU output) | Bit for bit on the CPU (fact 1): the c2r transform drops those imaginary parts anyway. Burn's `irfft` is checked against main's default by the regenerated fixtures; no counterpart option is needed unless a GPU shows the artifact. |
+| `ConditionalSpectralConv` (#739): the kept modes multiplied by a per-mode factor, a `ChannelMLP` of the conditioning embedding and a power or sinusoidal embedding of the mode index (`real`, `complex`, `polar`), through a new hook `_modulate_modes` (the identity in `SpectralConv`). | item | New row. `SpectralConv`'s output is unchanged (the hook returns its input). CM2.9. |
+| `rank` default 0.5 → 1.0 | internal for us | The FNO always passes its own `rank` (default 1.0), and every factorised fixture passes `rank` explicitly (`generate_factorized.py`). |
+| The dense weight always through `FactorizedTensor.new` (the `factorization is None` branch was dead: 2.0.0 had already set `"Dense"`); `forward` split into `_forward_impl`; docstrings. | internal | None. |
+
+### `layers/fno_block.py` (#715, #722, #739)
+
+| Change | Class | Effect on the crate |
+| --- | --- | --- |
+| `conv_bias_kernel=1` (#722): with `fno_skip="linear"`, a kernel above 1 makes the skip an `nn.Conv{1,2,3}d(k, padding="same", bias=False)` (1D–3D; above 3D `NotImplementedError`; with another skip a kernel ≠ 1 is a `ValueError`). 1 is 2.0.0's linear skip, built by the same call. | option | New option on the `FNOBlocks` and `FNO` rows. CM2.0d. torch's `"same"` puts the extra cell of an even kernel on the high side: the parity fixture needs an even kernel. |
+| `norm_groups=1` (#715): `nn.GroupNorm(num_groups=norm_groups, …)`; 1 is 2.0.0's. | option | New option (`NormKind`'s group norm has one group today). CM2.0d. |
+| `enforce_hermitian_symmetry` passed to a `SpectralConv` (or subclass) `conv_module` | option | As the spectral layer. |
+| `ConditionalFNOBlocks` (#739): `ConditionalSpectralConv` (mode modulation) and FiLM after each norm site, `x · (1 + scale) + shift`, one `nn.Linear(embedding, 2C)` per site; hooks `_apply_conv` and `_condition` (identities in `FNOBlocks`). | item | New row. CM2.9. |
+| `SubModule.forward(x, **kwargs)`; docstrings | internal | None. |
+
+### `models/fno.py` (#739, #722, #715, cleaning 14c0f73)
+
+| Change | Class | Effect on the crate |
+| --- | --- | --- |
+| The lifting is always a two-layer `ChannelMLP` with `lifting_channels` hidden channels: 2.0.0's branch for `lifting_channels == 0` (a linear lifting) is removed as "unreachable", but `lifting_channel_ratio=0` reaches it: at main that ratio builds a 0-channel layer and the forward fails (fact 2). | output (an option removed) | The crate keeps 2.0.0's linear lifting (`lifting_channel_ratio` 0). Two fixtures use it, `fno_lift_project2d_linear` and `fno1d_group_skips` (`generate.py`): main cannot produce them (question 3). |
+| `norm_groups`, `conv_bias_kernel`, `enforce_hermitian_symmetry` passed through | option | As the blocks. |
+| `block_factory=FNOBlocks` (a hook for `ConditionalFNO`); `forward` split into `_forward_impl` | internal | None. |
+| `ConditionalFNO` (#739, registry name `ConditionalFNO`): `forward(x, output_shape, *, condition_embedding)` | item | New row. CM2.9. |
+| `TFNO` | internal | Unchanged (inherits the above). |
+
+### `models/base_model.py`, `models/__init__.py`, `neuralop/__init__.py`
+
+`get_model` drops zencfg's `_config_name`; a version warning prints the right version; a
+stray `print` removed: **internal**. `RNO` exported from `neuralop`, `ConditionalFNO`, `RNO`,
+`OTNO` from `neuralop.models`: **item** (rows below).
+
+### `layers/skip_connections.py`, `layers/embeddings.py`, `layers/legacy_spectral_convolution.py`
+
+Docstrings (`Flattened1dConv`'s), a removed `print("SEPARABLE")` and a no-op `else`:
+**internal**. `channel_mlp.py`, `normalization_layers.py`, `padding.py`, `resample.py`,
+`fourier_continuation.py`: unchanged.
+
+### `layers/complex.py`
+
+`cselu` (SELU on each part), for RNO's complex case: **item**, with `complex_data` (CM2.8,
+optional).
+
+### `losses/` (#683, b48b6e5)
+
+| Change | Class | Effect on the crate |
+| --- | --- | --- |
+| `ICLoss.__call__(y_pred, y)`: `loss(y_pred[:, :, 0], y[:, :, 0])`, every channel at the first time, any number of spatial axes; 2.0.0's was `loss(y_pred[:, 0, 0, :], x[:, 0, 0, :])`, the first channel, 1D only, its second argument named `x`. | output (more than one channel) | `equation_losses::ic_loss` (`Tensor<4>`, first channel) equals main for one channel, and the fixture is one channel (`ic`, `(2, 1, …)`), so it is unchanged; with more channels main averages over all of them. Question 2. CM2.0f. |
+| `FourierDiff`'s `use_fc` case-insensitive, an unknown string a `ValueError` (2.0.0 ignored it silently) | internal for us | The crate's `fc` is an enum: nothing to match. |
+| `data_losses.py`, `differentiation.py`'s other changes, `meta_losses.py` | internal | Docstrings only. |
+
+### `training/` (#730)
+
+| Change | Class | Effect on the crate |
+| --- | --- | --- |
+| `tensor_galore_projector.py` removed; `AdamW` builds `tensorgrad.TensorGRaDProjector`, the same class renamed with three changes: (1) `project` recomputes the factors when `proj_tensor is None **or** iter % update_proj_gap == 0` (2.0.0: `and`, so once, and only at a multiple of the gap); (2) `tucker` gets `n_iter_max=tucker_n_iter_max` (10; 2.0.0 left tensorly's default, 100); (3) `warm_restart` starts the next HOOI from `(core, factors)` of the previous factors, and `AdamW`'s default is `warm_restart=True`. | output | GaLore's default schedule at main is the crate's opt-in `TensorGaLoreConfig::refresh` (CM3.6c), plus a warm start the crate does not offer and a cap of 10 sweeps (the crate's HOOI allows 100). The first `project` at an `iter` not a multiple of the gap now computes factors (the crate panics, as 2.0.0 would never compute them). The existing fixtures are expected unchanged: `generate_adamw.py` runs 5 steps (`STEPS`) under a gap of 50, so no refresh, and its gradients are built so the HOOI stops well inside tolerance (within 10 sweeps; to be confirmed by CM2.0b). Question 1. CM2.0e. |
+| `TensorGRaD` (an AdamW with a low-rank and a sparse residual branch per parameter group), `UnstructuredSparseProjector`, `fno_tensorgrad_param_groups` | item | New rows. CM3.8. |
+| `trainer.py`, `data_processors.py` | internal | Docstrings only. |
+| `incremental.py`, `patching.py`, `training_state.py`, `torch_setup.py` | – | Unchanged. |
+
+### `data/`
+
+| Change | Class | Effect on the crate |
+| --- | --- | --- |
+| `PTDataset(dtype=None)` keeps the saved dtype (2.0.0 cast `x` to f32); `DarcyDataset(dtype=torch.float32)` keeps the cast (its fields are saved as bool) | option | The crate reads `.mat` and `.npz` (the `PTDataset` row: missing, with the first operator that needs it). Darcy unchanged. |
+| `OTDataModule`, `CarOTDataset`, `load_saved_ot`, `CFDDataProcessor`, a bundled 1.8 MB `.pt` | item | With OTNO (CM3.7). |
+| `download_from_zenodo_record` returns on an empty file list; `test_resolutions` typed | internal | None. |
+
+### Modules of items the crate does not have yet
+
+| Module | Change | Class | Task |
+| --- | --- | --- | --- |
+| `models/uno.py` | `norm_groups`, `enforce_hermitian_symmetry`; its `integral_operator` now reaches `FNOBlocks` (`conv_module=`; 2.0.0 ignored it and always used `SpectralConv`); prints removed | option, and a fix | CM2.2 ports main's |
+| `layers/local_no_block.py`, `models/local_no.py` | `norm_groups`, `enforce_hermitian_symmetry`; two `NotImplementedError`s now raised (2.0.0 built them without `raise`) | option, internal | CM2.3 |
+| `models/codano.py`, `layers/coda_layer.py` | `enforce_hermitian_symmetry` through `layer_kwargs`; conditions reordered so `None` is tested first | option, internal | CM3.5 |
+| `models/fnogno.py`, `models/gino.py`, `layers/gno_block.py`, `layers/integral_transform.py`, `layers/neighbor_search.py` | `fno_norm_groups`, `fno_enforce_hermitian_symmetry`; a `print` now a warning; a dead squeeze removed; docstrings | option, internal | CM3.3, CM3.4 |
+| `layers/spectral_projection.py` | docstring only | internal | CM2.7 |
+| `models/sfno.py`, `layers/spherical_convolution.py`, `layers/discrete_continuous_convolution.py` | a docstring reference, a `print`, a doubled assignment | internal | CM3.1–CM3.2, CM2.3 |
+| `models/uqno.py` | one line, a docstring | internal | CM2.6 |
+| `utils.py` | docstring | internal | – |
+
+### New items at main
+
+| Item | Source | What | Task |
+| --- | --- | --- | --- |
+| `ConditionalFNO`, `ConditionalFNOBlocks`, `ConditionalSpectralConv` | `models/fno.py`, `layers/fno_block.py`, `layers/spectral_convolution.py` | Parameter conditioning by FiLM and per-mode spectral modulation, the embedding computed by the caller | CM2.9 |
+| `RNO`, `RNOBlock`, `RNOCell` | `models/rno.py`, `layers/rno_block.py` | A GRU whose matrix products are FNO blocks, SELU candidate state | CM2.10 |
+| `OTNO`, its datasets | `models/otno.py`, `data/datasets/{ot_datamodule,car_ot_dataset}.py` | An FNO on an optimal-transport latent grid; Sinkhorn by POT, meshes by open3d | CM3.7 |
+| `TensorGRaD`, `UnstructuredSparseProjector`, `fno_tensorgrad_param_groups` | `training/tensorgrad.py` | Low-rank plus sparse gradient compression | CM3.8 |
+| `cselu` | `layers/complex.py` | Complex SELU | CM2.8 (optional) |
+
+### The orchestrator's list, checked
+
+Confirmed: `enforce_hermitian_symmetry` (default True), conditioning (#739), `conv_bias_kernel`,
+`norm_groups`, the `ICLoss` fix (#683), GaLore through TensorGRaD's projector with
+`tensor_galore_projector.py` removed (#730), `PTDataset`'s dtype, RNO, OTNO, TensorGRaD as new
+items. Corrected: the `ifftshift` fix concerns odd *grid extents* on a non-last axis (CM1.2's
+limit), not odd centred counts (CM1.9b3's limit stays); "changes default outputs" holds for
+neither the Hermitian default (bit for bit on the CPU) nor any FNO default; `data_losses.py`,
+`trainer.py` and `data_processors.py` changed only in docstrings; `differentiation.py` only
+in `use_fc`'s validation. Added: the projector also gained a sweep cap and a warm start
+(on by `AdamW`'s default); the linear lifting is gone; UNO's `integral_operator` now takes
+effect.
+
+## The split (written in the roadmap)
+
+- CM2.0b Fixtures at main (Python and fixtures only): `tools/parity` on `a6648ee`, every CPU
+  generator rerun, a per-fixture report.
+- CM2.0c The spectral layer at main: odd grid extents.
+- CM2.0d The FNO block options of main: `conv_bias_kernel`, `norm_groups`.
+- CM2.0e GaLore at main: refresh, warm start, sweep cap.
+- CM2.0f `ICLoss` at main.
+- CM2.0g The re-pin's close: the matrix and its appendix regenerated at main, the
+  proposal's correction, `tools/parity/README.md`.
+- Main's new items, each its own task outside the re-pin: CM2.9 ConditionalFNO, CM2.10 RNO,
+  CM3.7 OTNO, CM3.8 TensorGRaD.
+
+## Pending runs
+
+None.
+
+## Decisions
+
+- **The neuralop preset: the author's decision of 2026-12-14, option (a).**
+  `FNOConfig::with_neuralop_defaults` follows the new pin's (main at `a6648ee`) default FNO;
+  2.0.0's behaviour stays reachable by turning the new options off. A recorded exception to
+  constraint 1 for that preset only: its bit-identity dump (CM1.9a) is redone in the task that
+  changes it; CM1.8's training-parity result stands as a 2.0.0 result. The crate's own FNO
+  (Li et al.'s architecture, linear lifting) is unchanged. This review's finding for it: main's
+  default FNO is expected to give 2.0.0's outputs (every new option defaults to 2.0.0's
+  behaviour; the Hermitian inverse is bit for bit on the CPU, fact 1), so the preset may need
+  no change at all; CM2.0b's fixtures show whether it does, and only a task that does change it
+  uses the exception. Main's `enforce_hermitian_symmetry=False` gives the same CPU output as
+  its default, so "Hermitian enforcement off" needs no counterpart option unless a backend
+  shows a difference.
+
+## Open questions
+
+1. **GaLore's default.** Main refreshes the factors every `update_proj_gap` steps, warm-started,
+   with at most 10 sweeps; the crate's `TensorGaLoreConfig` defaults to 2.0.0's (no refresh, a
+   fresh HOOI of up to 100 sweeps). (a) Main's behaviour as option values, the defaults kept
+   (every saved config unchanged); (b) the defaults follow main (a saved GaLore config without
+   `refresh` then trains differently, so its serde default must keep 2.0.0's).
+2. **`ICLoss`.** (a) `ic_loss` follows main (every channel, any spatial rank; one channel
+   unchanged, more channels change); (b) main's as a second function, `ic_loss` kept.
+3. **The linear-lifting fixtures** (asked of the author 2026-12-14). Main cannot build
+   `lifting_channel_ratio=0` (fact 2), so it cannot produce `fno_lift_project2d_linear` or
+   `fno1d_group_skips`. The crate keeps the option either way (the decision above: its own FNO
+   unchanged). (a, recommended) keep the two files as frozen 2.0.0 fixtures: `generate.py`
+   moves their entries to a 2.0.0-only list that `--check` at main skips and names, the
+   parity tests unchanged; (b) drop them, the ratio-0 path then tested only by the crate's
+   own tests (no external reference left for it).
+4. **The pin.** CM2.0b moves `tools/parity`'s `neuraloperator==2.0.0` to a git dependency on
+   `a6648ee` (main adds only `setuptools<80`; torch, tensorly and tensorly-torch unchanged), a
+   dependency move that needs the author's yes. And main's fixtures: (a) regenerated in place
+   (git keeps 2.0.0's), those main cannot produce kept as in question 3; (b) beside 2.0.0's
+   under a `main/` folder.
+5. **The order of the new items.** CM2.9, CM2.10, CM3.7 and CM3.8 are added unordered; D6's
+   order within M2 does not name them.
