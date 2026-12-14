@@ -83,12 +83,13 @@ matrix already has as not planned).
 On the paths the crate matches, main's defaults give 2.0.0's outputs, with five exceptions:
 the spectral layer on odd grid extents (a fix), the spectral layer on a resized output whose
 kept modes fill the last axis (`enforce_hermitian_symmetry`'s default zeroes an ordinary bin
-there, fact 1), `ICLoss` with more than one channel, the GaLore projector (it now refreshes,
+there, fact 1), `ICLoss`'s target (the label in place of the input, and every channel), the GaLore projector (it now refreshes,
 warm-started, with a sweep cap), and the linear lifting (`lifting_channel_ratio=0`, removed).
 Every other new FNO option defaults to 2.0.0's behaviour. On outputs of the input's extents
 the Hermitian default is bit for bit 2.0.0's on the CPU: a workaround for cuFFT's `irfftn`.
-Existing fixtures that change at main: `spectral_conv2d_odd_extent`, `fno3d_scaling`, and
-`generate_galore.py`'s (below); CM2.0b lists them all.
+Existing fixtures that change at main: `spectral_conv2d_odd_extent` and `fno3d_scaling`;
+`generate_galore.py`'s would, but they are frozen at 2.0.0 (the author's decision B, below);
+CM2.0b lists them all.
 
 ### `layers/spectral_convolution.py` (#688, #702, #739, cleaning #689)
 
@@ -141,7 +142,7 @@ optional).
 
 | Change | Class | Effect on the crate |
 | --- | --- | --- |
-| `ICLoss.__call__(y_pred, y)`: `loss(y_pred[:, :, 0], y[:, :, 0])`, every channel at the first time; 2.0.0's was `loss(y_pred[:, 0, 0, :], x[:, 0, 0, :])`, the first channel only, its second argument named `x`. Both take any number of trailing spatial axes. | output (more than one channel) | `equation_losses::ic_loss` (`Tensor<4>`, first channel) equals main for one channel, and the fixture is one channel (`ic`, `(2, 1, …)`), so it is unchanged; with more channels main averages over all of them. The crate's `Tensor<4>` (one spatial axis) is a gap it already had against 2.0.0, not a change of main's. Question 2. CM2.0f. |
+| `ICLoss.__call__(y_pred, y)`: `loss(y_pred[:, :, 0], y[:, :, 0])`, every channel at the first time, against the second argument, now named `y`; 2.0.0's was `__call__(y_pred, x)`, `loss(y_pred[:, 0, 0, :], x[:, 0, 0, :])`, the first channel. Both take any number of trailing spatial axes. | output (the target, and more than one channel) | The target changes. The `Trainer` calls `training_loss(out, **sample)`, which binds by keyword: 2.0.0's `x` is the input, main's `y` the label, so through the `Trainer` the loss changes even with one channel (the other key goes to `**kwargs`, ignored with a warning). Unchanged only for a positional call with one channel, which is the fixture's `ICLoss()(u, x)` (`ic`, `(2, 1, …)`), so the fixture is unchanged. The crate's `equation_losses::ic_loss(y_pred, x)` (`Tensor<4>`, the first channel; its doc, `equation_losses.rs:82–84`, says "against the input") is 2.0.0's; under question 2 (a) it changes meaning: CM2.0f makes the second argument the label, takes every channel, and rewrites that doc. The crate's one spatial axis is a gap it already had against 2.0.0, not a change of main's. Question 2. CM2.0f. |
 | `FourierDiff`'s `use_fc` case-insensitive, an unknown string a `ValueError` (2.0.0 ignored it silently) | internal for us | The crate's `fc` is an enum: nothing to match. |
 | `data_losses.py`, `differentiation.py`'s other changes | internal | Docstrings only. |
 
@@ -149,7 +150,7 @@ optional).
 
 | Change | Class | Effect on the crate |
 | --- | --- | --- |
-| `tensor_galore_projector.py` removed; `AdamW` builds `tensorgrad.TensorGRaDProjector`, the same class renamed with three changes: (1) `project` recomputes the factors when `proj_tensor is None **or** iter % update_proj_gap == 0` (2.0.0: `and`, so once, and only at a multiple of the gap); (2) `tucker` gets `n_iter_max=tucker_n_iter_max` (10; 2.0.0 left tensorly's default, 100); (3) `warm_restart` starts the next HOOI from `(core, factors)` of the previous factors, and `AdamW`'s default is `warm_restart=True`. | output | GaLore's default schedule at main is the crate's opt-in `TensorGaLoreConfig::refresh` (CM3.6c), plus a warm start the crate does not offer and a cap of 10 sweeps (the crate's HOOI allows 100). The first `project` at an `iter` not a multiple of the gap now computes factors (the crate panics, as 2.0.0 would never compute them). Fixtures: `generate_adamw.py` (5 steps, `STEPS`, under a gap of 50, so no refresh; gradients built so the HOOI stops well inside tolerance) is expected unchanged, to be confirmed by CM2.0b. `generate_galore.py` changes: it imports `neuralop.training.tensor_galore_projector` (line 23), which main deletes, so it must be rebased on `TensorGRaDProjector` (its `CdoubleProjector` too); and its `low2 = p.project(grad2, gap)` (line 72) at `iter == gap` makes main recompute the factors from `grad2`, so `low2` and the stored factors change, and the first factors come from a HOOI of at most 10 sweeps. `tests/parity_galore_common/mod.rs` (lines 103–104) compares the crate's `low2` without refresh against it, so it fails against main's fixture unless the crate follows main there. Question 1. CM2.0e. |
+| `tensor_galore_projector.py` removed; `AdamW` builds `tensorgrad.TensorGRaDProjector`, the same class renamed with three changes: (1) `project` recomputes the factors when `proj_tensor is None **or** iter % update_proj_gap == 0` (2.0.0: `and`, so once, and only at a multiple of the gap); (2) `tucker` gets `n_iter_max=tucker_n_iter_max` (10; 2.0.0 left tensorly's default, 100); (3) `warm_restart` starts the next HOOI from `(core, factors)` of the previous factors, and `AdamW`'s default is `warm_restart=True`. | output | GaLore's default schedule at main is the crate's opt-in `TensorGaLoreConfig::refresh` (CM3.6c), plus a warm start the crate does not offer and a cap of 10 sweeps (the crate's HOOI allows 100). The first `project` at an `iter` not a multiple of the gap now computes factors (the crate panics, as 2.0.0 would never compute them). Fixtures: `generate_adamw.py` (5 steps, `STEPS`, under a gap of 50, so no refresh; gradients built so the HOOI stops well inside tolerance) is expected unchanged, to be confirmed by CM2.0b. `generate_galore.py` changes: it imports `neuralop.training.tensor_galore_projector` (line 23), which main deletes, so it must be rebased on `TensorGRaDProjector` (its `CdoubleProjector` too); and its `low2 = p.project(grad2, gap)` (line 75) at `iter == gap` makes main recompute the factors from `grad2`, so `low2` and the stored factors change, and the first factors come from a HOOI of at most 10 sweeps. `tests/parity_galore_common/mod.rs` (lines 103–104) compares the crate's `low2` without refresh against it, so it would fail against main's fixture. By the author's decision B (2026-12-14) these fixtures stay frozen at 2.0.0, the external reference for the crate's 2.0.0 default (question 1 (a)), and main's refresh gets new fixtures in CM2.0e; the test is then unchanged. Question 1. CM2.0e. |
 | `TensorGRaD` (an AdamW with a low-rank and a sparse residual branch per parameter group), `UnstructuredSparseProjector`, `fno_tensorgrad_param_groups` | item | New rows. CM3.8. |
 | `trainer.py`, `data_processors.py` | internal | Docstrings only. |
 | `incremental.py`, `patching.py`, `training_state.py`, `torch_setup.py` | – | Unchanged. |
@@ -219,16 +220,24 @@ None.
 ## Decisions
 
 - **The neuralop preset: the author's decision of 2026-12-14, option (a).**
-  `FNOConfig::with_neuralop_defaults` follows the new pin's (main at `a6648ee`) default FNO;
-  2.0.0's behaviour stays reachable by turning the new options off. A recorded exception to
-  constraint 1 for that preset only: its bit-identity dump (CM1.9a) is redone in the task that
-  changes it; CM1.8's training-parity result stands as a 2.0.0 result. The crate's own FNO
-  (Li et al.'s architecture, linear lifting) is unchanged. This review's findings for it: main's
-  default FNO gives 2.0.0's outputs on outputs of the input's extents (every other new option
-  defaults to 2.0.0's behaviour), but not on a resized output whose kept modes fill the last
-  axis, where main's Hermitian default zeroes an ordinary bin (fact 1). So the preset changes
-  only if `resolution_scaling_factor` or `output_shape` is set; there the preset keeps the
-  crate's inverse (question 6, (b)). 2.0.0's behaviour is main's `enforce_hermitian_symmetry=False`.
+  `FNOConfig::with_neuralop_defaults` follows the new pin's (main at `a6648ee`) default FNO.
+  CM1.8's training-parity result stands as a 2.0.0 result. The crate's own FNO (Li et al.'s
+  architecture, linear lifting) is unchanged. Amended by the author's decision A2 (2026-12-14,
+  below): no exception to constraint 1. This review's findings for the preset: main's default
+  FNO differs from 2.0.0's in two cases, (1) an odd grid extent on a non-last axis (#688: main
+  drops 2.0.0's one-bin shift, which the crate never had, so the crate already gives main's
+  output there; CM2.0c confirms it), and (2) a resized output whose kept modes fill the last
+  axis, where main's Hermitian default zeroes an ordinary bin (fact 1) and the crate keeps its
+  inverse (question 6 (b): main's `enforce_hermitian_symmetry=False`, no such option in the
+  crate). Every other new option defaults to 2.0.0's behaviour.
+- **A2: no exception to constraint 1 for the preset** (the author, 2026-12-14). The preset
+  follows main, and after answer 6 (b) and the new options' defaults it changes no output
+  today. If a later CM2.0 task finds a preset output that would change, it asks the author
+  then.
+- **B: `generate_galore.py`'s fixtures frozen at 2.0.0** (the author, 2026-12-14), on the
+  2.0.0-only list beside `fno_lift_project2d_linear` and `fno1d_group_skips` (the generator not
+  run at main), so the crate's 2.0.0 no-refresh default (question 1 (a)) keeps an external
+  reference. Main's refresh gets its own new fixtures in CM2.0e.
 - **Questions 1–6: the author's answers of 2026-12-14** (signed off 2026-12-14, as given):
   1. (a) Main's GaLore behaviour (refresh every `update_proj_gap`, warm start, at most 10
      sweeps) as option values; the defaults stay 2.0.0's, every saved config unchanged.

@@ -1742,9 +1742,10 @@ template:
   paths the crate matches, main's defaults give 2.0.0's outputs except: the spectral layer on
   odd grid extents (#688, a fix), on a resized output whose kept modes fill the last axis
   (`enforce_hermitian_symmetry`'s default zeroes an ordinary bin there, #702, apparently a bug
-  of main's), `ICLoss` with more than one channel (#683), the GaLore projector (refresh every
+  of main's), `ICLoss`'s target (the label in place of the input, every channel; #683), the GaLore projector (refresh every
   gap, warm start, at most 10 sweeps; #730) and the linear lifting (removed). Existing fixtures
-  that change: `spectral_conv2d_odd_extent`, `fno3d_scaling`, `generate_galore.py`'s. The other
+  that change: `spectral_conv2d_odd_extent`, `fno3d_scaling` (`generate_galore.py`'s would,
+  frozen at 2.0.0 by the author's decision B). The other
   new FNO options (`conv_bias_kernel`, `norm_groups`) default to 2.0.0's behaviour. New items: ConditionalFNO,
   RNO, OTNO, TensorGRaD. CM2.0 split into CM2.0a–g; CM2.9, CM2.10, CM3.7, CM3.8 added.
 - Tests: none (docs). Checked in `tools/parity`'s environment (torch 2.9.0, CPU): main's
@@ -1753,7 +1754,8 @@ template:
   `lifting_channel_ratio=0` fails in main's forward.
 - Checks: none (docs only; CI's changes job skips the three jobs).
 - Decisions: the preset, the author 2026-12-14: option (a), `with_neuralop_defaults` follows
-  main's default FNO, a recorded exception to constraint 1 for that preset only (D1's note).
+  main's default FNO; decision A2 (2026-12-14): no exception to constraint 1, the preset
+  changing no output today; decision B: `generate_galore.py`'s fixtures frozen at 2.0.0.
   Questions 1–6, answered by the author 2026-12-14 (`tasks/CM2.0a.md`, Decisions): GaLore's
   main behaviour as options, the defaults 2.0.0's; `ic_loss` follows main; the linear-lifting
   pair frozen as 2.0.0 fixtures; yes to the pin (a git dependency on `a6648ee`), fixtures
