@@ -42,7 +42,16 @@ environment (torch 2.9.0, CPU):
 1. main's Hermitian inverse (`ifftn` over the leading axes, the imaginary parts of the 0th
    and Nyquist bins zeroed, `irfft` on the last) against 2.0.0's `irfftn`, `norm="forward"`:
    **bit for bit** in f32 and f64, 1D (n 8 and 9), 2D (odd and even extents, odd and even last
-   axis) and 3D. In 1D main's `ifftn(…, s=[], dim=[])` is the identity (checked).
+   axis) and 3D, when the output keeps the input's extents. In 1D main's `ifftn(…, s=[],
+   dim=[])` is the identity (checked). **Not** when the output is resized: main zeroes the
+   imaginary part of `out_fft[..., -1]`, the last *stored* bin, whenever the *output's* last
+   extent is even; that bin is the Nyquist bin only if the output keeps the input's last
+   extent. Upsampled with the kept modes filling the last axis, main zeroes an ordinary bin:
+   relative max difference 0.50 on random spectra (`(2, 3, 8, 6, 3)` to `(16, 6, 8)`), and
+   0.437 on `fno3d_scaling`'s layer 0 (`n_modes=(4, 4, 4)` on `(8, 6, 5)`, scaling
+   `[2, 1, 1.5]`; measured by the plan review on 2.0.0's layer with main's inverse swapped in).
+   `fno1d_scaling` and `fno2d_scaling` are unaffected (their last modes do not fill the axis).
+   This reads as a bug in main (#702 means the Nyquist bin).
 2. main's lifting at `lifting_channel_ratio=0`: torch's forward fails (`Given groups=1,
    expected weight to be at least 1 at dimension 0, but got weight of size [0, 2, 1]`).
 3. The rest is read from the source.
@@ -71,20 +80,22 @@ matrix already has as not planned).
 
 ### Summary
 
-On the paths the crate matches, main's defaults give 2.0.0's outputs, with four exceptions:
-the spectral layer on odd grid extents (a fix), `ICLoss` with more than one channel, the
-GaLore projector (it now refreshes, warm-started, with a sweep cap), and the linear lifting
-(`lifting_channel_ratio=0`, removed). Every new FNO option defaults to 2.0.0's behaviour.
-`enforce_hermitian_symmetry=True`, main's new default, changes no CPU output (fact 1): it
-is a workaround for cuFFT's `irfftn` on some GPUs. So the `with_neuralop_defaults` FNO's
-outputs are expected to equal main's with no code change (to be shown by CM2.0b's fixtures).
+On the paths the crate matches, main's defaults give 2.0.0's outputs, with five exceptions:
+the spectral layer on odd grid extents (a fix), the spectral layer on a resized output whose
+kept modes fill the last axis (`enforce_hermitian_symmetry`'s default zeroes an ordinary bin
+there, fact 1), `ICLoss` with more than one channel, the GaLore projector (it now refreshes,
+warm-started, with a sweep cap), and the linear lifting (`lifting_channel_ratio=0`, removed).
+Every other new FNO option defaults to 2.0.0's behaviour. On outputs of the input's extents
+the Hermitian default is bit for bit 2.0.0's on the CPU: a workaround for cuFFT's `irfftn`.
+Existing fixtures that change at main: `spectral_conv2d_odd_extent`, `fno3d_scaling`, and
+`generate_galore.py`'s (below); CM2.0b lists them all.
 
 ### `layers/spectral_convolution.py` (#688, #702, #739, cleaning #689)
 
 | Change | Class | Effect on the crate |
 | --- | --- | --- |
-| After the contraction, `ifftshift` in place of `fftshift` over the leading axes (#688). For an even extent the two are the same; for an odd one `fftshift∘fftshift` moves every bin one place, `ifftshift∘fftshift` is the identity. | output (a fix) | 2.0.0's outputs on an odd grid extent on a non-last axis were shifted by one bin: the matrix's "not representable" limit of CM1.2. Main's should equal the crate's corner layout, which is already the unshifted one: the limit is expected to go, shown by a fixture (CM2.0c). Every fixture on even extents is unchanged. **Not** CM1.9b3's limit (an odd centred count under a larger `max_n_modes`): the weight and mode slicing are unchanged at main, so that limit stays. |
-| `enforce_hermitian_symmetry=True` (default; #702): the inverse as `ifftn` on the leading axes, the imaginary parts of the 0th and (even n) Nyquist bins zeroed, then `irfft`; `False` is 2.0.0's `irfftn`. | option (default changes no CPU output) | Bit for bit on the CPU (fact 1): the c2r transform drops those imaginary parts anyway. Burn's `irfft` is checked against main's default by the regenerated fixtures; no counterpart option is needed unless a GPU shows the artifact. |
+| After the contraction, `ifftshift` in place of `fftshift` over the leading axes (#688). For an even extent the two are the same; for an odd one `fftshift∘fftshift` moves every bin one place, `ifftshift∘fftshift` is the identity. | output (a fix) | 2.0.0's outputs on an odd grid extent on a non-last axis were shifted by one bin: the matrix's "not representable" limit of CM1.2. Main's should equal the crate's corner layout, which is already the unshifted one: the limit is expected to go. The existing fixture `spectral_conv2d_odd_extent` (`(2, 3, 23, 21)`, `generate.py`) changes at main, and its test `odd_extent_is_not_representable` (`tests/parity_spectral_conv.rs`, asserting an error above D3) is expected to fail against it, to become a parity test (CM2.0c). Fixtures on even extents are unchanged by this. **Not** CM1.9b3's limit (an odd centred count under a larger `max_n_modes`): the weight and mode slicing are unchanged at main, so that limit stays. |
+| `enforce_hermitian_symmetry=True` (default; #702): the inverse as `ifftn` on the leading axes, the imaginary parts of the 0th and (even n) Nyquist bins zeroed, then `irfft`; `False` is 2.0.0's `irfftn`. | output (resized outputs) | Bit for bit on the CPU when the output keeps the input's extents (the c2r transform drops those imaginary parts anyway). On a resized output with the kept modes filling the last axis, main zeroes the imaginary part of an ordinary bin (fact 1): `fno3d_scaling` changes (0.437). The crate's inverse matches 2.0.0's, i.e. main's `enforce_hermitian_symmetry=False`. Question 6. CM2.0c. The cuda precision fixtures (`generate_precision.py`) go through this path too, and may change in their last digits. |
 | `ConditionalSpectralConv` (#739): the kept modes multiplied by a per-mode factor, a `ChannelMLP` of the conditioning embedding and a power or sinusoidal embedding of the mode index (`real`, `complex`, `polar`), through a new hook `_modulate_modes` (the identity in `SpectralConv`). | item | New row. `SpectralConv`'s output is unchanged (the hook returns its input). CM2.9. |
 | `rank` default 0.5 → 1.0 | internal for us | The FNO always passes its own `rank` (default 1.0), and every factorised fixture passes `rank` explicitly (`generate_factorized.py`). |
 | The dense weight always through `FactorizedTensor.new` (the `factorization is None` branch was dead: 2.0.0 had already set `"Dense"`); `forward` split into `_forward_impl`; docstrings. | internal | None. |
@@ -130,15 +141,15 @@ optional).
 
 | Change | Class | Effect on the crate |
 | --- | --- | --- |
-| `ICLoss.__call__(y_pred, y)`: `loss(y_pred[:, :, 0], y[:, :, 0])`, every channel at the first time, any number of spatial axes; 2.0.0's was `loss(y_pred[:, 0, 0, :], x[:, 0, 0, :])`, the first channel, 1D only, its second argument named `x`. | output (more than one channel) | `equation_losses::ic_loss` (`Tensor<4>`, first channel) equals main for one channel, and the fixture is one channel (`ic`, `(2, 1, …)`), so it is unchanged; with more channels main averages over all of them. Question 2. CM2.0f. |
+| `ICLoss.__call__(y_pred, y)`: `loss(y_pred[:, :, 0], y[:, :, 0])`, every channel at the first time; 2.0.0's was `loss(y_pred[:, 0, 0, :], x[:, 0, 0, :])`, the first channel only, its second argument named `x`. Both take any number of trailing spatial axes. | output (more than one channel) | `equation_losses::ic_loss` (`Tensor<4>`, first channel) equals main for one channel, and the fixture is one channel (`ic`, `(2, 1, …)`), so it is unchanged; with more channels main averages over all of them. The crate's `Tensor<4>` (one spatial axis) is a gap it already had against 2.0.0, not a change of main's. Question 2. CM2.0f. |
 | `FourierDiff`'s `use_fc` case-insensitive, an unknown string a `ValueError` (2.0.0 ignored it silently) | internal for us | The crate's `fc` is an enum: nothing to match. |
-| `data_losses.py`, `differentiation.py`'s other changes, `meta_losses.py` | internal | Docstrings only. |
+| `data_losses.py`, `differentiation.py`'s other changes | internal | Docstrings only. |
 
 ### `training/` (#730)
 
 | Change | Class | Effect on the crate |
 | --- | --- | --- |
-| `tensor_galore_projector.py` removed; `AdamW` builds `tensorgrad.TensorGRaDProjector`, the same class renamed with three changes: (1) `project` recomputes the factors when `proj_tensor is None **or** iter % update_proj_gap == 0` (2.0.0: `and`, so once, and only at a multiple of the gap); (2) `tucker` gets `n_iter_max=tucker_n_iter_max` (10; 2.0.0 left tensorly's default, 100); (3) `warm_restart` starts the next HOOI from `(core, factors)` of the previous factors, and `AdamW`'s default is `warm_restart=True`. | output | GaLore's default schedule at main is the crate's opt-in `TensorGaLoreConfig::refresh` (CM3.6c), plus a warm start the crate does not offer and a cap of 10 sweeps (the crate's HOOI allows 100). The first `project` at an `iter` not a multiple of the gap now computes factors (the crate panics, as 2.0.0 would never compute them). The existing fixtures are expected unchanged: `generate_adamw.py` runs 5 steps (`STEPS`) under a gap of 50, so no refresh, and its gradients are built so the HOOI stops well inside tolerance (within 10 sweeps; to be confirmed by CM2.0b). Question 1. CM2.0e. |
+| `tensor_galore_projector.py` removed; `AdamW` builds `tensorgrad.TensorGRaDProjector`, the same class renamed with three changes: (1) `project` recomputes the factors when `proj_tensor is None **or** iter % update_proj_gap == 0` (2.0.0: `and`, so once, and only at a multiple of the gap); (2) `tucker` gets `n_iter_max=tucker_n_iter_max` (10; 2.0.0 left tensorly's default, 100); (3) `warm_restart` starts the next HOOI from `(core, factors)` of the previous factors, and `AdamW`'s default is `warm_restart=True`. | output | GaLore's default schedule at main is the crate's opt-in `TensorGaLoreConfig::refresh` (CM3.6c), plus a warm start the crate does not offer and a cap of 10 sweeps (the crate's HOOI allows 100). The first `project` at an `iter` not a multiple of the gap now computes factors (the crate panics, as 2.0.0 would never compute them). Fixtures: `generate_adamw.py` (5 steps, `STEPS`, under a gap of 50, so no refresh; gradients built so the HOOI stops well inside tolerance) is expected unchanged, to be confirmed by CM2.0b. `generate_galore.py` changes: it imports `neuralop.training.tensor_galore_projector` (line 23), which main deletes, so it must be rebased on `TensorGRaDProjector` (its `CdoubleProjector` too); and its `low2 = p.project(grad2, gap)` (line 72) at `iter == gap` makes main recompute the factors from `grad2`, so `low2` and the stored factors change, and the first factors come from a HOOI of at most 10 sweeps. `tests/parity_galore_common/mod.rs` (lines 103–104) compares the crate's `low2` without refresh against it, so it fails against main's fixture unless the crate follows main there. Question 1. CM2.0e. |
 | `TensorGRaD` (an AdamW with a low-rank and a sparse residual branch per parameter group), `UnstructuredSparseProjector`, `fno_tensorgrad_param_groups` | item | New rows. CM3.8. |
 | `trainer.py`, `data_processors.py` | internal | Docstrings only. |
 | `incremental.py`, `patching.py`, `training_state.py`, `torch_setup.py` | – | Unchanged. |
@@ -147,9 +158,9 @@ optional).
 
 | Change | Class | Effect on the crate |
 | --- | --- | --- |
-| `PTDataset(dtype=None)` keeps the saved dtype (2.0.0 cast `x` to f32); `DarcyDataset(dtype=torch.float32)` keeps the cast (its fields are saved as bool) | option | The crate reads `.mat` and `.npz` (the `PTDataset` row: missing, with the first operator that needs it). Darcy unchanged. |
+| `PTDataset(dtype=None)` keeps the saved dtype (2.0.0 cast `x` to f32: main's default differs from 2.0.0's); `DarcyDataset(dtype=torch.float32)` keeps the cast (its fields are saved as bool) | option, its default changed (not matched) | The crate reads `.mat` and `.npz` (the `PTDataset` row: missing, with the first operator that needs it). Darcy unchanged. |
 | `OTDataModule`, `CarOTDataset`, `load_saved_ot`, `CFDDataProcessor`, a bundled 1.8 MB `.pt` | item | With OTNO (CM3.7). |
-| `download_from_zenodo_record` returns on an empty file list; `test_resolutions` typed | internal | None. |
+| `download_from_zenodo_record` returns on an empty file list; `test_resolutions` typed; `car_cfd_dataset.py` a docstring | internal | None. |
 
 ### Modules of items the crate does not have yet
 
@@ -180,8 +191,8 @@ Confirmed: `enforce_hermitian_symmetry` (default True), conditioning (#739), `co
 `norm_groups`, the `ICLoss` fix (#683), GaLore through TensorGRaD's projector with
 `tensor_galore_projector.py` removed (#730), `PTDataset`'s dtype, RNO, OTNO, TensorGRaD as new
 items. Corrected: the `ifftshift` fix concerns odd *grid extents* on a non-last axis (CM1.2's
-limit), not odd centred counts (CM1.9b3's limit stays); "changes default outputs" holds for
-neither the Hermitian default (bit for bit on the CPU) nor any FNO default; `data_losses.py`,
+limit), not odd centred counts (CM1.9b3's limit stays); the Hermitian default changes
+outputs only when the output is resized (fact 1), and no other FNO default changes; `data_losses.py`,
 `trainer.py` and `data_processors.py` changed only in docstrings; `differentiation.py` only
 in `use_fc`'s validation. Added: the projector also gained a sweep cap and a warm start
 (on by `AdamW`'s default); the linear lifting is gone; UNO's `integral_operator` now takes
@@ -191,7 +202,8 @@ effect.
 
 - CM2.0b Fixtures at main (Python and fixtures only): `tools/parity` on `a6648ee`, every CPU
   generator rerun, a per-fixture report.
-- CM2.0c The spectral layer at main: odd grid extents.
+- CM2.0c The spectral layer at main: odd grid extents, and the Hermitian zeroing on resized
+  outputs (question 6).
 - CM2.0d The FNO block options of main: `conv_bias_kernel`, `norm_groups`.
 - CM2.0e GaLore at main: refresh, warm start, sweep cap.
 - CM2.0f `ICLoss` at main.
@@ -211,13 +223,12 @@ None.
   2.0.0's behaviour stays reachable by turning the new options off. A recorded exception to
   constraint 1 for that preset only: its bit-identity dump (CM1.9a) is redone in the task that
   changes it; CM1.8's training-parity result stands as a 2.0.0 result. The crate's own FNO
-  (Li et al.'s architecture, linear lifting) is unchanged. This review's finding for it: main's
-  default FNO is expected to give 2.0.0's outputs (every new option defaults to 2.0.0's
-  behaviour; the Hermitian inverse is bit for bit on the CPU, fact 1), so the preset may need
-  no change at all; CM2.0b's fixtures show whether it does, and only a task that does change it
-  uses the exception. Main's `enforce_hermitian_symmetry=False` gives the same CPU output as
-  its default, so "Hermitian enforcement off" needs no counterpart option unless a backend
-  shows a difference.
+  (Li et al.'s architecture, linear lifting) is unchanged. This review's findings for it: main's
+  default FNO gives 2.0.0's outputs on outputs of the input's extents (every other new option
+  defaults to 2.0.0's behaviour), but not on a resized output whose kept modes fill the last
+  axis, where main's Hermitian default zeroes an ordinary bin (fact 1). So the preset changes
+  only if `resolution_scaling_factor` or `output_shape` is set; question 6 asks whether to
+  follow main there. 2.0.0's behaviour is main's `enforce_hermitian_symmetry=False`.
 
 ## Open questions
 
@@ -242,3 +253,13 @@ None.
    under a `main/` folder.
 5. **The order of the new items.** CM2.9, CM2.10, CM3.7 and CM3.8 are added unordered; D6's
    order within M2 does not name them.
+6. **Main's Hermitian zeroing on resized outputs** (found by the plan review, fact 1). With
+   `enforce_hermitian_symmetry=True` main zeroes the imaginary part of the last stored bin
+   whenever the output's last extent is even, an ordinary bin when the output is resized and
+   the kept modes fill the last axis (`fno3d_scaling`: 0.437). (a) The crate copies main's rule
+   behind an `enforce_hermitian_symmetry` option, on in the neuralop preset (the preset then
+   matches main's default everywhere, the bin's loss included); (b, recommended) the crate keeps
+   its inverse (2.0.0's, main's `False`), the resized case recorded as a limit against main's
+   default and checked against main with the option off, and the bug reported upstream (the
+   author's call whether to report it). (b) keeps a known error out of the crate; (a) is the
+   letter of "the preset follows main".

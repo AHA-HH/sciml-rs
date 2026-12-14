@@ -121,7 +121,8 @@ main's new items). Next: CM2.0b, on the author's yes to the pin.
 - *Machines* names what a task's runs need besides the Mac; *Sign-off* marks a task whose
   PR ends with questions for the author.
 - **Constraint 1** applies to every task: every existing FNO output stays bit for bit
-  identical (proposal §1.4).
+  identical (proposal §1.4); one recorded exception, the neuralop preset following main (D1's
+  note of 2026-12-14).
 - **Every operator task** follows the recipe of proposal §6.4 and ends by setting its
   feature-matrix row.
 
@@ -702,23 +703,29 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   - [x] **CM2.0a The 2.0.0 → main review.** Every change in the modules the crate matches,
     classified (output, option, item, internal, not planned). *Done when:* the review in
     `tasks/CM2.0a.md`, the matrix's main appendix, this split. Docs only. Done 2026-12-14:
-    `tasks/CM2.0a.md` (questions 1–5 there).
+    `tasks/CM2.0a.md` (questions 1–6 there).
   - [ ] **CM2.0b Fixtures at main.** `tools/parity` on `neuraloperator` at `a6648ee` (a git
     dependency; main adds only `setuptools<80`), every CPU generator rerun at main, and a report
     per fixture file: bit for bit, within D3, changed (each traced to a change in CM2.0a's
     review), or not producible (the linear-lifting pair, CM2.0a question 3); the metadata names
     the commit (main's `__version__` still reads 2.0.0); every parity test run against them.
-    Expected: no fixture changed. `generate_precision.py` (cuda) on the VM only on the
-    author's go. *Done when:* `docs/operators/results/cm2-0b.md`, the fixtures committed as
+    Expected to change: `spectral_conv2d_odd_extent` (#688), `fno3d_scaling` (the Hermitian
+    zeroing on a resized output), `generate_galore.py`'s (rebased on `TensorGRaDProjector`; its
+    `low2` refreshed at `iter == gap`), possibly the cuda precision fixtures; nothing else.
+    `generate_precision.py` (cuda) on the VM only on the author's go. *Done when:* `docs/operators/results/cm2-0b.md`, the fixtures committed as
     CM2.0a question 4 says, the parity tests passing unedited or each failure traced. *Needs:*
     CM2.0a; the author's yes to the pin (a dependency move) and CM2.0a questions 3 and 4.
-    Python and fixtures only.
-  - [ ] **CM2.0c The spectral layer at main: odd grid extents.** Main's `ifftshift` (#688)
-    removes the one-bin shift of 2.0.0's output on an odd extent on a non-last axis (the
-    `SpectralConv` row's "not representable"). Fixtures on odd extents (2D, 3D, dense and
-    factorised) and their parity tests; the limit removed from the matrix if they pass (CM1.9b3's
-    odd centred count under `max_n_modes` stays: the slicing is unchanged). *Done when:* the
-    odd-extent fixtures within D3 in f32; FNO outputs unchanged bit for bit. *Needs:* CM2.0b.
+    Python and fixtures only. *Machines:* the VM (cuda) for `generate_precision.py`. *Sign-off.*
+  - [ ] **CM2.0c The spectral layer at main.** Main's `ifftshift` (#688) removes the one-bin
+    shift of 2.0.0's output on an odd extent on a non-last axis (the `SpectralConv` row's "not
+    representable"): the existing `spectral_conv2d_odd_extent` and its test
+    `odd_extent_is_not_representable` (`tests/parity_spectral_conv.rs`, an error above D3)
+    become a parity test, with odd-extent fixtures in 3D and factorised; the limit removed from
+    the matrix if they pass (CM1.9b3's odd centred count under `max_n_modes` stays: the slicing
+    is unchanged). And main's Hermitian zeroing on a resized output (`fno3d_scaling`), as CM2.0a
+    question 6 decides. *Done when:* the odd-extent fixtures within D3 in f32; `fno3d_scaling`
+    against main per question 6; FNO outputs unchanged bit for bit (the neuralop preset's dump
+    redone if question 6 changes it, D1's note). *Needs:* CM2.0b, CM2.0a question 6.
   - [ ] **CM2.0d The FNO block options of main.** `conv_bias_kernel` (with the linear skip, a
     bias-free `"same"` convolution of kernel k, 1D–3D; an even kernel's extra cell on the high
     side, as torch) and `norm_groups` (group norm with G groups), on `FNOConfig`, `None` today's.
@@ -728,10 +735,12 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     `update_proj_gap` steps, the first `project` at any step, `warm_restart` (the HOOI started
     from the previous factors; `AdamW`'s default on) and `tucker_n_iter_max` (10), as
     CM2.0a question 1 decides. *Done when:* `NeuralopAdamW` with GaLore over more steps than one
-    gap within D3 of main's `AdamW`, f32 and f64 (real), f32 (complex); the existing GaLore
-    fixtures unchanged; FNO outputs unchanged bit for bit. *Needs:* CM2.0b, CM2.0a question 1.
-  - [ ] **CM2.0f `ICLoss` at main.** Every channel at the first time, any spatial rank, against
-    `y` (#683), as CM2.0a question 2 decides. *Done when:* a multi-channel 2D fixture within D3;
+    gap within D3 of main's `AdamW`, f32 and f64 (real), f32 (complex); main's
+    `generate_galore.py` fixtures (CM2.0b) within D3 by the rule question 1 picks, the 2.0.0
+    behaviour still checked; FNO outputs unchanged bit for bit. *Needs:* CM2.0b, CM2.0a question 1.
+  - [ ] **CM2.0f `ICLoss` at main.** Every channel at the first time, against `y` (#683; 2.0.0
+    took the first channel), as CM2.0a question 2 decides; any number of spatial axes (a gap
+    the crate already had against 2.0.0). *Done when:* a multi-channel 2D fixture within D3;
     the one-channel fixture unchanged. *Needs:* CM2.0b, CM2.0a question 2.
   - [ ] **CM2.0g The re-pin's close.** The feature matrix read against main (its title, every
     row's status, the options appendix regenerated with `ast` from `a6648ee`, the main appendix
@@ -854,9 +863,12 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     `warm_restart` and `tucker_n_iter_max` still not offered; both take effect at main, CM2.0e).
 - [ ] **CM3.7 OTNO.** Main's `OTNO` and its data (`OTDataModule`, `CarOTDataset`: Sinkhorn by
   POT, meshes by open3d). First a spike on the optimal-transport encoding in Rust or as
-  precomputed inputs. *Needs:* CM2.0b. Added by CM2.0a.
+  precomputed inputs. *Done when:* the spike's report, then `OTNO` within D3 of main in f32 on
+  main's bundled OT sample. *Needs:* CM2.0b. Added by CM2.0a.
 - [ ] **CM3.8 TensorGRaD.** Main's `TensorGRaD` optimiser (low-rank and sparse residual
-  branches), `UnstructuredSparseProjector`, `fno_tensorgrad_param_groups`. *Needs:* CM2.0e.
+  branches), `UnstructuredSparseProjector`, `fno_tensorgrad_param_groups`. *Done when:* a few
+  steps of `TensorGRaD` on an FNO's parameter groups within D3 of main (f32; the sparse branch's
+  random indices from the fixture); FNO outputs unchanged bit for bit. *Needs:* CM2.0e.
   Added by CM2.0a.
 
 ## M4: Beyond 2.0.0

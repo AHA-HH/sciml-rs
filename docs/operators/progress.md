@@ -1740,20 +1740,27 @@ template:
   `a6648ee`, 2.0.0 the earlier pin); CM2.0 added ahead of CM2.2. The diff 2.0.0 → `a6648ee`
   (70 commits, 63 files) read module by module and classified in `tasks/CM2.0a.md`. On the
   paths the crate matches, main's defaults give 2.0.0's outputs except: the spectral layer on
-  odd grid extents (#688, a fix), `ICLoss` with more than one channel (#683), the GaLore
-  projector (refresh every gap, warm start, at most 10 sweeps; #730) and the linear lifting
-  (removed). Every new FNO option (`conv_bias_kernel`, `norm_groups`,
-  `enforce_hermitian_symmetry`) defaults to 2.0.0's behaviour. New items: ConditionalFNO,
+  odd grid extents (#688, a fix), on a resized output whose kept modes fill the last axis
+  (`enforce_hermitian_symmetry`'s default zeroes an ordinary bin there, #702, apparently a bug
+  of main's), `ICLoss` with more than one channel (#683), the GaLore projector (refresh every
+  gap, warm start, at most 10 sweeps; #730) and the linear lifting (removed). Existing fixtures
+  that change: `spectral_conv2d_odd_extent`, `fno3d_scaling`, `generate_galore.py`'s. The other
+  new FNO options (`conv_bias_kernel`, `norm_groups`) default to 2.0.0's behaviour. New items: ConditionalFNO,
   RNO, OTNO, TensorGRaD. CM2.0 split into CM2.0a–g; CM2.9, CM2.10, CM3.7, CM3.8 added.
 - Tests: none (docs). Checked in `tools/parity`'s environment (torch 2.9.0, CPU): main's
-  Hermitian inverse is bit for bit 2.0.0's `irfftn` (f32, f64, 1D–3D, odd and even extents);
+  Hermitian inverse is bit for bit 2.0.0's `irfftn` (f32, f64, 1D–3D, odd and even extents)
+  when the output keeps the input's extents, 0.50 off on an upsampled last axis;
   `lifting_channel_ratio=0` fails in main's forward.
 - Checks: none (docs only; CI's changes job skips the three jobs).
 - Decisions: the preset, the author 2026-12-14: option (a), `with_neuralop_defaults` follows
   main's default FNO, a recorded exception to constraint 1 for that preset only (D1's note).
   Questions for sign-off in `tasks/CM2.0a.md`: GaLore's default, `ICLoss`, the linear-lifting
-  fixtures, the pin and where main's fixtures go, the order of the new items.
-- Review: plan review only (docs-only task).
+  fixtures, the pin and where main's fixtures go, the order of the new items, main's Hermitian
+  zeroing on resized outputs.
+- Review: plan review FAIL, five blocking items, all fixed: the Hermitian default changes
+  resized outputs (`fno3d_scaling`); `generate_galore.py`'s fixtures change at main;
+  `spectral_conv2d_odd_extent` changes; CM3.7 and CM3.8 lacked *Done when*; `ICLoss`'s change
+  misdescribed. Advisories fixed. No code-quality review (docs-only task).
 - FNO: not touched.
 - Matrix: the reference note; "Appendix: neuraloperator main at `a6648ee`" (changes to
   existing rows, new items).
