@@ -137,7 +137,7 @@ Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3
 `operators`, `preconditioning`, `fitted-residual`; the docs are the whole state, no GitHub
 issues):
 - `/next-task`: the default loop. Use it whenever the user says "continue" or "next",
-  names a roadmap ID (CL…, CM…, CK…, CF…) or an objective: it syncs the open task PRs, picks the next
+  names a roadmap ID (CL…, CM…) or an objective: it syncs the open task PRs, picks the next
   runnable task from the objective's roadmap, plans it (`tasks/<ID>.md`), implements it
   tests first, verifies, reviews (the `reviewer` agent against the plan, and a
   thermo-nuclear code quality review per task), logs (`progress.md`) and opens the PR. One

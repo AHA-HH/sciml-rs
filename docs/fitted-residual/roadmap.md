@@ -60,7 +60,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D6 | Label budgets and batches | n_ℓ ∈ {25, 100, 250} (Phase 7's nested subsets), the unlabelled pool the rest of the 1,000; batches drawn in proportion | – | CF1.2 | open |
 | D7 | Code | `fit` in the main line's `hmatrix/`, host f64, behind `datagen`; dense device apply in 2D | – | CF0.1 | signed off 2026-12-14: as recommended (`fit` in the shared `hmatrix/`, host f64, behind `datagen`; dense device apply in 2D) |
 | D8 | Budgets, seeds and the success bars | equal time B = 2,952 s, seeds 42–44, the bars of HB1–HB3 as written | – | CF2.1 | open |
-| D9 | Priority | after the main line: F0 when the main line's K0 is done, F2 on GPUs the main line is not using | – | CF0.1 | signed off 2026-12-14, changed from the draft: F0 (CF0.1, CF0.2) runs right after the main line's CK0.2 (the HODLR core), not after all of K0; the side track pauses after F0: F1 needs a new author decision (D10), taken after F0's gate and the main line's CK0.3 |
+| D9 | Priority | after the main line: F0 when the main line's K0 is done, F2 on GPUs the main line is not using | – | CF0.1 | signed off 2026-12-14, changed from the draft: F0 (CF0.1, CF0.2) runs right after the main line's CK0.2 (the HODLR core), not after all of K0; the side track pauses after F0: F1 needs a new author decision (D10), taken after F0's gate and the main line's CK0.3, on where a data-fitted map is used (the residual loss as drafted, or as a metric on the data loss) |
 | D10 | Where a data-fitted map is used (added 2026-12-14 with D9's change) | – (the residual loss as drafted, or as a metric on the data loss; CF0.2's open questions) | F0's gate | CF1.1 | open |
 
 ## F0: Feasibility
