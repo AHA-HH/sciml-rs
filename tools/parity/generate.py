@@ -376,7 +376,7 @@ def fixtures_all():
             if dtype_name == "f64" and name in F32_ONLY:
                 continue
             if fixtures.frozen(f"{name}_{dtype_name}"):
-                yield f"{name}_{dtype_name}", None, None  # main cannot build it (CM2.0b)
+                print(f"{name}_{dtype_name}.npz: frozen at 2.0.0, skipped")  # main cannot build it (CM2.0b)
                 continue
             model, x = build(name, dtype)
             data, complex_names = arrays(model, x, dtype)

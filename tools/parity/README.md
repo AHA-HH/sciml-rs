@@ -40,8 +40,9 @@ files, absent from the wheel, differ).
 decision B, 2026-12-14): `fno_lift_project2d_linear_{f32,f64}` and `fno1d_group_skips_f32`
 (main removed the linear lifting, `lifting_channel_ratio=0`) and `galore_{f32,f64}`,
 `galore_complex_{f32,f64}` (`generate_galore.py` imports the projector module main deleted,
-so it runs at 2.0.0 only). At main a generator neither writes nor compares them, and names
-them; with 2.0.0 installed they are written and checked as before.
+so it runs at 2.0.0 only: at main it fails on import). At main `generate.py` neither writes
+nor compares its three, and names them (`fixtures.frozen`: the installed commit is the pinned
+one); with 2.0.0 installed every file is written and checked as before.
 
 ## Fixtures
 

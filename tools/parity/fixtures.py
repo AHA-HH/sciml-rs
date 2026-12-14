@@ -1,4 +1,5 @@
-"""The parity fixtures' format and their one writer (library CM0.9).
+"""The parity fixtures' format and their one writer (library CM0.9), the 2.0.0-only list and
+the helpers shared by generators (`structured`, since CM2.0b).
 
 Every generator builds its fixtures as `(name, data, meta)`: the file stem under
 `tests/fixtures/parity/`, the `.npz` arrays and the `.json` sidecar (`None`: no sidecar). It
@@ -27,10 +28,12 @@ MAX_BYTES = 1_000_000  # D8 as recommended: under about 1 MB
 DTYPES = {"f32": torch.float32, "f64": torch.float64}
 PREFIX = "param."
 NOISE = 0.05  # `structured`'s noise level
+MAIN = "a6648eeeb60fe0837f2d7d021517a945a159a0c8"  # the pinned main (pyproject.toml), D1
 # The 2.0.0-only list (CM2.0b; CM2.0a question 3 and decision B, the author 2026-12-14): files
 # kept as 2.0.0 wrote them, never written or compared at main. Main cannot build the linear
-# lifting (`lifting_channel_ratio=0`), and `generate_galore.py` imports the projector module
-# main deleted.
+# lifting (`lifting_channel_ratio=0`): `generate.py` skips and names those. The galore names are
+# listed for the record: `generate_galore.py` imports the projector module main deleted, so at
+# main it fails on import and is not run.
 FROZEN = {
     "fno_lift_project2d_linear_f32",
     "fno_lift_project2d_linear_f64",
@@ -60,9 +63,9 @@ def neuralop_version():
 
 
 def frozen(name):
-    """Whether fixture `name` is on `FROZEN` and the installed `neuraloperator` is not 2.0.0's
-    release, so it is skipped (at 2.0.0 every generator still writes its own files)."""
-    return name in FROZEN and neuralop_commit() is not None
+    """Whether fixture `name` is on `FROZEN` and the installed `neuraloperator` is the pinned
+    main (`MAIN`), so it is skipped; with any other install every file is written and checked."""
+    return name in FROZEN and neuralop_commit() == MAIN
 
 
 def versions():
@@ -146,23 +149,17 @@ def same_as_committed(name, data, meta):
 def main(made, after_write=None):
     """Write every `(name, data, meta)` of `made`, then call `after_write(path, data, meta)`
     on it if given; with `--check`, compare each with the committed files instead, and exit 1
-    if any differs. A frozen name (`frozen`) is neither written nor compared, and is named; its
-    `data` and `meta` may be `None`."""
+    if any differs."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="compare with the committed fixtures")
     check = ap.parse_args().check
     OUT.mkdir(parents=True, exist_ok=True)
     failed = False
-    skipped = []
     for name, data, meta in made:
-        if frozen(name):
-            skipped.append(name)
-        elif check:
+        if check:
             failed |= not same_as_committed(name, data, meta)
         else:
             path = write(name, data, meta)
             if after_write is not None:
                 after_write(path, data, meta)
-    for name in skipped:
-        print(f"{name}.npz: frozen at 2.0.0, skipped")
     sys.exit(1 if failed else 0)

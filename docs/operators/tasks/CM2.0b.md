@@ -34,7 +34,7 @@ pair), or frozen at 2.0.0 (`generate_galore.py`'s, decision B); the metadata nam
 - `fixtures.py`: `versions()["neuraloperator"]` names the installed commit as well as
   `__version__` (read from the distribution's `direct_url.json`, so it names what is installed,
   not a constant); `FROZEN`, the 2.0.0-only list (`fno_lift_project2d_linear_{f32,f64}`,
-  `fno1d_group_skips_{f32,f64}`, `galore_{f32,f64}`, `galore_complex_{f32,f64}`), which
+  `fno1d_group_skips_f32` (f32 only), `galore_{f32,f64}`, `galore_complex_{f32,f64}`), which
   `main()` never writes nor compares and names at the end; `structured` (and `NOISE`) moved
   here from `generate_galore.py`.
 - `generate.py`: skips the frozen configurations (main cannot build them: fact 2 of CM2.0a).
@@ -47,6 +47,8 @@ pair), or frozen at 2.0.0 (`generate_galore.py`'s, decision B); the metadata nam
   Frozen files untouched. `generate_precision.py`'s (cuda) untouched: VM, pending the author's go.
 - `docs/operators/results/cm2-0b.md`: the per-file table (class, max relative error against
   the 2.0.0 file per array, the CM2.0a change behind any change) and the parity test results.
+- `docs/operators/feature-matrix.md`: the main appendix's Hermitian and `AdamW` rows (the
+  results).
 - No Rust code, no conventions, no test edited.
 
 ## Tests that prove it
