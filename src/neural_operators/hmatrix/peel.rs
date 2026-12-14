@@ -1,9 +1,9 @@
 //! HODLR construction of a symmetric matrix from its products (peeling).
 
-use super::hodlr::{Hodlr, LowRank, OffDiagonal, Truncation, apply_blocks, children};
+use super::hodlr::{Hodlr, LowRank, OffDiagonal, Truncation, apply_blocks};
 use super::linalg::{kept_rank, pinv, svd};
 use super::tree::ClusterTree;
-use ndarray::{Array2, ArrayView2, Axis, s};
+use ndarray::{Array2, ArrayView2, s};
 use rand_chacha::ChaCha8Rng;
 use rand_chacha::rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
@@ -35,12 +35,11 @@ pub fn peel(
     let r = truncation.max_rank + oversampling;
     assert!(r > 0, "peel: max_rank + oversampling must be positive");
     let (n, levels) = (tree.len(), tree.levels());
-    let inv = tree.inverse_perm();
     // A − (the known blocks) applied to probes in tree order.
     let mut residual = |x: &Array2<f64>, known: &[Vec<OffDiagonal>]| {
-        let y = apply(x.select(Axis(0), &inv).view());
+        let y = apply(tree.to_grid(x.view()).view());
         assert_eq!(y.dim(), x.dim(), "peel: apply must return [n, c]");
-        let mut y = y.select(Axis(0), tree.perm());
+        let mut y = tree.to_tree(y.view());
         apply_blocks(&tree, known, x.view(), -1.0, &mut y);
         y
     };
@@ -51,7 +50,7 @@ pub fn peel(
         let mut probe = |second: bool| {
             let mut omega = Array2::zeros((n, r));
             for i in 0..nodes {
-                let (c1, c2) = children(&tree, l, i);
+                let (c1, c2) = tree.children(l, i);
                 let c = if second { c2 } else { c1 };
                 omega
                     .slice_mut(s![c, ..])
@@ -63,7 +62,7 @@ pub fn peel(
         let (y1, y2) = (residual(&omega1, &blocks), residual(&omega2, &blocks));
         let level = (0..nodes)
             .map(|i| {
-                let (c1, c2) = children(&tree, l, i);
+                let (c1, c2) = tree.children(l, i);
                 let s2 = y1.slice(s![c2, ..]);
                 let q2 = range(s2, truncation);
                 let q1 = range(y2.slice(s![c1.clone(), ..]), truncation);
@@ -75,11 +74,10 @@ pub fn peel(
                     u: q2.dot(&core),
                     v: q1,
                 };
-                let upper = LowRank {
-                    u: lower.v.clone(),
-                    v: lower.u.clone(),
-                };
-                OffDiagonal { upper, lower }
+                OffDiagonal {
+                    upper: lower.transpose(),
+                    lower,
+                }
             })
             .collect();
         blocks.push(level);

@@ -1,11 +1,12 @@
 //! The cluster tree of a tensor grid by bisection.
 
+use ndarray::{Array2, ArrayView2, Axis};
 use std::ops::Range;
 
 /// A balanced binary cluster tree of the points of a tensor grid, of uniform depth.
 ///
 /// Points are numbered in the grid's row-major order: on an a × b grid, point (i, j) is
-/// i·b + j (CONVENTIONS §1's `ij` indexing). Every level bisects every cluster along the
+/// i·b + j (CONVENTIONS §12's 'ij' storage). Every level bisects every cluster along the
 /// same axis, the one whose smallest extent over the level's clusters is largest (ties to
 /// the lowest axis), the first half the floor; so a square grid alternates x, y, … The tree
 /// orders the points so that every cluster is a contiguous range of tree positions: node i
@@ -17,8 +18,11 @@ pub struct ClusterTree {
     shape: Vec<usize>,
     /// Tree position → grid index, `[len]`.
     perm: Vec<usize>,
-    /// Per level, the 2^ℓ + 1 cluster boundaries in tree positions.
-    bounds: Vec<Vec<usize>>,
+    /// Grid index → tree position, `[len]`.
+    inverse: Vec<usize>,
+    /// The 2^L + 1 leaf boundaries in tree positions (uniform depth: a cluster of level ℓ
+    /// spans 2^(L − ℓ) consecutive leaves).
+    leaf_bounds: Vec<usize>,
 }
 
 /// A box of the grid, a half-open range per axis.
@@ -42,7 +46,6 @@ impl ClusterTree {
         );
         let size = |b: &GridBox| b.iter().map(|r| r.len()).product::<usize>();
         let mut boxes: Vec<GridBox> = vec![shape.iter().map(|&e| 0..e).collect()];
-        let mut levels_boxes = vec![boxes.clone()];
         while boxes.iter().map(size).max().expect("non-empty") > leaf_size {
             let min_extent = |a: usize| boxes.iter().map(|b| b[a].len()).min().expect("boxes");
             // max_by_key keeps the last maximum: scan the axes in reverse for the lowest.
@@ -64,7 +67,6 @@ impl ClusterTree {
                     [lo, hi]
                 })
                 .collect();
-            levels_boxes.push(boxes.clone());
         }
         let strides: Vec<usize> = (0..shape.len())
             .map(|a| shape[a + 1..].iter().product())
@@ -73,21 +75,21 @@ impl ClusterTree {
         for b in &boxes {
             push_row_major(b, &strides, 0, 0, &mut perm);
         }
-        let bounds = levels_boxes
-            .iter()
-            .map(|level| {
-                std::iter::once(0)
-                    .chain(level.iter().scan(0, |acc, b| {
-                        *acc += size(b);
-                        Some(*acc)
-                    }))
-                    .collect()
-            })
+        let leaf_bounds = std::iter::once(0)
+            .chain(boxes.iter().scan(0, |acc, b| {
+                *acc += size(b);
+                Some(*acc)
+            }))
             .collect();
+        let mut inverse = vec![0; perm.len()];
+        for (p, &g) in perm.iter().enumerate() {
+            inverse[g] = p;
+        }
         Self {
             shape: shape.to_vec(),
             perm,
-            bounds,
+            inverse,
+            leaf_bounds,
         }
     }
 
@@ -108,7 +110,7 @@ impl ClusterTree {
 
     /// The depth L: the root is level 0, the 2^L leaves level L.
     pub fn levels(&self) -> usize {
-        self.bounds.len() - 1
+        (self.leaf_bounds.len() - 1).trailing_zeros() as usize
     }
 
     /// Tree position → grid index (row-major), `[len]`.
@@ -117,12 +119,35 @@ impl ClusterTree {
     }
 
     /// Grid index → tree position, `[len]`: the inverse of [`perm`](Self::perm).
-    pub fn inverse_perm(&self) -> Vec<usize> {
-        let mut inv = vec![0; self.len()];
-        for (p, &g) in self.perm.iter().enumerate() {
-            inv[g] = p;
-        }
-        inv
+    pub fn inverse_perm(&self) -> &[usize] {
+        &self.inverse
+    }
+
+    /// The rows of `x: [len, c]` (grid order) in tree order, `[len, c]`.
+    ///
+    /// # Panics
+    /// If `x` has not `len` rows.
+    pub fn to_tree(&self, x: ArrayView2<f64>) -> Array2<f64> {
+        assert_eq!(
+            x.nrows(),
+            self.len(),
+            "ClusterTree::to_tree: x must have len rows"
+        );
+        x.select(Axis(0), &self.perm)
+    }
+
+    /// The rows of `x: [len, c]` (tree order) in grid order, `[len, c]`: the inverse of
+    /// [`to_tree`](Self::to_tree).
+    ///
+    /// # Panics
+    /// If `x` has not `len` rows.
+    pub fn to_grid(&self, x: ArrayView2<f64>) -> Array2<f64> {
+        assert_eq!(
+            x.nrows(),
+            self.len(),
+            "ClusterTree::to_grid: x must have len rows"
+        );
+        x.select(Axis(0), &self.inverse)
     }
 
     /// The tree positions of node `i` of level `level`.
@@ -130,8 +155,24 @@ impl ClusterTree {
     /// # Panics
     /// If `level` > L or `i` ≥ 2^level.
     pub fn cluster(&self, level: usize, i: usize) -> Range<usize> {
-        let b = &self.bounds[level];
-        b[i]..b[i + 1]
+        let levels = self.levels();
+        assert!(
+            level <= levels && i < 1 << level,
+            "ClusterTree::cluster: no node {i} at level {level} of {levels}"
+        );
+        let span = levels - level;
+        self.leaf_bounds[i << span]..self.leaf_bounds[(i + 1) << span]
+    }
+
+    /// The tree positions of the two children of node `i` of level `level`.
+    ///
+    /// # Panics
+    /// If `level` ≥ L or `i` ≥ 2^level.
+    pub fn children(&self, level: usize, i: usize) -> (Range<usize>, Range<usize>) {
+        (
+            self.cluster(level + 1, 2 * i),
+            self.cluster(level + 1, 2 * i + 1),
+        )
     }
 
     /// The number of points of the largest leaf.

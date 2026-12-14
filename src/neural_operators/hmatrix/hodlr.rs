@@ -3,9 +3,9 @@
 use super::linalg::{kept_rank, lu_solve, svd};
 use super::tree::ClusterTree;
 use ndarray::{Array2, ArrayView2, Axis, concatenate, s};
-use std::ops::Range;
 
 /// A low-rank block U Vᵀ: `u: [m, k]`, `v: [n, k]` for an m × n block of rank at most k.
+/// The two factors have the same k ([`Hodlr::from_parts`] checks it).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LowRank {
     /// The left factor, `[m, k]`.
@@ -21,12 +21,31 @@ impl LowRank {
     }
 
     /// U (Vᵀ x) for `x: [n, c]`, `[m, c]`.
+    ///
+    /// # Panics
+    /// If `x` has not n rows.
     pub fn apply(&self, x: ArrayView2<f64>) -> Array2<f64> {
         self.u.dot(&self.v.t().dot(&x))
     }
 
+    /// The dense block U Vᵀ, `[m, n]`.
+    pub fn to_dense(&self) -> Array2<f64> {
+        self.u.dot(&self.v.t())
+    }
+
+    /// The transposed block V Uᵀ.
+    pub fn transpose(&self) -> Self {
+        Self {
+            u: self.v.clone(),
+            v: self.u.clone(),
+        }
+    }
+
     /// The truncated SVD of `a: [m, n]` under `truncation`, the singular values folded into
     /// U.
+    ///
+    /// # Panics
+    /// If `a` is empty, or LAPACK's SVD fails.
     pub fn truncated(a: ArrayView2<f64>, truncation: Truncation) -> Self {
         let (u, sv, vt) = svd(a);
         let r = kept_rank(&sv, truncation.rel_tol, truncation.max_rank);
@@ -92,7 +111,7 @@ impl Hodlr {
             .map(|l| {
                 (0..1 << l)
                     .map(|i| {
-                        let (c1, c2) = children(&tree, l, i);
+                        let (c1, c2) = tree.children(l, i);
                         OffDiagonal {
                             upper: LowRank::truncated(
                                 a.slice(s![c1.clone(), c2.clone()]),
@@ -149,7 +168,7 @@ impl Hodlr {
             );
             for (i, b) in level.iter().enumerate() {
                 let (m1, m2) = {
-                    let (c1, c2) = children(&tree, l, i);
+                    let (c1, c2) = tree.children(l, i);
                     (c1.len(), c2.len())
                 };
                 for (lr, rows, cols) in [(&b.upper, m1, m2), (&b.lower, m2, m1)] {
@@ -200,12 +219,7 @@ impl Hodlr {
     /// # Panics
     /// If `x` has not n rows.
     pub fn apply(&self, x: ArrayView2<f64>) -> Array2<f64> {
-        assert_eq!(
-            x.nrows(),
-            self.tree.len(),
-            "Hodlr::apply: x must have n rows"
-        );
-        let xp = x.select(Axis(0), self.tree.perm());
+        let xp = self.tree.to_tree(x);
         let mut yp = Array2::zeros(xp.dim());
         let levels = self.tree.levels();
         for (i, leaf) in self.leaves.iter().enumerate() {
@@ -214,7 +228,7 @@ impl Hodlr {
                 .assign(&leaf.dot(&xp.slice(s![r, ..])));
         }
         apply_blocks(&self.tree, &self.blocks, xp.view(), 1.0, &mut yp);
-        yp.select(Axis(0), &self.tree.inverse_perm())
+        self.tree.to_grid(yp.view())
     }
 
     /// A⁻¹ b for `b: [n, c]` (grid order), `[n, c]`, by recursive Woodbury: at each node,
@@ -225,14 +239,8 @@ impl Hodlr {
     /// # Panics
     /// If `b` has not n rows, or a leaf or a capacitance matrix is exactly singular.
     pub fn solve(&self, b: ArrayView2<f64>) -> Array2<f64> {
-        assert_eq!(
-            b.nrows(),
-            self.tree.len(),
-            "Hodlr::solve: b must have n rows"
-        );
-        let bp = b.select(Axis(0), self.tree.perm());
-        self.solve_node(0, 0, bp)
-            .select(Axis(0), &self.tree.inverse_perm())
+        let x = self.solve_node(0, 0, self.tree.to_tree(b));
+        self.tree.to_grid(x.view())
     }
 
     /// A_node⁻¹ b for node i of level `level`, `b` in the node's tree order.
@@ -241,7 +249,7 @@ impl Hodlr {
             return lu_solve(self.leaves[i].view(), b.view());
         }
         let OffDiagonal { upper, lower } = &self.blocks[level][i];
-        let (m, n1) = (b.ncols(), children(&self.tree, level, i).0.len());
+        let (m, n1) = (b.ncols(), self.tree.children(level, i).0.len());
         let (k1, k2) = (upper.rank(), lower.rank());
         let x1 = self.solve_node(
             level + 1,
@@ -284,24 +292,15 @@ impl Hodlr {
         }
         for (l, level) in self.blocks.iter().enumerate() {
             for (i, b) in level.iter().enumerate() {
-                let (c1, c2) = children(&self.tree, l, i);
+                let (c1, c2) = self.tree.children(l, i);
                 a.slice_mut(s![c1.clone(), c2.clone()])
-                    .assign(&b.upper.u.dot(&b.upper.v.t()));
-                a.slice_mut(s![c2, c1])
-                    .assign(&b.lower.u.dot(&b.lower.v.t()));
+                    .assign(&b.upper.to_dense());
+                a.slice_mut(s![c2, c1]).assign(&b.lower.to_dense());
             }
         }
         let inv = self.tree.inverse_perm();
-        a.select(Axis(0), &inv).select(Axis(1), &inv)
+        a.select(Axis(0), inv).select(Axis(1), inv)
     }
-}
-
-/// The tree positions of the children of node i of level `level`.
-pub(super) fn children(tree: &ClusterTree, level: usize, i: usize) -> (Range<usize>, Range<usize>) {
-    (
-        tree.cluster(level + 1, 2 * i),
-        tree.cluster(level + 1, 2 * i + 1),
-    )
 }
 
 /// y += α (the off-diagonal blocks of `blocks`' levels) x, `x` and `y` `[n, c]` in tree
@@ -315,7 +314,7 @@ pub(super) fn apply_blocks(
 ) {
     for (l, level) in blocks.iter().enumerate() {
         for (i, b) in level.iter().enumerate() {
-            let (c1, c2) = children(tree, l, i);
+            let (c1, c2) = tree.children(l, i);
             let up = b.upper.apply(x.slice(s![c2.clone(), ..]));
             let low = b.lower.apply(x.slice(s![c1.clone(), ..]));
             y.slice_mut(s![c1, ..]).scaled_add(alpha, &up);

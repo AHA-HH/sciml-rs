@@ -46,13 +46,16 @@ One new module, `src/neural_operators/hmatrix/`, declared in `neural_operators/m
 `training/` or `optim/`, and nothing imports it. Host f64, ndarray, LAPACK through RLST.
 
 - `tree.rs`: `ClusterTree::new(shape: &[usize], leaf_size)`: a tensor grid of any rank,
-  points in row-major order (CONVENTIONS' `ij` order: point (i, j) is i·b + j); every level
-  bisects every cluster along one axis, the longest of the level's largest cluster (ties to
-  the lowest axis), so a square grid alternates x, y; halves floor/ceil; uniform depth, the
+  points in row-major order (CONVENTIONS §12's 'ij' storage: point (i, j) is i·b + j); every
+  level bisects every cluster along one axis, the one whose smallest extent over the level's
+  clusters is largest (ties to the lowest axis), so no cluster is split into an empty half
+  and a square grid alternates x, y; halves floor/ceil; uniform depth, the
   fewest levels for which every leaf has at most `leaf_size` points. `levels()`, `len()`,
-  `shape()`, `perm()` (tree position → grid index), `cluster(level, i)` (a range of tree
-  positions; node i of level ℓ has children 2i, 2i + 1 at ℓ + 1).
-- `hodlr.rs`: `LowRank { u, v }` (U Vᵀ, public fields), `Truncation { max_rank, rel_tol }`
+  `shape()`, `perm()` (tree position → grid index), `inverse_perm()`, `to_tree` / `to_grid`
+  (rows between the two orders), `cluster(level, i)` (a range of tree positions; node i of
+  level ℓ has children 2i, 2i + 1 at ℓ + 1), `children(level, i)`, `max_leaf_size()`.
+- `hodlr.rs`: `LowRank { u, v }` (U Vᵀ, public fields; `apply`, `to_dense`, `transpose`,
+  `truncated`), `Truncation { max_rank, rel_tol }`
   (keep σ_i > rel_tol · σ_1 of the block, at most `max_rank`), and `Hodlr`:
   `from_dense(a, tree, truncation)` (a truncated `gesvd` per off-diagonal block),
   `from_parts(tree, leaves, blocks)` (shapes checked), `apply(x)` and `solve(b)` on
@@ -86,14 +89,19 @@ assembly from the parts (not `to_dense`).
   64: uniform depth, every leaf ≤ 64 points; a 1D shape.
 - `from_dense` then `to_dense` of a planted HODLR matrix (rank k = 8, 32 × 32 grid,
   leaves 16): max entry error ≤ 1e-12 × max entry.
-- `apply` against the dense product on random columns: ≤ 1e-12 relative.
+- `apply` against the dense product on random columns: ≤ 1e-12 relative; `apply` and
+  `solve` again on a 15 × 15 grid (unequal siblings).
 - `solve` against a LAPACK solve (`getrf`/`getrs`) of the dense matrix, a planted matrix with
   a shifted diagonal (well conditioned): ≤ 1e-10 relative; and `apply(solve(b)) = b`.
 - `peel` of a planted symmetric HODLR matrix (k = 8, p = 4) through a closure that counts
   columns: recovered to 1e-10 relative in max entry, the count equal to the documented
   budget.
-- `from_dense` of a smooth non-HODLR kernel (exp(−|x − y|) on the grid): the error falls
-  with `rel_tol`, within 10× of `rel_tol` relative in the 2-norm proxy (max entry).
+- `from_dense` of a smooth non-HODLR kernel (exp(−|x − y|) on the grid): the max-entry
+  error falls with `rel_tol` and stays ≤ `rel_tol` · ‖A‖_∞, the bound the per-block
+  truncation guarantees (each block's 2-norm error ≤ `rel_tol` · σ₁(block) ≤ `rel_tol` ·
+  ‖A‖₂ ≤ `rel_tol` · ‖A‖_∞ for symmetric A; `rel_tol` is relative to each block's σ₁, so a
+  bound relative to the largest entry would not hold: corrected 2026-12-14 from "within 10×
+  of `rel_tol` (max entry)").
 
 ## Checks
 
@@ -122,7 +130,9 @@ None.
 1. *Peeling's product count.* The roadmap and proposal §9 say (k + p)(levels + 1) products.
    One probe set per level gives only the range of each A₂₁; its co-range needs a second set
    on the other children (the symmetric case; a general matrix needs transposed products).
-   So `peel` uses 2(k + p) · levels + leaf size (e.g. k = 20, p = 10, 6 levels, leaves of
-   64: 424 products, within C2's budget of 500; k + p ≤ 36 fits it). Recommendation: accept
+   So `peel` uses 2(k + p) · levels + leaf size. C2 peels the NTK's mean kernel on the
+   s = 64 grid (64², 6 levels with leaves of 64): k = 20, p = 10 gives 424 products, inside
+   C2's budget of 500, and k + p ≤ 36 fits it. (The side track's 127² grid has 8 levels,
+   where the budget of 500 would allow k + p ≤ 27; it fits rather than peels.) Recommendation: accept
    this count in §9 and the roadmap (a correction for sign-off); alternative: keep
    (k + p)(levels + 1) and leave `peel` to after CK0.1 checks for a one-set method.

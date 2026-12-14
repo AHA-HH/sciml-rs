@@ -158,6 +158,21 @@ fn solve_matches_a_lapack_solve() {
 }
 
 #[test]
+fn apply_and_solve_on_an_odd_grid() {
+    // Unequal sibling clusters (15 × 15 points, leaves of at most 8).
+    let t = ClusterTree::new(&[15, 15], 8);
+    let (h, dense) = planted(&t, 3, 20.0, false, 11);
+    let b = gaussian(225, 2, 1.0, &mut ChaCha8Rng::seed_from_u64(110));
+    let applied = rel_max_err(h.apply(b.view()).view(), dense.dot(&b).view());
+    assert!(applied <= 1e-12, "apply error {applied:e}");
+    let solved = rel_max_err(
+        h.solve(b.view()).view(),
+        lu_solve(dense.view(), b.view()).view(),
+    );
+    assert!(solved <= 1e-10, "solve error {solved:e}");
+}
+
+#[test]
 fn solve_of_a_single_leaf_is_the_dense_solve() {
     let t = ClusterTree::new(&[4, 4], 16);
     let (h, dense) = planted(&t, K, 10.0, false, 5);
@@ -179,7 +194,9 @@ fn from_dense_compresses_a_smooth_kernel_to_its_tolerance() {
         let ((x1, y1), (x2, y2)) = (coord(p), coord(q));
         (-((x1 - x2).powi(2) + (y1 - y2).powi(2)).sqrt()).exp()
     });
-    let frobenius = a.iter().map(|v| v * v).sum::<f64>().sqrt();
+    // Each entry lies in one block, whose 2-norm error is at most rel_tol · σ₁(block)
+    // (Eckart–Young), and σ₁(block) ≤ ‖A‖₂ ≤ ‖A‖_∞ (A symmetric), the largest row sum.
+    let norm2 = a.rows().into_iter().map(|r| r.sum()).fold(0.0, f64::max);
     let mut last = f64::INFINITY;
     for rel_tol in [1e-2, 1e-4, 1e-6] {
         let hm = Hodlr::from_dense(
@@ -193,10 +210,7 @@ fn from_dense_compresses_a_smooth_kernel_to_its_tolerance() {
         let err = (&hm.to_dense() - &a)
             .iter()
             .fold(0.0_f64, |m, v| m.max(v.abs()));
-        assert!(
-            err <= rel_tol * frobenius,
-            "rel_tol {rel_tol:e}: error {err:e}"
-        );
+        assert!(err <= rel_tol * norm2, "rel_tol {rel_tol:e}: error {err:e}");
         assert!(err < last);
         assert!(
             hm.max_rank() < 256,
