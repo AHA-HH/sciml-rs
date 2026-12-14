@@ -1,7 +1,8 @@
 # A hierarchical inverse fitted from labels to precondition the residual loss (side track): design proposal
 
-Draft 0.1, 2026-12-11. A proposal for review, not a plan: nothing here is signed off, and no
-convention changes. It is the side track to `docs/design/ntk-preconditioning.md`, the main
+Draft 0.2, 2026-12-14 (the sign-offs and D9's change; Appendix A). Draft 0.1, 2026-12-11,
+was signed off by the author 2026-12-14 as the plan of record: D0, D1, D4 and D7 as
+recommended, D9 changed (Section 12); D2, D3, D5, D6 and D8 open. No convention changes. It is the side track to `docs/design/ntk-preconditioning.md`, the main
 line, and reuses that proposal's hierarchical-matrix code (its CK0.2). The idea, the
 author's of 2026-12-11: assume the map from the training forcings to the solutions has a
 hierarchical-matrix structure (HODLR, HSS, H²), fit that matrix from a few labelled pairs,
@@ -261,6 +262,11 @@ Milestones F0–F3, tasks `CF<m>.<n>` (D0). Each task's plan is written when it 
 
 ## 12. Decisions needed
 
+D0, D1, D4 and D7 signed off by the author 2026-12-14, as recommended; D9 signed off the same
+day with a change (its row); D2, D3, D5, D6 and D8 open. The roadmap's table
+(`docs/fitted-residual/roadmap.md`) records each when it is taken, and D10, the new decision
+D9's change calls for.
+
 | # | Decision | Recommendation |
 | --- | --- | --- |
 | D0 | The objective's name, folder and IDs | "Fitted residual preconditioner", `docs/fitted-residual/`, milestones F0–F3, tasks `CF<m>.<n>` |
@@ -272,7 +278,7 @@ Milestones F0–F3, tasks `CF<m>.<n>` (D0). Each task's plan is written when it 
 | D6 | Label budgets and batches | n_ℓ ∈ {25, 100, 250} (Phase 7's nested subsets), the unlabelled pool the rest of the 1,000; batches drawn in proportion |
 | D7 | Code | `fit` in the main line's `hmatrix/`, host f64, behind `datagen`; dense device apply in 2D |
 | D8 | Budgets, seeds and the success bars | equal time B = 2,952 s, seeds 42–44, the bars of HB1–HB3 as written |
-| D9 | Priority | after the main line: F0 when the main line's K0 is done, F2 on GPUs the main line is not using |
+| D9 | Priority | after the main line: F0 when the main line's K0 is done, F2 on GPUs the main line is not using. Changed 2026-12-14 (the author): F0 (CF0.1, CF0.2) runs right after the main line's CK0.2 (the HODLR core), not after all of K0; the track pauses after F0: F1 needs a new decision (D10), taken after F0's gate and the main line's CK0.3, on where a data-fitted map is used (the residual loss as drafted, or as a metric on the data loss) |
 
 ## 13. References
 
@@ -299,3 +305,6 @@ unverified until the main line's CK0.1.
 
 - Draft 0.1, 2026-12-11: first draft; track B of the combined draft of the same day, made a
   side track in its own proposal.
+- Draft 0.2, 2026-12-14: the author's sign-offs, D0, D1, D4 and D7 as recommended; D9
+  changed (F0 right after the main line's CK0.2; the track pauses after F0 for D10); no
+  other change.

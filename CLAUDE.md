@@ -38,6 +38,19 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   docs/replication/roadmap.md; log docs/replication/progress.md. Python in
   `tools/petscml/` (GPL-3.0, outside the crate and CI). Constraint 1: every existing output
   stays bit for bit identical.
+- Objective NTK preconditioning (a hierarchical-matrix preconditioner of Gauss–Newton's
+  output-space solve, the FNO's empirical NTK, on 2D Poisson; main line): proposal
+  docs/design/ntk-preconditioning.md (draft 0.2, 2026-12-14; D0, D1 and D6 signed off
+  2026-12-14); milestones K0–K3, tasks `CK<m>.<n>`, decisions D0–D7 in
+  docs/preconditioning/roadmap.md; log docs/preconditioning/progress.md. Owns the shared
+  `hmatrix/` (CK0.2). Constraint 1: every existing output stays bit for bit identical.
+- Objective fitted residual preconditioner (a hierarchical inverse fitted from labels to
+  precondition a PDE residual loss; side track to NTK preconditioning): proposal
+  docs/design/fitted-residual-preconditioner.md (draft 0.2, 2026-12-14; D0, D1, D4, D7 and
+  D9 signed off 2026-12-14, D9 changed: F0 right after CK0.2, then a pause for D10);
+  milestones F0–F3, tasks `CF<m>.<n>`, decisions D0–D10 in docs/fitted-residual/roadmap.md;
+  log docs/fitted-residual/progress.md. Constraint 1: every existing output stays bit for
+  bit identical.
 - Objective 2D (everything below; phases in docs/poisson2d/).
 - Current phase: none planned after Phase 10. Candidates: an optimiser comparison
   (L-BFGS, SOAP; more GN seeds at μ = 0 and a long Adam run, post-Phase 10) and the 3D
@@ -121,9 +134,10 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
 
 ## Skills
 Slash commands in `.claude/skills/` for the objectives with a roadmap (`laplace3d`,
-`operators`; the docs are the whole state, no GitHub issues):
+`operators`, `preconditioning`, `fitted-residual`; the docs are the whole state, no GitHub
+issues):
 - `/next-task`: the default loop. Use it whenever the user says "continue" or "next",
-  names a roadmap ID (CL…, CM…) or an objective: it syncs the open task PRs, picks the next
+  names a roadmap ID (CL…, CM…, CK…, CF…) or an objective: it syncs the open task PRs, picks the next
   runnable task from the objective's roadmap, plans it (`tasks/<ID>.md`), implements it
   tests first, verifies, reviews (the `reviewer` agent against the plan, and a
   thermo-nuclear code quality review per task), logs (`progress.md`) and opens the PR. One
