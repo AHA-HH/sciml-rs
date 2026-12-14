@@ -24,3 +24,20 @@ template:
 - Existing outputs: not touched.
 - Follow-ups: CK0.1's scope adds the sampling methods of (ii) (the side track's CF0.2,
   question (ii)); the side track's F0 starts when CK0.2 is merged.
+
+## 2026-12-14: CK0.1 Literature check
+- Done: a reading note per reference of both proposals (18 notes; 11 main line, 7 side
+  track), about 40 further papers, the closest prior work, the answer to the side track's
+  CF0.2 question (ii), and twelve corrections for K0's gate, in
+  `docs/preconditioning/tasks/CK0.1.md`. Closest prior work: D-NGD (Jnini and Vella, TMLR
+  2025) for the main line, a Nyström-preconditioned dual solve on PINNs; Wen, Mishra and
+  Zeinhofer (arXiv 2609.36216) for the side track, a multigrid-preconditioned residual loss,
+  Adam only. No hierarchical preconditioner of a dual system or of a neural operator's NTK,
+  and no hierarchical fit from fixed pairs, was found.
+- Tests: none (docs).
+- Checks: none run (docs only; CI's `changes` job skips the Rust jobs).
+- Decisions: none; question for sign-off: a Nyström arm measured in CK0.3 (input to D3).
+- Review: plan review (see the PR).
+- Existing outputs: not touched.
+- Follow-ups: the corrections into both proposals at K0's gate (roadmap, K0's gate line);
+  the side track's CF0.2 question (ii) points at the answer (its roadmap).

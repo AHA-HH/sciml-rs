@@ -15,7 +15,12 @@ needed in K1 or K2. CK0.1 and CK0.2 can start at once, beside each other, on the
 after CK0.2. The side track's F0 runs right after CK0.2 (its D9, changed 2026-12-14), and
 its F1 waits on an author decision taken after F0's gate and this objective's CK0.3.
 
-Next: CK0.2 (the HODLR core), with CK0.1 (the literature check) beside it; then CK0.3.
+CK0.1 done 2026-12-14 (the literature check, `docs/preconditioning/tasks/CK0.1.md`): the
+closest prior work is D-NGD (a Nyström-preconditioned dual solve, PINNs); no hierarchical
+preconditioner of a dual system or of a neural operator's NTK was found; twelve corrections to
+the two proposals listed for K0's gate.
+
+Next: CK0.2 (the HODLR core); then CK0.3.
 
 ## How to read this file
 
@@ -63,9 +68,10 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 ## K0: Feasibility
 
 **Gate:** go on if HC1 holds and C2 lowers κ at least 10× below C1 with at most 500
-products (proposal §10); D3 and D4 put to the author.
+products (proposal §10); D3 and D4 put to the author. CK0.1's corrections (its "Corrections for K0's
+gate") go into both proposals' next drafts at the gate.
 
-- [ ] **CK0.1 Literature check.** No code. Proposal §2.3, and any preconditioned dual
+- [x] **CK0.1 Literature check.** (`docs/preconditioning/tasks/CK0.1.md`) No code. Proposal §2.3, and any preconditioned dual
   Gauss–Newton method or NTK analysis for neural operators; the side track's §2.2 (its
   proposal checks its references here); every reference of both proposals' §13, from memory
   until now, verified or corrected. Plain HTTP or Orca's browser, never the author's Chrome.
