@@ -80,7 +80,8 @@ One new module, `src/neural_operators/hmatrix/`, declared in `neural_operators/m
 
 ## Tests that prove it
 
-Each beside its code (`#[cfg(test)] mod tests`); planted matrices from a seeded ChaCha8
+The tree's in `tree.rs`'s `#[cfg(test)] mod tests`, `Hodlr`'s and `peel`'s in
+`hmatrix/tests.rs` (as `soap/tests.rs`); planted matrices from a seeded ChaCha8
 stream, built with `from_parts`, their dense form by an independent entry-by-entry
 assembly from the parts (not `to_dense`).
 
@@ -133,6 +134,14 @@ None.
    So `peel` uses 2(k + p) · levels + leaf size. C2 peels the NTK's mean kernel on the
    s = 64 grid (64², 6 levels with leaves of 64): k = 20, p = 10 gives 424 products, inside
    C2's budget of 500, and k + p ≤ 36 fits it. (The side track's 127² grid has 8 levels,
-   where the budget of 500 would allow k + p ≤ 27; it fits rather than peels.) Recommendation: accept
+   where the budget of 500 would allow k + p ≤ 27; it fits rather than peels.)
+   Chen, Duman Keles, Halikias, Musco, Musco and Persson, "Near-optimal hierarchical matrix
+   approximation from matrix-vector products" (SODA 2025, arXiv 2407.04686, the HODLR
+   peeling reference CK0.1 names) agree: in the exact case (their §2.2) each level's
+   off-diagonal blocks take k products on each side, "4k total queries", with A and Aᵀ
+   (k each for A₁₂, A₁₂ᵀ, A₂₁, A₂₁ᵀ); their robust Algorithm 3 uses two sketch sets per level
+   (Theorem 5.2: 2L s_R t_R products with A, (2L + 1) s_L t_L with Aᵀ). Symmetry turns the
+   Aᵀ products into A products on the other children, which is `peel`'s two sets of k + p.
+   No method in it recovers a level from one set. Recommendation: accept
    this count in §9 and the roadmap (a correction for sign-off); alternative: keep
    (k + p)(levels + 1) and leave `peel` to after CK0.1 checks for a one-set method.

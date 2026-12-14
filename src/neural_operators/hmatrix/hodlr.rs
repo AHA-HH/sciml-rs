@@ -70,9 +70,9 @@ pub struct Truncation {
 /// order: `upper` is A[c₁, c₂], `lower` is A[c₂, c₁].
 #[derive(Debug, Clone, PartialEq)]
 pub struct OffDiagonal {
-    /// A[c₁, c₂], `u: [|c₁|, k]`, `v: [|c₂|, k]`.
+    /// A[c₁, c₂], `u: [|c₁|, k₁₂]`, `v: [|c₂|, k₁₂]`.
     pub upper: LowRank,
-    /// A[c₂, c₁], `u: [|c₂|, k]`, `v: [|c₁|, k]`.
+    /// A[c₂, c₁], `u: [|c₂|, k₂₁]`, `v: [|c₁|, k₂₁]` (k₂₁ may differ from k₁₂).
     pub lower: LowRank,
 }
 

@@ -196,7 +196,7 @@ fn from_dense_compresses_a_smooth_kernel_to_its_tolerance() {
     });
     // Each entry lies in one block, whose 2-norm error is at most rel_tol · σ₁(block)
     // (Eckart–Young), and σ₁(block) ≤ ‖A‖₂ ≤ ‖A‖_∞ (A symmetric), the largest row sum.
-    let norm2 = a.rows().into_iter().map(|r| r.sum()).fold(0.0, f64::max);
+    let norm_inf = a.rows().into_iter().map(|r| r.sum()).fold(0.0, f64::max);
     let mut last = f64::INFINITY;
     for rel_tol in [1e-2, 1e-4, 1e-6] {
         let hm = Hodlr::from_dense(
@@ -210,7 +210,10 @@ fn from_dense_compresses_a_smooth_kernel_to_its_tolerance() {
         let err = (&hm.to_dense() - &a)
             .iter()
             .fold(0.0_f64, |m, v| m.max(v.abs()));
-        assert!(err <= rel_tol * norm2, "rel_tol {rel_tol:e}: error {err:e}");
+        assert!(
+            err <= rel_tol * norm_inf,
+            "rel_tol {rel_tol:e}: error {err:e}"
+        );
         assert!(err < last);
         assert!(
             hm.max_rank() < 256,
