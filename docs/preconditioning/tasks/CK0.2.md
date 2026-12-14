@@ -1,0 +1,128 @@
+# CK0.2 The HODLR core
+
+Started 2026-12-14 on `preconditioning/ck0-2`. Roadmap: "CK0.2 The HODLR core.
+`src/neural_operators/hmatrix/` (proposal §6, D6): `ClusterTree` (tensor-grid bisection),
+`Hodlr` (`from_dense`, `apply`, `solve` by recursive Woodbury, `to_dense`), `peel`
+(construction from a product closure and designed probes)." Proposal
+(`docs/design/ntk-preconditioning.md`, draft 0.2): §10; §6, §9, §5.1–§5.2, §3 (host linear
+algebra), D6. The side track's `docs/design/fitted-residual-preconditioner.md` §5.2 and §6
+(its CF0.1 adds `hmatrix::fit` next).
+
+## Goal
+
+A host-f64 HODLR module, behind `datagen`, that builds a HODLR matrix from a dense one or
+from products with a symmetric matrix, and applies, solves and densifies it; its API also
+carries CF0.1's fit from data pairs without containing it.
+
+## Acceptance (roadmap *Done when*, verbatim, and the proposal's matching text)
+
+Roadmap: "proposal §9's tests: `from_dense` then `to_dense` of a planted HODLR matrix exact
+to 1e-12; `apply` and `solve` against dense products and LAPACK solves; `peel` recovers a
+planted HODLR matrix from (k + p)(levels + 1) designed products to 1e-10; no existing module
+imports it."
+
+Proposal §9: "**HODLR core:** `from_dense` then `to_dense` of a planted HODLR matrix is exact
+to 1e-12; `apply` and `solve` against dense products and LAPACK solves; `peel` recovers a
+planted HODLR matrix from (k + p)(levels + 1) designed products to 1e-10."
+
+The product count is Open question 1: peeling needs two probe sets per level, not one.
+
+## Read first
+
+- Proposal §3 (host linear algebra: LAPACK through `datagen`, `gesvd` not `gesdd`), §5.2
+  (K̄ built by peeling, applied densely), §6, §9; D6.
+- Side track §5.2: the cluster tree of the 127² interior CGL nodes by alternate bisection,
+  leaves of about 64 nodes, rank-k off-diagonal blocks; the two fitting routes, "fit then
+  compress" (a dense fit, then a truncated SVD per block) and "fit in structure" (ALS over
+  the blocks' factors).
+- `metrics/pod.rs` (the `gesvd` call through RLST's raw interface, column-major buffers);
+  RLST 0.9's `dense/linalg/lapack/interface/{gesvd,getrf,getrs}.rs`.
+- `pde/poisson/grf.rs` (ChaCha8 + `StandardNormal`, the crate's seeded Gaussian draws).
+
+## Changes
+
+One new module, `src/neural_operators/hmatrix/`, declared in `neural_operators/mod.rs` as
+`#[cfg(feature = "datagen")] pub mod hmatrix;`. It imports nothing from `models/`,
+`training/` or `optim/`, and nothing imports it. Host f64, ndarray, LAPACK through RLST.
+
+- `tree.rs`: `ClusterTree::new(shape: &[usize], leaf_size)`: a tensor grid of any rank,
+  points in row-major order (CONVENTIONS' `ij` order: point (i, j) is i·b + j); every level
+  bisects every cluster along one axis, the longest of the level's largest cluster (ties to
+  the lowest axis), so a square grid alternates x, y; halves floor/ceil; uniform depth, the
+  fewest levels for which every leaf has at most `leaf_size` points. `levels()`, `len()`,
+  `shape()`, `perm()` (tree position → grid index), `cluster(level, i)` (a range of tree
+  positions; node i of level ℓ has children 2i, 2i + 1 at ℓ + 1).
+- `hodlr.rs`: `LowRank { u, v }` (U Vᵀ, public fields), `Truncation { max_rank, rel_tol }`
+  (keep σ_i > rel_tol · σ_1 of the block, at most `max_rank`), and `Hodlr`:
+  `from_dense(a, tree, truncation)` (a truncated `gesvd` per off-diagonal block),
+  `from_parts(tree, leaves, blocks)` (shapes checked), `apply(x)` and `solve(b)` on
+  `[n, m]` columns in grid order, `solve` by recursive Woodbury (the children solved with
+  [b | U] together, leaves by LAPACK LU), `to_dense()`, accessors `tree()`, `leaves()`,
+  `blocks()`, `max_rank()`. Blocks are stored per level and node: (A₁₂, A₂₁), rows and
+  columns in tree order.
+- `peel.rs`: `peel(tree, truncation, oversampling, seed, apply)` for a **symmetric** matrix
+  given only by `apply: FnMut(ArrayView2<f64>) -> Array2<f64>` (products on columns in grid
+  order): top down, per level two Gaussian probe sets of r = max_rank + oversampling columns,
+  one on the first children of every node, one on the second, the known coarser levels
+  subtracted; ranges by truncated SVD, the core by the two-sided sketch
+  A₂₁ = Q₂ (Q₂ᵀ S₂ (Q₁ᵀ Ω₁)⁺) Q₁ᵀ, A₁₂ = A₂₁ᵀ; then the leaves with identity probes, one
+  column per point of the largest leaf. Products: 2r · levels + max leaf size.
+- `linalg.rs` (private): the LAPACK calls (`gesvd` thin SVD, `getrf`/`getrs` solve) on
+  ndarray, column-major.
+- For CF0.1: "fit then compress" is a dense fit, then `from_dense`; "fit in structure"
+  updates factors and calls `from_parts`, with `apply` for its residuals. Nothing of the fit
+  is added here.
+- Root `CLAUDE.md` "Layout": a line for `hmatrix/`.
+- Conventions: none changed.
+
+## Tests that prove it
+
+Each beside its code (`#[cfg(test)] mod tests`); planted matrices from a seeded ChaCha8
+stream, built with `from_parts`, their dense form by an independent entry-by-entry
+assembly from the parts (not `to_dense`).
+
+- Tree: 64 × 64 grid with leaves of 64: 6 levels, every leaf an 8 × 8 box, `perm` a
+  permutation, each cluster the disjoint union of its children; 127 × 127 with leaves of
+  64: uniform depth, every leaf ≤ 64 points; a 1D shape.
+- `from_dense` then `to_dense` of a planted HODLR matrix (rank k = 8, 32 × 32 grid,
+  leaves 16): max entry error ≤ 1e-12 × max entry.
+- `apply` against the dense product on random columns: ≤ 1e-12 relative.
+- `solve` against a LAPACK solve (`getrf`/`getrs`) of the dense matrix, a planted matrix with
+  a shifted diagonal (well conditioned): ≤ 1e-10 relative; and `apply(solve(b)) = b`.
+- `peel` of a planted symmetric HODLR matrix (k = 8, p = 4) through a closure that counts
+  columns: recovered to 1e-10 relative in max entry, the count equal to the documented
+  budget.
+- `from_dense` of a smooth non-HODLR kernel (exp(−|x − y|) on the grid): the error falls
+  with `rel_tol`, within 10× of `rel_tol` relative in the 2-norm proxy (max entry).
+
+## Checks
+
+`/verify` (fmt, clippy default and `--features datagen --all-targets`, `cargo test`,
+`cargo test --features datagen`, `cargo doc`), and `git grep -n hmatrix -- src examples tests`
+showing only the module itself and its `mod` line (nothing imports it).
+
+## VM runs
+
+None.
+
+## Constraints and risks
+
+Constraint 1 (proposal §1.4): a new module that nothing imports; no existing code path
+changes, so every output stays bit for bit identical; the existing tests pass unedited.
+Behind `datagen`, so the default build is unchanged. Risk: Accelerate's `gesdd` is wrong
+(Phase 6), so only `gesvd`. The peeled matrix must be symmetric (the NTK's K̄ is); a
+nonsymmetric one would need transposed products, out of scope until a task needs it.
+
+## Pending runs
+
+None.
+
+## Open questions
+
+1. *Peeling's product count.* The roadmap and proposal §9 say (k + p)(levels + 1) products.
+   One probe set per level gives only the range of each A₂₁; its co-range needs a second set
+   on the other children (the symmetric case; a general matrix needs transposed products).
+   So `peel` uses 2(k + p) · levels + leaf size (e.g. k = 20, p = 10, 6 levels, leaves of
+   64: 424 products, within C2's budget of 500; k + p ≤ 36 fits it). Recommendation: accept
+   this count in §9 and the roadmap (a correction for sign-off); alternative: keep
+   (k + p)(levels + 1) and leave `peel` to after CK0.1 checks for a one-set method.
