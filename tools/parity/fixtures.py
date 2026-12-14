@@ -7,6 +7,7 @@ committed files; no generator writes a file itself. See README.md for the format
 """
 
 import argparse
+import importlib.metadata
 import json
 import platform
 import sys
@@ -18,12 +19,23 @@ import tensorly
 import tltorch
 import torch
 import torch_harmonics
+from tensorly import tenalg
 
 OUT = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "parity"
 MAX_PARAMS = 10_000  # D8 as recommended: P ≲ 10⁴
 MAX_BYTES = 1_000_000  # D8 as recommended: under about 1 MB
 DTYPES = {"f32": torch.float32, "f64": torch.float64}
 PREFIX = "param."
+NOISE = 0.05  # `structured`'s noise level
+# The 2.0.0-only list (CM2.0b; CM2.0a question 3 and decision B, the author 2026-12-14): files
+# kept as 2.0.0 wrote them, never written or compared at main. Main cannot build the linear
+# lifting (`lifting_channel_ratio=0`), and `generate_galore.py` imports the projector module
+# main deleted.
+FROZEN = {
+    f"{name}_{dtype}"
+    for name in ("fno_lift_project2d_linear", "fno1d_group_skips", "galore", "galore_complex")
+    for dtype in DTYPES
+}
 
 
 def json_text(meta):
@@ -31,11 +43,29 @@ def json_text(meta):
     return json.dumps(meta, indent=2, default=lambda f: f.__name__) + "\n"
 
 
+def neuralop_commit():
+    """The installed `neuraloperator`'s git commit, `None` for a release (2.0.0 from PyPI)."""
+    url = json.loads(importlib.metadata.distribution("neuraloperator").read_text("direct_url.json") or "{}")
+    return url.get("vcs_info", {}).get("commit_id")
+
+
+def neuralop_version():
+    """`neuralop.__version__`, and the commit when installed from git (main's still reads 2.0.0)."""
+    commit = neuralop_commit()
+    return f"{neuralop.__version__} (git {commit})" if commit else neuralop.__version__
+
+
+def frozen(name):
+    """Whether fixture `name` is on `FROZEN` and the installed `neuraloperator` is not 2.0.0's
+    release, so it is skipped (at 2.0.0 every generator still writes its own files)."""
+    return name in FROZEN and neuralop_commit() is not None
+
+
 def versions():
     """The model fixtures' `versions`: Python and the libraries that make a fixture."""
     return {
         "python": platform.python_version(),
-        "neuraloperator": neuralop.__version__,
+        "neuraloperator": neuralop_version(),
         "torch": torch.__version__,
         "tensorly": tensorly.__version__,
         "tensorly-torch": tltorch.__version__,
@@ -53,6 +83,21 @@ def provenance():
     """The other sidecars' `versions` and `platform` entries."""
     short = ("python", "neuraloperator", "torch", "numpy")
     return {"versions": {k: v for k, v in versions().items() if k in short}, "platform": platform_name()}
+
+
+def structured(shape, ranks, gen, field=torch.float32):
+    """A Tucker tensor of `ranks` with decaying core entries, plus noise, drawn in `field`
+    (f32 or cfloat): its leading singular values are separated, so the HOOI stops well inside
+    tolerance."""
+    decay = torch.tensor([2.0 ** -i for i in range(max(ranks))])
+    core = torch.randn(ranks, generator=gen, dtype=field)
+    for k, r in enumerate(ranks):
+        view = [1] * len(ranks)
+        view[k] = r
+        core = core * decay[:r].reshape(view)
+    factors = [torch.randn(s, r, generator=gen, dtype=field) for s, r in zip(shape, ranks)]
+    noise = torch.randn(shape, generator=gen, dtype=field)
+    return tenalg.multi_mode_dot(core, factors) + NOISE * noise
 
 
 def finish(out, dtype):
@@ -97,17 +142,23 @@ def same_as_committed(name, data, meta):
 def main(made, after_write=None):
     """Write every `(name, data, meta)` of `made`, then call `after_write(path, data, meta)`
     on it if given; with `--check`, compare each with the committed files instead, and exit 1
-    if any differs."""
+    if any differs. A frozen name (`frozen`) is neither written nor compared, and is named; its
+    `data` and `meta` may be `None`."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="compare with the committed fixtures")
     check = ap.parse_args().check
     OUT.mkdir(parents=True, exist_ok=True)
     failed = False
+    skipped = []
     for name, data, meta in made:
-        if check:
+        if frozen(name):
+            skipped.append(name)
+        elif check:
             failed |= not same_as_committed(name, data, meta)
         else:
             path = write(name, data, meta)
             if after_write is not None:
                 after_write(path, data, meta)
+    for name in skipped:
+        print(f"{name}.npz: frozen at 2.0.0, skipped")
     sys.exit(1 if failed else 0)

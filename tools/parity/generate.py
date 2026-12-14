@@ -375,6 +375,9 @@ def fixtures_all():
         for dtype_name, dtype in DTYPES.items():
             if dtype_name == "f64" and name in F32_ONLY:
                 continue
+            if fixtures.frozen(f"{name}_{dtype_name}"):
+                yield f"{name}_{dtype_name}", None, None  # main cannot build it (CM2.0b)
+                continue
             model, x = build(name, dtype)
             data, complex_names = arrays(model, x, dtype)
             meta = sidecar(name, dtype_name, model, x, complex_names)
