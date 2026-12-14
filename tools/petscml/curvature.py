@@ -9,13 +9,13 @@ PETScML's (`flax.py`'s `_minibatch_hessian_mult_gn` and `_full`):
 
 - file mode, any CPU or GPU, no PETSc: Burgers at a point, the driver's draw
   (`init:<seed>[:<init>[:<fc2 scale>]]`) or saved parameters (`<file>.npz`, CP1.2's
-  `ref-epoch<K>.npz`, read by `bf.load_params`), with the products written in JAX (`jax_products`);
+  `ref-epoch<K>.npz`), as `bf.Start` reads them, with the products written in JAX (`jax_products`);
 
       python curvature.py --data <burgers_data_R10.mat> --out <file.jsonl> \\
           --points init:42 init:42:he
 
-- solver mode, the VM: `--solver tr-gn|ls-gn --steps n` trains from the point with the
-  driver's PETScML solver and measures at iterations 0..n through PETScML's own Hessian
+- solver mode, the VM: `--solver <a SNES solver of petscml_run.SECOND_ORDER> --steps n` trains
+  from the point with the driver's PETScML solver and measures at iterations 0..n through PETScML's own Hessian
   `Mat` (`petscml_products`, any PETScML model, so Navier-Stokes' PyTorch one too); at
   iteration 0 it also records how far `jax_products`' Ritz values are from PETScML's.
 
@@ -30,8 +30,6 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from types import SimpleNamespace
-from typing import NamedTuple
 
 import jax
 import jax.numpy as jnp
@@ -40,12 +38,15 @@ from jax.flatten_util import ravel_pytree
 from scipy.linalg import eigh_tridiagonal
 
 import burgers_fno as bf
+import petscml_run as pr
 
 OPERATORS = ('gn', 'hessian')
 STARTS = ('grad', 'random')
 # Ritz values within this fraction of the largest |value| of 0 count as 0, not as negative
 # or positive curvature (round-off: G is PSD and singular).
 ZERO_FRACTION = 1e-10
+# solver mode's solvers: the Newton ones, whose Hessian `Mat` the products are
+SOLVERS = tuple(s for s, entry in pr.SECOND_ORDER.items() if entry.kind == 'snes')
 
 
 # --- Lanczos ------------------------------------------------------------------------------------
@@ -212,35 +213,6 @@ def check_against(records, reference):
             r['ritz_diff_rel'] = float(diff / max(abs(r['ritz_max']), np.finfo(float).tiny))
 
 
-# --- Points -------------------------------------------------------------------------------------
-
-
-class Point(NamedTuple):
-    """Where to measure: its spec, and `load()`, the parameters there."""
-
-    label: str
-    load: Callable[[], dict]
-
-
-def parse_point(spec):
-    """`init:<seed>[:<init>[:<fc2 scale>]]` (the driver's draw) or `<file>.npz`;
-    `ValueError` otherwise."""
-    if spec.endswith('.npz'):
-        return Point(spec, lambda: bf.load_params(spec, bf.init_params(0)))
-    head, *rest = spec.split(':')
-    if head != 'init' or not 1 <= len(rest) <= 3:
-        raise ValueError(f'not init:<seed>[:<init>[:<fc2 scale>]] or <file>.npz: {spec!r}')
-    seed = int(rest[0])
-    init = rest[1] if len(rest) > 1 else 'haiku'
-    if init not in bf.INITS:
-        raise ValueError(f'{spec!r}: init {init!r} not one of {list(bf.INITS)}')
-    try:
-        scale = bf.positive_float(rest[2]) if len(rest) > 2 else 1.0
-    except argparse.ArgumentTypeError as e:
-        raise ValueError(f'{spec!r}: fc2 scale {e}') from None
-    return Point(spec, lambda: bf.init_params(seed, init, scale))
-
-
 # --- The runs -----------------------------------------------------------------------------------
 
 
@@ -284,10 +256,10 @@ def file_mode(args, data, sink):
     model_def = bf.FNO1d()  # the initialisation changes the draw only, not the forward
     ev = evaluator(model_def, xtr, ytr, xte, yte)
     for point in args.points:
-        params = point.load()
+        params = point.params()
         prods = jax_products(model_def.apply, params, xtr, ytr)
         context = {
-            'point': point.label,
+            'point': point.spec,
             **ev(params),
             'grad_norm': float(np.linalg.norm(prods.grad)),
         }
@@ -297,41 +269,26 @@ def file_mode(args, data, sink):
 def solver_mode(args, data, sink):
     """The driver's PETScML solver from `args.points[0]` for `args.steps` steps, measured at
     each monitor call (VM; PETSc)."""
-    from petscml import rc
-
-    rc.seed = args.seed
-    rc.petsc_args = [sys.argv[0], '-use_gpu_aware_mpi', '0', '-options_left']
-    import petscml
+    pl = pr.start_petscml(args.seed)
     from petscml.jax import jax_backend
     from petscml.jax.flax import FlaxModel
-    from petscml.petsc import PETSc
-    from petscml.petsc.solver import create_solver
-    from petscml.utils.loader import PreloadLoader
 
-    pl = SimpleNamespace(
-        petscml=petscml,
-        FlaxModel=FlaxModel,
-        PETSc=PETSc,
-        create_solver=create_solver,
-        PreloadLoader=PreloadLoader,
-    )
-    from petscml.petsc import petsc_backend
-
-    assert str(petsc_backend.dtype) == 'float64' and jax_backend.dtype == 'float64'
+    pl.FlaxModel = FlaxModel
+    assert jax_backend.dtype == 'float64'
     device = jax_backend.device
     (xtr, ytr), (xte, yte) = data
     point = args.points[0]
-    params = jax.device_put(point.load(), device)
+    params = jax.device_put(point.params(), device)
     model_def = bf.FNO1d()
     dev = jax.device_put((xtr, ytr, xte, yte), device)
     ev = evaluator(model_def, *dev)
-    run = bf.build_second_order(pl, args, model_def, xtr, ytr)
-    model, dm = run.solver.dm._petscml_f, run.solver.dm
+    run = bf.build_second_order(pl, args.solver, args.steps, (), model_def, xtr, ytr)
+    model, dm = run.model, run.solver.dm
 
     def hook(_solver, it, p, loss, grad_norm):
         prods = petscml_products(model, dm, p)
         context = {
-            'point': point.label,
+            'point': point.spec,
             'solver': args.solver,
             'iteration': it,
             'solver_loss': float(loss),
@@ -366,7 +323,7 @@ def parse_args(argv):
     p.add_argument(
         '--points',
         nargs='+',
-        type=point_arg,
+        type=bf.start_arg,
         required=True,
         help='init:<seed>[:<init>[:<fc2 scale>]] or <file>.npz (solver mode: one)',
     )
@@ -374,7 +331,7 @@ def parse_args(argv):
     p.add_argument('--operators', nargs='+', choices=OPERATORS, default=list(OPERATORS))
     p.add_argument('--starts', nargs='+', choices=STARTS, default=list(STARTS))
     p.add_argument('--lanczos-seed', type=int, default=0, help="the random start's seed")
-    p.add_argument('--solver', choices=('tr-gn', 'ls-gn'), help='solver mode (PETSc)')
+    p.add_argument('--solver', choices=SOLVERS, help='solver mode (PETSc)')
     p.add_argument('--steps', type=int, default=8, help='solver mode: steps to measure')
     p.add_argument('--seed', type=int, default=42, help="solver mode: PETScML's rc.seed")
     p.add_argument(
@@ -386,15 +343,7 @@ def parse_args(argv):
     args = p.parse_args(argv)
     if args.solver and len(args.points) != 1:
         p.error('solver mode measures from one point')
-    args.set = []  # build_second_order's overrides: none
     return args
-
-
-def point_arg(spec):
-    try:
-        return parse_point(spec)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(str(e)) from None
 
 
 def main(argv=None):

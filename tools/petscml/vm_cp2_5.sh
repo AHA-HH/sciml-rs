@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Replication CP2.5: the zero-output start (docs/replication/tasks/CP2.5.md). TR-GN, LS-GN,
-# L-BFGS and REF (the control) from `haiku` with fc2's kernel and bias times c, f64, D5's caps,
-# each through vm_burgers_probe.sh. Run from a fresh login shell (env -i), in a worktree:
+# L-BFGS and REF (the control) from `haiku` with fc2's kernel and bias times c, f64, D5's caps.
+# Through vm_env.sh; run from a fresh login shell (env -i), in a worktree:
 #   bash tools/petscml/vm_cp2_5.sh smoke|a|b|seeds <burgers_data_R10.mat> <runs dir> [<c>] \
 #     2>&1 | tee <log>
 # smoke: every solver 5 steps (REF 1 epoch) at c = 1e-4; a few minutes.
@@ -12,17 +12,29 @@ set -uo pipefail
 usage='usage: vm_cp2_5.sh smoke|a|b|seeds <burgers_data_R10.mat> <runs dir> [<c>]'
 [ $# -ge 3 ] || { echo "$usage" >&2; exit 2; }
 QUEUE=$1 DATA=$2 RUNS=$3
-PROBE="$(cd "$(dirname "$0")" && pwd)/vm_burgers_probe.sh"
-status=0
+source "$(dirname "$0")/vm_env.sh"
+need "$DATA"
+header
+
+# scaled <c> <seeds> <solvers> <driver args>: each solver at each seed from `haiku` x c
+scaled() {
+  local c=$1 seeds=$2 solvers=$3 seed solver
+  shift 3
+  for seed in $seeds; do
+    for solver in $solvers; do
+      drive burgers_fno.py --solver "$solver" --seed "$seed" --start "init:$seed:haiku:$c" "$@" \
+        --data "$DATA" --runs "$RUNS"
+    done
+  done
+}
 
 # run <c> <seeds> <gn steps> <l-bfgs steps> <ref epochs>
 run() {
   local c=$1 seeds=$2 steps=$3 lbfgs=$4 epochs=$5
   echo "=== fc2 scale $c seeds $seeds steps $steps l-bfgs $lbfgs epochs $epochs"
-  FC2_SCALE=$c SEEDS=$seeds SOLVERS='tr-gn ls-gn' STEPS=$steps bash "$PROBE" "$DATA" "$RUNS" \
-    || status=1
-  FC2_SCALE=$c SEEDS=$seeds SOLVERS=l-bfgs STEPS=$lbfgs bash "$PROBE" "$DATA" "$RUNS" || status=1
-  FC2_SCALE=$c SEEDS=$seeds SOLVERS=ref EPOCHS=$epochs bash "$PROBE" "$DATA" "$RUNS" || status=1
+  scaled "$c" "$seeds" 'tr-gn ls-gn' --steps "$steps"
+  scaled "$c" "$seeds" l-bfgs --steps "$lbfgs"
+  scaled "$c" "$seeds" ref --epochs "$epochs"
 }
 
 case $QUEUE in

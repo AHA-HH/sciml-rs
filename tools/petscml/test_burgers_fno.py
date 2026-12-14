@@ -1,4 +1,4 @@
-"""Replication CP0.2: the parts of `burgers_fno.py` that run without PETSc.
+"""Replication CP0.2: the parts of `burgers_fno.py` and `petscml_run.py` that run without PETSc.
 
 Run with the pixi pins (or a venv with jax 0.12.1, flax 0.12.12, dm-haiku 0.0.17, optax
 0.2.9, numpy, scipy, pytest):
@@ -25,6 +25,7 @@ import pytest
 import scipy.io
 
 import burgers_fno as bf
+import petscml_run as pr
 
 REPO = Path(__file__).resolve().parents[2]
 KEY = jax.random.PRNGKey(7)
@@ -127,14 +128,15 @@ INIT_SHA256_SEED42 = {
 
 
 def test_the_default_initialisation_is_unchanged():
-    assert bf.parse_args(['--solver', 'tr-gn', '--data', 'd', '--runs', 'r']).init == 'haiku'
+    start = bf.parse_args(['--solver', 'tr-gn', '--data', 'd', '--runs', 'r']).start
+    assert start == bf.Start('init:42', 42, 'haiku', 1.0, None) == bf.Start.parse('init:42')
     want = INIT_SHA256_SEED42[jax.default_backend()]
+    assert bf.params_sha256(start.params()) == want
     assert bf.params_sha256(bf.init_params(42)) == want
     assert bf.params_sha256(bf.init_params(42, 'haiku')) == want
-    assert bf.parse_args(['--solver', 'tr-gn', '--data', 'd', '--runs', 'r']).fc2_scale == 1
     assert bf.params_sha256(bf.init_params(42, 'haiku', 1.0)) == want
-    assert bf.init_description('haiku', 1.0) == bf.INIT_DESCRIPTIONS['haiku']
-    assert bf.INIT_DESCRIPTIONS['haiku'] == (
+    assert start.description() == bf.init_description('haiku', 1.0) == bf.INITS['haiku'].description
+    assert bf.INITS['haiku'].description == (
         'dense: Haiku Linear default, TruncatedNormal(1/sqrt(fan_in)) cut at '
         '±2, zero bias; spectral: Haiku RandomUniform(0, 1/(c_in c_out)) per part; '
         'jax.random.PRNGKey(seed)'
@@ -144,14 +146,14 @@ def test_the_default_initialisation_is_unchanged():
 def test_he_is_haikus_variance_scaling_bit_for_bit():
     shape = (64, 128)
     key, want = _haiku_draw(lambda: hk.initializers.VarianceScaling(2.0)(shape, jnp.float64))
-    got = bf.INITS['he']['dense_init'](key, shape, jnp.float64)
+    got = bf.INITS['he'].kwargs['dense_init'](key, shape, jnp.float64)
     np.testing.assert_array_equal(np.asarray(got), np.asarray(want))
 
 
 def test_he_changes_only_the_dense_kernels():
     he = dict(bf.flat_params(bf.init_params(42, 'he')))
     haiku = dict(bf.flat_params(bf.init_params(42)))
-    assert he.keys() == haiku.keys() and set(bf.INITS) == set(bf.INIT_DESCRIPTIONS)
+    assert he.keys() == haiku.keys()
     for name, p in he.items():
         p, q = np.asarray(p), np.asarray(haiku[name])
         if name.endswith('/kernel'):
@@ -173,7 +175,7 @@ def test_fc2_scale_scales_only_fc2(init):
         q = np.asarray(plain[name])
         want = c * q if name.startswith('fc2/') else q
         np.testing.assert_array_equal(np.asarray(p), want, err_msg=name)
-    assert bf.init_description(init, c) == bf.INIT_DESCRIPTIONS[init] + (
+    assert bf.init_description(init, c) == bf.INITS[init].description + (
         '; fc2 kernel and bias x 0.001 (CP2.5)'
     )
 
@@ -190,14 +192,20 @@ def test_fc2_scale_name_and_refusals():
     def args(*extra):
         return bf.parse_args(['--solver', 'ref', *extra, '--data', 'd', '--runs', 'r'])
 
+    # the names of CP2.5's runs (then `--fc2-scale 1e-3`, `--init he --fc2-scale 1e-4`)
     assert bf.run_name(args(), 7) == 'burgers_petscml_ref_seed42_7'
-    assert bf.run_name(args('--fc2-scale', '1e-3'), 7) == 'burgers_petscml_ref_fc2-0.001_seed42_7'
-    assert bf.run_name(args('--init', 'he', '--fc2-scale', '1e-4'), 7) == (
+    assert bf.run_name(args('--start', 'init:42:haiku:1e-3'), 7) == (
+        'burgers_petscml_ref_fc2-0.001_seed42_7'
+    )
+    assert bf.run_name(args('--start', 'init:42:he:1e-4'), 7) == (
         'burgers_petscml_ref_he_fc2-0.0001_seed42_7'
+    )
+    assert bf.run_name(args('--seed', '43', '--start', 'init:43:he:0.01'), 7) == (
+        'burgers_petscml_ref_he_fc2-0.01_seed43_7'
     )
     for bad in ('0', '-1e-3', 'nan', 'inf', 'x'):
         with pytest.raises(SystemExit):
-            args('--fc2-scale', bad)
+            args('--start', f'init:42:haiku:{bad}')
 
 
 def _li_forward(flat, x):
@@ -269,22 +277,22 @@ def test_load_burgers_splits_and_strides(tmp_path):
 
 
 def test_oracle_calls_by_petscmls_rule():
-    counter = bf.OracleCounter()
+    counter = pr.OracleCounter()
     log = {'o': {0: 1}, 'g': {0: 1}, 'h': {}}
     assert counter.since_last(log) == {'o': 1, 'g': 1, 'h': 0}
     log = {'o': {0: 3}, 'g': {0: 1}, 'h': {0: 7}}
     raw = counter.since_last(log)
     assert raw == {'o': 2, 'g': 0, 'h': 7}
-    assert bf.oracle_calls(raw, 1.0) == 2 * 1 + 7 * 2
-    assert bf.oracle_calls({'o': 1, 'g': 1, 'h': 0}, 20 / 1000) == pytest.approx(3 * 0.02)
+    assert pr.oracle_calls(raw, 1.0) == 2 * 1 + 7 * 2
+    assert pr.oracle_calls({'o': 1, 'g': 1, 'h': 0}, 20 / 1000) == pytest.approx(3 * 0.02)
 
 
 def test_exact_hessian_products_cost_four_oracle_calls():
     raw = {'o': 2, 'g': 1, 'h': 7}
-    assert bf.oracle_calls(raw, 1.0) == 2 + 2 + 7 * 2
-    assert bf.oracle_calls(raw, 1.0, bf.EXACT_PRODUCT) == 2 + 2 + 7 * 4
-    assert bf.passes(raw) == {'forward_passes': 2 + 1 + 14, 'backward_passes': 1 + 7}
-    assert bf.passes(raw, bf.EXACT_PRODUCT) == {
+    assert pr.oracle_calls(raw, 1.0) == 2 + 2 + 7 * 2
+    assert pr.oracle_calls(raw, 1.0, pr.EXACT_PRODUCT) == 2 + 2 + 7 * 4
+    assert pr.passes(raw) == {'forward_passes': 2 + 1 + 14, 'backward_passes': 1 + 7}
+    assert pr.passes(raw, pr.EXACT_PRODUCT) == {
         'forward_passes': 2 + 1 + 14,
         'backward_passes': 1 + 14,
     }
@@ -292,12 +300,12 @@ def test_exact_hessian_products_cost_four_oracle_calls():
 
 def test_oracle_rule_text():
     # the existing solvers' train_cfg.json text, unchanged since CP0.2
-    assert bf.oracle_rule() == 'objective 1, gradient 2, GN product 2, x B/N'
-    assert bf.oracle_rule(bf.EXACT_PRODUCT) == (
+    assert pr.oracle_rule() == 'objective 1, gradient 2, GN product 2, x B/N'
+    assert pr.oracle_rule(pr.EXACT_PRODUCT) == (
         'objective 1, gradient 2, exact Hessian product 4, x B/N'
     )
-    assert bf.SECOND_ORDER['ls-h'] == ('ls', bf.EXACT_PRODUCT)
-    assert all(bf.SECOND_ORDER[s][1] is bf.GN_PRODUCT for s in ('tr-gn', 'ls-gn', 'l-bfgs'))
+    assert pr.SECOND_ORDER['ls-h'].product is pr.EXACT_PRODUCT
+    assert all(pr.SECOND_ORDER[s].product is pr.GN_PRODUCT for s in ('tr-gn', 'ls-gn', 'l-bfgs'))
 
 
 def test_ls_h_is_a_solver():
@@ -311,14 +319,19 @@ def test_tr_h_is_tr_gn_with_the_exact_product():
     assert bf.parse_args(['--solver', 'tr-h', '--data', 'd', '--runs', 'r']).solver == 'tr-h'
     with pytest.raises(SystemExit):
         bf.parse_args(['--solver', 'tr', '--data', 'd', '--runs', 'r'])
-    assert bf.SECOND_ORDER == {
-        'tr-gn': ('tr', bf.GN_PRODUCT),
-        'ls-gn': ('ls', bf.GN_PRODUCT),
-        'ls-h': ('ls', bf.EXACT_PRODUCT),
-        'tr-h': ('tr', bf.EXACT_PRODUCT),
-        'l-bfgs': ('l-bfgs', bf.GN_PRODUCT),
+    # CP4.5 (F4): one entry per solver, its pasc.py option set, PETSc object and product
+    table = {s: (e.options, e.kind, e.product) for s, e in pr.SECOND_ORDER.items()}
+    assert table == {
+        'tr-gn': ('tr', 'snes', pr.GN_PRODUCT),
+        'ls-gn': ('ls', 'snes', pr.GN_PRODUCT),
+        'ls-h': ('ls', 'snes', pr.EXACT_PRODUCT),
+        'tr-h': ('tr', 'snes', pr.EXACT_PRODUCT),
+        'l-bfgs': ('l-bfgs', 'tao', pr.GN_PRODUCT),
     }
-    assert [s for s in bf.SOLVERS if bf.uses_trial_log(s)] == ['tr-gn', 'tr-h']
+    assert bf.SOLVERS == ('ref', *table)
+    # the trust regions are the `tr` option sets, and only they read a trial log
+    assert [s for s in bf.SOLVERS if pr.uses_trial_log(s)] == ['tr-gn', 'tr-h']
+    assert all(e.trust_region == (e.options == 'tr') for e in pr.SECOND_ORDER.values())
 
 
 # Replication CP2.2: TR-GN's trials from PETSc 3.25.6's `-info` lines, in the formats of
@@ -339,32 +352,32 @@ CG = {'cg_iterations': 4, 'cg_stop': 'CONVERGED_STEP_LENGTH', 'cg_rel_residual':
 
 
 def test_tr_trials_reads_petscs_messages():
-    trials = bf.tr_trials(TR_LOG.splitlines())
-    assert trials == [bf.Trial(rho=-0.5, delta=0.2, cauchy=True), bf.Trial(0.8, 0.05, False)]
-    assert bf.tr_trials(TR_LOG.splitlines()[:3]) == []
+    trials = pr.tr_trials(TR_LOG.splitlines())
+    assert trials == [pr.Trial(rho=-0.5, delta=0.2, no_solve=True), pr.Trial(0.8, 0.05, False)]
+    assert pr.tr_trials(TR_LOG.splitlines()[:3]) == []
     nan = '[0] <snes:newtontr> SNESSolve_NEWTONTR(): rho=-nan, delta=10, fk=1, fkp1=inf, ...'
-    (t,) = bf.tr_trials([nan])
-    assert math.isnan(t.rho) and t.delta == 10.0 and not t.cauchy
+    (t,) = pr.tr_trials([nan])
+    assert math.isnan(t.rho) and t.delta == 10.0 and not t.no_solve
 
 
 def test_tr_step_takes_the_accepted_trial():
-    row = bf.tr_step(bf.tr_trials(TR_LOG.splitlines()), solves=1, cg=CG)
+    row = pr.tr_step(pr.tr_trials(TR_LOG.splitlines()), solves=1, cg=CG)
     assert row == {'delta': 0.05, 'rho': 0.8, 'backtracks': 1, **CG}
 
 
 def test_tr_step_at_the_cauchy_point_has_no_cg_values():
-    trials = [bf.Trial(0.0, 0.2, False), bf.Trial(0.9, 0.05, True)]
+    trials = [pr.Trial(0.0, 0.2, False), pr.Trial(0.9, 0.05, True)]
     # the KSP's getters hold the rejected trial's solve: not this step's
-    row = bf.tr_step(trials, solves=1, cg=CG)
+    row = pr.tr_step(trials, solves=1, cg=CG)
     assert row == {'delta': 0.05, 'rho': 0.9, 'backtracks': 1, 'cg_stop': 'cauchy'}
 
 
 def test_tr_step_refuses_a_mismatch():
-    trials = [bf.Trial(0.0, 0.2, False), bf.Trial(0.9, 0.05, False)]
+    trials = [pr.Trial(0.0, 0.2, False), pr.Trial(0.9, 0.05, False)]
     with pytest.raises(RuntimeError, match='2 with a KSP solve.*1 solve'):
-        bf.tr_step(trials, solves=1, cg=CG)
+        pr.tr_step(trials, solves=1, cg=CG)
     with pytest.raises(RuntimeError):
-        bf.tr_step([], solves=0, cg=CG)
+        pr.tr_step([], solves=0, cg=CG)
 
 
 def test_trial_log_reads_each_steps_trials_as_petsc_appends_them(tmp_path):
@@ -372,7 +385,7 @@ def test_trial_log_reads_each_steps_trials_as_petsc_appends_them(tmp_path):
         def setMonitor(self, f):
             self.monitor = f
 
-    log, ksp = bf.TrialLog(tmp_path), Ksp()
+    log, ksp = pr.TrialLog(tmp_path), Ksp()
     assert log.petsc_args == ['-info', f'{tmp_path / "petsc_info.log"}:snes']
     lines = TR_LOG.splitlines(keepends=True)
     log.path.write_text(''.join(lines[:4]))  # PETSc opened it; step 0: one Cauchy trial
@@ -392,7 +405,7 @@ def test_set_overrides_pascs_options():
         ['--solver', 'tr-gn', '--set', 'snes_tr_delta0=2', '--set', 'snes_tr_deltaM=1000',
          '--data', 'd', '--runs', 'r']
     )  # fmt: skip
-    opts, overrides = bf.with_overrides(pasc, args.set)
+    opts, overrides = pr.with_overrides(pasc, args.set)
     assert overrides == {'snes_tr_delta0': '2', 'snes_tr_deltaM': '1000'}
     assert opts == {'snes_type': 'newtontr', 'snes_tr_delta0': '2', 'snes_tr_deltaM': '1000'}
     assert pasc['snes_tr_delta0'] == 0.2  # pasc.py's dict untouched
@@ -400,9 +413,9 @@ def test_set_overrides_pascs_options():
         'burgers_petscml_tr-gn_snes_tr_delta0-2_snes_tr_deltaM-1000_seed42_7'
     )
     plain = bf.parse_args(['--solver', 'tr-gn', '--data', 'd', '--runs', 'r'])
-    assert bf.with_overrides(pasc, plain.set) == (pasc, {})
+    assert pr.with_overrides(pasc, plain.set) == (pasc, {})
     assert bf.run_name(plain, 7) == 'burgers_petscml_tr-gn_seed42_7'
-    he = bf.parse_args(['--solver', 'ls-h', '--init', 'he', '--data', 'd', '--runs', 'r'])
+    he = bf.parse_args(['--solver', 'ls-h', '--start', 'init:42:he', '--data', 'd', '--runs', 'r'])
     assert bf.run_name(he, 7) == 'burgers_petscml_ls-h_he_seed42_7'
     bad_sets = (
         ['ref', 'a=1'],
@@ -447,8 +460,15 @@ def test_start_and_save_epochs_names_and_refusals(tmp_path):
     npz = tmp_path / 'ref-epoch10.npz'
     npz.touch()
     start = bf.parse_args(['--solver', 'tr-gn', '--start', str(npz), '--data', 'd', '--runs', 'r'])
-    assert start.start == npz
+    assert start.start.file == npz and start.start.description() == f'from {npz}'
     assert bf.run_name(start, 7) == 'burgers_petscml_tr-gn_from-ref-epoch10_seed42_7'
+    hybrid_ablation = bf.parse_args(
+        ['--solver', 'ls-gn', '--start', str(npz), '--set', 'snes_ksp_ew_rtol0=0.1', '--data', 'd',
+         '--runs', 'r']
+    )  # fmt: skip
+    assert bf.run_name(hybrid_ablation, 7) == (
+        'burgers_petscml_ls-gn_snes_ksp_ew_rtol0-0.1_from-ref-epoch10_seed42_7'
+    )
     ref = bf.parse_args(
         [
             '--solver',
@@ -467,14 +487,16 @@ def test_start_and_save_epochs_names_and_refusals(tmp_path):
     assert ref.save_epochs == [1, 10]
     assert bf.run_name(ref, 7) == 'burgers_petscml_ref_seed42_7'
     plain = bf.parse_args(['--solver', 'ref', '--data', 'd', '--runs', 'r'])
-    assert plain.start is None and plain.save_epochs == []
+    assert plain.start == bf.Start.parse('init:42') and plain.save_epochs == []
     bad = (
         ['--solver', 'ref', '--start', 'a.npz'],
         ['--solver', 'ls-gn', '--save-epochs', '1'],
         ['--solver', 'ref', '--save-epochs', '0'],
         ['--solver', 'ref', '--epochs', '2', '--save-epochs', '3'],
-        ['--solver', 'tr-gn', '--init', 'he', '--start', str(npz)],
-        ['--solver', 'tr-gn', '--fc2-scale', '1e-4', '--start', str(npz)],
+        ['--solver', 'tr-gn', '--start', 'init:43'],  # not --seed's: the name has one seed
+        ['--solver', 'tr-gn', '--seed', '43', '--start', 'init:42:he'],
+        ['--solver', 'tr-gn', '--start', 'init:42:xavier'],
+        ['--solver', 'tr-gn', '--start', 'ref-epoch10.pt'],
         ['--solver', 'tr-gn', '--start', str(tmp_path / 'missing.npz')],
     )
     for argv in bad:
@@ -483,8 +505,8 @@ def test_start_and_save_epochs_names_and_refusals(tmp_path):
 
 
 def test_ref_saves_the_epochs_asked():
-    assert bf.save_files([1, 10], 50) == {50: 'ref-epoch1.npz', 500: 'ref-epoch10.npz'}
-    assert bf.save_files([], 50) == {}
+    assert pr.save_files([1, 10], 50) == {50: 'ref-epoch1.npz', 500: 'ref-epoch10.npz'}
+    assert pr.save_files([], 50) == {}
 
 
 def _read_csv(path):
@@ -500,12 +522,12 @@ def _fake_run(
     config=None,
     name='fake',
     stopped=False,
-    product=bf.GN_PRODUCT,
+    product=pr.GN_PRODUCT,
 ):
     """A run through `Monitor` with made-up solver values: what the PETSc monitor feeds it;
     `stopped`, killed after its last step (no `finish`)."""
     (root / name).mkdir(parents=True)
-    writer = bf.RunWriter(root / name, config or {'solver': 'fake'})
+    writer = pr.RunWriter(root / name, config or {'solver': 'fake'})
     t = iter(float(k) for k in range(1000))
     evals = iter(
         {
@@ -518,11 +540,12 @@ def _fake_run(
         }
         for k in range(100)
     )
-    monitor = bf.Monitor(
+    monitor = pr.Monitor(
         writer,
         evaluate=lambda _: next(evals),
         fraction=fraction,
         steps_per_epoch=steps_per_epoch,
+        flatten=bf.flatten,
         clock=lambda: next(t),
         product=product,
     )
@@ -588,13 +611,13 @@ def test_run_writer_columns_and_rows(tmp_path):
         assert f.readline().strip() == 'epoch,train_loss,train_metric,test_metric,epoch_time_s'
     with open(path / 'steps.csv') as f:
         header = f.readline().strip().split(',')
-    assert header == bf.STEPS_COLUMNS
+    assert header == pr.STEPS_COLUMNS
     # every column of our gn_steps.csv, as the Rust writer spells them (roadmap: the shared
     # layout has gn_steps.csv's columns)
     rust = (REPO / 'src/neural_operators/runs/gn_steps.rs').read_text()
     rust_header = re.search(r'const HEADER: &str = "(.*?)";', rust, re.S).group(1)
     gn_columns = re.sub(r'\\\s*', '', rust_header).split(',')
-    assert gn_columns == bf.GN_STEPS_COLUMNS
+    assert gn_columns == pr.GN_STEPS_COLUMNS
     for col in ('delta', 'nu', 'alpha', 'backtracks', 'oracle_calls', 'test_metric'):
         assert col in header
     assert 'output_norm_ratio' in header
@@ -622,14 +645,14 @@ def test_projection_norms():
     # CP2.1 (H7): the Frobenius norms of the projection's kernels, fc1 and fc2
     params = bf.init_params(42)
     norms = bf.projection_norms(params)
-    assert list(norms) == bf.PROJECTION_NORM_COLUMNS
+    assert list(norms) == pr.PROJECTION_NORM_COLUMNS
     for name in ('fc1', 'fc2'):
         expected = np.linalg.norm(np.asarray(params[name]['kernel']))
         assert float(norms[f'{name}_weight_norm']) == pytest.approx(expected, rel=1e-12)
 
 
 def test_monitor_books_exact_hessian_products_at_four(tmp_path):
-    path = _fake_run(tmp_path, fraction=1.0, steps_per_epoch=1, n_steps=3, product=bf.EXACT_PRODUCT)
+    path = _fake_run(tmp_path, fraction=1.0, steps_per_epoch=1, n_steps=3, product=pr.EXACT_PRODUCT)
     steps = _read_csv(path / 'steps.csv')
     assert [float(r['oracle_calls']) for r in steps] == [2 + 2 + 20] * 3
     costs = json.loads((path / 'costs.json').read_text())

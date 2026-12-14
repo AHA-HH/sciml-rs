@@ -13,6 +13,7 @@ from jax.flatten_util import ravel_pytree
 
 import burgers_fno as bf
 import curvature as cv
+import petscml_run as pr
 
 
 def symmetric(eigenvalues, seed=0):
@@ -152,17 +153,17 @@ def test_point_spec_parses(tmp_path):
         ('init:42:he', bf.init_params(42, 'he')),
         ('init:7:haiku:0.01', bf.init_params(7, 'haiku', 0.01)),
     ):
-        point = cv.parse_point(spec)
-        assert point.label == spec
-        assert bf.params_sha256(point.load()) == bf.params_sha256(want)
+        point = bf.Start.parse(spec)
+        assert point.spec == spec
+        assert bf.params_sha256(point.params()) == bf.params_sha256(want)
     f = tmp_path / 'ref-epoch1.npz'
     np.savez(f, **{n: np.asarray(p, np.float64) for n, p in bf.flat_params(bf.init_params(3))})
-    point = cv.parse_point(str(f))
-    assert point.label == str(f)
-    assert bf.params_sha256(point.load()) == bf.params_sha256(bf.init_params(3))
+    point = bf.Start.parse(str(f))
+    assert point.spec == str(f)
+    assert bf.params_sha256(point.params()) == bf.params_sha256(bf.init_params(3))
     for bad in ('init', 'init:x', 'init:42:xavier', 'init:42:haiku:0', 'init:1:he:1:2', 'p.pt'):
         with pytest.raises(ValueError):
-            cv.parse_point(bad)
+            bf.Start.parse(bad)
 
 
 def test_check_against_the_reference():
@@ -191,7 +192,7 @@ def test_check_against_the_reference():
 
 def test_parse_args():
     args = cv.parse_args(['--data', 'd.mat', '--out', 'o.jsonl', '--points', 'init:42', 'a.npz'])
-    assert [p.label for p in args.points] == ['init:42', 'a.npz']
+    assert [p.spec for p in args.points] == ['init:42', 'a.npz']
     assert (args.k, args.operators, args.starts, args.solver) == (
         100,
         ['gn', 'hessian'],
@@ -201,7 +202,10 @@ def test_parse_args():
     args = cv.parse_args(
         ['--data', 'd', '--out', 'o', '--points', 'init:42:he', '--solver', 'tr-gn']
     )
-    assert (args.solver, args.steps, args.set) == ('tr-gn', 8, [])  # build_second_order's fields
+    assert (args.solver, args.steps) == ('tr-gn', 8)
+    # P2's F4: every Newton solver of the driver's table, TR-H and LS-H too
+    assert cv.SOLVERS == ('tr-gn', 'ls-gn', 'ls-h', 'tr-h')
+    assert set(cv.SOLVERS) == {s for s, e in pr.SECOND_ORDER.items() if e.kind == 'snes'}
     for bad in (['--points', 'init:42', 'init:43', '--solver', 'ls-gn'], ['--points', 'init:x']):
         with pytest.raises(SystemExit):
             cv.parse_args(['--data', 'd', '--out', 'o', *bad])
