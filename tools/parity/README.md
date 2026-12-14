@@ -1,4 +1,7 @@
-# Parity fixtures from `neuraloperator` 2.0.0
+# Parity fixtures from `neuraloperator`
+
+Since library CM2.0b (2026-12-14) the reference is `neuraloperator` main at `a6648ee` (D1,
+amended 2026-12-11); the text below that says 2.0.0 is rewritten in CM2.0g.
 
 The Python side of the library objective (`docs/design/neural-operator-library.md`,
 decision D2): a locked environment with `neuraloperator` 2.0.0 and a generator that writes
@@ -19,13 +22,26 @@ uv run python generate.py --check    # regenerate in memory, compare bit for bit
 
 ## Pins
 
-`pyproject.toml` pins `neuraloperator==2.0.0`, `torch==2.9.0`, `tensorly==0.9.0`,
+`pyproject.toml` pins `neuraloperator` to main at `a6648eeeb60fe0837f2d7d021517a945a159a0c8`
+as a git dependency (no release since 2.0.0; main's `__version__` still reads 2.0.0, so every
+sidecar's `versions.neuraloperator` names the commit, read from the install's
+`direct_url.json`) and `setuptools<80` (main's `doc` extra). Before CM2.0b it pinned
+`neuraloperator==2.0.0`. It pins `torch==2.9.0`, `tensorly==0.9.0`,
 `tensorly-torch==0.5.0`, `torch-harmonics==0.7.4` and `numpy==2.3.4`; `uv.lock` pins
 everything else, with hashes. The rule: the tag's own pin where it gives one
 (`torch_harmonics==0.7.4`, its `doc` extra; 2.0.0 does not declare torch at all),
 otherwise the last release before the tag's commit date (`b307030d`, 2025-10-22). The
 PyPI wheel's Python code is the tag's (`diff -r` against a clone of tag `2.0.0`; only data
 files, absent from the wheel, differ).
+
+## Frozen at 2.0.0
+
+`fixtures.FROZEN` lists the files kept as 2.0.0 wrote them (CM2.0a question 3 and the author's
+decision B, 2026-12-14): `fno_lift_project2d_linear_{f32,f64}` and `fno1d_group_skips_f32`
+(main removed the linear lifting, `lifting_channel_ratio=0`) and `galore_{f32,f64}`,
+`galore_complex_{f32,f64}` (`generate_galore.py` imports the projector module main deleted,
+so it runs at 2.0.0 only). At main a generator neither writes nor compares them, and names
+them; with 2.0.0 installed they are written and checked as before.
 
 ## Fixtures
 
