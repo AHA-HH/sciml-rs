@@ -86,7 +86,12 @@ fixture that changes silently; the comparison script classes every file.
 
 ## Open questions
 
-1. **Merging with CI red.** Against main's fixtures two parity tests fail, as traced
+1. **Merging with CI red.** Answered by the author 2026-12-14: (c). The three files of the two
+   tests (`spectral_conv2d_odd_extent_{f32,f64}`, `fno3d_scaling_f32`) stay at 2.0.0 here, on
+   `fixtures.FROZEN` as "kept at 2.0.0, regenerated at main in CM2.0c", so CI is green; the
+   report still records them as changed at main, with their traces;
+   `spectral_conv2d_backward_f64` stays regenerated (its tests pass unedited: f32 within D3, f64
+   `#[ignore]`d as before). CM2.0c regenerates the three and edits the two tests. As asked: Against main's fixtures two parity tests fail, as traced
    (`odd_extent_is_not_representable`, `fno3d_scaling_matches_2_0_0`; `results/cm2-0b.md`), so
    CI's `run-tests` and `run-tests-datagen` fail on this PR, and `main` requires them green. The
    tests are not edited here (the fixes are CM2.0c's). (a, recommended) CM2.0c branches from

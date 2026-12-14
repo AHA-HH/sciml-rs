@@ -104,8 +104,8 @@ library's parity moves from the 2.0.0 tag to `neuraloperator` main at `a6648ee` 
 CM2.0 added ahead of CM2.2. CM2.0a done 2026-12-14 (the 2.0.0 → main review; CM2.0 split into
 CM2.0a–g; the preset decided by the author 2026-12-14; CM2.9, CM2.10, CM3.7 and CM3.8 added for
 main's new items; its questions 1–6 answered by the author 2026-12-14, the pin approved).
-CM2.0b done 2026-12-14 on the CPU (fixtures at main; its cuda fixtures pending the VM, and its
-merge waiting for CM2.0c, as two parity tests fail until then). Next: CM2.0c, from CM2.0b's branch.
+CM2.0b done 2026-12-14 on the CPU (fixtures at main, three kept at 2.0.0 until CM2.0c; its
+cuda fixtures pending the VM). Next: CM2.0c.
 
 ## How to read this file
 
@@ -726,7 +726,8 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     main, its fixtures expected unchanged.
     Python and fixtures only. *Machines:* the VM (cuda) for `generate_precision.py`. *Sign-off.*
     Done 2026-12-14 (CPU): `results/cm2-0b.md` (123 files bit for bit, 1 within D3, 4 changed,
-    7 frozen; the two parity tests expected to fail fail, traced; finding 1:
+    7 frozen; the two parity tests expected to fail fail against main's files, traced, and their
+    three files are kept at 2.0.0 until CM2.0c, the author's answer (c) of 2026-12-14; finding 1:
     `spectral_conv2d_backward` changes through #702 under `fft_norm="backward"`, f32 rounding);
     `generate_precision.py` (cuda) pending the author's go.
   - [ ] **CM2.0c The spectral layer at main.** Main's `ifftshift` (#688) removes the one-bin
@@ -736,7 +737,10 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     become a parity test, with odd-extent fixtures in 3D and factorised; the limit removed from
     the matrix if they pass (CM1.9b3's odd centred count under `max_n_modes` stays: the slicing
     is unchanged). And main's Hermitian zeroing on a resized output (`fno3d_scaling`), as CM2.0a
-    question 6 decides. *Done when:* the odd-extent fixtures within D3 in f32; `fno3d_scaling`
+    question 6 decides. It regenerates at main the three files CM2.0b kept at 2.0.0
+    (`spectral_conv2d_odd_extent_{f32,f64}`, `fno3d_scaling_f32`; off `fixtures.FROZEN`) and
+    edits their two tests, `odd_extent_is_not_representable` and `fno3d_scaling_matches_2_0_0`
+    (CM2.0b question 1 (c), the author 2026-12-14). *Done when:* the odd-extent fixtures within D3 in f32; `fno3d_scaling`
     against main per question 6; FNO outputs unchanged bit for bit, the neuralop preset's
     included (D1's note). Question 6 signed off 2026-12-14: (b), the crate
     keeps its inverse (main's `enforce_hermitian_symmetry=False`), the resized case a known

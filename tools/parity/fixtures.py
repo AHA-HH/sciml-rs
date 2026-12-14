@@ -33,15 +33,22 @@ MAIN = "a6648eeeb60fe0837f2d7d021517a945a159a0c8"  # the pinned main (pyproject.
 # kept as 2.0.0 wrote them, never written or compared at main. Main cannot build the linear
 # lifting (`lifting_channel_ratio=0`): `generate.py` skips and names those. The galore names are
 # listed for the record: `generate_galore.py` imports the projector module main deleted, so at
-# main it fails on import and is not run.
+# main it fails on import and is not run. Name -> why it is kept, as printed when skipped.
+NOT_AT_MAIN = "frozen at 2.0.0"
+UNTIL_CM2_0C = "kept at 2.0.0, regenerated at main in CM2.0c"
 FROZEN = {
-    "fno_lift_project2d_linear_f32",
-    "fno_lift_project2d_linear_f64",
-    "fno1d_group_skips_f32",
-    "galore_f32",
-    "galore_f64",
-    "galore_complex_f32",
-    "galore_complex_f64",
+    "fno_lift_project2d_linear_f32": NOT_AT_MAIN,
+    "fno_lift_project2d_linear_f64": NOT_AT_MAIN,
+    "fno1d_group_skips_f32": NOT_AT_MAIN,
+    "galore_f32": NOT_AT_MAIN,
+    "galore_f64": NOT_AT_MAIN,
+    "galore_complex_f32": NOT_AT_MAIN,
+    "galore_complex_f64": NOT_AT_MAIN,
+    # Changed at main (results/cm2-0b.md); kept until CM2.0c edits their tests, so CI stays
+    # green (the author's request of 2026-12-14, CM2.0b question 1 (c)).
+    "spectral_conv2d_odd_extent_f32": UNTIL_CM2_0C,
+    "spectral_conv2d_odd_extent_f64": UNTIL_CM2_0C,
+    "fno3d_scaling_f32": UNTIL_CM2_0C,
 }
 
 

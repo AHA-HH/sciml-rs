@@ -35,16 +35,20 @@ so the commit is read from the install's `direct_url.json`.
 | 16 files (losses, `ic` included) | `generate_losses.py` | bit for bit | 0 | `ICLoss`'s change (#683) does not reach the fixture's positional one-channel call, as CM2.0a said |
 | `patching_f32`, `patching_f64` | `generate_patching.py` | bit for bit | 0 | – |
 | `adamw_{f32,f64}`, `adamw_galore_{f32,f64}` | `generate_adamw.py` | bit for bit | 0 | Main's projector (#730) reaches no difference in 5 steps under a gap of 50; its HOOI stops inside main's 10-sweep cap. As CM2.0a expected |
-| `spectral_conv2d_odd_extent_f32`, `_f64` | `generate.py` | **changed** | 1.771 (`output`) | #688 (`ifftshift`): with `fftshift` restored, bit for bit. Expected |
-| `fno3d_scaling_f32` | `generate.py` | **changed** | 5.622e-3 (`output`) | #702 (`enforce_hermitian_symmetry=True` on a resized output): with it off, bit for bit. Expected (CM2.0a fact 1) |
+| `spectral_conv2d_odd_extent_f32`, `_f64` | `generate.py` | **changed** | 1.771 (`output`) | #688 (`ifftshift`): with `fftshift` restored, bit for bit. Expected. In the repository the file stays at 2.0.0 until CM2.0c (question 1 (c)) |
+| `fno3d_scaling_f32` | `generate.py` | **changed** | 5.622e-3 (`output`) | #702 (`enforce_hermitian_symmetry=True` on a resized output): with it off, bit for bit. Expected (CM2.0a fact 1). In the repository the file stays at 2.0.0 until CM2.0c (question 1 (c)) |
 | `spectral_conv2d_backward_f64` | `generate.py` | **changed** (over D3 in f64) | 1.068e-7 (`output`) | #702: with it off, bit for bit. **Not expected** (finding 1) |
 | `spectral_conv2d_backward_f32` | `generate.py` | within D3 | 1.424e-7 (`output`) | #702, as the f64 file (finding 1) |
 | `fno_lift_project2d_linear_{f32,f64}`, `fno1d_group_skips_f32` | `generate.py` | not producible; frozen at 2.0.0 | – | Main removed the linear lifting (CM2.0a fact 2, question 3 (a)); on `fixtures.FROZEN`, skipped and named at main |
 | `galore_{f32,f64}`, `galore_complex_{f32,f64}` | `generate_galore.py` | frozen at 2.0.0 | – | The author's decision B; the script imports the module main deleted, and is not run at main |
 | `fno2d_{half,mixed}_f32`, `spectral_conv1d_{half,mixed}_f32` | `generate_precision.py` | **not run** (cuda) | – | Pending the author's go on the VM. They go through #702's inverse, so may change in their last digits |
 
-Totals: 139 `.npz` files; 128 regenerated (123 bit for bit, 1 within D3, 4 changed), 7
-frozen, 4 cuda pending. In every changed file only `output` differs; inputs and parameters
+Totals: 139 `.npz` files; 128 regenerated at main (123 bit for bit, 1 within D3, 4 changed),
+7 frozen, 4 cuda pending. Of the 4 changed, 3 (`spectral_conv2d_odd_extent_{f32,f64}`,
+`fno3d_scaling_f32`) are committed at 2.0.0 in this task, on `fixtures.FROZEN` as "kept at
+2.0.0, regenerated at main in CM2.0c" (skipped and named at main), so the two tests that read
+them pass unedited until CM2.0c edits them (question 1 (c), the author's request of
+2026-12-14); `spectral_conv2d_backward_f64` is committed as main wrote it. In every changed file only `output` differs; inputs and parameters
 are bit for bit. The 104 sidecars of the regenerated files that carry
 `versions` change in that line only.
 
@@ -71,13 +75,15 @@ beside question 6 (main's default differs from 2.0.0 and from `False` by f32 rou
 
 ## Parity tests against the new fixtures
 
-`cargo test --release --no-fail-fast --test 'parity_*'`, the 27 parity binaries, unedited:
-**159 passed, 2 failed, 23 ignored.**
+`cargo test --release --no-fail-fast --test 'parity_*'`, the 27 parity binaries, unedited.
+With every changed file as main wrote it: **159 passed, 2 failed, 23 ignored**, the two below.
+With the committed files (those two tests' three files kept at 2.0.0): **161 passed, 0
+failed, 23 ignored**; `cargo test`: 844 passed, 0 failed.
 
 | Test | Result | Traced to |
 | --- | --- | --- |
-| `odd_extent_is_not_representable` (`tests/parity_spectral_conv.rs`) | FAILED: "2.0.0's odd-extent shift now matches: 3.639e-7" | #688. The test asserts an error above D3; the crate's corner layout is now **within D3 of main** (3.6e-7 in f32), as CM2.0a predicted. CM2.0c makes it a parity test |
-| `fno3d_scaling_matches_2_0_0` (`tests/parity_fno.rs`) | FAILED: 5.620e-3 > 1e-5 | #702. The crate keeps 2.0.0's inverse (question 6 (b)); CM2.0c checks it against main with `enforce_hermitian_symmetry=False` |
+| `odd_extent_is_not_representable` (`tests/parity_spectral_conv.rs`) | against main's file: FAILED: "2.0.0's odd-extent shift now matches: 3.639e-7" | #688. The test asserts an error above D3; the crate's corner layout is now **within D3 of main** (3.6e-7 in f32), as CM2.0a predicted. CM2.0c makes it a parity test |
+| `fno3d_scaling_matches_2_0_0` (`tests/parity_fno.rs`) | against main's file: FAILED: 5.620e-3 > 1e-5 | #702. The crate keeps 2.0.0's inverse (question 6 (b)); CM2.0c checks it against main with `enforce_hermitian_symmetry=False` |
 
 `spectral_conv2d_backward_f32_matches_2_0_0` passes against the new file.
 

@@ -44,6 +44,10 @@ so it runs at 2.0.0 only: at main it fails on import). At main `generate.py` nei
 nor compares its three, and names them (`fixtures.frozen`: the installed commit is the pinned
 one); with 2.0.0 installed every file is written and checked as before.
 
+Three files changed at main are also on the list until CM2.0c, which edits their tests:
+`spectral_conv2d_odd_extent_{f32,f64}` (#688) and `fno3d_scaling_f32` (#702), named at main as
+"kept at 2.0.0, regenerated at main in CM2.0c" (`docs/operators/results/cm2-0b.md`).
+
 ## Fixtures
 
 `tests/fixtures/parity/<config>_<dtype>.npz`, one per entry of `CONFIGS` in
