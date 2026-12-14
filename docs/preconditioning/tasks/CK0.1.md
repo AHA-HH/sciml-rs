@@ -53,13 +53,14 @@ and put to the author in the PR.
 None (no code). The check is the independent plan review of each note against its source.
 
 ## Checks
-`/verify` on a docs-only branch (CI's `changes` job skips the Rust jobs); no Rust run.
+No Rust check: docs only (CI's `changes` job skips the Rust jobs).
 
 ## VM runs
 None.
 
 ## Constraints and risks
-Constraint 1: nothing touched outside `docs/preconditioning/`. Risk: paywalled full texts;
+Constraint 1: nothing touched outside `docs/` (`docs/preconditioning/`, one sentence in
+`docs/fitted-residual/roadmap.md`). Risk: paywalled full texts;
 then the note says abstract only.
 
 ## Pending runs
@@ -280,8 +281,9 @@ Each item was read at the abstract, unless marked *full text*.
   hierarchical matrix approximation from matrix-vector products", SODA 2025, arXiv:2407.04686.
   A robust HODLR peeling with products of A and Aᵀ: (1 + β)^{log n}-optimal with
   O(k log n / β³) products, with "randomly perforated" sketches against error propagation,
-  and a lower bound of Ω(k log n + k/ε) products. It is the one guarantee for a matrix that
-  is only approximately HODLR, as K̄ will be.
+  and a lower bound of Ω(k log n + k/ε) products. By its abstract, the first such guarantee
+  for a matrix that is only approximately HODLR, as K̄ will be (Amsel et al., below, give one
+  for HSS).
 - **C5.** D. Halikias, A. Townsend, "Structured matrix recovery from matrix-vector products",
   arXiv:2212.09841. Hierarchical low rank from O((k + p) log N) products, with designed
   randomized inputs.

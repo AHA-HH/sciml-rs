@@ -37,7 +37,8 @@ template:
 - Tests: none (docs).
 - Checks: none run (docs only; CI's `changes` job skips the Rust jobs).
 - Decisions: none; question for sign-off: a Nyström arm measured in CK0.3 (input to D3).
-- Review: plan review (see the PR).
+- Review: plan review PASS, no blocking items (four wording findings fixed); code quality
+  not run (docs only).
 - Existing outputs: not touched.
 - Follow-ups: the corrections into both proposals at K0's gate (roadmap, K0's gate line);
   the side track's CF0.2 question (ii) points at the answer (its roadmap).
