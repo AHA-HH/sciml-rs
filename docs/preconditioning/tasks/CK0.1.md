@@ -292,8 +292,9 @@ Each item was read at the abstract, unless marked *full text*.
   Peeling with probes designed by colouring the tree.
 - **C7.** A. Yesypenko, P.-G. Martinsson, "Randomized strong recursive skeletonization:
   simultaneous compression and LU factorization of hierarchical matrices using matrix-vector
-  products", arXiv:2311.01451 (J. Sci. Comput. 2025). ℋ² with strong admissibility and an LU
-  factorisation, from dense Gaussian probes; the count is independent of N. A candidate for
+  products", J. Sci. Comput. 106(3), article 63 (2026), DOI 10.1007/s10915-025-03157-9,
+  arXiv:2311.01451. ℋ² with strong admissibility and an LU factorisation, from dense
+  Gaussian probes; the count is independent of N. A candidate for
   K3 (3D).
 - Also: N. Amsel et al., "Quasi-optimal hierarchically semi-separable matrix approximation",
   arXiv:2505.16937 (HSS, O(k log(N/k)) products); K. J. Pearce, A. Yesypenko, J. Levitt,
