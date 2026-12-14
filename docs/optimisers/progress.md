@@ -873,3 +873,26 @@ template:
   Gauss–Newton or L-BFGS run saves `weight_decay: 0`, and of `train_navier_stokes` or
   `RECIPE=petscml train_burgers` also `loss: null`; old runs load unchanged.
 - Follow-ups: none.
+
+## 2026-12-14: CO1.10 The Gauss–Newton literals
+- Done: CO1.9's code-quality review F2 (CO1.7's F4): `hybrid_adam_epochs` moved from
+  `Literals` into `GnLiterals` (`None`: no `hybrid`), so an example cannot name a hybrid
+  run's Adam epochs without Gauss–Newton's literals; `Arm::allowed` and `training_config`
+  read it there; the five examples updated. `examples/train/` only. Plan
+  `docs/optimisers/tasks/CO1.10.md`.
+- Tests: none new (examples carry none); the comparison below.
+- Checks: fmt, clippy (lib, examples, all targets, `datagen` all targets), `cargo doc`,
+  `cargo test` (844 passed): all pass (this Mac, flex). `cargo test --features datagen` not
+  run (no `src/` or `tests/` change). Metal not run (no tensor code).
+- Decisions: none.
+- Review: plan review PASS (advisories: this entry and the tick). Code quality APPROVE, no
+  blockers: N1 (a `matches!` for the hybrid check) declined, as rustfmt spreads it over more
+  lines than the original; N2 (an `Option` `allowed` guarantees is `Some`) no action, the
+  same contract as `gn_lit()`.
+- Adam, Gauss–Newton, L-BFGS and SOAP: unchanged bit for bit: no `src/` change; 49 cells
+  against `2358909` (debug, the run scripts' variables cleared, each run stopped once its
+  configs are written): every example × every `OPTIMIZER` (unset, the seven arms, an unknown
+  one), hybrid with `EPOCHS` or another `GN_BATCH_SIZE`, the `GN_*` variables, Burgers'
+  `RECIPE=petscml`: 21 with the three configs byte for byte and run names equal, 28 refusals
+  equal. No training run or resume: `run.rs` untouched and the configs fix the training.
+- Follow-ups: none.

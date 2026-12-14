@@ -36,6 +36,12 @@ it; `hybrid` with `EPOCHS` set refused identically. No short training run or res
 lifecycle (`run.rs`) and `src/` are untouched, and the configs fix the training.
 `fno_bit_identity`: not run (no `src/` or `tests/` change; examples are not linked into it).
 
+Done 2026-12-14: 49 cells against `2358909` (21 with the three configs byte for byte and run
+names equal, 28 refusals equal), every example × every `OPTIMIZER` (unset, the seven arms,
+`bogus`), hybrid with `EPOCHS=3` or `GN_BATCH_SIZE=7`, `OPTIMIZER=gauss-newton
+GN_PRECONDITIONER=none GN_CG_MAX_ITERS=9 GN_WEIGHT_DECAY=0`, Burgers `RECIPE=petscml
+OPTIMIZER=gauss-newton`.
+
 ## Checks
 `/verify` (fmt, clippy lib/examples/all targets/`datagen`, `cargo test`, `cargo doc`).
 Metal: not backend-sensitive.
