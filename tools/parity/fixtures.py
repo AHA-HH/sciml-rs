@@ -32,9 +32,13 @@ NOISE = 0.05  # `structured`'s noise level
 # lifting (`lifting_channel_ratio=0`), and `generate_galore.py` imports the projector module
 # main deleted.
 FROZEN = {
-    f"{name}_{dtype}"
-    for name in ("fno_lift_project2d_linear", "fno1d_group_skips", "galore", "galore_complex")
-    for dtype in DTYPES
+    "fno_lift_project2d_linear_f32",
+    "fno_lift_project2d_linear_f64",
+    "fno1d_group_skips_f32",
+    "galore_f32",
+    "galore_f64",
+    "galore_complex_f32",
+    "galore_complex_f64",
 }
 
 
