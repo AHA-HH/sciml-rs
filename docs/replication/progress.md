@@ -1039,7 +1039,9 @@ template:
   modes, `init_survey.py` and Navier–Stokes REF identical but for wall times. Pending:
   Navier–Stokes TR-GN, LS-GN, L-BFGS on the branch (stopped by the host for low memory; a
   rerun on the Mac declined by the author 2026-12-15, where it runs to be decided).
-- Decisions: the seed stays inside `init:<seed>` specs (the author, 2026-12-15).
+- Decisions: the seed stays inside `init:<seed>` specs (the author, 2026-12-15). The roadmap
+  box stays unticked until the Navier–Stokes TR-GN, LS-GN and L-BFGS comparison has run, where
+  it runs still to be decided (the author, 2026-12-15).
 - Review: plan review FAIL (the Navier–Stokes comparison pending; REF since shown
   identical); code quality APPROVE with findings: F3, F4, F11, F12 fixed; F1 (the trial log
   through five signatures), F2 (`Start`'s two kinds in one type, the seed twice), F6–F10 left

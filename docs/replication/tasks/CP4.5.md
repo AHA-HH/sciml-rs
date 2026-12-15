@@ -155,7 +155,8 @@ PETScML `a253a8bf` on `PYTHONPATH`. `origin/main` (`2358909`) extracted beside t
 
 ## Pending runs
 - Navier–Stokes TR-GN, LS-GN and L-BFGS, the branch compared with `main`. A rerun on the Mac
-  was declined by the author on 2026-12-15; where it runs is still to be decided.
+  was declined by the author on 2026-12-15; where it runs is still to be decided. CP4.5's
+  roadmap box stays unticked until it has run (the author, 2026-12-15).
 
 On the VM, at the author's go (not needed for this task's acceptance): the next
 queue smoke compares its `costs.json` (`peak_gpu_memory`) with an earlier run's, since
