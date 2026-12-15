@@ -131,11 +131,10 @@ fn conv_bias_kernel_builds_the_linear_skip() {
     let fno = build(Some(4));
     assert_eq!(fno.fno_skips.len(), 3);
     for skip in &fno.fno_skips {
-        let Skip::Local2d(conv) = skip else {
-            panic!("not a 2D convolution: {skip:?}")
+        let Skip::Local(weight) = skip else {
+            panic!("not a local skip: {skip:?}")
         };
-        assert_eq!(conv.weight.dims(), [6, 6, 4, 4]);
-        assert!(conv.bias.is_none());
+        assert_eq!(weight.dims(), [6, 6, 4, 4]);
     }
 }
 
@@ -182,10 +181,16 @@ fn norm_groups_builds_every_norm() {
 }
 
 #[test]
-#[should_panic(expected = "norm_groups needs norm = Some(Group)")]
+#[should_panic(expected = "norm_groups needs a group norm, not Instance")]
 fn norm_groups_with_another_norm_panics() {
     let _: FNO<4> = config()
         .with_norm(Some(NormKind::Instance))
         .with_norm_groups(Some(3))
         .init(&Device::default());
+}
+
+#[test]
+#[should_panic(expected = "norm_groups needs a group norm, not None")]
+fn norm_groups_without_a_norm_panics() {
+    let _: FNO<4> = config().with_norm_groups(Some(3)).init(&Device::default());
 }

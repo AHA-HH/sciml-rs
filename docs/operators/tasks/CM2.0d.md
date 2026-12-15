@@ -27,19 +27,20 @@ Add main's `conv_bias_kernel` and `norm_groups` to `FNOConfig`, `None` being tod
   with another norm. The channel MLP's skip takes no kernel.
 - burn-nn 0.23.0-pre.2: `Conv1d` and `Conv2d` pad `Same` as torch (`total / 2` cells before, the
   rest after), but `Conv3d` rejects `Same` with an even kernel (`conv/checks.rs`, Burn #2676;
-  found by the k = 2 fixture), so the skip adds the zeros itself in every rank; `Conv{1,2,3}dConfig`'s default initialiser is torch's default
+  found by the k = 2 fixture), so the skip calls the functions, which take asymmetric padding; `Conv{1,2,3}dConfig`'s default initialiser is torch's default
   (U(±1/√fan_in)); `GroupNormConfig` panics unless the groups divide the channels.
 - `models/fno/config.rs`, `layers/skip.rs`, `layers/norm.rs`, `tests/parity_common/{fno,fno_map}.rs`.
 
 ## Changes
 
-1. `layers/skip.rs`: variants `Skip::{Local1d, Local2d, Local3d}` (Burn's convolutions, no
-   bias, after an explicit zero padding) and `Skip::local(in, out, kernel, device)`, which picks by rank and panics
-   above 3D. `SkipKind` unchanged (saved configs; the channel MLP's skip has no kernel).
+1. `layers/skip.rs`: a variant `Skip::Local`, its weight one rank-`R` parameter, and
+   `Skip::local(in, out, kernel, device)`, which panics on kernel 0 and above 3D; the forward by
+   Burn's `conv1d`, `conv2d`, `conv3d` functions (one variant, not one per rank: the code-quality
+   review's F1, before a checkpoint path holds the name). `SkipKind` unchanged (saved configs; the channel MLP's skip has no kernel).
 2. `FNOConfig::conv_bias_kernel: Option<usize>`: `None` and `Some(1)` the pointwise skip;
    k > 1 `Skip::local`; `init` panics on 0, and on k > 1 without `fno_skip: Some(Linear)`
    (as main; `fno_skip: None`, the crate's own biased convolution, included).
-3. `FNOConfig::norm_groups: Option<usize>`: `None` one group; `init` panics when it is set
+3. `NormKind::init_grouped`, and `FNOConfig::norm_groups: Option<usize>`: `None` one group; `init` panics when it is set
    without `NormKind::Group` (main ignores it; the crate's rule for `rank`). `NormKind::Group`
    stays a unit variant, so saved configs load.
 4. `with_neuralop_defaults` and `with_tfno_defaults` unchanged: both options are off in main's
@@ -56,7 +57,8 @@ Conventions: none.
   `fno3d_conv_bias_k3`, `fno2d_norm_groups` (group norm, 3 groups of 2 channels).
 - Control: `fno2d_norm_groups` with the groups left off breaks D3.
 - `layers/skip.rs`: an even kernel's closed form (k = 2, unit weights: y_n = x_n + x_{n+1}, the
-  extra zero on the high side); panics above 3D.
+  extra zero on the high side); its gradients in weight and input in closed form, 1D to 3D;
+  the initial draw's bound; panics above 3D.
 - `models/fno/tests/blocks.rs`: `Some(1)` builds the pointwise skip; the rejected combinations
   panic. `models/fno/tests/config.rs`: an old `model_cfg.json` loads both as `None`.
 - Constraint 1: `fno_bit_identity` (release) against `origin/main`'s dumps; every existing

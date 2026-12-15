@@ -8,10 +8,14 @@ use burn::{
     config::Config,
     module::{Module, Param},
     nn::{
-        Identity,
-        conv::{Conv1d, Conv1dConfig, Conv2d, Conv2dConfig, Conv3d, Conv3dConfig},
+        Identity, Initializer,
+        conv::{Conv1d, Conv1dConfig},
     },
-    tensor::{Device, ops::PadMode},
+    tensor::{
+        Device,
+        module::{conv1d, conv2d, conv3d},
+        ops::ConvOptions,
+    },
 };
 
 use super::pointwise::conv1x1;
@@ -40,12 +44,8 @@ pub enum Skip<const R: usize> {
     Linear(Conv1d),
     /// The per-channel weight, `[1, C, 1, …, 1]` of rank `R`.
     SoftGating(Param<Tensor<R>>),
-    /// [`Skip::local`] in 1D, weight `[out, in, k]`.
-    Local1d(Conv1d),
-    /// [`Skip::local`] in 2D, weight `[out, in, k, k]`.
-    Local2d(Conv2d),
-    /// [`Skip::local`] in 3D, weight `[out, in, k, k, k]`.
-    Local3d(Conv3d),
+    /// [`Skip::local`]'s weight, `[out, in, k, …, k]` of rank `R`.
+    Local(Param<Tensor<R>>),
 }
 
 impl SkipKind {
@@ -104,24 +104,16 @@ impl<const R: usize> Skip<R> {
         device: &Device,
     ) -> Skip<R> {
         assert!(kernel > 0, "a local skip's kernel must be at least 1");
-        match R - 2 {
-            1 => Skip::Local1d(
-                Conv1dConfig::new(in_channels, out_channels, kernel)
-                    .with_bias(false)
-                    .init(device),
-            ),
-            2 => Skip::Local2d(
-                Conv2dConfig::new([in_channels, out_channels], [kernel; 2])
-                    .with_bias(false)
-                    .init(device),
-            ),
-            3 => Skip::Local3d(
-                Conv3dConfig::new([in_channels, out_channels], [kernel; 3])
-                    .with_bias(false)
-                    .init(device),
-            ),
-            d => panic!("a local skip is 1D to 3D, not {d}D"),
-        }
+        assert!(R <= 5, "a local skip is 1D to 3D, not {}D", R - 2);
+        let mut shape = [kernel; R];
+        (shape[0], shape[1]) = (out_channels, in_channels);
+        let fan_in = in_channels * kernel.pow(R as u32 - 2);
+        // Burn's `Conv{1,2,3}dConfig` default.
+        let init = Initializer::KaimingUniform {
+            gain: 1.0 / 3f64.sqrt(),
+            fan_out_only: false,
+        };
+        Skip::Local(init.init_with(shape, Some(fan_in), None, device))
     }
 
     /// `[B, in_channels, s..]` → `[B, out_channels, s..]`.
@@ -133,39 +125,36 @@ impl<const R: usize> Skip<R> {
             Skip::Identity(identity) => identity.forward(x),
             Skip::Linear(conv) => conv1x1(conv, x),
             Skip::SoftGating(weight) => x * weight.val(),
-            Skip::Local1d(conv) => at_rank(pad_same(x, conv.kernel_size), |x| conv.forward(x)),
-            Skip::Local2d(conv) => at_rank(pad_same(x, conv.kernel_size[0]), |x| conv.forward(x)),
-            Skip::Local3d(conv) => at_rank(pad_same(x, conv.kernel_size[0]), |x| conv.forward(x)),
+            Skip::Local(weight) => conv_same(x, weight.val()),
         }
     }
 }
 
-/// `x` with the zeros torch's `"same"` adds for `kernel` on every spatial axis: `kernel - 1`,
-/// an even kernel's extra one after the axis. Explicit because Burn's `Conv3d` rejects its
-/// `Same` padding for an even kernel.
-fn pad_same<const R: usize>(x: Tensor<R>, kernel: usize) -> Tensor<R> {
-    let pads = core::array::from_fn::<_, R, _>(|i| match i {
-        0 | 1 => (0, 0),
-        _ => ((kernel - 1) / 2, kernel / 2),
-    });
-    x.pad(pads, PadMode::Constant(0.0))
+/// The convolution of `x` (`[B, in, s..]`) with `weight` (`[out, in, k, …, k]`), 1D to 3D, its
+/// extents kept as torch's `"same"`: `k - 1` zeros per axis, an even kernel's extra one after
+/// it. By Burn's functions, as its `Conv3d` module rejects an even kernel there.
+fn conv_same<const R: usize>(x: Tensor<R>, weight: Tensor<R>) -> Tensor<R> {
+    fn options<const D: usize>(k: usize) -> ConvOptions<D> {
+        ConvOptions::new_with_padding([1; D], [((k - 1) / 2, k / 2); D], [1; D], 1)
+    }
+    let k = weight.dims()[2];
+    match R - 2 {
+        1 => at_rank(conv1d(at_rank(x), at_rank(weight), None, options(k))),
+        2 => at_rank(conv2d(at_rank(x), at_rank(weight), None, options(k))),
+        3 => at_rank(conv3d(at_rank(x), at_rank(weight), None, options(k))),
+        d => unreachable!("Skip::local builds no {d}D weight"),
+    }
 }
 
-/// `f`, a map of rank-`N` tensors, on a tensor of rank `R` = `N`: the two are one rank that
-/// the type system cannot equate. The reshapes change no shape.
-fn at_rank<const R: usize, const N: usize>(
-    x: Tensor<R>,
-    f: impl Fn(Tensor<N>) -> Tensor<N>,
-) -> Tensor<R> {
+/// `x` typed as rank `N` = `R`, one rank the type system cannot equate; the shape is unchanged.
+fn at_rank<const R: usize, const N: usize>(x: Tensor<R>) -> Tensor<N> {
     let dims: [usize; N] = x.dims()[..].try_into().expect("R = N");
-    let y = f(x.reshape(dims));
-    let dims: [usize; R] = y.dims()[..].try_into().expect("R = N");
-    y.reshape(dims)
+    x.reshape(dims)
 }
 
 #[cfg(test)]
 mod tests {
-    use burn::tensor::Tolerance;
+    use burn::tensor::{TensorData, Tolerance};
 
     use super::*;
 
@@ -207,20 +196,66 @@ mod tests {
         assert_eq!(y.dims(), [2, 5, 4, 3, 2]);
     }
 
-    /// Unit weights of kernel 2: y_n = x_n + x_{n+1}, so the one zero "same" adds is after the
-    /// axis, as torch's (before it, y_n would be x_{n-1} + x_n).
+    /// Unit weights of kernel 2 in 1D: y_n = x_n + x_{n+1}, so the one zero "same" adds is
+    /// after the axis, as torch's (before it, y_n would be x_{n-1} + x_n).
     #[test]
     fn an_even_kernel_pads_on_the_high_side() {
         let device = Device::default();
-        let mut skip = Skip::<3>::local(1, 1, 2, &device);
-        if let Skip::Local1d(conv) = &mut skip {
-            conv.weight = Param::from_tensor(Tensor::ones([1, 1, 2], &device));
-        }
+        let skip = Skip::<3>::Local(Param::from_tensor(Tensor::ones([1, 1, 2], &device)));
         let x = Tensor::<3>::from_data([[[1.0, 2.0, 4.0, 8.0]]], &device);
         let expected = Tensor::<3>::from_data([[[3.0, 6.0, 12.0, 8.0]]], &device);
         skip.forward(x)
             .into_data()
             .assert_approx_eq::<f32>(&expected.into_data(), Tolerance::default());
+    }
+
+    /// The gradients of Σ y under unit weights of kernel 2 on a unit input, extent 3 per axis,
+    /// rank `R`, in closed form. With d axes, a weight at offset o (0 or 1 per axis) meets
+    /// Π (3 − o) inputs, and an input at index n is read by Π min(n + 1, 2) outputs.
+    fn check_even_kernel_gradients<const R: usize>() {
+        let device = Device::default().autodiff();
+        let dims = |n: usize| core::array::from_fn::<_, R, _>(|i| if i < 2 { 1 } else { n });
+        let weight = Param::from_tensor(Tensor::<R>::ones(dims(2), &device));
+        let x = Tensor::<R>::ones(dims(3), &device).require_grad();
+        let grads = Skip::Local(weight.clone())
+            .forward(x.clone())
+            .sum()
+            .backward();
+        // The product of `line` over every spatial axis, row-major.
+        let product = |line: &[f32]| {
+            (2..R).fold(vec![1.0], |acc: Vec<f32>, _| {
+                acc.iter()
+                    .flat_map(|a| line.iter().map(move |b| a * b))
+                    .collect()
+            })
+        };
+        for (grad, line, n) in [
+            (weight.val().grad(&grads), &[3.0, 2.0][..], 2),
+            (x.grad(&grads), &[1.0, 2.0, 2.0][..], 3),
+        ] {
+            let expected = TensorData::new(product(line), dims(n));
+            grad.unwrap()
+                .into_data()
+                .assert_approx_eq::<f32>(&expected, Tolerance::default());
+        }
+    }
+
+    #[test]
+    fn even_kernel_gradients_match_the_closed_form() {
+        check_even_kernel_gradients::<3>();
+        check_even_kernel_gradients::<4>();
+        check_even_kernel_gradients::<5>();
+    }
+
+    /// The draw is U(−b, b), b = 1 / √(in · k²), torch's default for `nn.Conv2d`.
+    #[test]
+    fn a_local_skip_draws_torch_s_default() {
+        let Skip::Local(w) = Skip::<4>::local(32, 32, 3, &Device::default()) else {
+            panic!("not local")
+        };
+        let bound = 1.0 / (32.0f32 * 9.0).sqrt();
+        let max = w.val().abs().max().into_scalar::<f32>();
+        assert!(max <= bound && max > 0.99 * bound, "{max} for {bound}");
     }
 
     #[test]

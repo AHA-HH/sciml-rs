@@ -7,7 +7,7 @@
 
 use burn::{
     config::Config,
-    nn::{GroupNormConfig, Initializer, LinearConfig, conv::Conv1dConfig},
+    nn::{Initializer, LinearConfig, conv::Conv1dConfig},
     tensor::Device,
 };
 
@@ -16,7 +16,7 @@ use crate::neural_operators::layers::{
     activation::Activation,
     channel_mlp::ChannelMlpConfig,
     embedding::GridEmbeddingNd,
-    norm::{Norm, NormKind},
+    norm::NormKind,
     skip::{Skip, SkipKind},
     spectral_convolution::{BlockPrecision, Factorization, SpectralConv, SpectralInit},
 };
@@ -159,7 +159,7 @@ pub struct FNOConfig {
     // `None` is today's model, and an `Option` so that saved configs load as `None`.
     /// Main's `conv_bias_kernel`: with [`FNOConfig::fno_skip`] `Some(SkipKind::Linear)`, the
     /// skip as a convolution of this kernel on every axis instead of a pointwise one
-    /// ([`Skip::local`]; 1D to 3D). `None` and `Some(1)` are the pointwise skip.
+    /// ([`Skip::local`]; 1D to 3D). `None` and `Some(1)` leave every skip as it is.
     pub conv_bias_kernel: Option<usize>,
     /// Main's `norm_groups`: the groups of [`NormKind::Group`], a divisor of
     /// [`FNOConfig::hidden_channels`]; only with that norm ([`FNOConfig::init`] panics
@@ -296,8 +296,8 @@ impl FNOConfig {
             "conv_bias_kernel needs fno_skip = Some(Linear)"
         );
         assert!(
-            self.norm_groups.is_none() || matches!(self.norm, Some(NormKind::Group)),
-            "norm_groups needs norm = Some(Group)"
+            self.norm_groups.is_none() || self.norm.is_some(),
+            "norm_groups needs a group norm, not None"
         );
         let stored = self.max_modes.as_deref().unwrap_or(&self.modes);
         let init = self.spectral_init.clone().unwrap_or_default();
@@ -375,9 +375,8 @@ impl FNOConfig {
             },
             channel_mlp_skips: skips(self.channel_mlp.as_ref().and_then(|m| m.skip.as_ref())),
             norms: match &self.norm {
-                Some(kind) => layers(2 * self.n_layers, || match self.norm_groups {
-                    Some(g) => Norm::Group(GroupNormConfig::new(g, width).init(device)),
-                    None => kind.init(width, device),
+                Some(kind) => layers(2 * self.n_layers, || {
+                    kind.init_grouped(width, self.norm_groups, device)
                 }),
                 None => Vec::new(),
             },
