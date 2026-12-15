@@ -107,6 +107,14 @@ Four samples and three runs: a feasibility study, not statistics.
 
 None.
 
+## Record
+
+Done 2026-12-15: `docs/preconditioning/results/CK0.3.md`. HC1 holds for the ranks and fails for
+the spread between samples; the gate's κ bar is not met. The top eigenvalue and the sine
+diagonal agree with Phase 10 T6's.
+
 ## Open questions
 
-D3 and D4, put with the results.
+1. **D3** (the arms): the report recommends C0p, C0d, C1 and a new arm C4, Nyström on the whole
+   batch matrix, after a short Mac check of its columns against B; C2 and C3 dropped.
+2. **D4** (the refresh): the report recommends T ∈ {10, 50}, T = 10 the default.

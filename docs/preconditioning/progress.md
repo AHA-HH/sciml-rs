@@ -76,3 +76,23 @@ template:
 - Follow-ups: for CK0.3, the plan's two limits (the 500-product budget counts single-sample
   products, so b samples per probe cost b times `peel`'s count; `peel` is less accurate than
   `from_dense` off the HODLR class). The shared `gesvd` wrapper is a line in the PR.
+
+## 2026-12-15: CK0.3 The NTK study
+- Done: the example `ntk_study` (`examples/predict/ntk_study/`, `datagen`, resumable): dense
+  Kᵢⱼ = JᵢJⱼᵀ of 4 samples at s = 32 and 64 from three trained runs, and their tables;
+  `docs/preconditioning/results/CK0.3.md`. HC1 holds for the ranks (≤ 5 at 1e-2) and fails for
+  the spread between samples (0.4 to 4.6 times their own size); the gate's κ bar is not met
+  (κ(C1)/κ(C2) ≤ 1.45 in any single case, against 10), even by the uncompressed mean kernel.
+  The cross-sample blocks are as large as the diagonal ones, so every block-diagonal arm is
+  limited. CK0.2's two limits measured: the 500-product budget fits k = 18 at s = 64 at b = 1,
+  k = 4 at b = 3; `peel` is 5–9 times less accurate than `from_dense` at k = p ≥ 8.
+- Tests: 5 in the example (the factored Jacobian's Gram against VJP dot products, κ closed
+  forms, C1 on a sine-diagonal kernel, Nyström at the rank, resuming). Measured: the sine
+  diagonal of K₀ equals Phase 10 T6's to its four printed digits on all three runs.
+- Checks: ran fmt, clippy (default, examples, all targets, datagen all targets), `cargo
+  test`, `cargo test --features datagen`, `cargo doc`; metal not applicable (Flex and host).
+- Decisions: none taken. D3 and D4 proposed in the report, waiting for the author.
+- Review: REVIEW_PENDING
+- Existing outputs: not touched (`src/` unchanged; one new `[[example]]` in `Cargo.toml`).
+- Follow-ups: CK0.4, a Nyström preconditioner's columns against B, proposed in K0's gate line
+  for the author's decision there.

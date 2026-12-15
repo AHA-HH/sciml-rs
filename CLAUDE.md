@@ -634,6 +634,11 @@ than trusting prose when checking how an API behaves.
   128, the tangent kernel in the sine basis, the Laplacians' κ; `datagen` adds the
   Chebyshev κ): `cargo run --release --example poisson_conditioning --
   docs/poisson2d/phase10/conditioning.md runs/<run_dir> ...`
+- The NTK study (preconditioning CK0.3; `datagen`, Mac): one sample's dense tangent kernels
+  Kᵢⱼ = JᵢJⱼᵀ of trained Poisson runs, then HODLR ranks and κ under C1, C2, C3 and Nyström; both
+  commands resume. `cargo run --release --features datagen --example ntk_study -- kernels
+  <out_dir> <s> runs/<run_dir> ...`, then `... -- tables <out.md> <out_dir>/<run>_s<s> ...`
+  (modules in `examples/predict/ntk_study/`)
 - Resolution study (errors 3 and 4 of a Poisson run on finer grids at the run's K, weights
   unchanged, normalisers refit on that n's `_train` split):
   `cargo run --release --example poisson_resolution [--features metal] -- runs/<run_dir> <n> [<n> ...]`

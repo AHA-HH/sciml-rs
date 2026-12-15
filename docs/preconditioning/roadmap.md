@@ -22,8 +22,12 @@ the two proposals listed for K0's gate.
 CK0.2 (the HODLR core) done 2026-12-14, in review; the product count of its *Done when*
 corrected 2026-12-15 (the author; its plan's Open question 1).
 
-Next: CK0.3 (the NTK study) once CK0.2 is merged; the side track's CF0.1 can start on
-`hmatrix/` then.
+CK0.3 (the NTK study) done 2026-12-15 (`docs/preconditioning/results/CK0.3.md`): the kernels are
+HODLR of rank ≤ 5 at 1e-2, but differ between samples by as much as their own size, so HC1
+holds in part and C2 misses the gate's κ bar (κ(C1)/κ(C2) ≤ 1.45, against 10).
+
+Next: the author's answers on D3 and D4, then K0's gate, whose κ bar is not met: whether K1
+starts, and with which arms, is decided there.
 
 ## How to read this file
 
@@ -72,7 +76,10 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 
 **Gate:** go on if HC1 holds and C2 lowers κ at least 10× below C1 with at most 500
 products (proposal §10); D3 and D4 put to the author. CK0.1's corrections (its
-"Corrections for K0's gate") go into both proposals' next drafts at the gate.
+"Corrections for K0's gate") go into both proposals' next drafts at the gate. CK0.3 found the κ
+bar not met and proposes, for the author's decision here, a Mac task CK0.4 before K1: the
+columns a Nyström preconditioner of the whole batch matrix needs as B grows (D3's proposed arm
+C4; `docs/preconditioning/results/CK0.3.md`, "Proposals for the author").
 
 - [x] **CK0.1 Literature check.** (`docs/preconditioning/tasks/CK0.1.md`.) No code.
   Proposal §2.3, and any preconditioned dual Gauss–Newton method or NTK analysis for neural operators; the side track's §2.2 (its
@@ -93,7 +100,8 @@ products (proposal §10); D3 and D4 put to the author. CK0.1's corrections (its
   recovers a planted symmetric HODLR matrix from 2(k + p)·levels + leaf size designed
   products to 1e-10 (corrected 2026-12-15 from (k + p)(levels + 1)); no existing module
   imports it. *Needs:* D6. *Machines:* the Mac.
-- [ ] **CK0.3 The NTK study.** The example `ntk_study` (Mac, `datagen`): Kᵢ dense for 4
+- [x] **CK0.3 The NTK study.** Done 2026-12-15: `docs/preconditioning/results/CK0.3.md`, plan
+  and record `docs/preconditioning/tasks/CK0.3.md`. The example `ntk_study` (Mac, `datagen`): Kᵢ dense for 4
   samples at s = 32 and 64 from the three runs of proposal §3 (Adam and GN200-D in
   `runs/2d_poisson_gauss_newton_matrix/`, T4's GN-D in
   `runs/2d_poisson_gauss_newton_validation/`); HODLR ranks at 1e-1 and 1e-2; the spread
