@@ -56,7 +56,8 @@ One new module, `src/neural_operators/hmatrix/`, declared in `neural_operators/m
   fewest levels for which every leaf has at most `leaf_size` points. `levels()`, `len()`,
   `shape()`, `perm()` (tree position → grid index), `inverse_perm()`, `to_tree` / `to_grid`
   (rows between the two orders), `cluster(level, i)` (a range of tree positions; node i of
-  level ℓ has children 2i, 2i + 1 at ℓ + 1), `children(level, i)`, `max_leaf_size()`.
+  level ℓ has children 2i, 2i + 1 at ℓ + 1), `children(level, i)`,
+  `leaves()` and `nodes(level)` (iterators over both), `max_leaf_size()`.
 - `hodlr.rs`: `LowRank { u, v }` (U Vᵀ, public fields; `apply`, `to_dense`, `transpose`,
   `truncated`), `Truncation { max_rank, rel_tol }`
   (keep σ_i > rel_tol · σ_1 of the block, at most `max_rank`), and `Hodlr`:
@@ -100,6 +101,9 @@ assembly from the parts (not `to_dense`).
 - `peel` of a planted symmetric HODLR matrix (k = 8, p = 4) through a closure that counts
   columns: recovered to 1e-10 relative in max entry, the count equal to the documented
   budget.
+- Zero off-diagonal blocks (a block-diagonal matrix, added 2026-12-15 after the second code
+  quality review found `peel` panicking on them): `from_dense` and `peel` give rank 0, then
+  `to_dense` ≤ 1e-12 and `solve` ≤ 1e-10.
 - `from_dense` of a smooth non-HODLR kernel (exp(−|x − y|) on the grid): the max-entry
   error falls with `rel_tol` and stays ≤ `rel_tol` · ‖A‖_∞, the bound the per-block
   truncation guarantees (each block's 2-norm error ≤ `rel_tol` · σ₁(block) ≤ `rel_tol` ·
@@ -151,3 +155,10 @@ None.
    No method in it recovers a level from one set. Recommendation: accept
    this count in §9 and the roadmap (a correction for sign-off); alternative: keep
    (k + p)(levels + 1) and leave `peel` to after CK0.1 checks for a one-set method.
+
+   Two limits for CK0.3, found in review after the sign-off (2026-12-15). *The budget's unit:*
+   the 424 above counts products with K̄, while proposal §5.1's 500 counts single-sample
+   products; one product with a mean of b samples costs b of those, so 424 fits the 500 only
+   at b = 1. *Accuracy off the HODLR class:* what truncation leaves in the coarse blocks
+   enters the finer levels' sketches, so on a matrix that is only approximately HODLR `peel`
+   is less accurate than `from_dense` at the same rank.

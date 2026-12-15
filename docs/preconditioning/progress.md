@@ -52,10 +52,10 @@ template:
   `solve` by recursive Woodbury, `to_dense`; `LowRank`, `OffDiagonal`), `peel` (a symmetric
   matrix from its products, 2(k + p)·levels + leaf size). The API carries the side track's
   CF0.1 fit (a dense fit then `from_dense`; ALS over factors through `from_parts`) without it.
-- Tests: 15 in `hmatrix/` (tree structure on 64², 127², 1D; planted HODLR `from_dense` →
+- Tests: 16 in `hmatrix/` (tree structure on 64², 127², 1D; planted HODLR `from_dense` →
   `to_dense` ≤ 1e-12; `apply` ≤ 1e-12 and `solve` ≤ 1e-10 against dense products and LAPACK
   LU, also on 15²; `peel` ≤ 1e-10 at its counted budget, also on 15²; a smooth kernel within
-  its truncation bound).
+  its truncation bound; zero off-diagonal blocks).
 - Checks: ran fmt, clippy (default, examples, all targets, datagen all targets), `cargo
   test`, `cargo test --features datagen`, `cargo doc` (default and datagen); metal not
   applicable (host only).
@@ -64,8 +64,15 @@ template:
   per level gives only a block's range; Chen et al., SODA 2025, use two per level); proposal
   §9 and the roadmap's CK0.2 and CK0.3 corrected.
 - Review: plan review FAIL (the smooth-kernel bound looser than the plan) → fixed → PASS;
-  code quality APPROVE, findings fixed (tree methods, stored inverse, `LowRank` helpers,
-  odd-grid `apply`/`solve` tests) but one left (a shared `gesvd` wrapper with `metrics::pod`,
-  deferred until a third caller).
+  code quality APPROVE (tree methods, stored inverse, `LowRank` helpers, odd-grid tests).
+  Second round 2026-12-15, after the product count's sign-off: code quality APPROVE with one
+  bug, `peel` panicking on a zero off-diagonal block, fixed with a test, and its smaller
+  findings fixed (`leaves`/`nodes` iterators, index arithmetic by ndarray, large-stack LU in
+  the tests). Plan review FAIL on
+  the same bug and on CK0.1's note giving `peel` (k + p) products per level → both fixed.
+  Left: a shared `gesvd` wrapper with `metrics::pod`, deferred until a third
+  caller.
 - Existing outputs: not touched (a new module that nothing imports).
-- Follow-ups: none in the roadmap; the shared `gesvd` wrapper is a line in the PR.
+- Follow-ups: for CK0.3, the plan's two limits (the 500-product budget counts single-sample
+  products, so b samples per probe cost b times `peel`'s count; `peel` is less accurate than
+  `from_dense` off the HODLR class). The shared `gesvd` wrapper is a line in the PR.

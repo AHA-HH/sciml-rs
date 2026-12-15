@@ -11,8 +11,7 @@ This is the main line; the side track, a hierarchical inverse fitted from labels
 
 Status: **K0 runnable.** Draft 0.1 written 2026-12-11 (#285); D0, D1 and D6 signed off
 2026-12-14 (the author), as recommended; the proposal at draft 0.2. D2–D5 and D7 open, each
-needed in K1 or K2. CK0.1 and CK0.2 can start at once, beside each other, on the Mac; CK0.3
-after CK0.2. The side track's F0 runs right after CK0.2 (its D9, changed 2026-12-14), and
+needed in K1 or K2. The side track's F0 runs right after CK0.2 (its D9, changed 2026-12-14), and
 its F1 waits on an author decision taken after F0's gate and this objective's CK0.3.
 
 CK0.1 done 2026-12-14 (the literature check, `docs/preconditioning/tasks/CK0.1.md`): the

@@ -398,7 +398,9 @@ pairs.
 
 Both of this work's matrices, K̄ and L_h⁻¹, are symmetric, so the transpose costs nothing.
 For the main line, HODLR peeling (A9, made robust by C4) is the method CK0.2's `peel`
-implements: (k + p) designed products per level, using symmetry.
+implements: 2(k + p) designed products per level (k + p on each half of every node, the
+co-range from symmetry), then the largest leaf's size (corrected 2026-12-15, CK0.2; this note
+said (k + p) per level).
 
 On fixed data:
 - Boullé–Townsend treat only pairs the algorithm chooses, and their count grows as the
