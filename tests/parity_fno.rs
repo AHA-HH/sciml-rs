@@ -274,14 +274,17 @@ fn fno3d_scaling_matches_2_0_0() {
 }
 
 /// The crate keeps 2.0.0's inverse (CM2.0a question 6 (b)), so on a resized output whose kept
-/// modes fill the last axis it differs from main's default. Recorded as a test: if it starts
-/// to pass within D3, the known difference in the feature matrix is gone.
+/// modes fill the last axis it differs from main's default: the size of that difference, the
+/// feature matrix's, between D3 and 1e-2.
 #[test]
 fn fno3d_scaling_at_mains_default_is_a_known_difference() {
     let (y, mut fixture) = load::<5>(&FNO3D_SCALING_HERMITIAN, F32, &Device::default()).run();
     let err = rel_max_error(y, &fixture.output());
     println!("fno3d_scaling_hermitian_f32: relative max error {err:.3e}");
-    assert!(err > D3_F32, "main's default now matches: {err:.3e}");
+    assert!(
+        err > D3_F32 && err < 1e-2,
+        "not the recorded 5.6e-3: {err:.3e}"
+    );
 }
 
 #[test]

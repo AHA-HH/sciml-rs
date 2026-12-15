@@ -17,7 +17,8 @@ use sciml_rs::neural_operators::{
     },
 };
 
-/// Every fixture of `tools/parity/generate_factorized.py` with two spatial axes.
+/// Every fixture of `tools/parity/generate_factorized.py` with two spatial axes and an even
+/// shifted extent.
 const CASES_2D: &[Case] = &[
     Case {
         stem: "factorized_tucker2d",
@@ -54,12 +55,6 @@ const CASES_2D: &[Case] = &[
         factorization: Tucker,
         modes: None,
     },
-    // An odd extent (23) on the shifted axis, against main (#688; library CM2.0c).
-    Case {
-        stem: "factorized_tucker2d_odd_extent",
-        factorization: Tucker,
-        modes: None,
-    },
     // 2.0.0's n_modes (6, 6) under max_n_modes (10, 8): 3 per corner, 6 // 2 + 1 on the last.
     Case {
         stem: "factorized_cp2d_max_modes",
@@ -79,6 +74,18 @@ fn factorized_2d_f32_matches_2_0_0() {
     for case in CASES_2D {
         check::<4>(case, F32, &Device::default());
     }
+}
+
+/// An odd extent (23) on the shifted axis, where main dropped 2.0.0's one-bin shift (#688;
+/// library CM2.0c).
+#[test]
+fn factorized_tucker2d_odd_extent_f32_matches_main() {
+    let case = Case {
+        stem: "factorized_tucker2d_odd_extent",
+        factorization: Tucker,
+        modes: None,
+    };
+    check::<4>(&case, F32, &Device::default());
 }
 
 #[test]

@@ -40,10 +40,10 @@ files, absent from the wheel, differ).
 decision B, 2026-12-14): `fno_lift_project2d_linear_{f32,f64}` and `fno1d_group_skips_f32`
 (main removed the linear lifting, `lifting_channel_ratio=0`) and `galore_{f32,f64}`,
 `galore_complex_{f32,f64}` (`generate_galore.py` imports the projector module main deleted,
-so it runs at 2.0.0 only: at main it fails on import). At main `generate.py` neither writes
-nor compares its three, and names them (`fixtures.frozen`: the installed commit is the pinned
-one). With 2.0.0 installed nothing is skipped, but since CM2.0c `generate.py` does not run
-there: `fno3d_scaling` passes main's `enforce_hermitian_symmetry`.
+so it runs at 2.0.0 only: at main it fails on import). `generate.py` neither writes nor
+compares its three, and names them. Since CM2.0c it runs at main only (`fno3d_scaling` passes
+main's `enforce_hermitian_symmetry`): the last commit whose `generate.py` reproduces them with
+2.0.0 installed is `4c27558`.
 
 ## Fixtures
 
@@ -110,7 +110,7 @@ there: `fno3d_scaling` passes main's `enforce_hermitian_symmetry`.
 | `fno2d_scaling_f32` | `n_modes=(6, 4)`, hidden 6, `n_layers=2`, `resolution_scaling_factor=[[2, 1.5], [0.5, 1]]`; input (2, 1, 12, 10) | 3,001 | 22 kB |
 | `fno3d_scaling_f32` | `n_modes=(4, 4, 4)`, 2 → 1, hidden 4, `n_layers=2`, `resolution_scaling_factor=[[2, 1, 1.5], [1, 0.5, 1]]`, `enforce_hermitian_symmetry=False` (2.0.0's inverse, the crate's; CM2.0c); input (2, 2, 8, 6, 5) | 3,297 | 28 kB |
 | `fno3d_scaling_hermitian_f32` | as `fno3d_scaling` at main's default, `enforce_hermitian_symmetry=True`: a known difference, not matched by the crate (CM2.0c) | 3,297 | 28 kB |
-| `fno2d_odd_extent_f32` | as `fno2d` on input (2, 1, 23, 21) (CM2.0c) | 7,129 | 49 kB |
+| `fno2d_odd_extent_f32` | as `fno2d` on input (2, 1, 23, 21), constant inits redrawn (CM2.0c) | 7,129 | 49 kB |
 | `fno2d_padding_scaling_f32` | `n_modes=(6, 4)`, hidden 6, `n_layers=1`, `domain_padding=0.25`, `resolution_scaling_factor=2`; input (2, 1, 12, 10) | 1,612 | 17 kB |
 | `fno2d_output_shape_f32` | `n_modes=(6, 4)`, hidden 6, `n_layers=2`, `forward(x, output_shape=(20, 15))` (`FNOOutputShape`); input (2, 1, 12, 10) | 3,001 | 23 kB |
 | `grid_embedding2d_{f32,f64}` | `GridEmbeddingND(3, dim=2, grid_boundaries=BOUNDARIES)`; input (2, 3, 6, 5) | 0 | 4 kB |

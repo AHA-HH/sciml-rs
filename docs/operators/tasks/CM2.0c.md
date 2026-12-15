@@ -32,7 +32,8 @@ recorded with it.
 
 No code in `src/`: the crate's corner layout never had 2.0.0's shift, and keeps its inverse.
 
-- `fixtures.py`: the three `UNTIL_CM2_0C` entries and the constant removed.
+- `fixtures.py`: the three `UNTIL_CM2_0C` entries and the constant removed; `FROZEN` a set, the
+  installed-commit check gone (`generate.py` now runs at main only; code-quality finding 1).
 - `generate.py`: `fno3d_scaling` with `enforce_hermitian_symmetry=False` (main with the option
   off, question 6 (b)); new `fno3d_scaling_hermitian` (f32), the same model at main's default;
   new `spectral_conv3d_odd_extent` (f32, f64), every extent odd, (2, 2, 13, 11, 9); new
