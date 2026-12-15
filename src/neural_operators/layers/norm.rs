@@ -139,7 +139,8 @@ impl NormKind {
     /// CM2.0d); `None` is one.
     ///
     /// # Panics
-    /// If `groups` is given for another norm (main ignores it), or does not divide `channels`.
+    /// If `groups` is given for another norm (main ignores it), is 0, or does not divide
+    /// `channels`.
     pub fn init_grouped(&self, channels: usize, groups: Option<usize>, device: &Device) -> Norm {
         assert!(
             groups.is_none() || matches!(self, NormKind::Group),

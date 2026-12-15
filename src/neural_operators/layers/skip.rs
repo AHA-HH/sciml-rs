@@ -96,7 +96,7 @@ impl<const R: usize> Skip<R> {
     /// CM2.0d). Burn's default initialisation, which is torch's.
     ///
     /// # Panics
-    /// If `kernel` is 0, or above 3D (`R > 5`), as main.
+    /// If `kernel` is 0, or above 3D (`R > 5`), whatever the kernel.
     pub fn local(
         in_channels: usize,
         out_channels: usize,
