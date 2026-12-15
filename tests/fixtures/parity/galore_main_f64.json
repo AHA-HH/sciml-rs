@@ -10,7 +10,7 @@
       "rank": 3,
       "scale": 1.0,
       "seeds": {
-        "projector": 82,
+        "projector": 1169,
         "adamw": 0
       }
     },
@@ -29,8 +29,8 @@
       ],
       "scale": 0.25,
       "seeds": {
-        "projector": 271,
-        "complex": 19,
+        "projector": 1927,
+        "complex": 1249,
         "adamw": 2
       }
     },
@@ -43,8 +43,8 @@
       "rank": 0.5,
       "scale": 1.0,
       "seeds": {
-        "projector": 161,
-        "complex": 270,
+        "projector": 1186,
+        "complex": 442,
         "adamw": 0
       }
     }

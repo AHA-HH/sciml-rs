@@ -23,7 +23,8 @@ at most 10 sweeps) as option values, checked against main, with 2.0.0's behaviou
 
 "f32 (complex)" as CM1.7b reads it: the crate holds a complex weight as two real parameters,
 so `NeuralopAdamW` is compared with main's `AdamW` on the two parts; the complex projector
-itself is compared directly (2). Main fails on `cdouble`, as 2.0.0.
+itself is compared directly (2), in f64 with main's `cfloat` cast lifted (main fails on
+`cdouble`, as 2.0.0).
 
 ## Read first
 
@@ -42,11 +43,12 @@ itself is compared directly (2). Main fails on `cdouble`, as 2.0.0.
   - `project`: factors computed on the first call and, with `refresh`, at every multiple of the
     gap; with `refresh` the first call may be at any `iter` (a panic until now); with
     `warm_restart` a recomputation starts from the previous factors.
-  - `warm_restart` without `refresh` panics (`init_with`): it could never take effect.
+  - `warm_restart` without `refresh` panics (`TensorGaLoreConfig::validate`, with the gap's
+    check, also when `NeuralopAdamW` is built): it could never take effect.
   - `tucker_factors` unchanged; its body becomes the private `hooi` (start, sweep cap).
 - `optim/adamw.rs`: the same two options on `AdamWGaLoreConfig`, passed to the projector.
 - `tools/parity/generate_galore_main.py` (new), its fixtures `galore_main_{f32,f64}`,
-  `galore_main_complex_f32`, `adamw_galore_main_{f32,f64}`; `README.md`'s GaLore section.
+  `galore_main_complex_{f32,f64}`, `adamw_galore_main_{f32,f64}`; `README.md`'s GaLore section.
   `fixtures.py` untouched.
 - Conventions: none. Not offered: `activation_checkpoint` (memory only, no output).
 
@@ -58,9 +60,11 @@ itself is compared directly (2). Main fails on `cdouble`, as 2.0.0.
   within D3; `NeuralopAdamW` over 6 steps at gap 2, every step within D3.
 - The comparison can fail: without the cap, and without the warm start, the same run misses
   the fixture by far more than D3. The existing generator's structured gradients could not
-  show this (the HOOI stops after 3 sweeps from either start), so the new gradients are noise,
-  each seed the best-conditioned of 300 for which the cap stops a warm
-  refresh (the rule is in the generator's docstring and does not involve the crate).
+  show this (the higher-order cases' HOOI stops after 3 sweeps from either start), so the new gradients are noise,
+  each seed chosen of 3000 by a rule that does not involve the
+  crate (the generator's docstring): the cap stops a warm refresh, and two f32 runs may differ
+  by the least. That is under D3 for the real cases; for the complex ones no seed reaches it
+  (1.5e-5), so f64 is their strict check.
 - The matrix case of `AdamW` in f64 only: in f32 main's own run is 6e-5 from its f64 run
   (CM1.7b's question 2).
 - Unit tests: a first call off the gap with `refresh`; `warm_restart` without `refresh`

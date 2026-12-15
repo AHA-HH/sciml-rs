@@ -10,7 +10,7 @@
       "rank": 3,
       "scale": 1.0,
       "seeds": {
-        "projector": 82,
+        "projector": 1169,
         "adamw": 0
       }
     },
@@ -29,8 +29,8 @@
       ],
       "scale": 0.25,
       "seeds": {
-        "projector": 271,
-        "complex": 19,
+        "projector": 1927,
+        "complex": 1249,
         "adamw": 2
       }
     },
@@ -43,14 +43,15 @@
       "rank": 0.5,
       "scale": 1.0,
       "seeds": {
-        "projector": 161,
-        "complex": 270,
+        "projector": 1186,
+        "complex": 442,
         "adamw": 0
       }
     }
   },
   "inputs": "torch.randn, drawn in f32 (cfloat when complex), then cast",
   "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
+  "cdouble": "f64: main's cfloat cast lifted (main fails on cdouble)",
   "projector": "neuralop.training.tensorgrad.TensorGRaDProjector(rank, update_proj_gap, scale, warm_restart), defaults otherwise (tucker_n_iter_max 10)",
   "update_proj_gap": 5,
   "iters": [

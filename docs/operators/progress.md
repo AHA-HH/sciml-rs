@@ -1802,3 +1802,33 @@ template:
 - Matrix: the main appendix's Hermitian row (finding 1) and `AdamW` row (unchanged at main).
 - Follow-ups: the three kept files and two tests for CM2.0c (its roadmap line); finding 1 for CM2.0c (its roadmap line: the backward-norm rounding recorded with
   question 6); the cuda fixtures at main in CM2.0b2; the README's rewrite in CM2.0g.
+
+## 2026-12-15: CM2.0e GaLore at main
+- Done: main's GaLore schedule as option values on `TensorGaLoreConfig` and
+  `AdamWGaLoreConfig`: with `refresh` the first `project` may have any `iter`,
+  `warm_restart: Some(true)` starts each refresh from the previous factors,
+  `tucker_n_iter_max: Some(10)` caps the sweeps. The defaults (`None`) are 2.0.0's; a config
+  saved before loads with them. Both configs' rules in `TensorGaLoreConfig::validate`, run when
+  the optimiser is built (a gap of 0; `warm_restart` without `refresh`).
+  `tools/parity/generate_galore_main.py` writes six fixtures at main.
+- Tests: `tests/parity_galore_main*.rs`. The projector at a first call off the gap, a kept step
+  and two refreshes, warm and fresh, every factor and both products: f32 ≤ 4.5e-6, f64 ≤
+  1.2e-14, complex f32 ≤ 6.9e-6, complex f64 ≤ 7.4e-14 (main's `cfloat` cast lifted). Without
+  the cap or the warm start every case misses by ≥ 1.4e-2. `NeuralopAdamW` over three gaps: f32
+  ≤ 1.2e-7, f64 ≤ 1.5e-13. 2.0.0's fixtures and tests: as before.
+- Finding: in f32 the factors of noise are often ill-conditioned, so the seeds are chosen by a
+  rule that does not involve the crate (the generator's docstring). The complex f32 cases cannot
+  be guaranteed within D3 at any seed or rank tried (1.5e-5 at worst); the f64 fixture is their
+  strict check.
+- Checks: CHECKS
+- Decisions: the author 2026-12-15, question 1 (a): the options are config fields, and
+  `tests/parity_galore_common/mod.rs`'s struct literal gains two `None` fields, the parity
+  tests' only edit.
+- Review: plan review PASS, advisories fixed. Code quality APPROVE, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-15-operators-cm2-0e.md`, local): F1, F2 and
+  F4–F7 fixed; F3: the docstring says the seed search is not kept.
+- FNO: not touched (`optim/` only).
+- Matrix: `AdamW`, `TensorGaLoreProjector`; the main appendix's two rows.
+- Follow-ups: on metal `parity_adamw_galore`'s `matrix_galore_f32_matches_2_0_0_f64` fails at
+  1.604e-5 against its bound 1.395e-5, the same on `main` at 4c27558 (1.3e-5 when CM1.7b
+  measured it); its roadmap line is in CM2.0g.

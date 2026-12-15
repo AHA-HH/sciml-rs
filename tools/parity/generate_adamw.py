@@ -56,9 +56,9 @@ GALORE_CASES = {
 COMPLEX_CASE = ((4, 4, 6, 4), [3, 3, 3, 3], 1.0, (3, 3, 3, 3))
 
 
-def run(param0, grads, correct_bias, galore=None):
-    """2.0.0's AdamW on a copy of `param0`, fed `grads`; the parameter after each step. With
-    `galore` (rank, scale) the parameter is in `galore_params`."""
+def run(param0, grads, correct_bias, galore=None, gap=50):
+    """`AdamW` on a copy of `param0`, fed `grads`; the parameter after each step. With `galore`
+    (rank, scale) the parameter is in `galore_params`, `galore_update_proj_gap` `gap`."""
     p = torch.nn.Parameter(param0.clone())
     if galore is None:
         opt = AdamW([p], lr=LR, weight_decay=WEIGHT_DECAY, correct_bias=correct_bias)
@@ -73,6 +73,7 @@ def run(param0, grads, correct_bias, galore=None):
             galore_params=[p],
             galore_rank=rank,
             galore_scale=scale,
+            galore_update_proj_gap=gap,
         )
     out = []
     for g in grads:
@@ -83,7 +84,7 @@ def run(param0, grads, correct_bias, galore=None):
 
 
 def real(t):
-    return torch.view_as_real(t) if t.is_complex() else t
+    return torch.view_as_real(t.resolve_conj()) if t.is_complex() else t
 
 
 def arrays(dtype):

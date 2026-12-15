@@ -7,11 +7,11 @@ use burn::{optim::Optimizer, prelude::*};
 use ndarray::Axis;
 use sciml_rs::neural_operators::optim::{
     adamw::{AdamWGaLoreConfig, NeuralopAdamWConfig},
-    galore::{GaLoreRank, GaLoreTensor, TensorGaLoreConfig},
+    galore::GaLoreTensor,
 };
 
-use crate::parity_common::{Fixture, Precision, rel_max_error};
-use crate::parity_galore_common::Field;
+use crate::parity_common::{Fixture, Precision, Take, rel_max_error, take};
+use crate::parity_galore_common::{Field, config};
 
 /// The generator's `GAP`, `ITERS`, `ADAMW_GAP`, `LR` and `WEIGHT_DECAY`.
 const GAP: usize = 5;
@@ -22,20 +22,10 @@ const WEIGHT_DECAY: f64 = 0.1;
 /// Main's `tucker_n_iter_max`.
 const MAIN_SWEEPS: usize = 10;
 
-/// The rank and scale of `case`, as the generator's `CASES`.
-fn case_config(case: &str) -> (GaLoreRank, f64) {
-    match case {
-        "matrix" => (GaLoreRank::Uniform(3), 1.0),
-        "tensor4" | "complex_parts" => (GaLoreRank::PerMode(vec![3, 2, 3, 2]), 0.25),
-        "fraction" => (GaLoreRank::Fraction(0.5), 1.0),
-        _ => panic!("no case {case}"),
-    }
-}
-
-/// The largest error of [`TensorGaLoreConfig`]'s projector (refresh on, the given warm start
-/// and sweep cap) on `case`'s gradients, against main's `mode` run (`"warm"` or `"fresh"`):
+/// The largest error of the projector of `case`'s config (the 2.0.0 fixtures'; refresh on, the
+/// given warm start and sweep cap) on `case`'s gradients, against main's `mode` run (`"warm"` or `"fresh"`):
 /// every factor, `project` and `project_back` at each of `ITERS`, each within `tol`.
-pub fn projector_error<const D: usize, T>(
+fn projector_error<const D: usize, T>(
     fixture: &str,
     case: &str,
     mode: &str,
@@ -48,10 +38,8 @@ where
     T::Factor: Field<2>,
 {
     let mut fx = Fixture::open(fixture);
-    let (rank, scale) = case_config(case);
-    let mut projector = TensorGaLoreConfig::new(rank)
+    let mut projector = config(case)
         .with_update_proj_gap(GAP)
-        .with_scale(scale)
         .with_refresh(true)
         .with_warm_restart(Some(warm))
         .with_tucker_n_iter_max(sweeps)
@@ -68,7 +56,9 @@ where
         worst = worst.max(low.check(&mut fx, &key("low"), tol));
         worst = worst.max(back.check(&mut fx, &key("back"), tol));
     }
-    println!("{fixture} {case} {mode}, sweeps {sweeps:?}: relative max error {worst:.3e}");
+    println!(
+        "{fixture} {case} against main's {mode} run, warm_restart {warm}, sweeps {sweeps:?}: relative max error {worst:.3e}"
+    );
     worst
 }
 
@@ -96,17 +86,17 @@ where
 }
 
 /// The largest error over the steps of the crate's `NeuralopAdamW` with main's GaLore options
-/// on a real parameter (`param0`, `grads` steps first) against `expected` (steps first).
+/// for `case` on a real parameter (`param0`, `grads` steps first) against `expected` (steps first).
 fn adamw_error<const D: usize, const E: usize>(
     case: &str,
     param0: Tensor<D>,
     grads: Tensor<E>,
     expected: &ndarray::ArrayD<f64>,
 ) -> f64 {
-    let (rank, scale) = case_config(case);
+    let projector = config(case);
     let galore = AdamWGaLoreConfig::new(vec![])
-        .with_rank(rank)
-        .with_scale(scale)
+        .with_rank(projector.rank)
+        .with_scale(projector.scale)
         .with_update_proj_gap(ADAMW_GAP)
         .with_refresh(true)
         .with_warm_restart(Some(true))
@@ -145,14 +135,13 @@ pub fn run_adamw<const D: usize, const E: usize>(
 /// As [`run_adamw`] (f32), on a complex weight's real and imaginary parts as two real
 /// parameters, the crate's layout.
 pub fn run_adamw_complex_parts(device: &Device) {
-    use crate::parity_common::{Take, take};
     let mut fx = Fixture::open_as("adamw_galore_main", Precision::F32);
     let case = "complex_parts";
     let (re, im) = fx.complex_tensor::<4>(&format!("{case}.param0"), device);
     let (g_re, g_im) = fx.complex_tensor::<5>(&format!("{case}.grads"), device);
     let expected = fx.array(&format!("{case}.params"));
     for (part, param0, grads) in [(Take::Re, re, g_re), (Take::Im, im, g_im)] {
-        let err = adamw_error(case, param0, grads, &take(expected.clone(), part));
+        let err = adamw_error("tensor4", param0, grads, &take(expected.clone(), part));
         println!("adamw_galore_main_f32 {case}: {err:.3e}");
         assert!(err <= Precision::F32.d3(), "{case}: {err:.3e}");
     }
