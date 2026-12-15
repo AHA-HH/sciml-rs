@@ -30,8 +30,7 @@ import torch
 from neuralop.training.adamw import AdamW
 
 import fixtures
-from fixtures import DTYPES, finish, provenance
-from generate_galore import structured
+from fixtures import DTYPES, finish, provenance, structured
 
 SEED = 11
 STEPS = 5

@@ -95,7 +95,7 @@
   "keys": "<case>.n_modes (epochs, d); loss cases <case>.loss; gradient cases <case>.weight (epochs, in, out, *max, 2), <case>.ratio (decisions \u00b7 d,); resolution.{x,y}, resolution.schedule (epochs, 2: rate, resolution), resolution.{x,y}.<epoch>",
   "versions": {
     "python": "3.12.12",
-    "neuraloperator": "2.0.0",
+    "neuraloperator": "2.0.0 (git a6648eeeb60fe0837f2d7d021517a945a159a0c8)",
     "torch": "2.9.0",
     "numpy": "2.3.4"
   },
