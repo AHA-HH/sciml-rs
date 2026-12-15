@@ -6,7 +6,8 @@
 //! or a differentiation matrix per axis ([`MatrixDiff`]), such as the crate's Chebyshev
 //! matrices on the CGL grid (CONVENTIONS §12). 2.0.0's base loss is `F.mse_loss`, the mean
 //! over every entry: [`mean_squared_error`], not 2.0.0's `MSELoss`
-//! ([`mse_loss`](super::pointwise::mse_loss)).
+//! ([`mse_loss`](super::pointwise::mse_loss)). [`ic_loss`] follows `neuraloperator` main (#683;
+//! library CM2.0f), not 2.0.0.
 //!
 //! 2.0.0's Poisson interior loss differentiates a point-cloud model's output by autograd
 //! with respect to the query points. Here the left-hand side takes the derivatives as
@@ -79,15 +80,16 @@ impl BurgersEqnLoss {
     }
 }
 
-/// 2.0.0's `ICLoss`: the [`mean_squared_error`] between the prediction and the input at
-/// channel 0 and t = 0, `y_pred[:, 0, 0, :]` against `x[:, 0, 0, :]`. `y_pred`, `x`:
-/// `[batch, channels, n_t, n_x]`. Returns `[1]`.
+/// Main's `ICLoss` (#683): the [`mean_squared_error`] between the prediction and the label at
+/// the first time, over every channel, `y_pred[:, :, 0]` against `y[:, :, 0]` (2.0.0 took the
+/// first channel, against the input). `y_pred`, `y`: `[batch, channels, n_t, *grid]`, any
+/// number of spatial axes. Returns `[1]`.
 ///
 /// # Panics
-/// If the batch or x extents differ.
-pub fn ic_loss(y_pred: Tensor<4>, x: Tensor<4>) -> Tensor<1> {
-    let initial = |t: Tensor<4>| t.narrow(1, 0, 1).narrow(2, 0, 1);
-    mean_squared_error(initial(y_pred), initial(x))
+/// If `R < 3`, or the batch, channel or spatial extents differ.
+pub fn ic_loss<const R: usize>(y_pred: Tensor<R>, y: Tensor<R>) -> Tensor<1> {
+    let initial = |t: Tensor<R>| t.narrow(2, 0, 1);
+    mean_squared_error(initial(y_pred), initial(y))
 }
 
 /// The left-hand side of 2.0.0's nonlinear Poisson equation ∇·((1 + 0.1u²)∇u) = f, in its

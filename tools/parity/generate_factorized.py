@@ -41,6 +41,8 @@ CASES = {
     "factorized_tt2d_reconstructed": (dict(CONV2D, factorization="tt", rank=0.5, implementation="reconstructed"), GRID2D),
     # An odd count on the shifted axis: the high corner's padded row.
     "factorized_tucker2d_odd": (dict(CONV2D, n_modes=(7, 6), factorization="tucker", rank=0.5, implementation="factorized"), GRID2D),
+    # CM2.0c: an odd extent on the shifted axis (main's `ifftshift`, #688).
+    "factorized_tucker2d_odd_extent": (dict(CONV2D, factorization="tucker", rank=0.5, implementation="factorized"), (2, 3, 23, 21)),
     "factorized_tucker3d": (
         dict(in_channels=2, out_channels=3, n_modes=(6, 4, 4), factorization="tucker", rank=0.5, implementation="factorized"),
         (2, 2, 12, 10, 9),
@@ -60,8 +62,8 @@ CASES = {
     "tfno2d_odd": (dict(n_modes=(7, 9), max_n_modes=(9, 12), in_channels=1, out_channels=1, hidden_channels=8, n_layers=2), (2, 1, 32, 32)),
 }
 MODELS = {"tfno2d": TFNO, "tfno2d_max_modes": TFNO, "tfno2d_odd": TFNO}
-# f32 only: the limit's test reads the f32 fixture alone.
-F32_ONLY = {"tfno2d_odd"}
+# f32 only: their tests read the f32 fixture alone.
+F32_ONLY = {"tfno2d_odd", "factorized_tucker2d_odd_extent"}
 
 # (shape, rank) for the rank table: the layer's weight shapes and the TFNO's.
 RANK_SHAPES = [(3, 4, 8, 4), (8, 8, 4, 3), (2, 3, 6, 4, 3), (32, 32, 24, 13), (64, 64, 16, 16, 9), (1, 1, 2, 1)]

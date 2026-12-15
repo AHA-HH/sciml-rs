@@ -2,6 +2,8 @@
 
 pub mod chebyshev;
 pub mod data;
+#[cfg(feature = "datagen")]
+pub mod hmatrix;
 pub mod layers;
 pub mod losses;
 pub mod metrics;
