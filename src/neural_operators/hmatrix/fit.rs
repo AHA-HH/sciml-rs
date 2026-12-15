@@ -1,8 +1,8 @@
 //! HODLR matrices fitted to data pairs, by two routes
 //! (`docs/design/fitted-residual-preconditioner.md` §5.2).
 
-use super::hodlr::{Hodlr, LowRank, OffDiagonal, Truncation};
-use super::linalg::{kept_rank, svd};
+use super::hodlr::{Hodlr, LowRank, Truncation};
+use super::linalg::full_rank_svd;
 use super::tree::ClusterTree;
 use ndarray::{Array1, Array2, ArrayView2, Axis, s};
 use std::ops::Range;
@@ -15,8 +15,9 @@ use std::ops::Range;
 /// The dense fit is W Pᵀ with factors of at most m columns, and is compressed from them: no
 /// n × n matrix is formed, and the cost is O(n m² L) for L levels.
 ///
-/// The fit is zero on inputs orthogonal to F's columns, so it recovers a HODLR matrix only
-/// from pairs whose inputs span all n dimensions.
+/// The dense fit is zero on inputs orthogonal to F's columns, so a HODLR matrix is recovered
+/// only from pairs whose inputs span all n dimensions. The compressed fit is not zero there:
+/// truncating the blocks one by one breaks the cancellation between them.
 ///
 /// # Panics
 /// If `f` and `u` are not both `[n, m]`, `ridge` is negative or not finite, or LAPACK fails.
@@ -34,19 +35,11 @@ pub fn fit_then_compress(
         u: fit.u.slice(s![rows, ..]).to_owned(),
         v: fit.v.slice(s![cols, ..]).to_owned(),
     };
-    let leaves = tree.leaves().map(|r| part(r.clone(), r).to_dense());
-    let leaves = leaves.collect();
-    let blocks = (0..tree.levels())
-        .map(|l| {
-            tree.nodes(l)
-                .map(|(c1, c2)| OffDiagonal {
-                    upper: part(c1.clone(), c2.clone()).recompress(truncation),
-                    lower: part(c2, c1).recompress(truncation),
-                })
-                .collect()
-        })
-        .collect();
-    Hodlr::from_parts(tree, leaves, blocks)
+    Hodlr::from_blocks(
+        tree,
+        |r| part(r.clone(), r).to_dense(),
+        |rows, cols| part(rows, cols).recompress(truncation),
+    )
 }
 
 /// The HODLR matrix G fitted to the pairs `f`, `u: [n, m]` (a pair per column, grid order) in
@@ -55,13 +48,13 @@ pub fn fit_then_compress(
 ///
 /// Each step replaces one block by its exact minimiser with the others fixed, the leaves
 /// first, then the off-diagonal blocks from the finest level to the coarsest, both factors at
-/// once (a ridge regression of rank at most `truncation.max_rank`, in closed form). So the
-/// objective never increases at `truncation.rel_tol` 0; a limit is a stationary point, not
-/// necessarily the global minimum. The cost is O(n m² L) per sweep for L levels.
+/// once (a ridge regression of rank at most `max_rank`, in closed form). So the objective
+/// never increases; a limit is a stationary point, not necessarily the global minimum. The cost is O(n m² L) per sweep for L levels.
 ///
 /// A block is determined only if the inputs on its columns have full rank, so by no fewer
 /// pairs than it has columns: n/2 for the root's blocks. Off those inputs' span the block is
-/// zero.
+/// zero. At `ridge` 0 a block with about as many columns as there are pairs is fitted
+/// through nearly singular inputs, and can be far larger than it should be.
 ///
 /// # Panics
 /// If `f` and `u` are not both `[n, m]`, `ridge` is negative or not finite, or LAPACK fails.
@@ -70,7 +63,7 @@ pub fn fit_in_structure(
     f: ArrayView2<f64>,
     u: ArrayView2<f64>,
     ridge: f64,
-    truncation: Truncation,
+    max_rank: usize,
     sweeps: usize,
 ) -> Hodlr {
     check(&tree, f, u, ridge);
@@ -80,10 +73,6 @@ pub fn fit_in_structure(
     let inputs = |r: Range<usize>| Inputs::new(f.slice(s![r, ..]), ridge);
 
     let leaf_inputs: Vec<Inputs> = tree.leaves().map(inputs).collect();
-    let mut leaves: Vec<Array2<f64>> = tree
-        .leaves()
-        .map(|r| Array2::zeros((r.len(), r.len())))
-        .collect();
     let child_inputs: Vec<Vec<(Inputs, Inputs)>> = (0..tree.levels())
         .map(|l| {
             tree.nodes(l)
@@ -91,30 +80,26 @@ pub fn fit_in_structure(
                 .collect()
         })
         .collect();
-    let mut blocks: Vec<Vec<OffDiagonal>> = (0..tree.levels())
-        .map(|l| {
-            tree.nodes(l)
-                .map(|(c1, c2)| OffDiagonal {
-                    upper: zero_block(c1.len(), c2.len()),
-                    lower: zero_block(c2.len(), c1.len()),
-                })
-                .collect()
-        })
-        .collect();
+    let mut g = Hodlr::from_blocks(
+        tree,
+        |r| Array2::zeros((r.len(), r.len())),
+        |rows, cols| LowRank {
+            u: Array2::zeros((rows.len(), 0)),
+            v: Array2::zeros((cols.len(), 0)),
+        },
+    );
 
     for _ in 0..sweeps {
-        for ((leaf, r), x) in leaves.iter_mut().zip(tree.leaves()).zip(&leaf_inputs) {
+        for ((leaf, r), x) in g.leaves.iter_mut().zip(g.tree.leaves()).zip(&leaf_inputs) {
             let fc = f.slice(s![r.clone(), ..]);
             let mut res = residual.slice_mut(s![r, ..]);
             res += &leaf.dot(&fc);
             *leaf = x.ridge_fit(res.view()).to_dense();
             res -= &leaf.dot(&fc);
         }
-        for l in (0..tree.levels()).rev() {
-            for ((b, (c1, c2)), (x1, x2)) in blocks[l]
-                .iter_mut()
-                .zip(tree.nodes(l))
-                .zip(&child_inputs[l])
+        for (l, level) in g.blocks.iter_mut().enumerate().rev() {
+            for ((b, (c1, c2)), (x1, x2)) in
+                level.iter_mut().zip(g.tree.nodes(l)).zip(&child_inputs[l])
             {
                 for (block, rows, cols, x) in
                     [(&mut b.upper, &c1, &c2, x2), (&mut b.lower, &c2, &c1, x1)]
@@ -122,13 +107,13 @@ pub fn fit_in_structure(
                     let fc = f.slice(s![cols.clone(), ..]);
                     let mut res = residual.slice_mut(s![rows.clone(), ..]);
                     res += &block.apply(fc);
-                    *block = x.low_rank_fit(res.view(), truncation);
+                    *block = x.low_rank_fit(res.view(), max_rank);
                     res -= &block.apply(fc);
                 }
             }
         }
     }
-    Hodlr::from_parts(tree, leaves, blocks)
+    g
 }
 
 /// Panics unless `f` and `u` are `[n, m]` on `tree`'s n points and `ridge` is a finite
@@ -147,14 +132,6 @@ fn check(tree: &ClusterTree, f: ArrayView2<f64>, u: ArrayView2<f64>, ridge: f64)
     );
 }
 
-/// The zero m × n block, of rank 0.
-fn zero_block(m: usize, n: usize) -> LowRank {
-    LowRank {
-        u: Array2::zeros((m, 0)),
-        v: Array2::zeros((n, 0)),
-    }
-}
-
 /// The pairs' inputs F_c `[c, m]` on a cluster, as their thin SVD P S Qᵀ of numerical rank r,
 /// with the ridge λ: what fitting a block on those columns to any target needs.
 struct Inputs {
@@ -170,13 +147,10 @@ struct Inputs {
 
 impl Inputs {
     fn new(f: ArrayView2<f64>, ridge: f64) -> Self {
-        let (p, sv, qt) = svd(f);
-        let tol = f64::EPSILON * f.nrows().max(f.ncols()) as f64;
-        let r = kept_rank(&sv, tol, sv.len());
-        let s = sv.slice(s![..r]).to_owned();
+        let (p, s, q) = full_rank_svd(f);
         Self {
-            p: p.slice(s![.., ..r]).to_owned(),
-            q: qt.slice(s![..r, ..]).t().to_owned(),
+            p,
+            q,
             damped: s.mapv(|s| (s * s + ridge).sqrt()),
             s,
         }
@@ -191,11 +165,15 @@ impl Inputs {
         }
     }
 
-    /// The minimiser of the same objective over B of rank at most `truncation.max_rank`.
+    /// The minimiser of the same objective over B of rank at most `max_rank`.
     ///
     /// With C = B P (S² + λ)^(1/2), the objective is ‖C − R Q S (S² + λ)^(−1/2)‖_F² plus a
     /// constant, so the best C is that matrix's truncated SVD, and B = C (S² + λ)^(−1/2) Pᵀ.
-    fn low_rank_fit(&self, target: ArrayView2<f64>, truncation: Truncation) -> LowRank {
+    fn low_rank_fit(&self, target: ArrayView2<f64>, max_rank: usize) -> LowRank {
+        let truncation = Truncation {
+            max_rank,
+            rel_tol: 0.0,
+        };
         let scaled = target.dot(&self.q) * (&self.s / &self.damped);
         let LowRank { u, v } = LowRank::truncated(scaled.view(), truncation);
         LowRank {

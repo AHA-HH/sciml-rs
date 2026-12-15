@@ -1,5 +1,5 @@
-//! Tests of `Hodlr` and `peel` on planted HODLR matrices, whose dense forms are assembled
-//! here entry by entry from the parts, independently of `Hodlr::to_dense`.
+//! Tests of `Hodlr`, `peel` and the fits on planted HODLR matrices, whose dense forms are
+//! assembled here entry by entry from the parts, independently of `Hodlr::to_dense`.
 
 use super::linalg::lu_solve;
 use super::*;
@@ -347,13 +347,47 @@ fn fit_then_compress_recovers_a_planted_matrix_and_degrades_with_fewer_pairs() {
 }
 
 #[test]
-fn fit_in_structure_recovers_a_planted_matrix_and_degrades_with_fewer_pairs() {
-    // Recovered from fewer pairs than points, unlike the dense fit.
-    let errs = errors_over_pairs(&[192, 160, 96, 64], |f, u| {
-        fit_in_structure(fit_tree(), f, u, 0.0, exact(FIT_K), 60)
+fn fit_in_structure_recovers_a_planted_matrix_from_fewer_pairs_than_points() {
+    // The second grid has unequal sibling clusters.
+    for tree in [fit_tree(), ClusterTree::new(&[15, 15], 8)] {
+        let (_, dense, f, u) = planted_pairs(&tree, 160, 20);
+        let h = fit_in_structure(tree, f.view(), u.view(), 0.0, FIT_K, 60);
+        let err = rel_frob_err(h.to_dense().view(), dense.view());
+        assert!(err <= 1e-9, "{} points: {err:e}", dense.nrows());
+    }
+}
+
+#[test]
+fn fit_in_structure_degrades_with_fewer_pairs() {
+    // With a ridge: at 0 the error also peaks where the pairs number a level's columns.
+    let errs = errors_over_pairs(&[160, 96, 64, 48, 32, 16], |f, u| {
+        fit_in_structure(fit_tree(), f, u, 1.0, FIT_K, 30)
     });
-    assert!(errs[0] <= 1e-9 && errs[1] <= 1e-9, "errors {errs:?}");
-    assert!(errs[2] > 1e-3 && errs[2] < errs[3], "errors {errs:?}");
+    assert!(errs.windows(2).all(|w| w[0] < w[1]), "errors {errs:?}");
+    assert!(errs[5] > 10.0 * errs[0], "errors {errs:?}");
+}
+
+#[test]
+fn recompress_is_the_truncated_svd_of_the_dense_block() {
+    let mut rng = ChaCha8Rng::seed_from_u64(27);
+    // More columns than rows, and fewer.
+    for (m, n, k) in [(12, 9, 20), (30, 25, 6)] {
+        let block = LowRank {
+            u: gaussian(m, k, 1.0, &mut rng),
+            v: gaussian(n, k, 1.0, &mut rng),
+        };
+        for (max_rank, rel_tol) in [(4, 0.0), (100, 0.6)] {
+            let t = Truncation { max_rank, rel_tol };
+            let (a, b) = (
+                block.recompress(t),
+                LowRank::truncated(block.to_dense().view(), t),
+            );
+            assert_eq!(a.rank(), b.rank());
+            assert!(a.rank() < m.min(n).min(k));
+            let err = rel_max_err(a.to_dense().view(), b.to_dense().view());
+            assert!(err <= 1e-12, "{m} × {n}, {t:?}: {err:e}");
+        }
+    }
 }
 
 #[test]
@@ -375,7 +409,7 @@ fn fit_in_structure_descends_to_a_stationary_point() {
     let tree = ClusterTree::new(&[8, 8], 8);
     let (_, _, f, u) = planted_pairs(&tree, 40, 22);
     let ridge = 5.0;
-    let fit = |sweeps| fit_in_structure(tree.clone(), f.view(), u.view(), ridge, exact(1), sweeps);
+    let fit = |sweeps| fit_in_structure(tree.clone(), f.view(), u.view(), ridge, 1, sweeps);
     let objective = |h: &Hodlr| {
         let misfit = frob((&h.apply(f.view()) - &u).view());
         misfit.powi(2) + ridge * frob(h.to_dense().view()).powi(2)
@@ -417,7 +451,7 @@ fn fit_in_structure_determines_only_blocks_with_no_more_columns_than_pairs() {
     // 96 pairs: the root's blocks have 128 columns, the finer levels' at most 64.
     let tree = fit_tree();
     let (planted, _, f, u) = planted_pairs(&tree, 96, 20);
-    let h = fit_in_structure(tree, f.view(), u.view(), 0.0, exact(FIT_K), 150);
+    let h = fit_in_structure(tree, f.view(), u.view(), 0.0, FIT_K, 150);
     let misfit = rel_frob_err(h.apply(f.view()).view(), u.view());
     assert!(misfit <= 1e-8, "misfit {misfit:e}");
     for (l, (level, reference)) in h.blocks().iter().zip(planted.blocks()).enumerate() {
@@ -440,7 +474,7 @@ fn fits_of_a_single_leaf_are_the_dense_ridge_fit() {
     let reference = dense_ridge(&f, &u, 0.5);
     for h in [
         fit_then_compress(tree.clone(), f.view(), u.view(), 0.5, exact(1)),
-        fit_in_structure(tree.clone(), f.view(), u.view(), 0.5, exact(1), 1),
+        fit_in_structure(tree.clone(), f.view(), u.view(), 0.5, 1, 1),
     ] {
         assert!(rel_max_err(h.to_dense().view(), reference.view()) <= 1e-12);
     }
@@ -452,7 +486,7 @@ fn fits_of_zero_labels_are_zero() {
     let u = Array2::zeros(f.dim());
     for h in [
         fit_then_compress(fit_tree(), f.view(), u.view(), 0.0, exact(FIT_K)),
-        fit_in_structure(fit_tree(), f.view(), u.view(), 0.0, exact(FIT_K), 2),
+        fit_in_structure(fit_tree(), f.view(), u.view(), 0.0, FIT_K, 2),
     ] {
         assert_eq!(h.max_rank(), 0);
         assert!(h.to_dense().iter().all(|&v| v == 0.0));
@@ -476,5 +510,5 @@ fn fits_refuse_mismatched_pairs() {
 #[should_panic(expected = "ridge must be")]
 fn fits_refuse_a_negative_ridge() {
     let (_, _, f, u) = planted_pairs(&fit_tree(), 20, 26);
-    fit_in_structure(fit_tree(), f.view(), u.view(), -1.0, exact(FIT_K), 1);
+    fit_in_structure(fit_tree(), f.view(), u.view(), -1.0, FIT_K, 1);
 }

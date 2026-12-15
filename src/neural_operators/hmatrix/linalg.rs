@@ -59,17 +59,36 @@ pub(super) fn kept_rank(sv: &Array1<f64>, rel_tol: f64, max: usize) -> usize {
     sv.iter().take(max).take_while(|&&s| s > cut).count()
 }
 
-/// The pseudo-inverse of `a: [m, n]`, `[n, m]`, singular values below
-/// ε · max(m, n) · σ_1 treated as zero.
-pub(super) fn pinv(a: ArrayView2<f64>) -> Array2<f64> {
+/// The SVD a ≈ U diag(σ) Vᵀ of `a: [m, n]` cut to its [`kept_rank`] r: U `[m, r]`, σ `[r]`,
+/// V `[n, r]`.
+///
+/// # Panics
+/// If LAPACK fails.
+pub(super) fn truncated_svd(
+    a: ArrayView2<f64>,
+    rel_tol: f64,
+    max: usize,
+) -> (Array2<f64>, Array1<f64>, Array2<f64>) {
     let (u, sv, vt) = svd(a);
-    let r = kept_rank(
-        &sv,
-        f64::EPSILON * a.nrows().max(a.ncols()) as f64,
-        sv.len(),
-    );
-    let inv_s = sv.slice(s![..r]).mapv(f64::recip);
-    (&vt.slice(s![..r, ..]).t() * &inv_s).dot(&u.slice(s![.., ..r]).t())
+    let r = kept_rank(&sv, rel_tol, max);
+    (
+        u.slice(s![.., ..r]).to_owned(),
+        sv.slice(s![..r]).to_owned(),
+        vt.slice(s![..r, ..]).t().to_owned(),
+    )
+}
+
+/// [`truncated_svd`] at the numerical rank: singular values below ε · max(m, n) · σ_1 are
+/// treated as zero.
+pub(super) fn full_rank_svd(a: ArrayView2<f64>) -> (Array2<f64>, Array1<f64>, Array2<f64>) {
+    let tol = f64::EPSILON * a.nrows().max(a.ncols()) as f64;
+    truncated_svd(a, tol, usize::MAX)
+}
+
+/// The pseudo-inverse of `a: [m, n]`, `[n, m]`, from its [`full_rank_svd`].
+pub(super) fn pinv(a: ArrayView2<f64>) -> Array2<f64> {
+    let (u, sv, v) = full_rank_svd(a);
+    (v / sv).dot(&u.t())
 }
 
 /// x = a⁻¹ b for `a: [n, n]` and `b: [n, m]`, by LU with partial pivoting.
