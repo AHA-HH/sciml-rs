@@ -1790,14 +1790,15 @@ template:
   passed, 0 failed, 23 ignored.
 - Checks: `cargo fmt -- --check`; `cargo clippy --no-deps --all-targets -- -D warnings`;
   `cargo test` (844 passed, 0 failed); `cargo doc --no-deps`; links. Not run:
-  datagen and metal (no Rust changed). Pending: `generate_precision.py` on the VM.
+  datagen and metal (no Rust changed), `generate_precision.py` (cuda; CM2.0b2).
 - Decisions: question 1 (merging with the two failing tests) answered by the author 2026-12-14:
   (c), their three files kept at 2.0.0 until CM2.0c, which regenerates them and edits the two
-  tests (its roadmap line). Pending: the go for the cuda run.
+  tests (its roadmap line). Question 2 (the cuda run) answered by the author 2026-12-15: no VM
+  run in this task, the cuda fixtures a follow-up task, CM2.0b2.
 - Review: plan review PASS (advisories fixed). Code quality APPROVE with findings, grade A−, no
   blockers (`docs/code-quality/thermo-nuclear-review-2026-12-14-operators-cm2-0b.md`, local):
   F1–F5 fixed; F6 (the README's 2.0.0 text) is CM2.0g's.
 - FNO: not touched (no Rust).
 - Matrix: the main appendix's Hermitian row (finding 1) and `AdamW` row (unchanged at main).
 - Follow-ups: the three kept files and two tests for CM2.0c (its roadmap line); finding 1 for CM2.0c (its roadmap line: the backward-norm rounding recorded with
-  question 6); the cuda run; the README's rewrite in CM2.0g.
+  question 6); the cuda fixtures at main in CM2.0b2; the README's rewrite in CM2.0g.

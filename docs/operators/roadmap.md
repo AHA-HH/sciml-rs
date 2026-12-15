@@ -104,8 +104,9 @@ library's parity moves from the 2.0.0 tag to `neuraloperator` main at `a6648ee` 
 CM2.0 added ahead of CM2.2. CM2.0a done 2026-12-14 (the 2.0.0 → main review; CM2.0 split into
 CM2.0a–g; the preset decided by the author 2026-12-14; CM2.9, CM2.10, CM3.7 and CM3.8 added for
 main's new items; its questions 1–6 answered by the author 2026-12-14, the pin approved).
-CM2.0b done 2026-12-14 on the CPU (fixtures at main, three kept at 2.0.0 until CM2.0c; its
-cuda fixtures pending the VM). Next: CM2.0c.
+CM2.0b done 2026-12-14 (the CPU fixtures at main, three kept at 2.0.0 until CM2.0c; the cuda
+fixtures moved to CM2.0b2, the author 2026-12-15, which waits for the author's go on the VM).
+Next: CM2.0c.
 
 ## How to read this file
 
@@ -713,9 +714,10 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     (`generate_galore.py`'s, the author's decision B of 2026-12-14); the metadata names
     the commit (main's `__version__` still reads 2.0.0); every parity test run against them.
     Expected to change: `spectral_conv2d_odd_extent` (#688), `fno3d_scaling` (the Hermitian
-    zeroing on a resized output), possibly the cuda precision fixtures; nothing else
+    zeroing on a resized output); nothing else
     (`generate_galore.py`'s would, its `low2` refreshed at `iter == gap`, but they are frozen).
-    `generate_precision.py` (cuda) on the VM only on the author's go. *Done when:* `docs/operators/results/cm2-0b.md`, the fixtures committed as
+    The cuda fixtures (`generate_precision.py`) are CM2.0b2's (the author, 2026-12-15).
+    *Done when:* `docs/operators/results/cm2-0b.md`, the fixtures committed as
     CM2.0a question 4 says, the parity tests passing unedited or each failure traced. *Needs:*
     CM2.0a; the pin and CM2.0a questions 3 and 4 (signed off 2026-12-14: the git dependency on
     `a6648ee` with `setuptools<80`; fixtures regenerated in place, the linear-lifting pair
@@ -724,12 +726,21 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     `generate_adamw.py` imports `structured` from the frozen `generate_galore.py` (which imports
     the module main deleted): the helper moves to `fixtures.py` so `generate_adamw.py` reruns at
     main, its fixtures expected unchanged.
-    Python and fixtures only. *Machines:* the VM (cuda) for `generate_precision.py`. *Sign-off.*
-    Done 2026-12-14 (CPU): `results/cm2-0b.md` (123 files bit for bit, 1 within D3, 4 changed,
+    Python and fixtures only. *Machines:* the Mac. *Sign-off.*
+    Done 2026-12-14: `results/cm2-0b.md` (123 files bit for bit, 1 within D3, 4 changed,
     7 frozen; the two parity tests expected to fail fail against main's files, traced, and their
     three files are kept at 2.0.0 until CM2.0c, the author's answer (c) of 2026-12-14; finding 1:
-    `spectral_conv2d_backward` changes through #702 under `fft_norm="backward"`, f32 rounding);
-    `generate_precision.py` (cuda) pending the author's go.
+    `spectral_conv2d_backward` changes through #702 under `fft_norm="backward"`, f32 rounding).
+  - [ ] **CM2.0b2 The cuda fixtures at main.** Split from CM2.0b by the author 2026-12-15
+    (CM2.0b question 2). `generate_precision.py` rerun on the VM at main (`a6648ee`): the four
+    files `spectral_conv1d_{half,mixed}_f32` and `fno2d_{half,mixed}_f32`, still 2.0.0's, and
+    whether #702's inverse changes them. The script's documented environment,
+    `tools/parity/train`, stays pinned to 2.0.0 (CM1.8's result), so the run needs a cuda
+    environment at `a6648ee`. *Done when:* each of the four classed against its 2.0.0 file in
+    `results/cm2-0b.md` (bit for bit, within D3, or changed and traced), the files regenerated
+    in place with the commit in their metadata, and `tests/parity_precision.rs` passing
+    unedited or each failure traced. *Needs:* CM2.0b. *Machines:* the VM (cuda), at the
+    author's go.
   - [ ] **CM2.0c The spectral layer at main.** Main's `ifftshift` (#688) removes the one-bin
     shift of 2.0.0's output on an odd extent on a non-last axis (the `SpectralConv` row's "not
     representable"): the existing `spectral_conv2d_odd_extent` and its test

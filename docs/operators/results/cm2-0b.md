@@ -41,10 +41,10 @@ so the commit is read from the install's `direct_url.json`.
 | `spectral_conv2d_backward_f32` | `generate.py` | within D3 | 1.424e-7 (`output`) | #702, as the f64 file (finding 1) |
 | `fno_lift_project2d_linear_{f32,f64}`, `fno1d_group_skips_f32` | `generate.py` | not producible; frozen at 2.0.0 | – | Main removed the linear lifting (CM2.0a fact 2, question 3 (a)); on `fixtures.FROZEN`, skipped and named at main |
 | `galore_{f32,f64}`, `galore_complex_{f32,f64}` | `generate_galore.py` | frozen at 2.0.0 | – | The author's decision B; the script imports the module main deleted, and is not run at main |
-| `fno2d_{half,mixed}_f32`, `spectral_conv1d_{half,mixed}_f32` | `generate_precision.py` | **not run** (cuda) | – | Pending the author's go on the VM. They go through #702's inverse, so may change in their last digits |
+| `fno2d_{half,mixed}_f32`, `spectral_conv1d_{half,mixed}_f32` | `generate_precision.py` | **not run** (cuda); still 2.0.0's | – | Moved to CM2.0b2 (the author, 2026-12-15). They go through #702's inverse, so may change in their last digits |
 
 Totals: 139 `.npz` files; 128 regenerated at main (123 bit for bit, 1 within D3, 4 changed),
-7 frozen, 4 cuda pending. Of the 4 changed, 3 (`spectral_conv2d_odd_extent_{f32,f64}`,
+7 frozen, 4 cuda moved to CM2.0b2. Of the 4 changed, 3 (`spectral_conv2d_odd_extent_{f32,f64}`,
 `fno3d_scaling_f32`) are committed at 2.0.0 in this task, on `fixtures.FROZEN` as "kept at
 2.0.0, regenerated at main in CM2.0c" (skipped and named at main), so the two tests that read
 them pass unedited until CM2.0c edits them (question 1 (c), the author's request of

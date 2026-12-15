@@ -44,7 +44,7 @@ pair), or frozen at 2.0.0 (`generate_galore.py`'s, decision B); the metadata nam
 - `README.md`: the pin, the frozen list.
 - `tests/fixtures/parity/*`: regenerated in place by `generate.py`, `generate_factorized.py`,
   `generate_incremental.py`, `generate_losses.py`, `generate_patching.py`, `generate_adamw.py`.
-  Frozen files untouched. `generate_precision.py`'s (cuda) untouched: VM, pending the author's go.
+  Frozen files untouched. `generate_precision.py`'s (cuda) untouched: CM2.0b2.
 - `docs/operators/results/cm2-0b.md`: the per-file table (class, max relative error against
   the 2.0.0 file per array, the CM2.0a change behind any change) and the parity test results.
 - `docs/operators/feature-matrix.md`: the main appendix's Hermitian and `AdamW` rows (the
@@ -68,8 +68,7 @@ parity binaries in it).
 
 ## VM runs
 
-`generate_precision.py` on cuda (`tools/parity/vm_cm1_7h.sh` style): pending the author's go;
-not run here.
+None. `generate_precision.py` on cuda is CM2.0b2's (question 2).
 
 ## Constraints and risks
 
@@ -78,11 +77,7 @@ fixture that changes silently; the comparison script classes every file.
 
 ## Pending runs
 
-- `generate_precision.py` (cuda, the VM; the four `*_{half,mixed}_f32` files), on the author's
-  go: four tiny models, minutes (most of it `uv sync`), in a worktree of its own
-  (`~/sciml-rs-wt/cm2-0b`, `tools/parity` synced with `uv sync --locked`), then
-  `generate_precision.py --check` and the comparison against 2.0.0's files as here. Decides
-  whether the cuda fixtures change through #702's inverse.
+None. The cuda run moved to CM2.0b2 (question 2).
 
 ## Open questions
 
@@ -100,3 +95,6 @@ fixture that changes silently; the comparison script classes every file.
    this one past the red jobs with `--admin`, main red until CM2.0c lands; (c) the two changed
    files of those tests stay at 2.0.0 in this PR and are regenerated in CM2.0c (a departure
    from "regenerated in place").
+2. **The cuda fixtures.** Whether `generate_precision.py` (the four `*_{half,mixed}_f32` files)
+   runs on the VM in this task. Answered by the author 2026-12-15: no VM run here; the cuda
+   fixtures are a follow-up task, CM2.0b2 in the roadmap.
