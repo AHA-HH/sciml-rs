@@ -1,9 +1,10 @@
 //! Library CM1.6a: `FiniteDiff`, the Sobolev losses (H1, Hdiv), `PointwiseQuantileLoss`,
 //! `mse_loss` and `LpLoss::rel` against `neuraloperator` 2.0.0's, on the fixtures
 //! `tests/fixtures/parity/losses{1,2,3}d_{f32,f64}`; CM1.6b: the aggregators on
-//! `meta_losses_{f32,f64}`; CM2.5: the equation losses on `equation_losses_{f32,f64}` (all
-//! written by `tools/parity/generate_losses.py`); CM1.6c: `FourierDiff` and `non_uniform_fd`
-//! on `derivatives_{f32,f64}`; CM2.4a: `FourierContinuation` on `fourier_continuation_{f32,f64}`;
+//! `meta_losses_{f32,f64}`; CM2.5: the equation losses on `equation_losses_{f32,f64}`, and
+//! CM2.0f: main's `ICLoss` on `ic_loss2d_{f32,f64}` (all written by
+//! `tools/parity/generate_losses.py`); CM1.6c: `FourierDiff` and `non_uniform_fd` on
+//! `derivatives_{f32,f64}`; CM2.4a: `FourierContinuation` on `fourier_continuation_{f32,f64}`;
 //! CM2.4b: `FourierDiff`'s options on `fourier_diff_options_{f32,f64}`.
 //! Used by `tests/parity_losses.rs` (f32) and `tests/parity_losses_f64.rs`.
 
@@ -315,6 +316,16 @@ pub fn run_equation(name: &str, device: &Device) {
     c.check(out, "poisson.eqn");
 
     println!("{name}: worst relative max error {:.3e}", c.worst);
+}
+
+/// Main's `ICLoss` on 3 channels and a 2D grid, `ic_loss2d_<precision>` (CM2.0f), on `device`.
+pub fn run_ic2d(name: &str, device: &Device) {
+    let mut fx = Fixture::open(name);
+    let y_pred: Tensor<5> = fx.tensor("y_pred", device);
+    let y: Tensor<5> = fx.tensor("y", device);
+    let mut c = Checks { fx, worst: 0.0 };
+    c.check(ic_loss(y_pred, y), "ic");
+    println!("{name}: relative error {:.3e}", c.worst);
 }
 
 /// The `FourierDiff` comparisons of `derivatives_<precision>` (CM1.6c) in `D` dimensions, on

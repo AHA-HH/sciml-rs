@@ -40,13 +40,10 @@ files, absent from the wheel, differ).
 decision B, 2026-12-14): `fno_lift_project2d_linear_{f32,f64}` and `fno1d_group_skips_f32`
 (main removed the linear lifting, `lifting_channel_ratio=0`) and `galore_{f32,f64}`,
 `galore_complex_{f32,f64}` (`generate_galore.py` imports the projector module main deleted,
-so it runs at 2.0.0 only: at main it fails on import). At main `generate.py` neither writes
-nor compares its three, and names them (`fixtures.frozen`: the installed commit is the pinned
-one); with 2.0.0 installed every file is written and checked as before.
-
-Three files changed at main are also on the list until CM2.0c, which edits their tests:
-`spectral_conv2d_odd_extent_{f32,f64}` (#688) and `fno3d_scaling_f32` (#702), named at main as
-"kept at 2.0.0, regenerated at main in CM2.0c" (`docs/operators/results/cm2-0b.md`).
+so it runs at 2.0.0 only: at main it fails on import). `generate.py` neither writes nor
+compares its three, and names them. Since CM2.0c it runs at main only (`fno3d_scaling` passes
+main's `enforce_hermitian_symmetry`): the last commit whose `generate.py` reproduces them with
+2.0.0 installed is `4c27558`.
 
 ## Fixtures
 
@@ -80,7 +77,8 @@ Three files changed at main are also on the list until CM2.0c, which edits their
 | `spectral_conv3d_{f32,f64}` | centred `SpectralConv(2, 3, n_modes=(6, 5, 4))`; input (2, 2, 12, 10, 9) | 1,083 | 49 kB, 96 kB |
 | `spectral_conv2d_separable_{f32,f64}` | centred `SpectralConv(4, 4, n_modes=(8, 6), separable=True)`; input (2, 4, 24, 21) | 260 | 34 kB, 68 kB |
 | `spectral_conv2d_max_modes_{f32,f64}` | centred `SpectralConv(3, 4, n_modes=(6, 6), max_n_modes=(10, 8))`; input (2, 3, 24, 21) | 1,924 | 37 kB, 73 kB |
-| `spectral_conv2d_odd_extent_{f32,f64}` | as `spectral_conv2d` on input (2, 3, 23, 21): an odd extent, which corners cannot represent | 772 | 31 kB, 61 kB |
+| `spectral_conv2d_odd_extent_{f32,f64}` | as `spectral_conv2d` on input (2, 3, 23, 21): an odd extent on the shifted axis (CM2.0c) | 772 | 31 kB, 61 kB |
+| `spectral_conv3d_odd_extent_{f32,f64}` | as `spectral_conv3d` on input (2, 2, 13, 11, 9): both shifted axes odd (CM2.0c) | 1,083 | 57 kB, 113 kB |
 | `channel_mlp1d_{f32,f64}` | `ChannelMLP(4, hidden_channels=2)`; input (2, 4, 7) | 22 | 2 kB, 3 kB |
 | `channel_mlp3d_{f32,f64}` | `ChannelMLP(3, out_channels=5, hidden_channels=4, n_layers=3, non_linearity=torch.tanh)`; input (2, 3, 5, 4, 3) | 61 | 6 kB, 10 kB |
 | `linear_skip3d_{f32,f64}` | `skip_connection(3, 5, n_dim=3, skip_type="linear")`; input (2, 3, 5, 4, 3) | 15 | 5 kB, 9 kB |
@@ -110,7 +108,9 @@ Three files changed at main are also on the list until CM2.0c, which edits their
 | `fno3d_padding_f32` | `n_modes=(4, 4, 4)`, 2 → 1, hidden 4, `n_layers=2`, `domain_padding=0.25`; input (2, 2, 8, 6, 5) | 3,297 | 27 kB |
 | `fno1d_scaling_f32` | `n_modes=(8,)`, hidden 6, `resolution_scaling_factor=[1.5, 1, 0.5, 1]`; input (2, 1, 32) | 2,023 | 21 kB |
 | `fno2d_scaling_f32` | `n_modes=(6, 4)`, hidden 6, `n_layers=2`, `resolution_scaling_factor=[[2, 1.5], [0.5, 1]]`; input (2, 1, 12, 10) | 3,001 | 22 kB |
-| `fno3d_scaling_f32` | `n_modes=(4, 4, 4)`, 2 → 1, hidden 4, `n_layers=2`, `resolution_scaling_factor=[[2, 1, 1.5], [1, 0.5, 1]]`; input (2, 2, 8, 6, 5) | 3,297 | 28 kB |
+| `fno3d_scaling_f32` | `n_modes=(4, 4, 4)`, 2 → 1, hidden 4, `n_layers=2`, `resolution_scaling_factor=[[2, 1, 1.5], [1, 0.5, 1]]`, `enforce_hermitian_symmetry=False` (2.0.0's inverse, the crate's; CM2.0c); input (2, 2, 8, 6, 5) | 3,297 | 28 kB |
+| `fno3d_scaling_hermitian_f32` | as `fno3d_scaling` at main's default, `enforce_hermitian_symmetry=True`: a known difference, not matched by the crate (CM2.0c) | 3,297 | 28 kB |
+| `fno2d_odd_extent_f32` | as `fno2d` on input (2, 1, 23, 21), constant inits redrawn (CM2.0c) | 7,129 | 49 kB |
 | `fno2d_padding_scaling_f32` | `n_modes=(6, 4)`, hidden 6, `n_layers=1`, `domain_padding=0.25`, `resolution_scaling_factor=2`; input (2, 1, 12, 10) | 1,612 | 17 kB |
 | `fno2d_output_shape_f32` | `n_modes=(6, 4)`, hidden 6, `n_layers=2`, `forward(x, output_shape=(20, 15))` (`FNOOutputShape`); input (2, 1, 12, 10) | 3,001 | 23 kB |
 | `grid_embedding2d_{f32,f64}` | `GridEmbeddingND(3, dim=2, grid_boundaries=BOUNDARIES)`; input (2, 3, 6, 5) | 0 | 4 kB |
@@ -148,9 +148,10 @@ Torch's CPU kernels can differ in the last bits between machines, so `--check` i
 reproducibility check on one machine; the committed files are the reference, and the
 sidecar names the platform that wrote them.
 
-The centred layer's `forward` also builds its spectrum as `cfloat` (library CM1.2), and on an
-axis of odd extent it applies `fftshift`, not `ifftshift`, before the inverse, moving its
-output spectrum by one bin (`spectral_conv2d_odd_extent`).
+The centred layer's `forward` also builds its spectrum as `cfloat` (library CM1.2). On a
+shifted axis of odd extent 2.0.0 applied `fftshift`, not `ifftshift`, before the inverse, moving
+its output spectrum by one bin; main fixed it (#688), so the `*_odd_extent` fixtures are main's
+(CM2.0c).
 
 ## Loss fixtures (CM1.6a)
 
@@ -182,6 +183,10 @@ interior_weight=0.5)` (`poisson.{interior,boundary,eqn}`), with the source `pois
 differentiates u by autograd; the fixture also stores u at every point and its autograd
 derivatives at the interior points (`poisson.{u,u_x,u_y,lap}`), from which the Rust side
 forms the left-hand side. Inputs drawn in f32 and cast for f64.
+
+`ic_loss2d_{f32,f64}` (CM2.0f), from the same script: main's `ICLoss()(y_pred, y)` (`ic`; #683:
+every channel at the first time, against the label) on a seeded pair (2, 3, 4, 6, 5), that is
+3 channels, 4 times and a 6 × 5 grid. 2.0.0's took the first channel only.
 
 `derivatives_{f32,f64}` (CM1.6c), from the same script: `FourierDiff(dim=d, L=(2, 3, 1.5)[:d])`
 (no Fourier continuation, no low-pass filter) on seeded `u<d>` (2, 2, *grid) and `v<d>`
@@ -298,7 +303,8 @@ fixtures come from.
 TT (tltorch's factorised tensors), defaults otherwise (bias on), with `generate.py`'s seeds:
 `SpectralConv(3, 4, n_modes=(8, 6))` at rank 0.5 on (2, 3, 24, 21) under
 `implementation="factorized"` and `"reconstructed"` (the same weights), Tucker with
-`n_modes=(7, 6)`, Tucker in 3D (`SpectralConv(2, 3, n_modes=(6, 4, 4))` on (2, 2, 12, 10,
+`n_modes=(7, 6)`, Tucker on (2, 3, 23, 21) (`factorized_tucker2d_odd_extent`, f32, CM2.0c),
+Tucker in 3D (`SpectralConv(2, 3, n_modes=(6, 4, 4))` on (2, 2, 12, 10,
 9)), and CP with `n_modes=(6, 6)` under `max_n_modes=(10, 8)`. Each holds `input`, `output`,
 `probe` (seed 2), every parameter, and `grad.<name>`, the gradient of `Σ probe · output`
 (complex as `view_as_real`, the derivatives along each part), the forward in train mode (the

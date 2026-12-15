@@ -11,8 +11,7 @@ This is the main line; the side track, a hierarchical inverse fitted from labels
 
 Status: **K0 runnable.** Draft 0.1 written 2026-12-11 (#285); D0, D1 and D6 signed off
 2026-12-14 (the author), as recommended; the proposal at draft 0.2. D2–D5 and D7 open, each
-needed in K1 or K2. CK0.1 and CK0.2 can start at once, beside each other, on the Mac; CK0.3
-after CK0.2. The side track's F0 runs right after CK0.2 (its D9, changed 2026-12-14), and
+needed in K1 or K2. The side track's F0 runs right after CK0.2 (its D9, changed 2026-12-14), and
 its F1 waits on an author decision taken after F0's gate and this objective's CK0.3.
 
 CK0.1 done 2026-12-14 (the literature check, `docs/preconditioning/tasks/CK0.1.md`): the
@@ -20,7 +19,11 @@ closest prior work is D-NGD (a Nyström-preconditioned dual solve, PINNs); no hi
 preconditioner of a dual system or of a neural operator's NTK was found; twelve corrections to
 the two proposals listed for K0's gate.
 
-Next: CK0.2 (the HODLR core); then CK0.3.
+CK0.2 (the HODLR core) done 2026-12-14, in review; the product count of its *Done when*
+corrected 2026-12-15 (the author; its plan's Open question 1).
+
+Next: CK0.3 (the NTK study) once CK0.2 is merged; the side track's CF0.1 can start on
+`hmatrix/` then.
 
 ## How to read this file
 
@@ -80,13 +83,16 @@ products (proposal §10); D3 and D4 put to the author. CK0.1's corrections (its
   reference (`docs/preconditioning/tasks/CK0.1.md`), the closest prior work stated, and the
   proposals' corrections listed for K0's gate. *Needs:* –. May run beside CK0.2.
   *Machines:* the Mac.
-- [ ] **CK0.2 The HODLR core.** `src/neural_operators/hmatrix/` (proposal §6, D6):
-  `ClusterTree` (tensor-grid bisection), `Hodlr` (`from_dense`, `apply`, `solve` by recursive
+- [x] **CK0.2 The HODLR core.** Done 2026-12-14: `src/neural_operators/hmatrix/`, plan and
+  record `docs/preconditioning/tasks/CK0.2.md`; peel's count, 2(k + p)·levels + leaf size
+  for a symmetric matrix, signed off 2026-12-15 (the author; the plan's Open question 1).
+  `src/neural_operators/hmatrix/` (proposal §6, D6): `ClusterTree` (tensor-grid bisection), `Hodlr` (`from_dense`, `apply`, `solve` by recursive
   Woodbury, `to_dense`), `peel` (construction from a product closure and designed probes).
   *Done when:* proposal §9's tests: `from_dense` then `to_dense` of a planted HODLR matrix
   exact to 1e-12; `apply` and `solve` against dense products and LAPACK solves; `peel`
-  recovers a planted HODLR matrix from (k + p)(levels + 1) designed products to 1e-10; no
-  existing module imports it. *Needs:* D6. *Machines:* the Mac.
+  recovers a planted symmetric HODLR matrix from 2(k + p)·levels + leaf size designed
+  products to 1e-10 (corrected 2026-12-15 from (k + p)(levels + 1)); no existing module
+  imports it. *Needs:* D6. *Machines:* the Mac.
 - [ ] **CK0.3 The NTK study.** The example `ntk_study` (Mac, `datagen`): Kᵢ dense for 4
   samples at s = 32 and 64 from the three runs of proposal §3 (Adam and GN200-D in
   `runs/2d_poisson_gauss_newton_matrix/`, T4's GN-D in
@@ -94,7 +100,8 @@ products (proposal §10); D3 and D4 put to the author. CK0.1's corrections (its
   between samples' kernels and the size of a few cross-sample blocks; κ of K + λI under C1,
   C2 and C3, and beside them under a Nyström preconditioner (column sampling; reference
   D-NGD, arXiv:2505.21404, CK0.1's note A3; added 2026-12-15, the author's decision, as an
-  input to D3); the products C2's peeling needs. *Done when:* the tables in
+  input to D3); the products C2's peeling needs, 2(k + p)·levels + leaf size (corrected
+  2026-12-15, the author, CK0.2). *Done when:* the tables in
   `docs/preconditioning/results/CK0.3.md`, with HC1 and the gate's κ bar judged; D3 (whether
   K0 asks for C3) and D4 proposed. *Needs:* CK0.2, D1. *Machines:* the Mac. *Sign-off:* D3,
   D4.

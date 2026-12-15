@@ -53,7 +53,9 @@ pub const CASE_2D: Case = Case {
     stored: &[4, 4],
     active: &[4, 4],
 };
-/// `fft_norm="backward"`, otherwise [`CASE_2D`]: the same converter.
+/// `fft_norm="backward"`, otherwise [`CASE_2D`]: the same converter. Main's split inverse
+/// scales in two steps under this norm, so its output differs from 2.0.0's by f32 rounding
+/// (1.4e-7; library CM2.0b's finding 1).
 pub const CASE_2D_BACKWARD: Case = Case {
     stem: "spectral_conv2d_backward",
     ..CASE_2D
@@ -71,6 +73,18 @@ pub const CASE_3D: Case = Case {
     separable: false,
     stored: &[3, 3, 3],
     active: &[3, 3, 3],
+};
+/// [`CASE_2D`] on (2, 3, 23, 21), an odd extent on the shifted axis. Main undoes its
+/// `fftshift` with `ifftshift` (#688), so its output is the corners'; 2.0.0 applied `fftshift`
+/// twice, moving its output spectrum by one bin (library CM2.0c).
+pub const CASE_2D_ODD_EXTENT: Case = Case {
+    stem: "spectral_conv2d_odd_extent",
+    ..CASE_2D
+};
+/// [`CASE_3D`] on (2, 2, 13, 11, 9): both shifted axes odd (library CM2.0c).
+pub const CASE_3D_ODD_EXTENT: Case = Case {
+    stem: "spectral_conv3d_odd_extent",
+    ..CASE_3D
 };
 /// `separable=True`, 4 channels.
 pub const CASE_2D_SEPARABLE: Case = Case {

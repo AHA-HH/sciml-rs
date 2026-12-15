@@ -28,27 +28,19 @@ MAX_BYTES = 1_000_000  # D8 as recommended: under about 1 MB
 DTYPES = {"f32": torch.float32, "f64": torch.float64}
 PREFIX = "param."
 NOISE = 0.05  # `structured`'s noise level
-MAIN = "a6648eeeb60fe0837f2d7d021517a945a159a0c8"  # the pinned main (pyproject.toml), D1
 # The 2.0.0-only list (CM2.0b; CM2.0a question 3 and decision B, the author 2026-12-14): files
-# kept as 2.0.0 wrote them, never written or compared at main. Main cannot build the linear
-# lifting (`lifting_channel_ratio=0`): `generate.py` skips and names those. The galore names are
-# listed for the record: `generate_galore.py` imports the projector module main deleted, so at
-# main it fails on import and is not run. Name -> why it is kept, as printed when skipped.
-NOT_AT_MAIN = "frozen at 2.0.0"
-UNTIL_CM2_0C = "kept at 2.0.0, regenerated at main in CM2.0c"
+# kept as 2.0.0 wrote them, never written or compared. Main cannot build the linear lifting
+# (`lifting_channel_ratio=0`): `generate.py` skips and names those. The galore names are listed
+# for the record: `generate_galore.py` imports the projector module main deleted, so at main it
+# fails on import and is not run.
 FROZEN = {
-    "fno_lift_project2d_linear_f32": NOT_AT_MAIN,
-    "fno_lift_project2d_linear_f64": NOT_AT_MAIN,
-    "fno1d_group_skips_f32": NOT_AT_MAIN,
-    "galore_f32": NOT_AT_MAIN,
-    "galore_f64": NOT_AT_MAIN,
-    "galore_complex_f32": NOT_AT_MAIN,
-    "galore_complex_f64": NOT_AT_MAIN,
-    # Changed at main (results/cm2-0b.md); kept until CM2.0c edits their tests, so CI stays
-    # green (the author's request of 2026-12-14, CM2.0b question 1 (c)).
-    "spectral_conv2d_odd_extent_f32": UNTIL_CM2_0C,
-    "spectral_conv2d_odd_extent_f64": UNTIL_CM2_0C,
-    "fno3d_scaling_f32": UNTIL_CM2_0C,
+    "fno_lift_project2d_linear_f32",
+    "fno_lift_project2d_linear_f64",
+    "fno1d_group_skips_f32",
+    "galore_f32",
+    "galore_f64",
+    "galore_complex_f32",
+    "galore_complex_f64",
 }
 
 
@@ -57,22 +49,11 @@ def json_text(meta):
     return json.dumps(meta, indent=2, default=lambda f: f.__name__) + "\n"
 
 
-def neuralop_commit():
-    """The installed `neuraloperator`'s git commit, `None` for a release (2.0.0 from PyPI)."""
-    url = json.loads(importlib.metadata.distribution("neuraloperator").read_text("direct_url.json") or "{}")
-    return url.get("vcs_info", {}).get("commit_id")
-
-
 def neuralop_version():
     """`neuralop.__version__`, and the commit when installed from git (main's still reads 2.0.0)."""
-    commit = neuralop_commit()
+    url = json.loads(importlib.metadata.distribution("neuraloperator").read_text("direct_url.json") or "{}")
+    commit = url.get("vcs_info", {}).get("commit_id")
     return f"{neuralop.__version__} (git {commit})" if commit else neuralop.__version__
-
-
-def frozen(name):
-    """Whether fixture `name` is on `FROZEN` and the installed `neuraloperator` is the pinned
-    main (`MAIN`), so it is skipped; with any other install every file is written and checked."""
-    return name in FROZEN and neuralop_commit() == MAIN
 
 
 def versions():

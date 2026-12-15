@@ -106,8 +106,13 @@ CM2.0a–g; the preset decided by the author 2026-12-14; CM2.9, CM2.10, CM3.7 an
 main's new items; its questions 1–6 answered by the author 2026-12-14, the pin approved).
 CM2.0b done 2026-12-14 (the CPU fixtures at main, three kept at 2.0.0 until CM2.0c; the cuda
 fixtures moved to CM2.0b2, the author 2026-12-15, which waits for the author's go on the VM).
+CM2.0c done 2026-12-15 (the spectral layer at main: odd grid extents within D3, the limit
+removed; the Hermitian default a known difference; no file in `src/`).
+CM2.0f done 2026-12-15 (`ic_loss` is main's `ICLoss`: every channel, against the label, any
+spatial rank; FNO outputs unchanged bit for bit).
 CM2.0e done 2026-12-15 (main's GaLore refresh, warm start and sweep cap as options, the defaults
-2.0.0's; FNO outputs unchanged bit for bit). Next: CM2.0c.
+2.0.0's; FNO outputs unchanged bit for bit).
+Next: CM2.0d (started 2026-12-15), then CM2.0g.
 
 ## How to read this file
 
@@ -742,7 +747,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     in place with the commit in their metadata, and `tests/parity_precision.rs` passing
     unedited or each failure traced. *Needs:* CM2.0b. *Machines:* the VM (cuda), at the
     author's go.
-  - [ ] **CM2.0c The spectral layer at main.** Main's `ifftshift` (#688) removes the one-bin
+  - [x] **CM2.0c The spectral layer at main.** Main's `ifftshift` (#688) removes the one-bin
     shift of 2.0.0's output on an odd extent on a non-last axis (the `SpectralConv` row's "not
     representable"): the existing `spectral_conv2d_odd_extent` and its test
     `odd_extent_is_not_representable` (`tests/parity_spectral_conv.rs`, an error above D3)
@@ -760,6 +765,10 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     upstream (the author's call). CM2.0b's finding 1 (`results/cm2-0b.md`): under
     `fft_norm="backward"` main's default also differs from `False` by f32 rounding
     (`spectral_conv2d_backward`, 1.4e-7), to be recorded with it. *Needs:* CM2.0b.
+    Done 2026-12-15 (`tasks/CM2.0c.md`; fixtures and tests only, no file in `src/`): odd extents
+    within D3 of main in f32 (2D, 3D, Tucker with gradients, the preset FNO; outputs ≤ 3.7e-7),
+    the limit gone from the matrix; `fno3d_scaling` within D3 of main with the option off
+    (6.1e-7, its arrays bit for bit 2.0.0's), 5.6e-3 from main's default, recorded as a test.
   - [ ] **CM2.0d The FNO block options of main.** `conv_bias_kernel` (with the linear skip, a
     bias-free `"same"` convolution of kernel k, 1D–3D; an even kernel's extra cell on the high
     side, as torch) and `norm_groups` (group norm with G groups), on `FNOConfig`, `None` today's.
@@ -777,13 +786,15 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     *Needs:* CM2.0b. Done 2026-12-15: `tasks/CM2.0e.md` (`tests/parity_galore_main*.rs`; the
     parity tests' one edit, two `None` fields in a struct literal, by the author's answer of
     2026-12-15).
-  - [ ] **CM2.0f `ICLoss` at main.** Every channel at the first time, against the label `y` (#683;
+  - [x] **CM2.0f `ICLoss` at main.** Every channel at the first time, against the label `y` (#683;
     2.0.0 took the first channel against the input `x`, so through the `Trainer` the target
     changes even with one channel), as CM2.0a question 2 decides: `ic_loss`'s second argument
     becomes the label and its doc (`equation_losses.rs`, "against the input") is rewritten; any number of spatial axes (a gap
     the crate already had against 2.0.0). *Done when:* a multi-channel 2D fixture within D3;
     the one-channel fixture unchanged. Question 2 signed off 2026-12-14: (a), `ic_loss` follows
     main (every channel, against the label, any spatial rank). *Needs:* CM2.0b.
+    Done 2026-12-15 (`tasks/CM2.0f.md`): `ic_loss2d` (3 channels, 2D) equal to main in f32,
+    4.3e-16 in f64; `equation_losses_{f32,f64}` regenerate bit for bit.
   - [ ] **CM2.0g The re-pin's close.** The feature matrix read against main (its title, every
     row's status, the options appendix regenerated with `ast` from `a6648ee`, the main appendix
     folded in), `tools/parity/README.md`, root `CLAUDE.md`'s 2.0.0 lines, and the proposal's 2.0.0 references as a correction for

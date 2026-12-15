@@ -103,7 +103,7 @@ pub const TFNO2D_MAX_MODES: Case = Case {
 /// [`TFNO2D_MAX_MODES`] with an odd centred count, `n_modes=(7, 9)`: 2.0.0 keeps
 /// frequencies −3..3 of the stored 9, the crate's corners of 4 keep −4..3, and the stored
 /// −4 row is a weight (without `max_n_modes` it is the conversion's zero row), so the crate
-/// cannot load it (library CM1.9b3, `tfno2d_odd`: a limit beside D5's odd extents).
+/// cannot load it (library CM1.9b3, `tfno2d_odd`: a limit of D5's corners).
 pub const TFNO2D_ODD: Case = Case {
     stem: "tfno2d_odd",
     n_modes: &[7, 9],
