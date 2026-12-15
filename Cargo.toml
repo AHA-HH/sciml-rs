@@ -105,6 +105,13 @@ path = "examples/predict/replication_plots.rs"
 test = true
 
 [[example]]
+name = "ntk_study"
+path = "examples/predict/ntk_study.rs"
+required-features = ["datagen"]
+# its unit tests run under `cargo test --features datagen`
+test = true
+
+[[example]]
 name = "poisson_pod"
 path = "examples/predict/poisson_pod.rs"
 required-features = ["datagen"]
