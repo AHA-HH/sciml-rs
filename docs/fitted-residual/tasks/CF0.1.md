@@ -64,8 +64,7 @@ columns is determined only if the pairs' inputs restricted to those columns have
 m ≥ c is necessary: adding A Zᵀ to a block's U Vᵀ = A Σ Bᵀ, with Z orthogonal to those inputs,
 leaves every G f_j and the block's rank unchanged. The root's blocks have n/2 columns, so a
 planted G is recovered from about n/2 pairs, not from the counting bound (leaf size + 2 k L).
-With
-fewer pairs the blocks of at most m columns can still be recovered, the coarser ones not.
+With fewer pairs the blocks of at most m columns can still be recovered, the coarser ones not.
 
 Two limits the plan review found (2026-12-15):
 
@@ -134,9 +133,11 @@ sweeps. How many sweeps the Poisson labels need is CF0.2's to find.
 
 ## Constraints and risks
 
-Constraint 1 (proposal §1.4): additions to a module nothing else imports; no existing output
-can change. Risk: the descent is slow near the limit of what the pairs determine; `sweeps` is
-the caller's.
+Constraint 1 (proposal §1.4): nothing outside `hmatrix/` imports it, so no output elsewhere
+can change. Inside it `Hodlr::from_dense`, `LowRank::truncated` and `pinv` were refactored to
+share code with the fits: `from_dense` and `peel` give the same bits as on `main` (compared on
+planted matrices on 16 × 16, 15 × 15 and 32 × 32 grids). Risk: the descent is slow near the
+limit of what the pairs determine; `sweeps` is the caller's.
 
 ## Pending runs
 
