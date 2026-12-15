@@ -106,7 +106,8 @@ CM2.0a–g; the preset decided by the author 2026-12-14; CM2.9, CM2.10, CM3.7 an
 main's new items; its questions 1–6 answered by the author 2026-12-14, the pin approved).
 CM2.0b done 2026-12-14 (the CPU fixtures at main, three kept at 2.0.0 until CM2.0c; the cuda
 fixtures moved to CM2.0b2, the author 2026-12-15, which waits for the author's go on the VM).
-Next: CM2.0c.
+CM2.0e done 2026-12-15 (main's GaLore refresh, warm start and sweep cap as options, the defaults
+2.0.0's; FNO outputs unchanged bit for bit). Next: CM2.0c.
 
 ## How to read this file
 
@@ -764,7 +765,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     side, as torch) and `norm_groups` (group norm with G groups), on `FNOConfig`, `None` today's.
     *Done when:* each within D3 of main in f32 (an even and an odd kernel, 1D and 3D; G > 1);
     FNO outputs unchanged bit for bit. *Needs:* CM2.0b.
-  - [ ] **CM2.0e GaLore at main.** Main's `TensorGRaDProjector`: factors recomputed every
+  - [x] **CM2.0e GaLore at main.** Main's `TensorGRaDProjector`: factors recomputed every
     `update_proj_gap` steps, the first `project` at any step, `warm_restart` (the HOOI started
     from the previous factors; `AdamW`'s default on) and `tucker_n_iter_max` (10), as
     CM2.0a question 1 decides. *Done when:* `NeuralopAdamW` with GaLore over more steps than one
@@ -773,7 +774,9 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     (the default) still checked against the frozen 2.0.0 `generate_galore.py` fixtures (CM2.0b,
     decision B), the parity tests unchanged; FNO outputs unchanged bit for bit. Question 1 signed off 2026-12-14:
     (a), main's behaviour as option values, the defaults 2.0.0's, every saved config unchanged.
-    *Needs:* CM2.0b.
+    *Needs:* CM2.0b. Done 2026-12-15: `tasks/CM2.0e.md` (`tests/parity_galore_main*.rs`; the
+    parity tests' one edit, two `None` fields in a struct literal, by the author's answer of
+    2026-12-15).
   - [ ] **CM2.0f `ICLoss` at main.** Every channel at the first time, against the label `y` (#683;
     2.0.0 took the first channel against the input `x`, so through the `Trainer` the target
     changes even with one channel), as CM2.0a question 2 decides: `ic_loss`'s second argument

@@ -7,13 +7,17 @@ effect, and `warm_restart` starting each recomputation from the previous factors
 `generate_galore.py`'s fixtures stay 2.0.0's (frozen, decision B of CM2.0a); these are main's.
 
 The gradients are noise, not `fixtures.structured`'s: on those the HOOI stops after 3 sweeps
-whatever its start, so neither the cap nor the warm start would show. The seeds of `CASES` are
-chosen among 60 so that the cap stops at least one warm refresh of every run and a 1e-7 change
-of the gradients moves no factor by more than 1e-5.
+whatever its start, so neither the cap nor the warm start would show. Noise
+often has nearly equal singular values, whose vectors no f32 run resolves to D3 (1e-5), so a
+projector or complex seed of `CASES` is the best-conditioned of 0 to 299 among those where the
+cap of 10 sweeps stops a warm refresh: the one whose outputs, in double precision, change least
+under 20 perturbations of the gradients by f32's epsilon times their largest entry (at most
+3.1e-6 real, 9.8e-6 complex). `AdamW`'s seeds are the first from 0 where the cap stops a warm
+refresh and main's f32 run is within 5e-6 of its f64 run (`matrix`: the cap only).
 
-`galore_main_<dtype>.npz`: for each case of `CASES`, `grads` (`(len(ITERS), *shape)`) and the
-projector run on them at `ITERS` with `warm_restart` on (`warm`) and off (`fresh`). Keys
-`<case>.grads`, `<case>.<warm|fresh>.<i>.{factor<k>, low, back}`, i the index into `ITERS`.
+`galore_main_<dtype>.npz`: for each case of `CASES`, a gradient per entry of
+`ITERS` and the projector run on them with `warm_restart` on (`warm`) and off (`fresh`). Keys
+`<case>.grad<i>`, `<case>.<warm|fresh>.<i>.{factor<k>, low, back}`, i the index into `ITERS`.
 `galore_main_complex_f32.npz`: the same on `cfloat` gradients, complex arrays as
 `torch.view_as_real` (a trailing axis of 2). No complex f64: main casts a complex gradient to
 `cfloat` for the factors and then fails to apply them to a `cdouble` one, as 2.0.0.
@@ -43,9 +47,9 @@ ITERS = (3, 4, 5, 10)  # first call off the gap, factors kept, two refreshes
 # name -> (shape, rank, scale, the seeds of its runs). No complex matrix: its factors are
 # defined only up to each column's phase (README, "GaLore fixtures").
 CASES = {
-    "matrix": ((12, 7), 3, 1.0, {"projector": 59, "adamw": 59}),
-    "tensor4": ((6, 5, 4, 3), [3, 2, 3, 2], 0.25, {"projector": 48, "complex": 58, "adamw": 2}),
-    "fraction": ((8, 6, 5), 0.5, 1.0, {"projector": 19, "complex": 57, "adamw": 19}),
+    "matrix": ((12, 7), 3, 1.0, {"projector": 82, "adamw": 0}),
+    "tensor4": ((6, 5, 4, 3), [3, 2, 3, 2], 0.25, {"projector": 271, "complex": 19, "adamw": 2}),
+    "fraction": ((8, 6, 5), 0.5, 1.0, {"projector": 161, "complex": 270, "adamw": 0}),
 }
 ADAMW_GAP = 2
 ADAMW_STEPS = 6
@@ -100,7 +104,7 @@ def projector_arrays(dtype, complex_=False):
         if run not in seeds:
             continue
         grads = draw(shape, len(ITERS), seeds[run], field).to(cast)
-        out[f"{name}.grads"] = real(grads)
+        out |= {f"{name}.grad{i}": real(g) for i, g in enumerate(grads)}
         for mode, warm in (("warm", True), ("fresh", False)):
             for i, step in enumerate(project(grads, rank, scale, warm)):
                 out |= {f"{name}.{mode}.{i}.{k}": real(v) for k, v in step.items()}
@@ -149,7 +153,7 @@ def fixtures_all():
         "projector": "neuralop.training.tensorgrad.TensorGRaDProjector(rank, update_proj_gap, scale, warm_restart), defaults otherwise (tucker_n_iter_max 10)",
         "update_proj_gap": GAP,
         "iters": list(ITERS),
-        "keys": "<case>.grads, <case>.<warm|fresh>.<i>.{factor<k>,low,back}",
+        "keys": "<case>.grad<i>, <case>.<warm|fresh>.<i>.{factor<k>,low,back}",
     }
     optimizer = {
         "optimizer": "neuralop.training.adamw.AdamW([unused], lr, weight_decay, galore_params=[p], galore_rank, galore_scale, galore_update_proj_gap), defaults otherwise (warm_restart True)",

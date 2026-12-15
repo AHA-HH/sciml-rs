@@ -10,8 +10,8 @@
       "rank": 3,
       "scale": 1.0,
       "seeds": {
-        "projector": 59,
-        "adamw": 59
+        "projector": 82,
+        "adamw": 0
       }
     },
     "tensor4": {
@@ -29,8 +29,8 @@
       ],
       "scale": 0.25,
       "seeds": {
-        "projector": 48,
-        "complex": 58,
+        "projector": 271,
+        "complex": 19,
         "adamw": 2
       }
     },
@@ -43,9 +43,9 @@
       "rank": 0.5,
       "scale": 1.0,
       "seeds": {
-        "projector": 19,
-        "complex": 57,
-        "adamw": 19
+        "projector": 161,
+        "complex": 270,
+        "adamw": 0
       }
     }
   },

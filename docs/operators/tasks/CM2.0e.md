@@ -59,12 +59,14 @@ itself is compared directly (2). Main fails on `cdouble`, as 2.0.0.
 - The comparison can fail: without the cap, and without the warm start, the same run misses
   the fixture by far more than D3. The existing generator's structured gradients could not
   show this (the HOOI stops after 3 sweeps from either start), so the new gradients are noise,
-  their seeds chosen so the cap stops a warm refresh and no factor is ill-conditioned.
+  each seed the best-conditioned of 300 for which the cap stops a warm
+  refresh (the rule is in the generator's docstring and does not involve the crate).
 - The matrix case of `AdamW` in f64 only: in f32 main's own run is 6e-5 from its f64 run
   (CM1.7b's question 2).
 - Unit tests: a first call off the gap with `refresh`; `warm_restart` without `refresh`
   panics; a GaLore config saved before this task loads with both options `None`.
-- Unedited: `galore/tests.rs`' schedule tests, `parity_galore*`, `parity_adamw*` (question 1).
+- Unedited: `galore/tests.rs`' schedule tests, `parity_galore*`, `parity_adamw*`, but for the two fields added to their
+  `TensorGaLoreConfig` literals (question 1).
 
 ## Checks
 
@@ -89,4 +91,5 @@ None.
    a new field there stops it compiling, while the roadmap says "the parity tests unchanged".
    (a, recommended) fields of the config, the literal gaining `warm_restart: None,
    tucker_n_iter_max: None`, no assertion, tolerance, case or fixture changed (as CM1.7b did
-   for `refresh`); (b) builder methods on the projector, the file untouched. Asked 2026-12-15.
+   for `refresh`); (b) builder methods on the projector, the file untouched. Answered by the
+   author 2026-12-15: (a), that literal the parity tests' only edit.
