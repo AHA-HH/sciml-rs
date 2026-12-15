@@ -54,6 +54,23 @@ impl LowRank {
             v: vt.slice(s![..r, ..]).t().to_owned(),
         }
     }
+
+    /// The truncated SVD of this block under `truncation`, from its factors: the dense block
+    /// is not formed.
+    ///
+    /// # Panics
+    /// If LAPACK's SVD fails.
+    pub fn recompress(&self, truncation: Truncation) -> Self {
+        let (u1, s1, w1) = svd(self.u.view());
+        let (u2, s2, w2) = svd(self.v.view());
+        // U Vᵀ = U₁ (S₁ W₁ W₂ᵀ S₂) U₂ᵀ, the core's SVD being the block's.
+        let core = (w1.t().to_owned() * s1).t().dot(&(w2.t().to_owned() * s2));
+        let core = Self::truncated(core.view(), truncation);
+        Self {
+            u: u1.dot(&core.u),
+            v: u2.dot(&core.v),
+        }
+    }
 }
 
 /// How a block is compressed: the singular values above `rel_tol` times the block's

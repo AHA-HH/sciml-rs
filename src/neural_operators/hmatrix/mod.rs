@@ -7,16 +7,19 @@
 //! leaf's diagonal block dense and every off-diagonal block of every level as U Vᵀ. It is
 //! built from a dense matrix ([`Hodlr::from_dense`]), from its parts ([`Hodlr::from_parts`],
 //! for a fit that updates the factors), or from products with a symmetric matrix
-//! ([`peel`]); it is applied, solved (recursive Woodbury) and densified.
+//! ([`peel`]), or fitted to data pairs ([`fit_then_compress`], [`fit_in_structure`]); it is
+//! applied, solved (recursive Woodbury) and densified.
 //!
 //! Behind `datagen` (LAPACK through RLST: `gesvd` and `getrf`/`getrs`). Imports nothing from
 //! `models/`, `training/` or `optim/`.
 
+mod fit;
 mod hodlr;
 mod linalg;
 mod peel;
 mod tree;
 
+pub use fit::{fit_in_structure, fit_then_compress};
 pub use hodlr::{Hodlr, LowRank, OffDiagonal, Truncation};
 pub use peel::peel;
 pub use tree::ClusterTree;

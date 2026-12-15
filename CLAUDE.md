@@ -283,11 +283,14 @@ issues):
   `OptimizerConfig::Soap`.
 - `hmatrix/` (preconditioning CK0.2, behind `datagen`, host f64; imports nothing from
   `models/`, `training/` or `optim/`, and nothing imports it; shared with the fitted residual
-  preconditioner, whose CF0.1 adds `fit`): `ClusterTree` (tensor-grid bisection, uniform
+  preconditioner): `ClusterTree` (tensor-grid bisection, uniform
   depth, tree order `perm`), `Hodlr` (`from_dense` with a `Truncation`, `from_parts`,
   `apply`, `solve` by recursive Woodbury, `to_dense`; `LowRank`, `OffDiagonal`), `peel`
   (a symmetric matrix from its products, 2(k + p)·levels + leaf size); LAPACK `gesvd`,
-  `getrf`/`getrs` in `linalg.rs`; tests in `hmatrix/tests.rs`.
+  `getrf`/`getrs` in `linalg.rs`; tests in `hmatrix/tests.rs`. Since fitted-residual CF0.1
+  `fit.rs`: a `Hodlr` fitted to data pairs with a ridge term, `fit_then_compress` (the dense
+  ridge fit, compressed from its factors by `LowRank::recompress`, never formed) and
+  `fit_in_structure` (alternating least squares over the blocks, finest first).
 - `optim/adamw.rs` (library CM1.7a; imports nothing from `models/` or
   `training/`): `NeuralopAdamWConfig` (2.0.0's defaults: ε 1e-6, `correct_bias`, decay 0),
   `NeuralopAdamW`, 2.0.0's `AdamW` without GaLore as Burn's per-parameter `Optimizer` (ε on

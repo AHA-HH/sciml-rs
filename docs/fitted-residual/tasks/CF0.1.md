@@ -77,7 +77,8 @@ In `hmatrix/tests.rs`, planted matrices and Gaussian pairs from seeded ChaCha8 s
 - **Fit then compress against the dense path:** λ > 0 and m < n: the dense ridge fit
   U Fᵀ (F Fᵀ + λI)⁻¹ by LAPACK's LU, then `Hodlr::from_dense`, equal to 1e-10; on a 15 × 15
   grid too (unequal siblings).
-- **Fit in structure is a stationary point of Φ with λ > 0:** with the gradient
+- **Fit in structure is a stationary point of Φ with λ > 0** (an 8 × 8 grid, 600 sweeps: the
+  descent is linear, and on the 16 × 16 grid took 800 sweeps to 1e-8)**:** with the gradient
   E = (G F − U) Fᵀ + λG formed densely, E vanishes on every leaf, and E V and Eᵀ U on every
   off-diagonal block, to 1e-8 relative to ‖U Fᵀ‖; and Φ never increases from sweep to sweep.
 - **What the pairs determine:** at m = 96 the blocks of at most 64 columns are recovered to
@@ -99,7 +100,20 @@ None.
 The note from CK0.2 (`from_dense` 20–37 s at n = 65, extrapolated to 20–35 minutes at
 n = 129) does not apply: neither route calls `from_dense` or forms an n × n matrix. With
 N = (n − 2)² points, L levels and m labels, both cost O(N m² L) (per sweep, in structure)
-and O(N m L) memory. Measured once the code exists (below).
+and O(N m L) memory.
+
+Measured 2026-12-15 (M2 Pro, release, Gaussian pairs, leaves of 64, rank 20; one run each,
+with other builds running, load average about 60, so upper estimates):
+
+| n | levels | m | fit then compress | in structure, setup | in structure, per sweep |
+| --- | --- | --- | --- | --- | --- |
+| 65 | 6 | 25 | 0.06 s | 0.03 s | 0.02 s |
+| 65 | 6 | 250 | 3.4 s | 1.3 s | 1.2 s |
+| 129 | 8 | 25 | 0.4 s | 0.2 s | 0.1 s |
+| 129 | 8 | 250 | 18 s | 6.7 s | 5.9 s |
+
+So CF0.2's largest fit is about 20 s compressed, and about 5 minutes in structure at 50
+sweeps. How many sweeps the Poisson labels need is CF0.2's to find.
 
 ## Constraints and risks
 
@@ -117,8 +131,8 @@ None.
    it). §5.2 says "the structure is determined by counting from about 400 labels". The
    count is necessary, not sufficient: the coarsest blocks need as many pairs as they have
    columns, about 8,000 at n = 129 and 2,000 at n = 65. With n_ℓ ≤ 250, only the blocks of at
-   most 250 columns can be determined (levels 5–7 of 8 at n = 129), and the coarser ones are
-   zero off the labels' span on their columns, as fit then compress is off the labels' whole
+   most 250 columns can be determined (at n = 129 levels 6 and 7 of 0–7, with 126 and 63
+   columns, and part of level 5, with about 252), and the coarser ones are zero off the labels' span on their columns, as fit then compress is off the labels' whole
    span. Recommendation: correct §5.2 so, and let CF0.2 measure both routes as planned. An
    alternative to put to D10: a fit that imposes symmetry (G is symmetric in the
    Clenshaw–Curtis inner product up to discretisation), where a block's left factor, which few
