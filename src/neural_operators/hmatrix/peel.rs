@@ -20,8 +20,9 @@ use rand_distr::{Distribution, StandardNormal};
 /// leaf's size, in 2L + 1 calls of `apply`. Gaussians from `ChaCha8Rng::seed_from_u64(seed)`.
 ///
 /// Exact (to rounding) for a symmetric HODLR matrix whose off-diagonal blocks have rank at
-/// most `truncation.max_rank`; for another matrix, each block's error is that of a
-/// randomized range finder with `oversampling` extra columns.
+/// most `truncation.max_rank`. For another matrix the error is larger than
+/// [`Hodlr::from_dense`]'s at the same rank: each block is a randomized approximation, and
+/// what it leaves out enters the sketches of the finer levels and the leaves.
 ///
 /// # Panics
 /// If r is 0, `apply` returns a matrix of the wrong shape, or LAPACK fails.
@@ -46,11 +47,9 @@ pub fn peel(
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     let mut blocks: Vec<Vec<OffDiagonal>> = Vec::with_capacity(levels);
     for l in 0..levels {
-        let nodes = 1 << l;
         let mut probe = |second: bool| {
             let mut omega = Array2::zeros((n, r));
-            for i in 0..nodes {
-                let (c1, c2) = tree.children(l, i);
+            for (c1, c2) in tree.nodes(l) {
                 let c = if second { c2 } else { c1 };
                 omega
                     .slice_mut(s![c, ..])
@@ -60,9 +59,9 @@ pub fn peel(
         };
         let (omega1, omega2) = (probe(false), probe(true));
         let (y1, y2) = (residual(&omega1, &blocks), residual(&omega2, &blocks));
-        let level = (0..nodes)
-            .map(|i| {
-                let (c1, c2) = tree.children(l, i);
+        let level = tree
+            .nodes(l)
+            .map(|(c1, c2)| {
                 let s2 = y1.slice(s![c2, ..]);
                 let q2 = range(s2, truncation);
                 let q1 = range(y2.slice(s![c1.clone(), ..]), truncation);
@@ -84,15 +83,15 @@ pub fn peel(
     }
     let width = tree.max_leaf_size();
     let mut omega = Array2::zeros((n, width));
-    for i in 0..1 << levels {
-        for (j, p) in tree.cluster(levels, i).enumerate() {
+    for c in tree.leaves() {
+        for (j, p) in c.enumerate() {
             omega[[p, j]] = 1.0;
         }
     }
     let y = residual(&omega, &blocks);
-    let leaves = (0..1 << levels)
-        .map(|i| {
-            let c = tree.cluster(levels, i);
+    let leaves = tree
+        .leaves()
+        .map(|c| {
             let m = c.len();
             y.slice(s![c, ..m]).to_owned()
         })

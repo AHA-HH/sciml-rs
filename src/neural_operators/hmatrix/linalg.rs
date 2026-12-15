@@ -15,14 +15,20 @@ fn fortran(a: ArrayView2<f64>) -> Array2<f64> {
 }
 
 /// The thin SVD a = U diag(σ) Vᵀ of `a: [m, n]`: U `[m, r]`, σ `[r]` descending, Vᵀ
-/// `[r, n]`, r = min(m, n).
+/// `[r, n]`, r = min(m, n), which may be 0.
 ///
 /// # Panics
-/// If m or n is 0, or LAPACK fails.
+/// If LAPACK fails.
 pub(super) fn svd(a: ArrayView2<f64>) -> (Array2<f64>, Array1<f64>, Array2<f64>) {
     let (m, n) = a.dim();
-    assert!(m > 0 && n > 0, "svd: empty matrix [{m}, {n}]");
     let r = m.min(n);
+    if r == 0 {
+        return (
+            Array2::zeros((m, 0)),
+            Array1::zeros(0),
+            Array2::zeros((0, n)),
+        );
+    }
     let mut work = fortran(a);
     let (mut sv, mut u, mut vt) = (vec![0.0; r], vec![0.0; m * r], vec![0.0; r * n]);
     f64::gesvd(
@@ -67,6 +73,9 @@ pub(super) fn pinv(a: ArrayView2<f64>) -> Array2<f64> {
 }
 
 /// x = a⁻¹ b for `a: [n, n]` and `b: [n, m]`, by LU with partial pivoting.
+///
+/// OpenBLAS's threaded `getrf` (from n about 100) can overflow a 2 MB thread's stack
+/// (`pde::poisson::collocation`): call it on a larger stack for such sizes.
 ///
 /// # Panics
 /// If `a` is not square, `b` has not n rows, or `a` is exactly singular.

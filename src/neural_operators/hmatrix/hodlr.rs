@@ -45,7 +45,7 @@ impl LowRank {
     /// U.
     ///
     /// # Panics
-    /// If `a` is empty, or LAPACK's SVD fails.
+    /// If LAPACK's SVD fails.
     pub fn truncated(a: ArrayView2<f64>, truncation: Truncation) -> Self {
         let (u, sv, vt) = svd(a);
         let r = kept_rank(&sv, truncation.rel_tol, truncation.max_rank);
@@ -101,24 +101,16 @@ impl Hodlr {
         let n = tree.len();
         assert_eq!(a.dim(), (n, n), "Hodlr::from_dense: a must be {n} × {n}");
         let a = a.select(Axis(0), tree.perm()).select(Axis(1), tree.perm());
-        let leaves = (0..1 << tree.levels())
-            .map(|i| {
-                let r = tree.cluster(tree.levels(), i);
-                a.slice(s![r.clone(), r]).to_owned()
-            })
+        let leaves = tree
+            .leaves()
+            .map(|r| a.slice(s![r.clone(), r]).to_owned())
             .collect();
         let blocks = (0..tree.levels())
             .map(|l| {
-                (0..1 << l)
-                    .map(|i| {
-                        let (c1, c2) = tree.children(l, i);
-                        OffDiagonal {
-                            upper: LowRank::truncated(
-                                a.slice(s![c1.clone(), c2.clone()]),
-                                truncation,
-                            ),
-                            lower: LowRank::truncated(a.slice(s![c2, c1]), truncation),
-                        }
+                tree.nodes(l)
+                    .map(|(c1, c2)| OffDiagonal {
+                        upper: LowRank::truncated(a.slice(s![c1.clone(), c2.clone()]), truncation),
+                        lower: LowRank::truncated(a.slice(s![c2, c1]), truncation),
                     })
                     .collect()
             })
@@ -147,8 +139,8 @@ impl Hodlr {
             1 << levels,
             "Hodlr::from_parts: needs 2^L leaves"
         );
-        for (i, leaf) in leaves.iter().enumerate() {
-            let m = tree.cluster(levels, i).len();
+        for (i, (leaf, r)) in leaves.iter().zip(tree.leaves()).enumerate() {
+            let m = r.len();
             assert_eq!(
                 leaf.dim(),
                 (m, m),
@@ -166,11 +158,8 @@ impl Hodlr {
                 1 << l,
                 "Hodlr::from_parts: level {l} needs 2^{l} nodes"
             );
-            for (i, b) in level.iter().enumerate() {
-                let (m1, m2) = {
-                    let (c1, c2) = tree.children(l, i);
-                    (c1.len(), c2.len())
-                };
+            for (i, (b, (c1, c2))) in level.iter().zip(tree.nodes(l)).enumerate() {
+                let (m1, m2) = (c1.len(), c2.len());
                 for (lr, rows, cols) in [(&b.upper, m1, m2), (&b.lower, m2, m1)] {
                     assert!(
                         lr.u.nrows() == rows && lr.v.nrows() == cols && lr.v.ncols() == lr.rank(),
@@ -221,9 +210,7 @@ impl Hodlr {
     pub fn apply(&self, x: ArrayView2<f64>) -> Array2<f64> {
         let xp = self.tree.to_tree(x);
         let mut yp = Array2::zeros(xp.dim());
-        let levels = self.tree.levels();
-        for (i, leaf) in self.leaves.iter().enumerate() {
-            let r = self.tree.cluster(levels, i);
+        for (leaf, r) in self.leaves.iter().zip(self.tree.leaves()) {
             yp.slice_mut(s![r.clone(), ..])
                 .assign(&leaf.dot(&xp.slice(s![r, ..])));
         }
@@ -235,6 +222,9 @@ impl Hodlr {
     /// A = diag(A₁, A₂) + U Vᵀ with U = diag(U₁₂, U₂₁) and V the swapped diag(V₁₂, V₂₁);
     /// the children are solved with [b | U] at once, then the (k₁₂ + k₂₁)² capacitance
     /// system I + Vᵀ diag(A₁, A₂)⁻¹ U by LU, the leaves by LU.
+    ///
+    /// With leaves or k₁₂ + k₂₁ of about 100 or more, OpenBLAS's threaded LU can overflow a
+    /// 2 MB thread's stack: call it on a larger one.
     ///
     /// # Panics
     /// If `b` has not n rows, or a leaf or a capacitance matrix is exactly singular.
@@ -263,9 +253,6 @@ impl Hodlr {
         );
         let (y1, w1) = x1.view().split_at(Axis(1), m);
         let (y2, w2) = x2.view().split_at(Axis(1), m);
-        if k1 + k2 == 0 {
-            return concatenate![Axis(0), y1, y2];
-        }
         // Vᵀ z = [V₁₂ᵀ z₂; V₂₁ᵀ z₁], so Vᵀ D⁻¹ U = [[0, V₁₂ᵀ W₂], [V₂₁ᵀ W₁, 0]].
         let mut cap = Array2::eye(k1 + k2);
         cap.slice_mut(s![..k1, k1..])
@@ -285,14 +272,11 @@ impl Hodlr {
     pub fn to_dense(&self) -> Array2<f64> {
         let n = self.tree.len();
         let mut a = Array2::zeros((n, n));
-        let levels = self.tree.levels();
-        for (i, leaf) in self.leaves.iter().enumerate() {
-            let r = self.tree.cluster(levels, i);
+        for (leaf, r) in self.leaves.iter().zip(self.tree.leaves()) {
             a.slice_mut(s![r.clone(), r]).assign(leaf);
         }
         for (l, level) in self.blocks.iter().enumerate() {
-            for (i, b) in level.iter().enumerate() {
-                let (c1, c2) = self.tree.children(l, i);
+            for (b, (c1, c2)) in level.iter().zip(self.tree.nodes(l)) {
                 a.slice_mut(s![c1.clone(), c2.clone()])
                     .assign(&b.upper.to_dense());
                 a.slice_mut(s![c2, c1]).assign(&b.lower.to_dense());
@@ -313,8 +297,7 @@ pub(super) fn apply_blocks(
     y: &mut Array2<f64>,
 ) {
     for (l, level) in blocks.iter().enumerate() {
-        for (i, b) in level.iter().enumerate() {
-            let (c1, c2) = tree.children(l, i);
+        for (b, (c1, c2)) in level.iter().zip(tree.nodes(l)) {
             let up = b.upper.apply(x.slice(s![c2.clone(), ..]));
             let low = b.lower.apply(x.slice(s![c1.clone(), ..]));
             y.slice_mut(s![c1, ..]).scaled_add(alpha, &up);

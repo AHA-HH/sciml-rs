@@ -39,21 +39,15 @@ fn planted(
         .collect();
     let blocks: Vec<Vec<OffDiagonal>> = (0..levels)
         .map(|l| {
-            (0..1 << l)
-                .map(|i| {
-                    let (m1, m2) = (
-                        tree.cluster(l + 1, 2 * i).len(),
-                        tree.cluster(l + 1, 2 * i + 1).len(),
-                    );
+            tree.nodes(l)
+                .map(|(c1, c2)| {
+                    let (m1, m2) = (c1.len(), c2.len());
                     let lower = LowRank {
                         u: gaussian(m2, k, 1.0 / (m2 as f64).sqrt(), &mut rng),
                         v: gaussian(m1, k, 1.0 / (m1 as f64).sqrt(), &mut rng),
                     };
                     let upper = if symmetric {
-                        LowRank {
-                            u: lower.v.clone(),
-                            v: lower.u.clone(),
-                        }
+                        lower.transpose()
                     } else {
                         LowRank {
                             u: gaussian(m1, k, 1.0 / (m1 as f64).sqrt(), &mut rng),
@@ -86,10 +80,7 @@ fn planted(
                 // The level where the two leaves' ancestors first differ.
                 let depth = levels - (usize::BITS - (lp ^ lq).leading_zeros()) as usize;
                 let node = lp >> (levels - depth);
-                let (c1, c2) = (
-                    tree.cluster(depth + 1, 2 * node),
-                    tree.cluster(depth + 1, 2 * node + 1),
-                );
+                let (c1, c2) = tree.children(depth, node);
                 let b = &blocks[depth][node];
                 let (lr, row, col) = if c1.contains(&p) {
                     (&b.upper, p - c1.start, q - c2.start)
@@ -112,6 +103,26 @@ fn rel_max_err(a: ArrayView2<f64>, b: ArrayView2<f64>) -> f64 {
 
 const K: usize = 8;
 
+/// Every nonzero singular value, at most `k`.
+fn exact(k: usize) -> Truncation {
+    Truncation {
+        max_rank: k,
+        rel_tol: 0.0,
+    }
+}
+
+/// a⁻¹ b by LAPACK's LU, on a 64 MB stack (`lu_solve`'s note on OpenBLAS).
+fn reference_solve(a: &Array2<f64>, b: &Array2<f64>) -> Array2<f64> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(64 << 20)
+            .spawn_scoped(scope, || lu_solve(a.view(), b.view()))
+            .expect("spawn a large-stack thread")
+            .join()
+            .expect("LU solve")
+    })
+}
+
 fn tree() -> ClusterTree {
     ClusterTree::new(&[32, 32], 16)
 }
@@ -126,10 +137,7 @@ fn to_dense_of_a_planted_matrix_matches_its_assembly() {
 #[test]
 fn from_dense_then_to_dense_is_exact_on_a_planted_matrix() {
     let (_, dense) = planted(&tree(), K, 0.0, false, 2);
-    let t = Truncation {
-        max_rank: K,
-        rel_tol: 0.0,
-    };
+    let t = exact(K);
     let h = Hodlr::from_dense(dense.view(), tree(), t);
     assert_eq!(h.max_rank(), K);
     let err = rel_max_err(h.to_dense().view(), dense.view());
@@ -150,7 +158,7 @@ fn solve_matches_a_lapack_solve() {
     let (h, dense) = planted(&tree(), K, 50.0, false, 4);
     let b = gaussian(1024, 3, 1.0, &mut ChaCha8Rng::seed_from_u64(40));
     let x = h.solve(b.view());
-    let reference = lu_solve(dense.view(), b.view());
+    let reference = reference_solve(&dense, &b);
     let err = rel_max_err(x.view(), reference.view());
     assert!(err <= 1e-10, "solve against LU: {err:e}");
     let back = rel_max_err(h.apply(x.view()).view(), b.view());
@@ -165,10 +173,7 @@ fn apply_and_solve_on_an_odd_grid() {
     let b = gaussian(225, 2, 1.0, &mut ChaCha8Rng::seed_from_u64(110));
     let applied = rel_max_err(h.apply(b.view()).view(), dense.dot(&b).view());
     assert!(applied <= 1e-12, "apply error {applied:e}");
-    let solved = rel_max_err(
-        h.solve(b.view()).view(),
-        lu_solve(dense.view(), b.view()).view(),
-    );
+    let solved = rel_max_err(h.solve(b.view()).view(), reference_solve(&dense, &b).view());
     assert!(solved <= 1e-10, "solve error {solved:e}");
 }
 
@@ -177,10 +182,7 @@ fn solve_of_a_single_leaf_is_the_dense_solve() {
     let t = ClusterTree::new(&[4, 4], 16);
     let (h, dense) = planted(&t, K, 10.0, false, 5);
     let b = gaussian(16, 2, 1.0, &mut ChaCha8Rng::seed_from_u64(50));
-    let err = rel_max_err(
-        h.solve(b.view()).view(),
-        lu_solve(dense.view(), b.view()).view(),
-    );
+    let err = rel_max_err(h.solve(b.view()).view(), reference_solve(&dense, &b).view());
     assert!(err <= 1e-12);
 }
 
@@ -230,19 +232,10 @@ fn peel_recovers_a_planted_symmetric_matrix_from_its_budget_of_products() {
     let (_, dense) = planted(&t, K, 0.0, true, 6);
     let p = 4;
     let mut products = 0;
-    let h = peel(
-        t.clone(),
-        Truncation {
-            max_rank: K,
-            rel_tol: 0.0,
-        },
-        p,
-        7,
-        |x| {
-            products += x.ncols();
-            dense.dot(&x)
-        },
-    );
+    let h = peel(t.clone(), exact(K), p, 7, |x| {
+        products += x.ncols();
+        dense.dot(&x)
+    });
     assert_eq!(products, 2 * (K + p) * t.levels() + t.max_leaf_size());
     let err = rel_max_err(h.to_dense().view(), dense.view());
     assert!(err <= 1e-10, "peel error {err:e}");
@@ -253,16 +246,12 @@ fn peel_on_an_odd_grid() {
     // Unequal sibling clusters (15 × 15 points, leaves of at most 8).
     let t = ClusterTree::new(&[15, 15], 8);
     let (_, dense) = planted(&t, 3, 0.0, true, 8);
-    let h = peel(
-        t,
-        Truncation {
-            max_rank: 3,
-            rel_tol: 0.0,
-        },
-        2,
-        9,
-        |x| dense.dot(&x),
-    );
+    let mut products = 0;
+    let h = peel(t.clone(), exact(3), 2, 9, |x| {
+        products += x.ncols();
+        dense.dot(&x)
+    });
+    assert_eq!(products, 2 * (3 + 2) * t.levels() + t.max_leaf_size());
     let err = rel_max_err(h.to_dense().view(), dense.view());
     assert!(err <= 1e-10, "peel error {err:e}");
 }
@@ -274,4 +263,19 @@ fn from_parts_checks_shapes() {
     let mut leaves = h.leaves().to_vec();
     leaves[0] = Array2::zeros((3, 3));
     Hodlr::from_parts(tree(), leaves, h.blocks().to_vec());
+}
+
+#[test]
+fn zero_off_diagonal_blocks_have_rank_zero() {
+    // Block diagonal: every off-diagonal block is zero, so every factor is [m, 0].
+    let t = ClusterTree::new(&[15, 15], 8);
+    let (_, dense) = planted(&t, 0, 20.0, true, 12);
+    let b = gaussian(225, 2, 1.0, &mut ChaCha8Rng::seed_from_u64(120));
+    let peeled = peel(t.clone(), exact(3), 2, 13, |x| dense.dot(&x));
+    for h in [Hodlr::from_dense(dense.view(), t, exact(3)), peeled] {
+        assert_eq!(h.max_rank(), 0);
+        assert!(rel_max_err(h.to_dense().view(), dense.view()) <= 1e-12);
+        let back = dense.dot(&h.solve(b.view()));
+        assert!(rel_max_err(back.view(), b.view()) <= 1e-10);
+    }
 }

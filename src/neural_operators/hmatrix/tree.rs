@@ -1,6 +1,6 @@
 //! The cluster tree of a tensor grid by bisection.
 
-use ndarray::{Array2, ArrayView2, Axis};
+use ndarray::{Array1, Array2, ArrayView2, Axis, Slice};
 use std::ops::Range;
 
 /// A balanced binary cluster tree of the points of a tensor grid, of uniform depth.
@@ -68,13 +68,17 @@ impl ClusterTree {
                 })
                 .collect();
         }
-        let strides: Vec<usize> = (0..shape.len())
-            .map(|a| shape[a + 1..].iter().product())
+        let grid = Array1::from_iter(0..shape.iter().product())
+            .into_shape_with_order(shape)
+            .expect("the grid's points");
+        let perm: Vec<usize> = boxes
+            .iter()
+            .flat_map(|b| {
+                grid.slice_each_axis(|ax| Slice::from(b[ax.axis.index()].clone()))
+                    .into_iter()
+                    .copied()
+            })
             .collect();
-        let mut perm = Vec::with_capacity(shape.iter().product());
-        for b in &boxes {
-            push_row_major(b, &strides, 0, 0, &mut perm);
-        }
         let leaf_bounds = std::iter::once(0)
             .chain(boxes.iter().scan(0, |acc, b| {
                 *acc += size(b);
@@ -175,26 +179,22 @@ impl ClusterTree {
         )
     }
 
+    /// The tree positions of every leaf, in tree order.
+    pub fn leaves(&self) -> impl Iterator<Item = Range<usize>> {
+        self.leaf_bounds.windows(2).map(|w| w[0]..w[1])
+    }
+
+    /// The [`children`](Self::children) of every node of level `level`, in tree order.
+    ///
+    /// # Panics
+    /// When iterated, if `level` ≥ L.
+    pub fn nodes(&self, level: usize) -> impl Iterator<Item = (Range<usize>, Range<usize>)> {
+        (0..1 << level).map(move |i| self.children(level, i))
+    }
+
     /// The number of points of the largest leaf.
     pub fn max_leaf_size(&self) -> usize {
-        let l = self.levels();
-        (0..1 << l)
-            .map(|i| self.cluster(l, i).len())
-            .max()
-            .expect("≥ 1 leaf")
-    }
-}
-
-/// Appends the row-major indices of the points of `b` (axes from `axis` on), offset by
-/// `base`.
-fn push_row_major(b: &GridBox, strides: &[usize], axis: usize, base: usize, out: &mut Vec<usize>) {
-    for i in b[axis].clone() {
-        let index = base + i * strides[axis];
-        if axis + 1 == b.len() {
-            out.push(index);
-        } else {
-            push_row_major(b, strides, axis + 1, index, out);
-        }
+        self.leaves().map(|r| r.len()).max().expect("≥ 1 leaf")
     }
 }
 
