@@ -184,6 +184,10 @@ differentiates u by autograd; the fixture also stores u at every point and its a
 derivatives at the interior points (`poisson.{u,u_x,u_y,lap}`), from which the Rust side
 forms the left-hand side. Inputs drawn in f32 and cast for f64.
 
+`ic_loss2d_{f32,f64}` (CM2.0f), from the same script: main's `ICLoss()(y_pred, y)` (`ic`; #683:
+every channel at the first time, against the label) on a seeded pair (2, 3, 4, 6, 5), that is
+3 channels, 4 times and a 6 × 5 grid. 2.0.0's took the first channel only.
+
 `derivatives_{f32,f64}` (CM1.6c), from the same script: `FourierDiff(dim=d, L=(2, 3, 1.5)[:d])`
 (no Fourier continuation, no low-pass filter) on seeded `u<d>` (2, 2, *grid) and `v<d>`
 (2, d, *grid) over the grids 32, 16 × 15 (one even, one odd axis) and 8 × 6 × 5: orders 1, 2,

@@ -13,8 +13,8 @@ pub mod parity_losses_common;
 use flex_f64::flex_f64;
 #[cfg(feature = "flex")]
 use parity_losses_common::{
-    run, run_equation, run_fourier, run_fourier_continuation, run_fourier_options, run_meta,
-    run_non_uniform,
+    run, run_equation, run_fourier, run_fourier_continuation, run_fourier_options, run_ic2d,
+    run_meta, run_non_uniform,
 };
 
 #[cfg(feature = "flex")]
@@ -47,6 +47,13 @@ fn meta_losses_f64_match_2_0_0() {
 #[test]
 fn equation_losses_f64_match_2_0_0() {
     run_equation("equation_losses_f64", &flex_f64());
+}
+
+/// CM2.0f: `ic_loss` against main's `ICLoss` on `ic_loss2d_f64`.
+#[cfg(feature = "flex")]
+#[test]
+fn ic_loss2d_f64_matches_main() {
+    run_ic2d("ic_loss2d_f64", &flex_f64());
 }
 
 /// CM1.6c: `FourierDiff` against `derivatives_f64`. Ignored: Flex's f64 `rfft` uses f32

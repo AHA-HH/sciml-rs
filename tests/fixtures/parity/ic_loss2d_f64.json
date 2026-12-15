@@ -1,0 +1,15 @@
+{
+  "config": "ic_loss2d",
+  "dtype": "f64",
+  "input_seed": 9,
+  "ic": "ICLoss()(y_pred, y)",
+  "keys": "y_pred, y (batch, channels, n_t, n_x, n_y); ic",
+  "inputs": "drawn in f32, then cast",
+  "versions": {
+    "python": "3.12.12",
+    "neuraloperator": "2.0.0 (git a6648eeeb60fe0837f2d7d021517a945a159a0c8)",
+    "torch": "2.9.0",
+    "numpy": "2.3.4"
+  },
+  "platform": "Darwin arm64"
+}

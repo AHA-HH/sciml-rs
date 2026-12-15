@@ -8,12 +8,12 @@ use burn::prelude::*;
 use parity_common::{Fixture, rel_max_error};
 use parity_losses_common::{
     FC_DIFF_BOUND, run, run_equation, run_fourier, run_fourier_continuation, run_fourier_options,
-    run_meta, run_non_uniform,
+    run_ic2d, run_meta, run_non_uniform,
 };
 use sciml_rs::neural_operators::layers::fourier_continuation::FourierContinuation;
 use sciml_rs::neural_operators::losses::{
     differentiation::{FiniteDiff, FourierDiff, GridDiff},
-    equation_losses::BurgersEqnLoss,
+    equation_losses::{BurgersEqnLoss, ic_loss},
 };
 
 #[test]
@@ -56,6 +56,24 @@ fn meta_losses_f32_match_2_0_0() {
 #[test]
 fn equation_losses_f32_match_2_0_0() {
     run_equation("equation_losses_f32", &Device::default());
+}
+
+/// CM2.0f: `ic_loss` against main's `ICLoss` (#683) on 3 channels and a 2D grid.
+#[test]
+fn ic_loss2d_f32_matches_main() {
+    run_ic2d("ic_loss2d_f32", &Device::default());
+}
+
+/// The comparison can fail: 2.0.0's `ICLoss` took the first channel only.
+#[test]
+fn ic_loss2d_first_channel_fails_parity() {
+    let device = Device::default();
+    let mut fx = Fixture::open("ic_loss2d_f32");
+    let y_pred: Tensor<5> = fx.tensor("y_pred", &device);
+    let y: Tensor<5> = fx.tensor("y", &device);
+    let out = ic_loss(y_pred.narrow(1, 0, 1), y.narrow(1, 0, 1));
+    let err = rel_max_error(out, &fx.array("ic"));
+    assert!(err > 1e-2, "a dropped channel went unnoticed: {err:.3e}");
 }
 
 /// The comparison can fail: the Burgers loss with t and x swapped on the non-square grid.

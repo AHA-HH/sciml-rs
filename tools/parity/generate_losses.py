@@ -6,6 +6,7 @@ seeded pair `x`, `y` (2, 2, *grid), a seeded vector field `v` (2, D, *grid), and
 them. `meta_losses_<dtype>.npz` (CM1.6b): the aggregators `WeightedSumLoss`,
 `FieldwiseAggregatorLoss`, `SoftAdapt` and `Relobralo` over seeded losses.
 `equation_losses_<dtype>.npz` (CM2.5): `BurgersEqnLoss`, `ICLoss` and the Poisson losses.
+`ic_loss2d_<dtype>.npz` (CM2.0f): `ICLoss` on several channels and two spatial axes.
 `derivatives_<dtype>.npz` (CM1.6c): `FourierDiff` (no Fourier continuation) and
 `non_uniform_fd`. `fourier_continuation_<dtype>.npz` (CM2.4a): `FCLegendre` and `FCGram`
 (the matrices vendored in `src/neural_operators/layers/fcgram_matrices/`).
@@ -70,6 +71,8 @@ FC_AXIS = 20  # the extension matrix's axis length
 # name -> (input shape, dims 2.0.0's extend gets)
 FC_INPUTS = {"x1": ((2, 2, 20), 1), "x2": ((2, 1, 16, 13), 2), "x3": ((1, 1, 12, 3, 11), (2, 4))}
 FD_OPTIONS_SEED = 8  # the FourierDiff options' inputs
+IC_SEED = 9  # the 2D initial-condition loss's inputs
+IC_SHAPE = (2, 3, 4, 6, 5)  # (batch, channels, n_t, n_x, n_y), every extent different
 # At least 2 * fc_degree points per axis, 2D non-square with one odd axis.
 FD_OPTIONS_GRIDS = {1: (32,), 2: (24, 19), 3: (10, 9, 8)}
 FD_OPTIONS_TERMS = 3  # smooth inputs: sums of products of sines at non-periodic frequencies
@@ -210,6 +213,13 @@ def meta_arrays(dtype):
         if cls is Relobralo:
             out[f"{name}.rho"] = rho
     return finish(out, dtype)
+
+
+def ic_arrays(dtype):
+    """Main's `ICLoss` (#683: every channel at the first time) on a seeded prediction and label."""
+    g = torch.Generator().manual_seed(IC_SEED)
+    y_pred, y = (torch.randn(IC_SHAPE, generator=g).to(dtype) for _ in range(2))
+    return finish({"y_pred": y_pred, "y": y, "ic": ICLoss()(y_pred, y)}, dtype)
 
 
 def poisson_u(q):
@@ -456,6 +466,18 @@ def equation_sidecar(dtype_name):
     }
 
 
+def ic_sidecar(dtype_name):
+    return {
+        "config": "ic_loss2d",
+        "dtype": dtype_name,
+        "input_seed": IC_SEED,
+        "ic": "ICLoss()(y_pred, y)",
+        "keys": "y_pred, y (batch, channels, n_t, n_x, n_y); ic",
+        "inputs": "drawn in f32, then cast",
+        **provenance(),
+    }
+
+
 def meta_sidecar(dtype_name):
     return {
         "config": "meta_losses",
@@ -503,6 +525,8 @@ def fixtures_all():
         yield f"meta_losses_{dtype_name}", meta_arrays(dtype), meta_sidecar(dtype_name)
     for dtype_name, dtype in DTYPES.items():
         yield f"equation_losses_{dtype_name}", equation_arrays(dtype), equation_sidecar(dtype_name)
+    for dtype_name, dtype in DTYPES.items():
+        yield f"ic_loss2d_{dtype_name}", ic_arrays(dtype), ic_sidecar(dtype_name)
     for dtype_name, dtype in DTYPES.items():
         with torch.no_grad():
             data = derivative_arrays(dtype)

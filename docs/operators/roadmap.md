@@ -108,7 +108,9 @@ CM2.0b done 2026-12-14 (the CPU fixtures at main, three kept at 2.0.0 until CM2.
 fixtures moved to CM2.0b2, the author 2026-12-15, which waits for the author's go on the VM).
 CM2.0c done 2026-12-15 (the spectral layer at main: odd grid extents within D3, the limit
 removed; the Hermitian default a known difference; no file in `src/`).
-Next: CM2.0d, CM2.0e (both started 2026-12-15), then CM2.0f.
+CM2.0f done 2026-12-15 (`ic_loss` is main's `ICLoss`: every channel, against the label, any
+spatial rank; FNO outputs unchanged bit for bit).
+Next: CM2.0d, CM2.0e (both started 2026-12-15), then CM2.0g.
 
 ## How to read this file
 
@@ -780,13 +782,15 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     decision B), the parity tests unchanged; FNO outputs unchanged bit for bit. Question 1 signed off 2026-12-14:
     (a), main's behaviour as option values, the defaults 2.0.0's, every saved config unchanged.
     *Needs:* CM2.0b.
-  - [ ] **CM2.0f `ICLoss` at main.** Every channel at the first time, against the label `y` (#683;
+  - [x] **CM2.0f `ICLoss` at main.** Every channel at the first time, against the label `y` (#683;
     2.0.0 took the first channel against the input `x`, so through the `Trainer` the target
     changes even with one channel), as CM2.0a question 2 decides: `ic_loss`'s second argument
     becomes the label and its doc (`equation_losses.rs`, "against the input") is rewritten; any number of spatial axes (a gap
     the crate already had against 2.0.0). *Done when:* a multi-channel 2D fixture within D3;
     the one-channel fixture unchanged. Question 2 signed off 2026-12-14: (a), `ic_loss` follows
     main (every channel, against the label, any spatial rank). *Needs:* CM2.0b.
+    Done 2026-12-15 (`tasks/CM2.0f.md`): `ic_loss2d` (3 channels, 2D) equal to main in f32,
+    4.3e-16 in f64; `equation_losses_{f32,f64}` regenerate bit for bit.
   - [ ] **CM2.0g The re-pin's close.** The feature matrix read against main (its title, every
     row's status, the options appendix regenerated with `ast` from `a6648ee`, the main appendix
     folded in), `tools/parity/README.md`, root `CLAUDE.md`'s 2.0.0 lines, and the proposal's 2.0.0 references as a correction for
