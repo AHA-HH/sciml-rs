@@ -14,6 +14,10 @@ use super::{
     BUDGET, LAMBDAS, LEAF, SAMPLES, SWEEP, SWEEP_OVERSAMPLING, TOLERANCES, cross_pairs, shifts,
 };
 
+/// The columns of the batch's matrix within [`BUDGET`]: one is a VJP on its sample and a J v on
+/// all of them, (1 + [`SAMPLES`])/2 single-sample products K v.
+const BATCH_COLUMNS: usize = 2 * BUDGET / (1 + SAMPLES);
+
 /// One kernel directory's finished measurements, `measurements.tsv` in it: a line per
 /// measurement, appended as it is made, so that a rerun skips it.
 struct Store {
@@ -168,6 +172,9 @@ impl Kernels {
             let mean = mean.view();
             store.arm(target("sine"), || sine_diagonal(mean, s));
             store.arm(target("exact"), || Precond::new(mean));
+            store.arm(target("scaled"), || {
+                Precond::new((&mean * (norm[i] / frobenius(mean))).view())
+            });
             store.arm(target("peel"), || {
                 Precond::new(peeled(mean, s, k3, p3).view())
             });
@@ -217,9 +224,11 @@ impl Kernels {
         store.arm(target("peel"), || {
             repeat(Precond::new(peeled(own[0].view(), self.s, k1, p1).view()))
         });
-        store.arm(target("nystrom"), || {
-            Precond::new(nystrom(k.view(), BUDGET).view())
-        });
+        for (arm, columns) in [("nystrom", BUDGET), ("nystrom-budget", BATCH_COLUMNS)] {
+            store.arm(target(arm), || {
+                Precond::new(nystrom(k.view(), columns).view())
+            });
+        }
     }
 }
 
@@ -513,6 +522,7 @@ fn render(measured: &[(Kernels, Store)]) -> String {
                     "mean truncated",
                 ),
                 ("C2's limit, b = 3".into(), "mean exact"),
+                ("C2's limit, b = 3, scaled to ‖Kᵢ‖".into(), "mean scaled"),
                 (format!("C3, `peel`, k = {k1}, p = {p1}"), "own peel"),
                 (format!("C3, `from_dense`, k = {k1}"), "own truncated"),
                 (format!("Nyström, b = 1, {BUDGET} columns"), "one nystrom"),
@@ -558,6 +568,10 @@ fn render(measured: &[(Kernels, Store)]) -> String {
                 (
                     format!("Nyström of the whole matrix, {BUDGET} columns"),
                     "batch nystrom",
+                ),
+                (
+                    format!("Nyström of the whole matrix, {BATCH_COLUMNS} columns"),
+                    "batch nystrom-budget",
                 ),
             ],
         ));
