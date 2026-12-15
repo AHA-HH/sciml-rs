@@ -1,7 +1,8 @@
 //! Library CM1.5a: 2.0.0's `FNO`, end to end, against the crate's `FNO`, in f32 (D3 as
 //! amended 2026-11-25): 2.0.0's defaults on a Burgers- and a Darcy-shaped input, and a sweep
 //! of its options (`tools/parity/generate.py`, CM1.5a's `SWEEPS`, f32 only), and since CM1.5c
-//! batch norm and no FNO skip. The f64
+//! batch norm and no FNO skip, and since CM2.0d main's `conv_bias_kernel` and `norm_groups`
+//! (the tests named `_matches_main`). The f64
 //! fixtures of the defaults are `tests/parity_fno_f64.rs`. Since CM1.5f also the parity
 //! harness's own checks (CM0.5's, on the library `FNO`).
 
@@ -233,6 +234,94 @@ const FNO2D_DROPOUT: Case = Case {
 fn with_dropout(c: FNOConfig, p: f64) -> FNOConfig {
     let mlp = c.channel_mlp.clone().map(|m| m.with_dropout(Some(p)));
     c.with_channel_mlp(mlp)
+}
+
+// Library CM2.0d: main's (`a6648ee`) block options, which 2.0.0 lacks; two layers, f32.
+
+/// `conv_bias_kernel=3`; `n_modes=(8,)`, hidden 6, on (2, 1, 32).
+const FNO1D_CONV_BIAS_K3: Case = Case {
+    stem: "fno1d_conv_bias_k3",
+    hidden: 6,
+    n_layers: 2,
+    options: |c| c.with_conv_bias_kernel(Some(3)),
+    ..FNO1D
+};
+/// `conv_bias_kernel=4` (even: one zero before each axis, two after), as
+/// [`FNO1D_CONV_BIAS_K3`].
+const FNO1D_CONV_BIAS_K4: Case = Case {
+    stem: "fno1d_conv_bias_k4",
+    options: |c| c.with_conv_bias_kernel(Some(4)),
+    ..FNO1D_CONV_BIAS_K3
+};
+/// `conv_bias_kernel=4`; `n_modes=(6, 4)`, hidden 6, on (2, 1, 16, 12).
+const FNO2D_CONV_BIAS_K4: Case = Case {
+    stem: "fno2d_conv_bias_k4",
+    n_modes: &[6, 4],
+    ..FNO1D_CONV_BIAS_K4
+};
+/// `conv_bias_kernel=2` on FNO3D's shape.
+const FNO3D_CONV_BIAS_K2: Case = Case {
+    stem: "fno3d_conv_bias_k2",
+    options: |c| c.with_conv_bias_kernel(Some(2)),
+    ..FNO3D
+};
+/// `conv_bias_kernel=3` on FNO3D's shape.
+const FNO3D_CONV_BIAS_K3: Case = Case {
+    stem: "fno3d_conv_bias_k3",
+    options: |c| c.with_conv_bias_kernel(Some(3)),
+    ..FNO3D
+};
+/// `norm="group_norm"`, `norm_groups=3` (two channels each); `n_modes=(6, 4)`, hidden 6, on
+/// (2, 1, 16, 12).
+const FNO2D_NORM_GROUPS: Case = Case {
+    stem: "fno2d_norm_groups",
+    hidden: 6,
+    n_layers: 2,
+    n_modes: &[6, 4],
+    options: |c| c.with_norm(Some(NormKind::Group)).with_norm_groups(Some(3)),
+    ..FNO1D
+};
+
+#[test]
+fn fno1d_conv_bias_k3_matches_main() {
+    check::<3>(&FNO1D_CONV_BIAS_K3, F32, &Device::default());
+}
+
+#[test]
+fn fno1d_conv_bias_k4_matches_main() {
+    check::<3>(&FNO1D_CONV_BIAS_K4, F32, &Device::default());
+}
+
+#[test]
+fn fno2d_conv_bias_k4_matches_main() {
+    check::<4>(&FNO2D_CONV_BIAS_K4, F32, &Device::default());
+}
+
+#[test]
+fn fno3d_conv_bias_k2_matches_main() {
+    check::<5>(&FNO3D_CONV_BIAS_K2, F32, &Device::default());
+}
+
+#[test]
+fn fno3d_conv_bias_k3_matches_main() {
+    check::<5>(&FNO3D_CONV_BIAS_K3, F32, &Device::default());
+}
+
+#[test]
+fn fno2d_norm_groups_matches_main() {
+    check::<4>(&FNO2D_NORM_GROUPS, F32, &Device::default());
+}
+
+/// The groups are not passing vacuously: the fixture with one group breaks the f32 bound.
+#[test]
+fn norm_groups_left_off_fail_parity() {
+    let case = Case {
+        options: |c| c.with_norm(Some(NormKind::Group)),
+        ..FNO2D_NORM_GROUPS
+    };
+    let (y, mut fixture) = load::<4>(&case, F32, &Device::default()).run();
+    let err = rel_max_error(y, &fixture.output());
+    assert!(err > D3_F32, "the groups went unnoticed: {err:.3e}");
 }
 
 #[test]

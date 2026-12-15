@@ -25,15 +25,16 @@ Add main's `conv_bias_kernel` and `norm_groups` to `FNOConfig`, `None` being tod
   `nn.Conv{D}d(k, padding="same", bias=False)`), a `ValueError` for k ≠ 1 with any other
   `fno_skip`, `None` included; `nn.GroupNorm(num_groups=norm_groups, …)`, `norm_groups` ignored
   with another norm. The channel MLP's skip takes no kernel.
-- burn-nn 0.23.0-pre.2 `padding.rs` `calculate_same_padding`: `total / 2` cells before, the rest
-  after, torch's rule; `Conv{1,2,3}dConfig`'s default initialiser is torch's default
+- burn-nn 0.23.0-pre.2: `Conv1d` and `Conv2d` pad `Same` as torch (`total / 2` cells before, the
+  rest after), but `Conv3d` rejects `Same` with an even kernel (`conv/checks.rs`, Burn #2676;
+  found by the k = 2 fixture), so the skip adds the zeros itself in every rank; `Conv{1,2,3}dConfig`'s default initialiser is torch's default
   (U(±1/√fan_in)); `GroupNormConfig` panics unless the groups divide the channels.
 - `models/fno/config.rs`, `layers/skip.rs`, `layers/norm.rs`, `tests/parity_common/{fno,fno_map}.rs`.
 
 ## Changes
 
-1. `layers/skip.rs`: variants `Skip::{Local1d, Local2d, Local3d}` (Burn's convolutions, `Same`
-   padding, no bias) and `Skip::local(in, out, kernel, device)`, which picks by rank and panics
+1. `layers/skip.rs`: variants `Skip::{Local1d, Local2d, Local3d}` (Burn's convolutions, no
+   bias, after an explicit zero padding) and `Skip::local(in, out, kernel, device)`, which picks by rank and panics
    above 3D. `SkipKind` unchanged (saved configs; the channel MLP's skip has no kernel).
 2. `FNOConfig::conv_bias_kernel: Option<usize>`: `None` and `Some(1)` the pointwise skip;
    k > 1 `Skip::local`; `init` panics on 0, and on k > 1 without `fno_skip: Some(Linear)`
@@ -76,8 +77,7 @@ None.
 
 - Constraint 1: with both options `None` the same modules are built in the same order (the RNG
   stream unchanged) and the same operations run.
-- A convolution of even kernel has asymmetric padding, a path Burn's backends may implement
-  apart: the k = 4 and k = 2 fixtures run on Metal too.
+- Convolutions larger than 1×1 are new to the FNO: their fixtures run on Metal too.
 
 ## Pending runs
 

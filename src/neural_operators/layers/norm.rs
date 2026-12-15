@@ -93,7 +93,9 @@ impl AdaIn {
 pub enum NormKind {
     /// `"instance_norm"`: 2.0.0's `InstanceNorm()`, without affine.
     Instance,
-    /// `"group_norm"`: `nn.GroupNorm(1, C)`, one group, affine.
+    /// `"group_norm"`: `nn.GroupNorm(1, C)`, one group, affine. The FNO's
+    /// [`norm_groups`](crate::neural_operators::models::fno::FNOConfig::norm_groups) gives it
+    /// more.
     Group,
     /// `"ada_in"`: [`AdaIn`] conditioned on an embedding of length `embed_dim` (2.0.0's
     /// `ada_in_features`).
@@ -112,7 +114,7 @@ pub enum NormKind {
 pub enum Norm {
     /// Burn's `InstanceNorm` without affine, eps 1e-5.
     Instance(InstanceNorm),
-    /// Burn's `GroupNorm` with one group, eps 1e-5.
+    /// Burn's `GroupNorm`, eps 1e-5.
     Group(GroupNorm),
     /// The crate's [`AdaIn`], boxed: its MLP makes it far larger than the other variants.
     AdaIn(Box<AdaIn>),

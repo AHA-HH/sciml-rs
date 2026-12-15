@@ -2,7 +2,7 @@
 //! 2.0.0's `FNOBlocks` is `tests/parity_fno_blocks.rs`.
 
 use super::*;
-use crate::neural_operators::layers::norm::NormKind;
+use crate::neural_operators::layers::norm::{Norm, NormKind};
 
 fn config() -> FNOConfig {
     FNOConfig::new(vec![2, 2], 1, 1)
@@ -110,4 +110,82 @@ fn skipped_relu_repeat_is_relu_twice() {
     let mut twice = fno.clone();
     twice.repeat_activation = true;
     assert_eq!(once.into_data(), twice.fourier_layers(x, None).into_data());
+}
+
+// Main's block options (library CM2.0d); parity is `tests/parity_fno.rs`.
+
+/// A kernel of 1 is the pointwise linear skip, a larger one a convolution of that kernel.
+#[test]
+fn conv_bias_kernel_builds_the_linear_skip() {
+    let device = Device::default();
+    let build = |k| -> FNO<4> {
+        config()
+            .with_fno_skip(Some(SkipKind::Linear))
+            .with_conv_bias_kernel(k)
+            .init(&device)
+    };
+    for k in [None, Some(1)] {
+        let fno = build(k);
+        assert!(fno.fno_skips.iter().all(|s| matches!(s, Skip::Linear(_))));
+    }
+    let fno = build(Some(4));
+    assert_eq!(fno.fno_skips.len(), 3);
+    for skip in &fno.fno_skips {
+        let Skip::Local2d(conv) = skip else {
+            panic!("not a 2D convolution: {skip:?}")
+        };
+        assert_eq!(conv.weight.dims(), [6, 6, 4, 4]);
+        assert!(conv.bias.is_none());
+    }
+}
+
+#[test]
+#[should_panic(expected = "conv_bias_kernel must be at least 1")]
+fn conv_bias_kernel_of_0_panics() {
+    let _: FNO<4> = config()
+        .with_fno_skip(Some(SkipKind::Linear))
+        .with_conv_bias_kernel(Some(0))
+        .init(&Device::default());
+}
+
+#[test]
+#[should_panic(expected = "conv_bias_kernel needs fno_skip = Some(Linear)")]
+fn conv_bias_kernel_with_another_skip_panics() {
+    let _: FNO<4> = config()
+        .with_fno_skip(Some(SkipKind::SoftGating))
+        .with_conv_bias_kernel(Some(3))
+        .init(&Device::default());
+}
+
+/// The crate's own skip (`fno_skip` unset, a 1×1 convolution with bias) takes no kernel.
+#[test]
+#[should_panic(expected = "conv_bias_kernel needs fno_skip = Some(Linear)")]
+fn conv_bias_kernel_without_a_skip_panics() {
+    let _: FNO<4> = config()
+        .with_conv_bias_kernel(Some(3))
+        .init(&Device::default());
+}
+
+#[test]
+fn norm_groups_builds_every_norm() {
+    let fno: FNO<4> = config()
+        .with_norm(Some(NormKind::Group))
+        .with_norm_groups(Some(3))
+        .init(&Device::default());
+    assert_eq!(fno.norms.len(), 6);
+    for norm in &fno.norms {
+        let Norm::Group(norm) = norm else {
+            panic!("not a group norm")
+        };
+        assert_eq!((norm.num_groups, norm.num_channels), (3, 6));
+    }
+}
+
+#[test]
+#[should_panic(expected = "norm_groups needs norm = Some(Group)")]
+fn norm_groups_with_another_norm_panics() {
+    let _: FNO<4> = config()
+        .with_norm(Some(NormKind::Instance))
+        .with_norm_groups(Some(3))
+        .init(&Device::default());
 }
