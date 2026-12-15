@@ -1,0 +1,175 @@
+"""Write the GaLore parity fixtures from neuraloperator main (library CM2.0e).
+
+Main's `TensorGRaDProjector` (`neuralop/training/tensorgrad.py`) is 2.0.0's
+`TensorGaLoreProjector` with the factors recomputed at every `iter` that is a multiple of
+`update_proj_gap` (and on the first call, whatever its `iter`), `tucker_n_iter_max` (10) in
+effect, and `warm_restart` starting each recomputation from the previous factors.
+`generate_galore.py`'s fixtures stay 2.0.0's (frozen, decision B of CM2.0a); these are main's.
+
+The gradients are noise, not `fixtures.structured`'s: on those the HOOI stops after 3 sweeps
+whatever its start, so neither the cap nor the warm start would show. The seeds of `CASES` are
+chosen among 60 so that the cap stops at least one warm refresh of every run and a 1e-7 change
+of the gradients moves no factor by more than 1e-5.
+
+`galore_main_<dtype>.npz`: for each case of `CASES`, `grads` (`(len(ITERS), *shape)`) and the
+projector run on them at `ITERS` with `warm_restart` on (`warm`) and off (`fresh`). Keys
+`<case>.grads`, `<case>.<warm|fresh>.<i>.{factor<k>, low, back}`, i the index into `ITERS`.
+`galore_main_complex_f32.npz`: the same on `cfloat` gradients, complex arrays as
+`torch.view_as_real` (a trailing axis of 2). No complex f64: main casts a complex gradient to
+`cfloat` for the factors and then fails to apply them to a `cdouble` one, as 2.0.0.
+
+`adamw_galore_main_<dtype>.npz`: main's `AdamW` with the parameter in `galore_params`,
+`galore_update_proj_gap` `ADAMW_GAP`, over `ADAMW_STEPS` steps (refreshes at 0, 2 and 4), its
+defaults otherwise (`warm_restart` on). Keys `<case>.{param0, grads, params}`. `matrix`
+is in the f64 file only: in f32 main's own run is 6e-5 from its f64 one (CM1.7b's question 2).
+The f32 file also has `complex_parts`: a complex weight's real and imaginary parts as two real GaLore
+parameters (the crate's layout; CM1.7b), each array stacked on a trailing axis of 2.
+
+    uv run python generate_galore_main.py            # write the fixtures
+    uv run python generate_galore_main.py --check    # regenerate in memory, compare bit for bit
+"""
+
+import warnings
+
+import torch
+from neuralop.training.adamw import AdamW
+from neuralop.training.tensorgrad import TensorGRaDProjector
+
+import fixtures
+from fixtures import DTYPES, finish, provenance
+
+GAP = 5
+ITERS = (3, 4, 5, 10)  # first call off the gap, factors kept, two refreshes
+# name -> (shape, rank, scale, the seeds of its runs). No complex matrix: its factors are
+# defined only up to each column's phase (README, "GaLore fixtures").
+CASES = {
+    "matrix": ((12, 7), 3, 1.0, {"projector": 59, "adamw": 59}),
+    "tensor4": ((6, 5, 4, 3), [3, 2, 3, 2], 0.25, {"projector": 48, "complex": 58, "adamw": 2}),
+    "fraction": ((8, 6, 5), 0.5, 1.0, {"projector": 19, "complex": 57, "adamw": 19}),
+}
+ADAMW_GAP = 2
+ADAMW_STEPS = 6
+LR = 1e-2
+WEIGHT_DECAY = 0.1
+
+
+def draw(shape, n, seed, field):
+    """`n` noise gradients of `shape` in `field`, stacked."""
+    return torch.randn((n, *shape), generator=torch.Generator().manual_seed(seed), dtype=field)
+
+
+def project(grads, rank, scale, warm):
+    """Main's projector on `grads` at `ITERS`: each step's factors, low and back."""
+    p = TensorGRaDProjector(rank, update_proj_gap=GAP, scale=scale, warm_restart=warm)
+    steps = []
+    for grad, it in zip(grads, ITERS):
+        low = p.project(grad, it)
+        steps.append({f"factor{k}": f for k, f in enumerate(p.proj_tensor)} | {"low": low, "back": p.project_back(low)})
+    return steps
+
+
+def adamw(param0, grads, rank, scale):
+    """Main's `AdamW` with GaLore on a copy of `param0`; the parameter after each step."""
+    p = torch.nn.Parameter(param0.clone())
+    # torch needs a non-empty first group: a parameter without a gradient, which step skips
+    opt = AdamW(
+        [torch.nn.Parameter(torch.zeros(1))],
+        lr=LR,
+        weight_decay=WEIGHT_DECAY,
+        galore_params=[p],
+        galore_rank=rank,
+        galore_scale=scale,
+        galore_update_proj_gap=ADAMW_GAP,
+    )
+    out = []
+    for g in grads:
+        p.grad = g.clone()
+        opt.step()
+        out.append(p.detach().clone())
+    return torch.stack(out)
+
+
+def real(t):
+    return torch.view_as_real(t.resolve_conj()) if t.is_complex() else t
+
+
+def projector_arrays(dtype, complex_=False):
+    out = {}
+    run, field, cast = ("complex", torch.cfloat, torch.cfloat) if complex_ else ("projector", torch.float32, dtype)
+    for name, (shape, rank, scale, seeds) in CASES.items():
+        if run not in seeds:
+            continue
+        grads = draw(shape, len(ITERS), seeds[run], field).to(cast)
+        out[f"{name}.grads"] = real(grads)
+        for mode, warm in (("warm", True), ("fresh", False)):
+            for i, step in enumerate(project(grads, rank, scale, warm)):
+                out |= {f"{name}.{mode}.{i}.{k}": real(v) for k, v in step.items()}
+    return finish(out, dtype)
+
+
+def adamw_arrays(dtype):
+    out = {}
+    for name, (shape, rank, scale, seeds) in CASES.items():
+        if name == "matrix" and dtype == torch.float32:
+            continue  # main's own f32 run is 6e-5 from its f64 one: Adam amplifies round-off there
+        param0, *grads = draw(shape, ADAMW_STEPS + 1, seeds["adamw"], torch.float32).to(dtype)
+        grads = torch.stack(grads)
+        out |= {f"{name}.param0": param0, f"{name}.grads": grads, f"{name}.params": adamw(param0, grads, rank, scale)}
+    if dtype == torch.float32:
+        shape, rank, scale, seeds = CASES["tensor4"]
+        param0, *grads = draw(shape, ADAMW_STEPS + 1, seeds["adamw"], torch.cfloat)
+        grads = torch.stack(grads)
+        parts = [adamw(f(param0), f(grads), rank, scale) for f in (torch.real, torch.imag)]
+        out |= {
+            "complex_parts.param0": real(param0),
+            "complex_parts.grads": real(grads),
+            "complex_parts.params": torch.stack(parts, dim=-1),
+        }
+    return finish(out, dtype)
+
+
+def sidecar(config, dtype_name, **extra):
+    return {
+        "config": config,
+        "dtype": dtype_name,
+        "cases": {
+            n: {"shape": list(s), "rank": r, "scale": c, "seeds": seeds}
+            for n, (s, r, c, seeds) in CASES.items()
+        },
+        "inputs": "torch.randn, drawn in f32 (cfloat when complex), then cast",
+        **extra,
+        "mode": "CPU, deterministic algorithms",
+        **provenance(),
+    }
+
+
+def fixtures_all():
+    """Main's projector (real in both dtypes, complex in f32) and its `AdamW` with GaLore."""
+    projector = {
+        "projector": "neuralop.training.tensorgrad.TensorGRaDProjector(rank, update_proj_gap, scale, warm_restart), defaults otherwise (tucker_n_iter_max 10)",
+        "update_proj_gap": GAP,
+        "iters": list(ITERS),
+        "keys": "<case>.grads, <case>.<warm|fresh>.<i>.{factor<k>,low,back}",
+    }
+    optimizer = {
+        "optimizer": "neuralop.training.adamw.AdamW([unused], lr, weight_decay, galore_params=[p], galore_rank, galore_scale, galore_update_proj_gap), defaults otherwise (warm_restart True)",
+        "update_proj_gap": ADAMW_GAP,
+        "steps": ADAMW_STEPS,
+        "lr": LR,
+        "weight_decay": WEIGHT_DECAY,
+        "keys": "<case>.{param0, grads (steps, *shape), params (steps, *shape)}; complex_parts (f32): tensor4's settings on the parts of a complex weight, a trailing axis of 2",
+    }
+    for dtype_name, dtype in DTYPES.items():
+        with torch.no_grad():
+            yield f"galore_main_{dtype_name}", projector_arrays(dtype), sidecar("galore_main", dtype_name, **projector)
+        yield f"adamw_galore_main_{dtype_name}", adamw_arrays(dtype), sidecar("adamw_galore_main", dtype_name, **optimizer)
+    with torch.no_grad():
+        data = projector_arrays(torch.float32, complex_=True)
+    layout = "trailing axis of 2: (real, imag), torch.view_as_real"
+    yield "galore_main_complex_f32", data, sidecar("galore_main_complex", "f32", complex_layout=layout, **projector)
+
+
+if __name__ == "__main__":
+    torch.use_deterministic_algorithms(True)
+    warnings.simplefilter("ignore")  # tensorly warns that one int rank is used for every mode
+    fixtures.main(fixtures_all())
