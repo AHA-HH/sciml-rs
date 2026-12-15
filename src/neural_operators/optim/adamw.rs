@@ -21,7 +21,8 @@
 //! moments kept in the low-rank space, and the normalised step m / (√v + ε) projected back
 //! (times `galore.scale`) before the update and the decay, as 2.0.0. The projector's factors
 //! are computed from the first gradient and kept (2.0.0 never recomputes them;
-//! `galore.refresh` opts into GaLore's refresh every `galore.update_proj_gap` steps). A
+//! `galore.refresh` opts into GaLore's refresh every `galore.update_proj_gap` steps, and with
+//! `galore.warm_restart` and `galore.tucker_n_iter_max` into main's, library CM2.0e). A
 //! complex weight's parts each get their own real projector, where 2.0.0 projects the complex
 //! weight as one complex tensor.
 
@@ -88,6 +89,14 @@ pub struct AdamWGaLoreConfig {
     /// [`TensorGaLoreConfig::refresh`]); off (the default), 2.0.0's: once.
     #[config(default = false)]
     pub refresh: bool,
+    /// Start each refresh from the previous factors ([`TensorGaLoreConfig::warm_restart`]):
+    /// main's default, `Some(true)` here; `None` (the default), off. An `Option`, as
+    /// `tucker_n_iter_max`, so a config saved before CM2.0e still loads.
+    pub warm_restart: Option<bool>,
+    /// The sweeps a computation of the factors may take
+    /// ([`TensorGaLoreConfig::tucker_n_iter_max`]): main's `AdamW` fixes 10; `None` (the
+    /// default), 2.0.0's 100.
+    pub tucker_n_iter_max: Option<usize>,
 }
 
 impl NeuralopAdamWConfig {
@@ -135,7 +144,9 @@ impl NeuralopAdamWConfig {
         let galore = TensorGaLoreConfig::new(g.rank.clone())
             .with_update_proj_gap(g.update_proj_gap)
             .with_scale(g.scale)
-            .with_refresh(g.refresh);
+            .with_refresh(g.refresh)
+            .with_warm_restart(g.warm_restart)
+            .with_tucker_n_iter_max(g.tucker_n_iter_max);
         NeuralopAdamW {
             galore: Some(galore),
             ..self.build()
@@ -189,9 +200,9 @@ impl Optimizer for NeuralopAdamW {
     ///
     /// # Panics
     /// Past `i32::MAX` steps (the bias correction's exponent). With GaLore, as
-    /// [`TensorGaLoreProjector::project`]: when a state without factors (GaLore added to a
-    /// resumed run) reaches a step that is not a multiple of `update_proj_gap`, or as
-    /// `tucker_factors` (a rank above a mode's size). A state with factors stepped without
+    /// [`TensorGaLoreConfig::init_with`] and [`TensorGaLoreProjector::project`]: when,
+    /// without `refresh`, a state without factors (GaLore added to a resumed run) reaches a
+    /// step that is not a multiple of `update_proj_gap`, or as `tucker_factors` (a rank above a mode's size). A state with factors stepped without
     /// GaLore fails on the moments' shape.
     fn step<const D: usize>(
         &self,
@@ -475,6 +486,16 @@ mod tests {
         let c = NeuralopAdamWConfig::load_binary(json.as_bytes()).unwrap();
         assert!(c.galore.is_none());
         assert_eq!(c.weight_decay, 0.1);
+    }
+
+    /// A GaLore config saved before CM2.0e loads with 2.0.0's behaviour: no warm start,
+    /// tensorly's sweep limit.
+    #[test]
+    fn cm1_7b_galore_config_loads() {
+        let json = r#"{"params":["weights"],"rank":{"Uniform":2},"update_proj_gap":50,"scale":1.0,"refresh":true}"#;
+        let c = AdamWGaLoreConfig::load_binary(json.as_bytes()).unwrap();
+        assert!(c.refresh);
+        assert_eq!((c.warm_restart, c.tucker_n_iter_max), (None, None));
     }
 
     /// One GaLore step is project (step 0) → Adam on the projected gradient → project_back →
