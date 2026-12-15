@@ -38,12 +38,14 @@ layout); `docs/poisson2d/phase10/conditioning.md`; CK0.2's plan, "Two limits for
 
 ## Changes
 
-`examples/predict/ntk_study.rs`, registered in `Cargo.toml` (`datagen`, `test = true`), and
-the report. Nothing in `src/`; `hmatrix/`'s API is used as it is. Two commands, so that the
-tables can be redone without the products:
+`examples/predict/ntk_study/` (`main.rs`, `kernels.rs`, `linalg.rs`, `tables.rs`), registered
+in `Cargo.toml` (`datagen`, `test = true`), and the report. Nothing in `src/`; `hmatrix/`'s API is used as it is. Two commands, so that the
+tables can be redone without the products; both resumable (the author, 2026-12-15): a rerun
+skips the blocks on disk and the measurements already in each directory's `measurements.tsv`:
 
-- `ntk_study kernels <out_dir> <s> <run_dir>...`: the dense blocks Kᵢⱼ = JᵢJⱼᵀ, i ≤ j, of the
-  first 4 samples of Phase 7's subset 0 (the normalisers refit at s), as `.npz`. Jᵢ by one VJP
+- `ntk_study kernels <out_dir> <s> <run_dir>...`: the dense blocks Kᵢⱼ = JᵢJⱼᵀ, i ≤ j (at
+  s = 64 only i = j and i = 0), of the first 4 samples of Phase 7's subset 0 (the normalisers
+  refit at s), as `.npy`. Jᵢ by one VJP
   per grid point of `GridResidual` on a batch of sample i alone, so Kᵢⱼ carries no 1/B. The
   products K v of training use finite-difference JVPs; their relative error (about 1e-5)
   times the largest eigenvalue (about 4e3) would hide the small eigenvalues, so K is the f64
@@ -63,12 +65,21 @@ Definitions:
 - **Held-out sample.** K̄ and d̂ for sample i are means over the *other* samples: the mean of
   a batch of 100 hardly contains i, and the mean of 4 would.
 - C1: d̂ the exact mean diagonal in the sine basis (the limit of its Hutchinson probes, which
-  favours C1), the boundary points, where every sine vanishes, by their own diagonal entries.
+  favours C1), the tensor product of a 1D basis: the s − 2 sine modes and the two end
+  points' unit vectors, where every sine vanishes.
 - C2: `peel` and `from_dense` on K̄ (b = 1 and 3), and K̄ itself, uncompressed, the limit of
-  any C2. C3: `peel` and `from_dense` on Kᵢ.
+  any C2, also rescaled to ‖Kᵢ‖. C3: `peel` and `from_dense` on Kᵢ. `peel` takes p = k:
+  on the first kernels built, p = 8 was 4 to 7 times less accurate at the same products.
+- **The floored shift**, added after the first kernels: each arm also with P's shift
+  max(Bλ, δ), δ = ‖Kᵢ − K̂‖₂ the approximation's error, since an approximation in error by
+  δ ≫ Bλ can make κ worse than no preconditioner.
+- **CG iterations**, beside κ: to a relative residual of 1e-2 on a right-hand side with equal
+  parts in every eigenvector, since κ alone does not see clustered eigenvalues and HC2 is
+  stated in iterations. The gate is judged on κ.
 - Nyström: ℓ columns of K̄ drawn uniformly, C W⁺ Cᵀ; ℓ = 500 products at b = 1.
 - **The batch system** (risk 4 of §8): κ of the whole 4-sample matrix [Kᵢⱼ] at s = 32 under
-  the block-diagonal arms and a global Nyström, since the κ above ignores the cross-sample
+  the block-diagonal arms and a global Nyström (500 columns, and the 200 that cost 500
+  products), since the κ above ignores the cross-sample
   blocks, which CG sees.
 
 ## Tests that prove it
