@@ -149,21 +149,22 @@ PETScML `a253a8bf` on `PYTHONPATH`. `origin/main` (`2358909`) extracted beside t
 - **Navier–Stokes** (20 / 10 samples, chunk 10): REF (1 epoch, 2 steps) identical but for
   wall times: `train_cfg.json`, `metrics.csv`, `steps.csv`, `costs.json`. So REF's Optax
   path, whose f64 now comes from PETScML's import rather than `burgers_fno`'s, is unchanged.
-  TR-GN, LS-GN and L-BFGS: `main`'s side run (about 8 min a TR-GN step on the CPU); the
-  branch's side was stopped by the host for low memory (two runs of about 8 GB side by side)
-  and waits for a rerun on its own.
+  TR-GN, LS-GN and L-BFGS: not compared. `main`'s side ran (about 8 min a TR-GN step on the
+  CPU); the branch's side was stopped by the host for low memory, and the author declined a
+  rerun on the Mac (2026-12-15).
 
 ## Pending runs
-- The Mac: the branch's Navier–Stokes TR-GN, LS-GN and L-BFGS runs (about 25 min, one
-  process), compared with `main`'s, at the author's go.
+- Navier–Stokes TR-GN, LS-GN and L-BFGS, the branch compared with `main`. A rerun on the Mac
+  was declined by the author on 2026-12-15; where it runs is still to be decided.
 
-Otherwise none here. On the VM, at the author's go (not needed for this task's acceptance): the next
+On the VM, at the author's go (not needed for this task's acceptance): the next
 queue smoke compares its `costs.json` (`peak_gpu_memory`) with an earlier run's, since
 PETScML's sub-packages now load in another order (`petsc` and `torch` before `jax` in the
 Burgers driver), which the CPU cannot show for GPU memory.
 
 ## Open questions
-None blocking. The code-quality review's F2 (a choice for the author): an `init:` start
+None. The code-quality review's F2, answered by the author on 2026-12-15 (no change, the
+seed stays inside `init:<seed>`): an `init:` start
 names its seed, so a run at seed s passes it twice (`--seed s --start init:s:he`) and
 `SEEDS=... ` with a draw other than the default needs a loop. Kept as the roadmap asked
 (`curvature.py`'s spec); an `init` spec without the seed, meaning `--seed`'s, would end the

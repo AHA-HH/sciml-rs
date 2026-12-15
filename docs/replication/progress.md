@@ -1037,13 +1037,15 @@ template:
   the Mac (CPU, PETSc 3.25.6), `main` against the branch: every queue's 119 driver calls
   resolved identically (fake interpreter); every Burgers solver path, `curvature.py` both
   modes, `init_survey.py` and Navier–Stokes REF identical but for wall times. Pending:
-  Navier–Stokes TR-GN, LS-GN, L-BFGS on the branch (stopped by the host for low memory).
-- Decisions: none.
+  Navier–Stokes TR-GN, LS-GN, L-BFGS on the branch (stopped by the host for low memory; a
+  rerun on the Mac declined by the author 2026-12-15, where it runs to be decided).
+- Decisions: the seed stays inside `init:<seed>` specs (the author, 2026-12-15).
 - Review: plan review FAIL (the Navier–Stokes comparison pending; REF since shown
   identical); code quality APPROVE with findings: F3, F4, F11, F12 fixed; F1 (the trial log
   through five signatures), F2 (`Start`'s two kinds in one type, the seed twice), F6–F10 left
   (PR text). Report `docs/code-quality/thermo-nuclear-review-2026-12-14-replication-cp4-5.md`
   (git-ignored).
-- Existing outputs: unchanged (the comparisons above); no crate file.
+- Existing outputs: unchanged where compared (above); Navier–Stokes TR-GN, LS-GN and L-BFGS
+  not yet shown; no crate file.
 - Follow-ups: a queue smoke on the VM compares `peak_gpu_memory` with an earlier run (the
   import order changed); `runs/curve.rs:640` still names `--init` in a comment (a crate task's).
