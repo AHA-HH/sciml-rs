@@ -267,14 +267,14 @@ impl<const D: usize> GaLoreTensor<D> for ComplexTensor<D> {
 }
 
 /// The projector's settings: 2.0.0's `TensorGaLoreProjector` arguments that take effect, at
-/// its defaults, and the opt-in refresh.
+/// its defaults, and main's refresh, warm start and sweep cap, opt-in.
 #[derive(Config, Debug, PartialEq)]
 pub struct TensorGaLoreConfig {
     /// The Tucker rank of the projected gradient.
     pub rank: GaLoreRank,
-    /// The first `project` must have an `iter` that is a multiple of this (2.0.0's default
-    /// 200; see the module documentation); with [`refresh`](Self::refresh), the refresh
-    /// period too.
+    /// With [`refresh`](Self::refresh), the refresh period; without it, the first `project`
+    /// must have an `iter` that is a multiple of this (2.0.0's default 200; see the module
+    /// documentation). Positive.
     #[config(default = 200)]
     pub update_proj_gap: usize,
     /// The factor on `project_back`'s output (2.0.0's default 1.0).
@@ -295,6 +295,18 @@ pub struct TensorGaLoreConfig {
 }
 
 impl TensorGaLoreConfig {
+    /// Panics as [`init_with`](Self::init_with) documents; an optimiser calls it when built.
+    pub(super) fn validate(&self) {
+        assert!(
+            self.update_proj_gap > 0,
+            "GaLore's update_proj_gap must be positive"
+        );
+        assert!(
+            self.refresh || self.warm_restart != Some(true),
+            "GaLore's warm_restart needs refresh"
+        );
+    }
+
     /// A projector for rank-`D` gradients of type `T` (`Tensor<D>` or [`ComplexTensor<D>`]),
     /// without factors until its first `project`.
     ///
@@ -309,15 +321,13 @@ impl TensorGaLoreConfig {
     /// resume.
     ///
     /// # Panics
-    /// If `warm_restart` is on without `refresh`: it would never take effect.
+    /// If `update_proj_gap` is 0, or `warm_restart` is on without `refresh` (it would never
+    /// take effect).
     pub fn init_with<const D: usize, T: GaLoreTensor<D>>(
         &self,
         factors: Option<[T::Factor; D]>,
     ) -> TensorGaLoreProjector<D, T> {
-        assert!(
-            self.refresh || self.warm_restart != Some(true),
-            "warm_restart needs refresh"
-        );
+        self.validate();
         TensorGaLoreProjector {
             config: self.clone(),
             factors,
@@ -342,30 +352,24 @@ impl<const D: usize, T: GaLoreTensor<D>> TensorGaLoreProjector<D, T> {
     /// with [`TensorGaLoreConfig::warm_restart`]).
     ///
     /// # Panics
-    /// When it computes the factors, if `update_proj_gap` is 0, or as [`tucker_factors`]; on
-    /// the first call without `refresh`, if `iter` is not a multiple of `update_proj_gap`
-    /// (2.0.0 has no factors to apply then).
+    /// When it computes the factors, as [`tucker_factors`]; on the first call without
+    /// `refresh`, if `iter` is not a multiple of `update_proj_gap` (2.0.0 has no factors to
+    /// apply then).
     pub fn project(&mut self, grad: T, iter: usize) -> T {
         let c = &self.config;
         let at_gap = iter.is_multiple_of(c.update_proj_gap);
-        let previous = self.factors.take();
-        let factors = match previous {
-            Some(factors) if !(c.refresh && at_gap) => factors,
-            previous => {
-                assert!(c.update_proj_gap > 0, "update_proj_gap must be positive");
-                assert!(
-                    c.refresh || at_gap,
-                    "the first project needs iter ({iter}) a multiple of update_proj_gap ({})",
-                    c.update_proj_gap
-                );
-                let start = previous.filter(|_| c.warm_restart == Some(true));
-                let sweeps = c.tucker_n_iter_max.unwrap_or(HOOI_MAX_SWEEPS);
-                hooi(grad.clone(), c.rank.ranks(grad.shape()), start, sweeps)
-            }
-        };
-        let low = grad.to_low_rank(&factors);
-        self.factors = Some(factors);
-        low
+        if self.factors.is_none() || (c.refresh && at_gap) {
+            assert!(
+                c.refresh || at_gap,
+                "the first project needs iter ({iter}) a multiple of update_proj_gap ({})",
+                c.update_proj_gap
+            );
+            let start = self.factors.take().filter(|_| c.warm_restart == Some(true));
+            let sweeps = c.tucker_n_iter_max.unwrap_or(HOOI_MAX_SWEEPS);
+            let ranks = c.rank.ranks(grad.shape());
+            self.factors = Some(hooi(grad.clone(), ranks, start, sweeps));
+        }
+        grad.to_low_rank(self.factors.as_ref().expect("computed above"))
     }
 
     /// `low` (`[r_0, .., r_{D−1}]`) back in the full space, `[I_0, .., I_{D−1}]`:

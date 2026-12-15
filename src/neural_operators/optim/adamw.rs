@@ -131,22 +131,20 @@ impl NeuralopAdamWConfig {
     /// optimiser of the `galore.params` group, or of a parameter stepped by hand.
     ///
     /// # Panics
-    /// As [`build`](Self::build), if `galore` is `None`, or if its `update_proj_gap` is 0.
+    /// As [`build`](Self::build), if `galore` is `None`, if its `update_proj_gap` is 0, or
+    /// if its `warm_restart` is on without `refresh`.
     pub fn build_galore(&self) -> NeuralopAdamW {
         let g = self
             .galore
             .as_ref()
             .expect("NeuralopAdamWConfig: build_galore needs the galore options");
-        assert!(
-            g.update_proj_gap > 0,
-            "NeuralopAdamWConfig: galore update_proj_gap must be positive"
-        );
         let galore = TensorGaLoreConfig::new(g.rank.clone())
             .with_update_proj_gap(g.update_proj_gap)
             .with_scale(g.scale)
             .with_refresh(g.refresh)
             .with_warm_restart(g.warm_restart)
             .with_tucker_n_iter_max(g.tucker_n_iter_max);
+        galore.validate();
         NeuralopAdamW {
             galore: Some(galore),
             ..self.build()
@@ -200,10 +198,11 @@ impl Optimizer for NeuralopAdamW {
     ///
     /// # Panics
     /// Past `i32::MAX` steps (the bias correction's exponent). With GaLore, as
-    /// [`TensorGaLoreConfig::init_with`] and [`TensorGaLoreProjector::project`]: when,
-    /// without `refresh`, a state without factors (GaLore added to a resumed run) reaches a
-    /// step that is not a multiple of `update_proj_gap`, or as `tucker_factors` (a rank above a mode's size). A state with factors stepped without
-    /// GaLore fails on the moments' shape.
+    /// `tucker_factors` (a rank above a mode's size), and when GaLore was added to a resumed
+    /// run: on the moments' shape with `refresh`, and without it as
+    /// [`TensorGaLoreProjector::project`], at a step that is not a multiple of
+    /// `update_proj_gap`. A state with factors stepped without GaLore fails on the moments'
+    /// shape.
     fn step<const D: usize>(
         &self,
         lr: LearningRate,
@@ -496,6 +495,14 @@ mod tests {
         let c = AdamWGaLoreConfig::load_binary(json.as_bytes()).unwrap();
         assert!(c.refresh);
         assert_eq!((c.warm_restart, c.tucker_n_iter_max), (None, None));
+    }
+
+    /// The GaLore options are checked when the optimiser is built, not at the first step.
+    #[test]
+    #[should_panic(expected = "warm_restart needs refresh")]
+    fn galore_warm_restart_without_refresh_is_rejected_at_build() {
+        let galore = AdamWGaLoreConfig::new(vec!["a".into()]).with_warm_restart(Some(true));
+        NeuralopAdamWConfig::new().with_galore(Some(galore)).init();
     }
 
     /// One GaLore step is project (step 0) → Adam on the projected gradient → project_back →
