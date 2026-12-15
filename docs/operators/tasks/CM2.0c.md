@@ -61,14 +61,28 @@ known difference: above D3 at main's default. f64 `#[ignore]`d, measured (D3's a
 `/verify`; `generate.py --check`, `generate_factorized.py --check` at main; no other fixture
 file in the diff.
 
+## Measured
+
+| Fixture | Output error | D3 |
+| --- | --- | --- |
+| `spectral_conv2d_odd_extent_f32` | 3.639e-7 (1.771 on 2.0.0's file) | within |
+| `spectral_conv3d_odd_extent_f32` | 3.301e-7 | within |
+| `factorized_tucker2d_odd_extent_f32` | 2.778e-7, gradients ≤ 6.513e-7 | within |
+| `fno2d_odd_extent_f32` (the preset) | 3.214e-7 | within |
+| `fno3d_scaling_f32` (the option off) | 6.072e-7 | within |
+| `fno3d_scaling_hermitian_f32` (main's default) | 5.620e-3 | above, the known difference |
+| `spectral_conv{2d,3d}_odd_extent_f64` | 2.515e-7, 2.015e-7 | `#[ignore]`d, f32-limited as the family |
+
+`fno3d_scaling_f32.npz` as main wrote it is 2.0.0's file bit for bit; only its sidecar changed.
+
 ## VM runs
 
 None.
 
 ## Constraints and risks
 
-Constraint 1 holds trivially if the diff has no file in `src/`; `fno_bit_identity` is in
-`cargo test`. The risk is an existing fixture rewritten by accident: the diff shows it.
+Constraint 1 holds trivially: no file in `src/` changes (`git rev-parse HEAD:src
+origin/main:src` equal), so `fno_bit_identity`'s dumps need no rerun. The risk is an existing fixture rewritten by accident: the diff shows it.
 
 ## Pending runs
 
