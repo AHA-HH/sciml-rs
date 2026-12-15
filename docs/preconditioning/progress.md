@@ -36,7 +36,9 @@ template:
   and no hierarchical fit from fixed pairs, was found.
 - Tests: none (docs).
 - Checks: none run (docs only; CI's `changes` job skips the Rust jobs).
-- Decisions: none; question for sign-off: a Nyström arm measured in CK0.3 (input to D3).
+- Decisions: the author, 2026-12-15: yes, CK0.3 also measures κ of K + λI under a Nyström
+  preconditioner (reference D-NGD), beside C1, C2 and C3, as an input to D3 (the question
+  this task put; CK0.3's roadmap line). D3 stays open.
 - Review: plan review PASS, no blocking items (four wording findings fixed); code quality
   not run (docs only).
 - Existing outputs: not touched.

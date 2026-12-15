@@ -92,7 +92,9 @@ products (proposal §10); D3 and D4 put to the author. CK0.1's corrections (its
   `runs/2d_poisson_gauss_newton_matrix/`, T4's GN-D in
   `runs/2d_poisson_gauss_newton_validation/`); HODLR ranks at 1e-1 and 1e-2; the spread
   between samples' kernels and the size of a few cross-sample blocks; κ of K + λI under C1,
-  C2 and C3; the products C2's peeling needs. *Done when:* the tables in
+  C2 and C3, and beside them under a Nyström preconditioner (column sampling; reference
+  D-NGD, arXiv:2505.21404, CK0.1's note A3; added 2026-12-15, the author's decision, as an
+  input to D3); the products C2's peeling needs. *Done when:* the tables in
   `docs/preconditioning/results/CK0.3.md`, with HC1 and the gate's κ bar judged; D3 (whether
   K0 asks for C3) and D4 proposed. *Needs:* CK0.2, D1. *Machines:* the Mac. *Sign-off:* D3,
   D4.

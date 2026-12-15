@@ -69,6 +69,7 @@ None.
 ## Open questions
 1. Whether CK0.3 should also measure κ under a Nyström preconditioner of K̄ (D-NGD's; note
    A3 below), so that D3 can take a Nyström arm beside C1. Put to the author in the PR.
+   Answered 2026-12-15 (the author): yes; added to CK0.3's roadmap line.
 
 # Reading notes (2026-12-14)
 
