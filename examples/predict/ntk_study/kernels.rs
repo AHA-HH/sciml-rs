@@ -16,7 +16,7 @@ use sciml_rs::neural_operators::{
         dataset::OperatorDataset,
         device_batcher::device_loader,
         loaders::poisson::{PoissonConfig, load_poisson_uniform, subset_indices},
-        transforms::normalizers::FlatDecoder,
+        transforms::normalizers::{FlatDecoder, UnitGaussianNormalizer},
     },
     models::fno::FNO,
     optim::gauss_newton::vjp,
@@ -25,6 +25,10 @@ use sciml_rs::neural_operators::{
 };
 
 use super::{SAMPLES, cross_pairs};
+
+/// The training split Phase 7's subsets are drawn from, and subset 0's size.
+const POPULATION: usize = 1000;
+const SUBSET_SIZE: usize = 100;
 
 /// The parameters' shapes, in the order of [`vjp`]'s flat vector.
 struct Shapes(Vec<Vec<usize>>);
@@ -111,7 +115,8 @@ impl Jacobian {
     /// grid's centre.
     ///
     /// # Panics
-    /// If a gradient is not of the factored form: its norm must be kept to 1e-5 relative.
+    /// If a gradient is not of the factored form: what the factors miss must be below 1e-5 of
+    /// its norm.
     fn new(layout: &Layout, n: usize, gradient: impl Fn(usize) -> Vec<f32>) -> Self {
         let side = n.isqrt();
         let centre = gradient(side / 2 * side + side / 2);
@@ -123,12 +128,15 @@ impl Jacobian {
         let mut rows = Array2::<f32>::zeros((n, layout.width()));
         for (p, mut row) in rows.outer_iter_mut().enumerate() {
             let g = gradient(p);
-            let mut at = 0;
+            let (mut at, mut missed) = (0, 0.0);
             for (w, q) in layout.spectral.iter().zip(&q) {
+                let first = at;
                 w.project(&g, q, |v| {
                     row[at] = v as f32;
                     at += 1;
                 });
+                let kept = row.slice(s![first..at]);
+                missed += w.missed(&g, q, kept.as_slice().expect("a contiguous row"));
             }
             for r in &layout.dense {
                 for &v in &g[r.clone()] {
@@ -136,11 +144,11 @@ impl Jacobian {
                     at += 1;
                 }
             }
-            let sq = |v: &f32| f64::from(*v).powi(2);
-            let (full, kept): (f64, f64) = (g.iter().map(sq).sum(), row.iter().map(sq).sum());
+            let full: f64 = g.iter().map(|v| f64::from(*v).powi(2)).sum();
+            let error = (missed / full).sqrt();
             assert!(
-                (kept / full - 1.0).abs() < 1e-5,
-                "Jacobian: the factored gradient at point {p} keeps {kept:e} of {full:e}"
+                error < 1e-5,
+                "Jacobian: the factored gradient at point {p} misses {error:e} of it"
             );
         }
         Self { q, rows }
@@ -164,6 +172,7 @@ impl Jacobian {
             .collect();
         let (n, width) = self.rows.dim();
         const CHUNK: usize = 2048; // even: a (Re, Im) pair stays in one chunk
+        // ndarray's product runs on one thread here; each worker holds its own n × n sum.
         let threads = 4;
         std::thread::scope(|scope| {
             let workers: Vec<_> = (0..threads)
@@ -251,6 +260,23 @@ impl Spectral {
             }
         }
     }
+
+    /// ‖G − q g̃‖², g̃ as [`Self::project`] pushed it.
+    fn missed(&self, g: &[f32], q: &(Array2<f64>, Array2<f64>), kept: &[f32]) -> f64 {
+        let mut sum = 0.0;
+        for m in 0..self.modes {
+            for o in 0..self.c_out {
+                let at = 2 * (m * self.c_out + o);
+                let (re, im) = (f64::from(kept[at]), f64::from(kept[at + 1]));
+                for i in 0..self.c_in {
+                    let (gr, gi) = self.at(g, i, o, m);
+                    let (qr, qi) = (q.0[[m, i]], q.1[[m, i]]);
+                    sum += (gr - (qr * re - qi * im)).powi(2) + (gi - (qr * im + qi * re)).powi(2);
+                }
+            }
+        }
+        sum
+    }
 }
 
 /// Row p of sample `batch`'s Jacobian (of [`GridResidual`], B = 1) for p < n = s².
@@ -271,34 +297,50 @@ fn gradient(
         .expect("f32 gradients")
 }
 
-/// Writes one run's kernel blocks at grid `s`.
-pub fn kernels(out: &Path, s: usize, dir: &Path, device: &Device) {
-    let run = RunDir::open(dir).unwrap_or_else(|e| panic!("open {}: {e}", dir.display()));
-    let model: FNO<4> = run
-        .load_model(device)
-        .unwrap_or_else(|e| panic!("load the model: {e}"));
+/// The first [`SAMPLES`] samples of Phase 7's subset 0 at grid `s`, and the target's
+/// normaliser, refit at `s` on the run's training set (decision 18).
+///
+/// # Panics
+/// If the run trained on another subset.
+fn samples(run: &RunDir, s: usize) -> (OperatorDataset<f32>, UnitGaussianNormalizer) {
     let trained: PoissonConfig = run.data_config().expect("the run's data config");
     let set = stage(trained.n).unwrap_or_else(|e| panic!("{e}"));
     let datasets = Path::new(env!("CARGO_MANIFEST_DIR")).join("datasets/poisson");
-    // The normalisers are refit at s on the run's training set (decision 18).
     let (train, _, normalizers) = load_poisson_uniform::<f32>(
         datasets.join(set.npz("train")),
         datasets.join(set.npz("test")),
         &trained.clone().with_s(Some(s)),
     )
     .unwrap_or_else(|e| panic!("load stage {} at s = {s}: {e}", trained.n));
-    // The first samples of subset 0 of 100; a run trained on that subset holds only its rows.
     let rows: Vec<usize> = match &trained.subset {
-        None => subset_indices(train.len(), 100, 0)[..SAMPLES].to_vec(),
+        None => {
+            assert_eq!(train.len(), POPULATION, "subset 0 is of the whole split");
+            subset_indices(POPULATION, SUBSET_SIZE, 0)[..SAMPLES].to_vec()
+        }
+        // A run trained on subset 0 holds only its rows.
         Some(sub) => {
             assert!(
-                sub.seed == 0 && train.len() == 100,
+                sub.seed == 0 && sub.population == POPULATION && train.len() == SUBSET_SIZE,
                 "the run trained on another subset"
             );
             (0..SAMPLES).collect()
         }
     };
-    let decoder = FlatDecoder::new(&normalizers.y, device);
+    let pick = |a: &ndarray::ArrayD<f32>| a.select(Axis(0), &rows);
+    (
+        OperatorDataset::new(pick(train.inputs()), pick(train.targets())),
+        normalizers.y,
+    )
+}
+
+/// Writes one run's kernel blocks at grid `s`.
+pub fn kernels(out: &Path, s: usize, dir: &Path, device: &Device) {
+    let run = RunDir::open(dir).unwrap_or_else(|e| panic!("open {}: {e}", dir.display()));
+    let model: FNO<4> = run
+        .load_model(device)
+        .unwrap_or_else(|e| panic!("load the model: {e}"));
+    let (data, normalizer) = samples(&run, s);
+    let decoder = FlatDecoder::new(&normalizer, device);
     let problem = GridResidual::<4, 3>::new(Some(&decoder));
     let name = dir
         .file_name()
@@ -316,18 +358,13 @@ pub fn kernels(out: &Path, s: usize, dir: &Path, device: &Device) {
         .filter(|&(i, j)| !path(i, j).exists())
         .collect();
     let mut kept: Vec<(usize, Jacobian)> = Vec::new();
-    for (j, &row) in rows.iter().enumerate() {
+    let batches = device_loader::<4, 3, f32>(&data, device, 1, None);
+    for (j, batch) in batches.iter().enumerate() {
         if !missing.iter().any(|&(a, b)| a == j || b == j) {
             continue;
         }
         let start = Instant::now();
-        let pick = |a: &ndarray::ArrayD<f32>| a.select(Axis(0), &[row]);
-        let one = OperatorDataset::new(pick(train.inputs()), pick(train.targets()));
-        let batch: Batch<4, 3> = device_loader::<4, 3, f32>(&one, device, 1, None)
-            .iter()
-            .next()
-            .expect("one sample")
-            .unwrap_or_else(|e| panic!("batch the sample: {e}"));
+        let batch: Batch<4, 3> = batch.unwrap_or_else(|e| panic!("batch sample {j}: {e}"));
         let n = s * s;
         let jac = Jacobian::new(&layout, n, |p| gradient(&model, &problem, &batch, n, p));
         let products = start.elapsed().as_secs_f64();

@@ -6,11 +6,34 @@ use rand_chacha::{
     rand_core::{Rng, SeedableRng},
 };
 use rlst::dense::linalg::lapack::interface::ev::{Ev, EvUplo, JobZEv};
-use sciml_rs::neural_operators::hmatrix::{
-    ClusterTree, Hodlr, LowRank, OffDiagonal, Truncation, peel,
-};
+use sciml_rs::neural_operators::hmatrix::{ClusterTree, Hodlr, LowRank, Truncation, peel};
 
 use super::{BUDGET, CG_CAP, CG_TOL, LEAF, SEED, shifts};
+
+/// κ and the CG iterations of [`conditioning`], one of each per shift.
+#[derive(Debug, PartialEq)]
+pub struct PerShift {
+    pub kappa: Vec<f64>,
+    pub cg: Vec<f64>,
+}
+
+impl PerShift {
+    fn new(per_shift: impl Iterator<Item = (f64, f64)>) -> Self {
+        let (kappa, cg) = per_shift.unzip();
+        Self { kappa, cg }
+    }
+}
+
+/// What [`Precond::measure`] finds.
+#[derive(Debug, PartialEq)]
+pub struct Arm {
+    /// With P's shift the system's own, c.
+    pub plain: PerShift,
+    /// With P's shift max(c, δ).
+    pub floored: PerShift,
+    /// δ = ‖K − V diag(w) Vᵀ‖₂, the error P's approximation of K makes.
+    pub delta: f64,
+}
 
 /// The eigenvalues of symmetric `a`, ascending, and its eigenvectors as columns if `vectors`.
 pub fn eigh(a: ArrayView2<f64>, vectors: bool) -> (Array1<f64>, Array2<f64>) {
@@ -59,34 +82,35 @@ impl Precond {
         }
     }
 
-    /// [`conditioning`] of P^(−1/2) (K + cI) P^(−1/2) for each shift c: every κ, then every
-    /// iteration count; then the same with P's shift max(c, δ) in place of c, and
-    /// δ = ‖K − V diag(w) Vᵀ‖₂, the error P's approximation of `k` makes.
-    pub fn measure(&self, k: ArrayView2<f64>, shifts: &[f64]) -> Vec<f64> {
+    /// [`conditioning`] of P^(−1/2) (K + cI) P^(−1/2) for each shift c.
+    pub fn measure(&self, k: ArrayView2<f64>, shifts: &[f64]) -> Arm {
         let a = self.v.t().dot(&k).dot(&self.v);
         let (e, _) = eigh((&a - &Array2::from_diag(&self.w)).view(), false);
         let delta = e[0].abs().max(e[e.len() - 1].abs());
         let with_floor = |floor: f64| {
-            kappas_then_iterations(shifts.iter().map(|&c| {
+            PerShift::new(shifts.iter().map(|&c| {
                 let d = self.w.mapv(|w| (w + c.max(floor)).sqrt().recip());
                 let mut m = &a * &d * d.view().insert_axis(Axis(1));
                 m.diag_mut().scaled_add(c, &d.mapv(|x| x * x));
                 conditioning(&eigh(m.view(), false).0)
             }))
         };
-        [with_floor(0.0), with_floor(delta), vec![delta]].concat()
+        Arm {
+            plain: with_floor(0.0),
+            floored: with_floor(delta),
+            delta,
+        }
     }
-}
-
-pub fn kappas_then_iterations(per_shift: impl Iterator<Item = (f64, f64)>) -> Vec<f64> {
-    let (kappas, iterations): (Vec<f64>, Vec<f64>) = per_shift.unzip();
-    [kappas, iterations].concat()
 }
 
 /// κ of a symmetric positive definite matrix from its eigenvalues `w`, ascending, and the CG
 /// iterations to a relative residual of [`CG_TOL`] on a right-hand side with equal parts in
 /// every eigenvector (at most [`CG_CAP`]): CG depends on a matrix through those alone.
+///
+/// # Panics
+/// If `w` is not positive.
 pub fn conditioning(w: &Array1<f64>) -> (f64, f64) {
+    assert!(w[0] > 0.0, "conditioning: eigenvalue {:e}", w[0]);
     let mut r = Array1::<f64>::ones(w.len());
     let mut p = r.clone();
     let mut rr = r.dot(&r);
@@ -104,8 +128,8 @@ pub fn conditioning(w: &Array1<f64>) -> (f64, f64) {
 }
 
 /// [`conditioning`] of K + cI from K's eigenvalues `w`, for each shift.
-pub fn unpreconditioned(w: &Array1<f64>) -> Vec<f64> {
-    kappas_then_iterations(shifts().into_iter().map(|c| conditioning(&(w + c))))
+pub fn unpreconditioned(w: &Array1<f64>) -> PerShift {
+    PerShift::new(shifts().into_iter().map(|c| conditioning(&(w + c))))
 }
 
 /// The orthogonal 1D basis of C1 on `s` uniform points: the s − 2 discrete sine modes, which
@@ -157,32 +181,19 @@ pub fn rel_error(a: ArrayView2<f64>, b: ArrayView2<f64>) -> f64 {
     frobenius((&a - &b).view()) / frobenius(b)
 }
 
-/// `h` with every off-diagonal block cut to the rank `keep` gives for its singular values
-/// (those of [`Hodlr::from_dense`], the norms of U's columns).
-pub fn cut(h: &Hodlr, keep: impl Fn(&[f64]) -> usize) -> Hodlr {
-    let cut = |b: &LowRank| {
-        let r = keep(&singular_values(b));
-        LowRank {
-            u: b.u.slice(s![.., ..r]).to_owned(),
-            v: b.v.slice(s![.., ..r]).to_owned(),
-        }
-    };
-    let blocks = h
-        .blocks()
-        .iter()
-        .map(|level| {
-            level
-                .iter()
-                .map(|b| OffDiagonal {
-                    upper: cut(&b.upper),
-                    lower: cut(&b.lower),
-                })
-                .collect()
-        })
-        .collect();
-    Hodlr::from_parts(h.tree().clone(), h.leaves().to_vec(), blocks)
+/// The relative Frobenius error of `from_dense` with each off-diagonal block cut to the rank
+/// `keep` gives for its singular values, from `full` = [`full_hodlr`] of a matrix of norm
+/// `norm`: the leaves are exact and the blocks disjoint, so it is the discarded values' norm.
+pub fn cut_error(full: &Hodlr, norm: f64, keep: impl Fn(&[f64]) -> usize) -> f64 {
+    let blocks = full.blocks().iter().flatten();
+    let tail = blocks.flat_map(|b| [&b.upper, &b.lower]).map(|b| {
+        let sv = singular_values(b);
+        sv[keep(&sv)..].iter().map(|x| x * x).sum::<f64>()
+    });
+    tail.sum::<f64>().sqrt() / norm
 }
 
+/// Those of a block of [`Hodlr::from_dense`]: the norms of U's columns.
 pub fn singular_values(b: &LowRank) -> Vec<f64> {
     b.u.columns()
         .into_iter()
@@ -194,50 +205,83 @@ pub fn above(sv: &[f64], cut: f64) -> usize {
     sv.iter().take_while(|&&x| x > cut).count()
 }
 
-/// `from_dense` with nothing truncated, from which [`cut`] gives every rank.
-pub fn full_hodlr(k: ArrayView2<f64>, s: usize) -> Hodlr {
-    let all = Truncation {
-        max_rank: usize::MAX,
+/// The cluster tree of the s × s grid.
+pub fn tree(s: usize) -> ClusterTree {
+    ClusterTree::new(&[s, s], LEAF)
+}
+
+fn at_rank(max_rank: usize) -> Truncation {
+    Truncation {
+        max_rank,
         rel_tol: 0.0,
-    };
-    Hodlr::from_dense(k, ClusterTree::new(&[s, s], LEAF), all)
+    }
+}
+
+/// `from_dense` with nothing truncated, whose singular values give the ranks and
+/// [`cut_error`]s of every truncation.
+pub fn full_hodlr(k: ArrayView2<f64>, s: usize) -> Hodlr {
+    Hodlr::from_dense(k, tree(s), at_rank(usize::MAX))
 }
 
 /// [`peel`] of `k` at rank `rank`, densified and symmetrised (its leaves carry the sketches'
 /// asymmetric error).
 pub fn peeled(k: ArrayView2<f64>, s: usize, rank: usize, oversampling: usize) -> Array2<f64> {
-    let truncation = Truncation {
-        max_rank: rank,
-        rel_tol: 0.0,
-    };
-    let tree = ClusterTree::new(&[s, s], LEAF);
-    let a = peel(tree, truncation, oversampling, SEED, |x| k.dot(&x)).to_dense();
+    let a = peel(tree(s), at_rank(rank), oversampling, SEED, |x| k.dot(&x)).to_dense();
     (&a + &a.t()) / 2.0
 }
 
 /// The largest k + p that `peel` can take on an s × s grid within [`BUDGET`] single-sample
 /// products at `b` samples per probe, halved into (k, p): on one kernel per grid, p = 8 was 4
-/// to 7 times less accurate than k ≈ p at the same products (results/CK0.3.md).
+/// to 7 times less accurate than k ≈ p at the same products (tasks/CK0.3.md).
 pub fn affordable(s: usize, b: usize) -> (usize, usize) {
-    let levels = ClusterTree::new(&[s, s], LEAF).levels();
-    let r = (BUDGET / b).saturating_sub(LEAF) / (2 * levels);
+    let r = (BUDGET / b).saturating_sub(LEAF) / (2 * tree(s).levels());
     assert!(r >= 2, "no rank fits {BUDGET} products at b = {b}");
     (r / 2, r - r / 2)
 }
 
-/// `from_dense` at rank `rank`, densified.
-pub fn truncated(k: ArrayView2<f64>, s: usize, rank: usize) -> Array2<f64> {
-    let truncation = Truncation {
-        max_rank: rank,
-        rel_tol: 0.0,
-    };
-    Hodlr::from_dense(k, ClusterTree::new(&[s, s], LEAF), truncation).to_dense()
+/// How an arm approximates the kernel its preconditioner is built from.
+#[derive(Clone, Copy)]
+pub enum Approx {
+    /// Not at all: the limit of every other.
+    Exact,
+    Peel,
+    /// `from_dense` at [`Approx::Peel`]'s rank.
+    Truncated,
+    Nystrom,
+}
+
+impl Approx {
+    pub const ALL: [Self; 4] = [Self::Exact, Self::Peel, Self::Truncated, Self::Nystrom];
+
+    /// Its name in the stored measurements' keys.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Exact => "exact",
+            Self::Peel => "peel",
+            Self::Truncated => "truncated",
+            Self::Nystrom => "nystrom",
+        }
+    }
+
+    /// The preconditioner from `k`, a mean of `b` samples' kernels on the s × s grid, within
+    /// [`BUDGET`] single-sample products.
+    pub fn build(self, k: ArrayView2<f64>, s: usize, b: usize) -> Precond {
+        let (rank, oversampling) = affordable(s, b);
+        match self {
+            Self::Exact => Precond::new(k),
+            Self::Peel => Precond::new(peeled(k, s, rank, oversampling).view()),
+            Self::Truncated => {
+                let h = Hodlr::from_dense(k, tree(s), at_rank(rank));
+                Precond::new(h.to_dense().view())
+            }
+            Self::Nystrom => Precond::new(nystrom(k, BUDGET / b).view()),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::LAMBDAS;
 
     fn uniform(n: usize, m: usize, seed: u64) -> Array2<f64> {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
@@ -253,18 +297,15 @@ mod tests {
         let g = uniform(20, 20, 1);
         let k = g.dot(&g.t());
         let exact = Precond::new(k.view()).measure(k.view(), &[1e-3]);
-        assert!((exact[0] - 1.0).abs() < 1e-8 && exact[1] == 1.0);
+        assert!((exact.plain.kappa[0] - 1.0).abs() < 1e-8 && exact.plain.cg[0] == 1.0);
         let k = Array2::from_diag(&Array1::from(vec![7.0, 1.0, 1.0]));
         let none = Precond {
             v: Array2::eye(3),
             w: Array1::zeros(3),
         };
         let measured = none.measure(k.view(), &[1.0]);
-        assert!((measured[0] - 4.0).abs() < 1e-12 && measured[1] == 2.0);
-        assert_eq!(
-            unpreconditioned(&Array1::from(vec![0.0, 1.0])).len(),
-            2 * LAMBDAS.len()
-        );
+        assert!((measured.plain.kappa[0] - 4.0).abs() < 1e-12 && measured.plain.cg[0] == 2.0);
+        assert!((measured.delta - 7.0).abs() < 1e-12);
     }
 
     /// C1's basis is orthogonal, so a kernel diagonal in it has κ = 1 under C1.
@@ -276,7 +317,10 @@ mod tests {
         let v = sine_diagonal(Array2::eye(s * s).view(), s).v;
         let w = Array1::from_iter((0..s * s).map(|i| (i + 1) as f64));
         let k = (&v * &w).dot(&v.t());
-        let kappa = sine_diagonal(k.view(), s).measure(k.view(), &[0.1])[0];
+        let kappa = sine_diagonal(k.view(), s)
+            .measure(k.view(), &[0.1])
+            .plain
+            .kappa[0];
         assert!((kappa - 1.0).abs() < 1e-10, "{kappa}");
     }
 
@@ -286,5 +330,20 @@ mod tests {
         let g = uniform(30, 5, 2);
         let k = g.dot(&g.t());
         assert!(rel_error(nystrom(k.view(), 10).view(), k.view()) < 1e-8);
+    }
+
+    /// The discarded singular values give the error of the truncated matrix itself.
+    #[test]
+    fn cut_error_is_the_truncated_matrix_s() {
+        let s = 16;
+        let g = uniform(s * s, 40, 3);
+        let k = g.dot(&g.t());
+        for rank in [1, 5] {
+            let cut = Hodlr::from_dense(k.view(), tree(s), at_rank(rank)).to_dense();
+            let expected = rel_error(cut.view(), k.view());
+            let full = full_hodlr(k.view(), s);
+            let error = cut_error(&full, frobenius(k.view()), |sv| rank.min(sv.len()));
+            assert!(expected > 1e-3 && (error / expected - 1.0).abs() < 1e-10);
+        }
     }
 }

@@ -17,6 +17,7 @@
 
 mod kernels;
 mod linalg;
+mod measure;
 mod tables;
 
 use std::path::{Path, PathBuf};
