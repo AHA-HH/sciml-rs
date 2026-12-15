@@ -89,7 +89,9 @@ D10 is signed off.
   map to precondition a PDE residual loss.
   (ii) **The sampling method:** which hierarchical-matrix sampling method to use (the main
   line's CK0.1 reads the candidates), and whether a fit from fixed data pairs can stand in
-  for the designed probes such methods use.
+  for the designed probes such methods use. The main line's CK0.1 read the candidates
+  (`docs/preconditioning/tasks/CK0.1.md`, "Question (ii)"): no paper fits a hierarchical
+  matrix from fixed pairs; the methods with guarantees choose their probes.
 
 ## F1: The residual loss
 

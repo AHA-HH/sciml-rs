@@ -15,9 +15,16 @@ needed in K1 or K2. CK0.1 and CK0.2 can start at once, beside each other, on the
 after CK0.2. The side track's F0 runs right after CK0.2 (its D9, changed 2026-12-14), and
 its F1 waits on an author decision taken after F0's gate and this objective's CK0.3.
 
+CK0.1 done 2026-12-14 (the literature check, `docs/preconditioning/tasks/CK0.1.md`): the
+closest prior work is D-NGD (a Nyström-preconditioned dual solve, PINNs); no hierarchical
+preconditioner of a dual system or of a neural operator's NTK was found; twelve corrections to
+the two proposals listed for K0's gate.
+
 CK0.2 (the HODLR core) done 2026-12-14, in review; the product count of its *Done when*
-corrected 2026-12-15 (the author; its plan's Open question 1). Next: CK0.3
-(the NTK study) once CK0.2 is merged, with CK0.1 beside it; the side track's CF0.1 can start on `hmatrix/`.
+corrected 2026-12-15 (the author; its plan's Open question 1).
+
+Next: CK0.3 (the NTK study) once CK0.2 is merged; the side track's CF0.1 can start on
+`hmatrix/` then.
 
 ## How to read this file
 
@@ -65,10 +72,11 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 ## K0: Feasibility
 
 **Gate:** go on if HC1 holds and C2 lowers κ at least 10× below C1 with at most 500
-products (proposal §10); D3 and D4 put to the author.
+products (proposal §10); D3 and D4 put to the author. CK0.1's corrections (its
+"Corrections for K0's gate") go into both proposals' next drafts at the gate.
 
-- [ ] **CK0.1 Literature check.** No code. Proposal §2.3, and any preconditioned dual
-  Gauss–Newton method or NTK analysis for neural operators; the side track's §2.2 (its
+- [x] **CK0.1 Literature check.** (`docs/preconditioning/tasks/CK0.1.md`.) No code.
+  Proposal §2.3, and any preconditioned dual Gauss–Newton method or NTK analysis for neural operators; the side track's §2.2 (its
   proposal checks its references here); every reference of both proposals' §13, from memory
   until now, verified or corrected. Plain HTTP or Orca's browser, never the author's Chrome.
   Added 2026-12-14 (the author): the sampling methods of (ii), the hierarchical-matrix
@@ -91,8 +99,10 @@ products (proposal §10); D3 and D4 put to the author.
   `runs/2d_poisson_gauss_newton_matrix/`, T4's GN-D in
   `runs/2d_poisson_gauss_newton_validation/`); HODLR ranks at 1e-1 and 1e-2; the spread
   between samples' kernels and the size of a few cross-sample blocks; κ of K + λI under C1,
-  C2 and C3; the products C2's peeling needs, 2(k + p)·levels + leaf size (corrected
-  2026-12-15, CK0.2). *Done when:* the tables in
+  C2 and C3, and beside them under a Nyström preconditioner (column sampling; reference
+  D-NGD, arXiv:2505.21404, CK0.1's note A3; added 2026-12-15, the author's decision, as an
+  input to D3); the products C2's peeling needs, 2(k + p)·levels + leaf size (corrected
+  2026-12-15, the author, CK0.2). *Done when:* the tables in
   `docs/preconditioning/results/CK0.3.md`, with HC1 and the gate's κ bar judged; D3 (whether
   K0 asks for C3) and D4 proposed. *Needs:* CK0.2, D1. *Machines:* the Mac. *Sign-off:* D3,
   D4.

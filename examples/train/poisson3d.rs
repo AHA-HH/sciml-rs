@@ -116,7 +116,6 @@ fn new_run(device: &Device) -> common::Session<FNO<5>, PoissonConfig> {
         // OPTIMIZER takes only adam here (the author, 2026-12-02)
         plain_arms: &[Arm::Adam],
         gn: None,
-        hybrid_adam_epochs: None,
         lbfgs: None,
         soap: None,
     };

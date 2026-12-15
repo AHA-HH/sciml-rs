@@ -83,7 +83,9 @@ one-device assert kept, its body `one_device_only()` (Q1 (a)), the passes throug
 Next in `training/`, CO1.8 after CM1.9b; in the examples, CO1.10. CO1.8 done 2026-12-10: the
 training config tidy (one loss match, one per-sample relative L², the decay's owner named, the
 Adam path's settings cleared off it, the fixtures wrapper deleted); configs unchanged with no
-variable set; every dump equal to `main`'s. Next in the examples, CO1.10.
+variable set; every dump equal to `main`'s. Next in the examples, CO1.10. CO1.10 done 2026-12-14:
+`hybrid_adam_epochs` in `GnLiterals`; configs and run names equal to `main`'s in 49 cells. The
+examples' tidy is done; next for O4, CO4.1 when the VM is free.
 
 ## How to read this file
 
@@ -338,7 +340,7 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   incremental training, mixed precision or the squared loss); item 6 after CO2.5 merged;
   configs and run names equal to `main`'s in 42 cells, `costs.json` equal on a Burgers run
   and its resume and on one-epoch L-BFGS, Gauss–Newton and SOAP runs at N = 50.
-- [ ] **CO1.10 The Gauss–Newton literals.** From CO1.9's code-quality review F2 (CO1.7's
+- [x] **CO1.10 The Gauss–Newton literals.** (2026-12-14, `docs/optimisers/tasks/CO1.10.md`) From CO1.9's code-quality review F2 (CO1.7's
   F4): `Literals::hybrid_adam_epochs` inside the Gauss–Newton literals. *Done when:* that;
   constraint 1 shown as CO1.9 did. *Needs:* CO1.9. *Machines:* the Mac.
 
