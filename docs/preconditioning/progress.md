@@ -82,12 +82,13 @@ template:
   Kᵢⱼ = JᵢJⱼᵀ of 4 samples at s = 32 and 64 from three trained runs, and their tables;
   `docs/preconditioning/results/CK0.3.md`. HC1 holds for the ranks (≤ 5 at 1e-2) and fails for
   the spread between samples (0.4 to 4.6 times their own size); the gate's κ bar is not met
-  (κ(C1)/κ(C2) ≤ 1.45 in any single case, against 10), even by the uncompressed mean kernel.
+  (κ(C1)/κ(C2) ≤ 1.45 in any single case, against 10), nor by the uncompressed mean kernel.
   The cross-sample blocks are as large as the diagonal ones, so every block-diagonal arm is
-  limited. CK0.2's two limits measured: the 500-product budget fits k = 18 at s = 64 at b = 1,
+  limited, and C1 saves CG iterations on 4 samples at λ = 1e-8 only. CK0.2's two limits measured: the 500-product budget fits k = 18 at s = 64 at b = 1,
   k = 4 at b = 3; `peel` is 5–9 times less accurate than `from_dense` at k = p ≥ 8.
-- Tests: 5 in the example (the factored Jacobian's Gram against VJP dot products, κ closed
-  forms, C1 on a sine-diagonal kernel, Nyström at the rank, resuming). Measured: the sine
+- Tests: 8 in the example (the factored Jacobian's Gram against VJP dot products, κ closed
+  forms, C1 on a sine-diagonal kernel, Nyström at the rank, the truncation error, resuming, a
+  store of other settings refused, the records' round trip). Measured: the sine
   diagonal of K₀ equals Phase 10 T6's to its four printed digits on all three runs.
 - Checks: ran fmt, clippy (default, examples, all targets, datagen all targets), `cargo
   test`, `cargo test --features datagen`, `cargo doc`; metal not applicable (Flex and host).

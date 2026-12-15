@@ -11,7 +11,7 @@ rest, release build. Plan and definitions: `docs/preconditioning/tasks/CK0.3.md`
 | --- | --- |
 | HC1, first half: HODLR-compressible to 1e-1 – 1e-2 at ranks k ≤ 32 | **holds**, by a wide margin: ranks ≤ 2 at 1e-1 and ≤ 5 at 1e-2 |
 | HC1, second half: the samples' kernels differ little, so one mean kernel can serve the batch | **fails**: they differ by 0.4 to 4.6 times their own size, and on average a mean kernel is a worse preconditioner than C1 at λ ≤ 1e-5 |
-| The gate's κ bar: C2 lowers κ at least 10× below C1 within 500 products | **not met**: κ(C1)/κ(C2) is at most 1.45 in any single case, and 0.66–0.73, 0.020–0.18 and 1e-5 – 9e-4 on average at λ = 1e-2, 1e-5 and 1e-8 |
+| The gate's κ bar: C2 lowers κ at least 10× below C1 within 500 products | **not met**: κ(C1)/κ(C2) is at most 1.45 in any single case, and on average 0.66–0.73, 0.020–0.18 and 1e-5 – 9e-4 at λ = 1e-2, 1e-5 and 1e-8 with P's shift Bλ, 0.62–0.89 at every λ with δ |
 
 **K0's gate, as written, is not met.** The cause is the spread between samples, not the
 compression: the mean of other samples' kernels, *uncompressed*, also misses the bar (best
@@ -26,9 +26,10 @@ shift Bλ; B = 100, λ ∈ {1e-2, 1e-5, 1e-8}. The preconditioner for sample i n
 i, except under C3 and "of Kᵢ". A cell is the geometric mean over the 4 samples, then the range.
 
 Each arm is measured with P's shift Bλ, as proposal §5.2 applies it, and with max(Bλ, δ), δ =
-‖Kᵢ − K̂‖₂ the approximation's error. "C2's limit" is C2 without compression, the best any
-rank or budget can do. CG counts the iterations to a relative residual of 1e-2 on a
-right-hand side with equal parts in every eigenvector, capped at 5000; the gate is judged on κ.
+‖Kᵢ − K̂‖₂ the approximation's error. "C2's limit" is C2 without compression; a
+compressed kernel can do slightly better by chance. CG counts the iterations to a relative
+residual of 1e-2 on a right-hand side with equal parts in every eigenvector, capped at 5000; the
+gate is judged on κ.
 
 **Check against Phase 10 T6**, a different code path (Jᵢᵀφ_kl, one VJP per sine mode): the
 diagonal of K₀ in the sine basis at s = 64, relative to its (1, 1) entry, gives T6's printed
@@ -38,22 +39,26 @@ The top eigenvalue of the 4-sample matrix over 4 is 36.7, 3.73e3 and 1.99e3 at s
 
 ## Findings
 
-1. **The kernel compresses very well, but not to the accuracy that matters.** Ranks do not
-   grow from s = 32 to 64 (by at most 1). But λ₁ is 20 to 1e4 and the shift Bλ is 1e-3 at
-   λ = 1e-5, so an approximation good to 1e-2 is in error by 1e2 to 1e5 shifts. HC1's "a
-   preconditioner's accuracy (1e-1 to 1e-2)" is enough only at large damping.
-2. **The samples' kernels agree in their leading direction and differ everywhere else.** On the GN
-   runs the cosine is 0.995–0.9996, yet λ₁ varies more than 20-fold between samples. Rescaling the
-   mean kernel to the sample's norm hardly helps at λ ≤ 1e-5, so the difference is not only a
-   scale. Flooring P's shift at δ does not rescue C2: it gives back the κ of no
-   preconditioner to within a factor of 3, or 50 for the rescaled mean.
-3. **A kernel per sample (C3) does beat C1 on its own block**, with the floored shift:
-   κ(C1)/κ(C3 by `peel`) is 8–24, 7–29 and 0.8–2.5 at the three λ. It costs B times C2.
+"On average" is the geometric mean over a run's 4 samples; ranges are over the 6 (run, s) pairs.
+
+1. **The kernel compresses very well, but not to the accuracy that matters.** Ranks grow by at
+   most 1 from s = 32 to 64. But λ₁ is 20 to 1e4 and the shift Bλ is 1e-3 at λ = 1e-5, so an
+   approximation good to 1e-2 is in error by 1e2 to 1e5 shifts. HC1's "a preconditioner's
+   accuracy (1e-1 to 1e-2)" is enough only at large damping.
+2. **The samples' kernels agree in their leading direction and differ everywhere else.** On the
+   GN runs the cosine is 0.995–0.9996, yet λ₁ varies more than 20-fold between samples.
+   Rescaling the mean kernel to the sample's norm hardly helps at λ ≤ 1e-5, so the difference is
+   not only a scale. Flooring P's shift at δ does not rescue C2: κ is then only 1.6 to 2.7
+   times below that of no preconditioner on average (5 to 45 for the rescaled mean).
+3. **A kernel per sample (C3) does beat C1 on its own block at λ ≥ 1e-5**, with the floored
+   shift: κ(C1)/κ(C3 by `peel`) is on average 8–24 and 7–29 at λ = 1e-2 and 1e-5 (single samples
+   4.7–33 and 2.2–67). At 1e-8 it is 0.8–2.5, no clear gain. C3 costs B times C2.
 4. **The cross-sample blocks are as large as the diagonal ones** (0.67–0.99 of their size), so
-   a block-diagonal preconditioner of any quality is limited (risk 4 of the proposal's §8).
-   On the 4-sample matrix at s = 32, even the exact Kᵢ in every block needs 157–209
-   iterations at λ = 1e-5 on the GN runs. At λ = 1e-2 every block-diagonal arm with shift Bλ,
-   C1 included, takes more iterations than no preconditioner:
+   a block-diagonal preconditioner of any quality is limited (risk 4 of the proposal's §8). On
+   the 4-sample matrix at s = 32, even the exact Kᵢ in every block needs 157–209 iterations at
+   λ = 1e-5 on the GN runs. At λ = 1e-2 every block-diagonal arm takes more iterations than no
+   preconditioner, and **C1 does so at λ = 1e-5 too, on all three runs**; it saves iterations
+   only at 1e-8. With shift Bλ:
 
    | CG iterations, 4-sample matrix, shift Bλ | Adam | GN200-D | GN-D |
    | --- | --- | --- | --- |
@@ -62,50 +67,71 @@ The top eigenvalue of the 4-sample matrix over 4 is 36.7, 3.73e3 and 1.99e3 at s
    | C2, `peel` of K₀ | 15 / 219 / 5000 | 111 / 5000 / 5000 | 89 / 3335 / 5000 |
    | C2's limit, the mean of all 4 | 13 / 101 / 448 | 85 / 584 / 1915 | 65 / 415 / 1382 |
    | C3's limit, each Kᵢ | 9 / 46 / 97 | 52 / 209 / 406 | 39 / 157 / 309 |
-   | Nyström of the whole matrix, 200 columns | 1 / 12 / 356 | 2 / 42 / 1309 | 3 / 48 / 1598 |
-   | Nyström of the whole matrix, 500 columns | 1 / 6 / 147 | 2 / 18 / 585 | 2 / 23 / 757 |
+   | Nyström of the whole matrix, 200 columns (500 products) | 1 / 12 / 356 | 2 / 42 / 1309 | 3 / 48 / 1598 |
+   | Nyström of the whole matrix, 500 columns (1,250 products) | 1 / 6 / 147 | 2 / 18 / 585 | 2 / 23 / 757 |
 
    (λ = 1e-2 / 1e-5 / 1e-8; 5000 is the cap.) Here the mean kernel does beat C1 on κ, by up
    to about 23×, but it is uncompressed and contains the samples it preconditions.
 5. **A Nyström preconditioner of the whole matrix is the only arm that saves iterations at
-   every λ**, because it sees the cross-sample blocks (the exact Kᵢ in every block is better
-   at λ = 1e-8 only). A Nyström approximation of *another sample's*
-   kernel fails as C2 does: what matters is which matrix is approximated, not the format.
+   every λ in this table**, because it sees the cross-sample blocks. (The exact Kᵢ in every
+   block is better at λ = 1e-8.) A Nyström approximation of *another sample's* kernel fails as C2
+   does: what matters is which matrix is approximated, not the format.
+
+### How far the two rules carry
+
+Two checks outside `ntk_study`, at s = 32, test choices the tables depend on.
+
+- **P's shift.** Neither Bλ nor δ is the best shift. With the best of a half-decade scan up to
+  1e4, chosen in hindsight per sample, C2's limit at b = 3 improves by up to 22× on average at
+  λ = 1e-5, to κ(C1)/κ(C2) = 1.0–1.8 on average over λ = 1e-2 and 1e-5. The best single case is
+  7.4, still below 10; with C1's shift tuned too it is 1.4, and C1 leads on average.
+  The verdict therefore does not depend on the rule, but "C2 is far worse than C1" does.
+- **CG's right-hand side.** The counts above are for one with equal parts in every eigenvector
+  of each preconditioned matrix. With one white right-hand side shared by the arms, C1 at
+  λ = 1e-5 is a draw on the Adam run (99 iterations against 110) and still costs more on the GN
+  runs (1251 against 477, 847 against 450). With a smooth one (K times white noise),
+  **no preconditioner is needed**: plain CG takes 2–6 iterations at every λ, C1 5–24, and the
+  200-column Nyström 5–10 at λ = 1e-5 and 64–140 at 1e-8. Training's residual is not that smooth: CG ended at its cap of
+  50 with a relative residual of 0.10 and 0.22 in GN200-D's last two steps (the primal system,
+  Hutchinson diagonal). Where it lies between the two was not measured.
 
 ## The two limits CK0.2 found
 
 1. **The budget of 500 single-sample products.** A probe with the mean of b samples costs b
    of them. At b = 1 the budget gives k = 27 at s = 32 and k = 18 at s = 64, which is ample for
    HC1's tolerances: k = p = 8 (192 products at s = 32, 256 at s = 64) already reaches
-   4e-3 – 2e-2. At b = 3 it leaves k = 6 and 4, and C2 at λ = 1e-5 becomes 6 to 140 times
-   worse than at b = 1 although its limit is better. So averaging samples does not fit.
+   4e-3 – 2e-2. At b = 3 it leaves k = 6 and 4, and C2 by `peel` at λ = 1e-5 becomes 6 to
+   140 times worse than at b = 1, although its limit is better. So a mean of 3 samples does not
+   fit; b = 2 (k = 11 and 7) was not measured.
    (k = p = 32, HC1's bound, takes 576 and 832 products.)
 2. **`peel` against `from_dense`.** At p = k and k ≥ 8, `peel`'s error is 5–9 times that of
    `from_dense` at the same rank. At the usual p = 8 it hardly improves beyond k = 8 and is
-   30–100 times worse at k = 32. So the products are best split evenly, k ≈ p (chosen
-   on one kernel per grid, and the table below bears it out on all). It costs C3 a factor of 3–6
-   in κ at λ = 1e-5 with the floored shift, and 5–62 with Bλ; C2 loses at most 3.1 there, since its
-   error is mostly the sample spread.
+   30–100 times worse at k = 32. So from k = 16 on p = k is worth its products; at k = 4, p = 8 is
+   the more accurate, and p > k was not tried. At λ = 1e-5 it costs C3 a factor of 3–6 in κ with
+   the floored shift and 5–62 with Bλ. It costs C2 at most 3.1 at b = 1, where the sample spread
+   dominates, but 14–270 at b = 3, where k is so small that `peel`'s own error does.
 
 ## Proposals for the author
 
 **D3, the arms.** The proposal's rule is "C3 only if K0 finds the samples' kernels differ".
-They do, so K0 asks for C3 by the letter; I recommend against it, because of finding 4 and its cost. In batch
-products (B single-sample ones) at B = 100, against 50–150 CG iterations per step:
+They do, so K0 asks for C3 by the letter; I recommend against it, because of finding 4 and its
+cost. In batch products (B single-sample ones) at B = 100, against 50–150 CG iterations per step:
 
 | Arm | One construction | Recommendation |
 | --- | --- | --- |
 | C0p, C0d | none | keep: the baselines |
-| C1 | 10–30 | keep: the cheap one, though it hurts at large λ on the GN runs |
-| C2 | 5 | drop: fails the gate, and worse than C1 |
+| C1 | 10–30 | keep, as the reference HC2 names; on the batch it saved iterations at λ = 1e-8 only |
+| C2 | 5 | drop: fails the gate |
 | C3 | 496 | drop: limited by the cross-sample blocks |
 | new, **C4**: Nyström of the whole batch matrix, ℓ columns | (1 + 1/B)ℓ/2: 101 at ℓ = 200, 252 at ℓ = 500 | add, if the check below passes |
 
 C4 is D-NGD's preconditioner (arXiv:2505.21404), so it would not be a new method; the
 hierarchical format would have no role left in K1 and K2. It also breaks HC2's budget: 500
-single-sample products buy 9 columns at B = 100. **Not shown here:** how ℓ must grow with B; 4
-samples cannot tell. I therefore propose a short Mac task before K1 (CK0.4: at s = 32, the
-κ and CG counts of C4 against ℓ at B = 4, 8 and, if memory allows, 16), and K1 only if ℓ ≤ 200 still serves.
+single-sample products buy 9 columns at B = 100. **Not shown here:** how ℓ must grow with B, which 4
+samples cannot tell, and whether C4 helps on a training residual (above). I therefore propose
+a short Mac task before K1, CK0.4: at s = 32, the κ and CG counts of C4 against ℓ at B = 4, 8
+and, if memory allows, 16, with the runs' own residuals as right-hand sides; and K1 only if
+ℓ ≤ 200 still serves.
 
 The alternatives: (b) the arms as planned, C2 included, accepting the failed gate; (c) stop at
 K0 and record the negative result.
@@ -120,18 +146,20 @@ there. CK1.2 should log CG iterations against the preconditioner's age, and D4 b
 ## Limitations
 
 - Four samples, three runs, one seed each: a feasibility study. The ratios that decide the
-  gate miss it by a factor of about 7 in the best single case.
+  gate miss it by a factor of about 7 in the best single case, and by 1.35
+  there with C2's shift tuned in hindsight.
 - All three runs trained with weight decay μ = 1e-4, and the GN ones with a CG cap of 50
   (the proposal's §3 describes the later μ = 0, cap-150 setting). Training therefore
   solved with the shift λ + μ ≥ 1e-4. The table's λ = 1e-8 is the case of D5's μ = 0, on
   weights not trained that way; μ = 1e-4 lies between its first two columns.
 - Only final weights: the early steps, where HC3's slow start is, were not seen.
-- C1 uses the exact mean diagonal, the limit of its Hutchinson probes, which favours C1. C2's
-  limits show that this does not decide the verdict at λ ≤ 1e-5, where C1 leads by about 2× or more.
+- C1 uses the exact mean diagonal, the limit of its Hutchinson probes, which favours C1. Real
+  probes would raise its κ by an amount not measured here; on average C2 misses the bar by a
+  factor of 5 or more even with its own shift tuned in hindsight.
 - The cross-sample matrix is measured at s = 32 only, with 4 of a batch's 100 samples.
-- The 124 boundary points at s = 32 (252 at s = 64) carry a kernel of at most 1.4e-7:
-  where u = 0 the target normaliser's deviation is its ε alone. They add eigenvalues equal
-  to the shift.
+- The 124 boundary points at s = 32 (252 at s = 64) carry a kernel whose diagonal is at most
+  1.4e-7: where u = 0 the target normaliser's deviation is its ε alone. They add eigenvalues
+  close to the shift.
 
 ## Reproduce
 
@@ -144,11 +172,10 @@ $R kernels <out_dir> 32 <run_dir> ...     # then s = 64
 $R tables <tables.md> <out_dir>/<run>_s32 ... <out_dir>/<run>_s64 ...
 ```
 
-The tables below are that output, unedited but for blank lines. The ranges of κ(C1)/κ(arm) quoted above are
-computed per sample from the same `measurements.tsv` files.
+The tables below are that output, unedited but for blank lines. The scans of "How far the two rules
+carry" were one-off scripts and are not kept.
 
 ## Tables
-
 
 ### Spectra of Kᵢ
 
@@ -430,6 +457,61 @@ C2 by `peel` at b = 1, within the budget, both arms with the same rule for P's s
 | `poisson_fno_n129_s64_p0_gn_1794402852` | 64 | δ | 6.65e-1 [2.35e-1, 1.03e0] | 6.65e-1 [2.35e-1, 1.03e0] | 6.65e-1 [2.35e-1, 1.03e0] |
 | `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 64 | δ | 6.26e-1 [1.90e-1, 1.02e0] | 6.26e-1 [1.90e-1, 1.02e0] | 6.26e-1 [1.90e-1, 1.02e0] |
 
+### C1 against the other arms
+
+C1 always with P's shift Bλ, its better one on average; the arm with the shift given. δ = ‖Kᵢ − K̂‖₂ is the error of the arm's approximation.
+
+| run | s | arm | shift of P | δ/λ₁ | κ(C1)/κ(arm), λ = 1e-2 | κ(C1)/κ(arm), λ = 1e-5 | κ(C1)/κ(arm), λ = 1e-8 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `poisson_fno_n129_s64_p0_1794397601` | 32 | C2, `peel`, b = 1 | Bλ | 9.06e-1 [3.65e-1, 2.31e0] | 6.90e-1 [3.60e-1, 1.41e0] | 1.83e-1 [1.15e-1, 3.23e-1] | 9.24e-4 [3.36e-4, 1.88e-3] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 32 | C2, `peel`, b = 1 | Bλ | 2.38e0 [6.56e-1, 7.71e0] | 7.17e-1 [3.56e-1, 1.40e0] | 2.04e-2 [5.15e-3, 4.25e-2] | 4.29e-5 [1.18e-5, 9.89e-5] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 32 | C2, `peel`, b = 1 | Bλ | 2.28e0 [6.35e-1, 6.89e0] | 6.58e-1 [2.33e-1, 1.37e0] | 6.48e-2 [1.55e-2, 2.09e-1] | 9.85e-5 [2.52e-5, 2.41e-4] |
+| `poisson_fno_n129_s64_p0_1794397601` | 64 | C2, `peel`, b = 1 | Bλ | 8.96e-1 [3.64e-1, 2.32e0] | 6.83e-1 [3.60e-1, 1.42e0] | 1.60e-1 [8.10e-2, 3.62e-1] | 4.01e-4 [1.36e-4, 6.44e-4] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 64 | C2, `peel`, b = 1 | Bλ | 2.38e0 [6.55e-1, 7.70e0] | 7.25e-1 [3.57e-1, 1.45e0] | 2.48e-2 [7.76e-3, 4.01e-2] | 1.35e-5 [2.56e-6, 4.27e-5] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 64 | C2, `peel`, b = 1 | Bλ | 2.27e0 [6.34e-1, 6.89e0] | 6.60e-1 [2.30e-1, 1.40e0] | 6.21e-2 [2.13e-2, 1.10e-1] | 1.88e-5 [5.94e-6, 4.88e-5] |
+| `poisson_fno_n129_s64_p0_1794397601` | 32 | C2's limit, b = 1 | Bλ | 9.06e-1 [3.65e-1, 2.31e0] | 6.90e-1 [3.60e-1, 1.41e0] | 1.95e-1 [1.21e-1, 3.28e-1] | 9.94e-3 [5.29e-3, 1.27e-2] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 32 | C2's limit, b = 1 | Bλ | 2.38e0 [6.56e-1, 7.71e0] | 7.21e-1 [3.63e-1, 1.40e0] | 3.65e-2 [1.77e-2, 5.46e-2] | 1.43e-2 [5.84e-3, 3.26e-2] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 32 | C2's limit, b = 1 | Bλ | 2.28e0 [6.35e-1, 6.89e0] | 6.58e-1 [2.32e-1, 1.36e0] | 1.55e-1 [7.89e-2, 2.86e-1] | 3.96e-2 [1.08e-2, 1.14e-1] |
+| `poisson_fno_n129_s64_p0_1794397601` | 64 | C2's limit, b = 1 | Bλ | 8.96e-1 [3.64e-1, 2.32e0] | 6.85e-1 [3.60e-1, 1.42e0] | 2.17e-1 [1.10e-1, 3.90e-1] | 1.59e-3 [9.07e-4, 2.31e-3] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 64 | C2's limit, b = 1 | Bλ | 2.38e0 [6.55e-1, 7.70e0] | 7.29e-1 [3.66e-1, 1.44e0] | 4.43e-2 [1.88e-2, 7.55e-2] | 7.70e-5 [2.39e-5, 1.88e-4] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 64 | C2's limit, b = 1 | Bλ | 2.27e0 [6.34e-1, 6.89e0] | 6.66e-1 [2.32e-1, 1.39e0] | 1.84e-1 [8.29e-2, 3.31e-1] | 1.68e-4 [5.81e-5, 4.25e-4] |
+| `poisson_fno_n129_s64_p0_1794397601` | 32 | C2's limit, b = 3 | Bλ | 7.08e-1 [2.94e-1, 1.45e0] | 8.49e-1 [7.71e-1, 9.54e-1] | 4.44e-1 [3.24e-1, 5.99e-1] | 3.84e-2 [2.20e-2, 8.07e-2] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 32 | C2's limit, b = 3 | Bλ | 1.41e0 [1.59e-1, 1.01e1] | 8.07e-1 [5.07e-1, 1.49e0] | 4.43e-2 [2.73e-2, 5.44e-2] | 4.47e-2 [2.96e-2, 9.84e-2] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 32 | C2's limit, b = 3 | Bλ | 1.33e0 [1.46e-1, 9.61e0] | 7.11e-1 [5.53e-1, 1.24e0] | 1.91e-1 [1.46e-1, 2.30e-1] | 1.56e-1 [7.08e-2, 3.60e-1] |
+| `poisson_fno_n129_s64_p0_1794397601` | 64 | C2's limit, b = 3 | Bλ | 7.04e-1 [2.94e-1, 1.41e0] | 8.48e-1 [7.70e-1, 9.50e-1] | 4.60e-1 [3.73e-1, 6.81e-1] | 3.73e-3 [2.06e-3, 6.51e-3] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 64 | C2's limit, b = 3 | Bλ | 1.42e0 [1.61e-1, 1.00e1] | 8.18e-1 [5.08e-1, 1.49e0] | 4.84e-2 [3.15e-2, 7.84e-2] | 1.63e-4 [1.37e-4, 2.57e-4] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 64 | C2's limit, b = 3 | Bλ | 1.33e0 [1.51e-1, 9.55e0] | 7.11e-1 [5.50e-1, 1.23e0] | 1.93e-1 [1.21e-1, 2.91e-1] | 3.53e-4 [2.29e-4, 6.40e-4] |
+| `poisson_fno_n129_s64_p0_1794397601` | 32 | C2's limit, b = 3, scaled | Bλ | 2.00e-1 [1.51e-1, 3.08e-1] | 8.55e-1 [5.74e-1, 1.17e0] | 4.96e-1 [3.22e-1, 1.10e0] | 3.88e-2 [2.35e-2, 7.62e-2] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 32 | C2's limit, b = 3, scaled | Bλ | 2.20e-2 [1.90e-2, 2.77e-2] | 1.29e0 [3.01e-1, 6.58e0] | 6.10e-2 [2.09e-2, 2.21e-1] | 4.54e-2 [3.03e-2, 9.62e-2] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 32 | C2's limit, b = 3, scaled | Bλ | 4.84e-2 [3.21e-2, 6.09e-2] | 1.02e0 [3.54e-1, 4.15e0] | 2.41e-1 [1.07e-1, 6.29e-1] | 1.64e-1 [8.56e-2, 3.41e-1] |
+| `poisson_fno_n129_s64_p0_1794397601` | 64 | C2's limit, b = 3, scaled | Bλ | 2.00e-1 [1.52e-1, 3.08e-1] | 8.53e-1 [5.74e-1, 1.18e0] | 5.06e-1 [1.90e-1, 1.37e0] | 3.82e-3 [2.18e-3, 6.31e-3] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 64 | C2's limit, b = 3, scaled | Bλ | 2.23e-2 [1.96e-2, 2.74e-2] | 1.31e0 [3.02e-1, 6.77e0] | 7.39e-2 [9.80e-3, 5.25e-1] | 2.22e-4 [8.86e-5, 5.90e-4] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 64 | C2's limit, b = 3, scaled | Bλ | 4.92e-2 [3.31e-2, 6.17e-2] | 1.02e0 [3.66e-1, 4.15e0] | 2.74e-1 [3.41e-2, 1.48e0] | 4.71e-4 [7.64e-5, 2.76e-3] |
+| `poisson_fno_n129_s64_p0_1794397601` | 32 | C3, `peel` | Bλ | 2.87e-4 [2.30e-4, 3.65e-4] | 7.93e0 [4.70e0, 1.25e1] | 8.44e0 [2.44e0, 4.51e1] | 6.58e-3 [1.08e-3, 4.19e-2] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 32 | C3, `peel` | Bλ | 9.65e-5 [8.94e-5, 9.93e-5] | 2.02e1 [1.16e1, 3.32e1] | 1.43e0 [2.04e-1, 1.39e1] | 4.00e-4 [3.33e-5, 5.04e-3] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 32 | C3, `peel` | Bλ | 1.36e-4 [1.07e-4, 1.81e-4] | 2.39e1 [1.70e1, 2.89e1] | 3.95e0 [5.70e-1, 2.28e1] | 8.85e-4 [9.24e-5, 6.44e-3] |
+| `poisson_fno_n129_s64_p0_1794397601` | 64 | C3, `peel` | Bλ | 9.65e-4 [6.95e-4, 1.32e-3] | 7.77e0 [4.70e0, 1.23e1] | 2.03e0 [3.36e-1, 1.18e1] | 3.03e-3 [9.10e-4, 9.76e-3] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 64 | C3, `peel` | Bλ | 2.60e-4 [2.23e-4, 3.12e-4] | 1.39e1 [4.89e0, 3.15e1] | 5.24e-1 [4.09e-2, 6.07e0] | 2.01e-4 [2.66e-5, 1.51e-3] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 64 | C3, `peel` | Bλ | 3.70e-4 [2.75e-4, 5.01e-4] | 1.72e1 [1.26e1, 2.70e1] | 8.09e-1 [7.43e-2, 9.46e0] | 2.16e-4 [2.74e-5, 1.74e-3] |
+| `poisson_fno_n129_s64_p0_1794397601` | 32 | C3, `peel` | δ | 2.87e-4 [2.30e-4, 3.65e-4] | 7.93e0 [4.70e0, 1.25e1] | 1.53e1 [6.25e0, 6.35e1] | 7.71e-1 [3.25e-1, 2.58e0] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 32 | C3, `peel` | δ | 9.65e-5 [8.94e-5, 9.93e-5] | 2.02e1 [1.16e1, 3.32e1] | 1.60e1 [6.84e0, 5.19e1] | 9.78e-1 [4.18e-1, 2.83e0] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 32 | C3, `peel` | δ | 1.36e-4 [1.07e-4, 1.81e-4] | 2.39e1 [1.70e1, 2.89e1] | 2.87e1 [1.17e1, 6.69e1] | 1.41e0 [6.95e-1, 2.69e0] |
+| `poisson_fno_n129_s64_p0_1794397601` | 64 | C3, `peel` | δ | 9.65e-4 [6.95e-4, 1.32e-3] | 7.77e0 [4.70e0, 1.23e1] | 7.17e0 [2.15e0, 2.85e1] | 2.36e0 [1.16e0, 5.82e0] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 64 | C3, `peel` | δ | 2.60e-4 [2.23e-4, 3.12e-4] | 1.45e1 [5.68e0, 3.15e1] | 1.53e1 [3.90e0, 5.99e1] | 2.48e0 [1.23e0, 5.39e0] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 64 | C3, `peel` | δ | 3.70e-4 [2.75e-4, 5.01e-4] | 1.79e1 [1.49e1, 2.70e1] | 2.13e1 [5.87e0, 6.09e1] | 2.33e0 [9.21e-1, 4.83e0] |
+| `poisson_fno_n129_s64_p0_1794397601` | 32 | C3, `from_dense` | δ | 6.94e-5 [5.75e-5, 9.02e-5] | 8.05e0 [4.73e0, 1.27e1] | 4.83e1 [2.06e1, 1.62e2] | 3.33e0 [1.55e0, 1.04e1] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 32 | C3, `from_dense` | δ | 2.29e-5 [2.04e-5, 2.49e-5] | 2.61e1 [2.04e1, 3.48e1] | 6.94e1 [2.75e1, 2.11e2] | 4.33e0 [1.67e0, 1.19e1] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 32 | C3, `from_dense` | δ | 3.10e-5 [2.44e-5, 3.89e-5] | 2.98e1 [1.85e1, 3.93e1] | 1.32e2 [5.24e1, 2.99e2] | 6.48e0 [3.12e0, 1.20e1] |
+| `poisson_fno_n129_s64_p0_1794397601` | 64 | C3, `from_dense` | δ | 1.77e-4 [1.30e-4, 2.44e-4] | 8.21e0 [4.80e0, 1.29e1] | 3.95e1 [1.81e1, 1.31e2] | 1.36e1 [5.92e0, 2.99e1] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 64 | C3, `from_dense` | δ | 4.85e-5 [4.55e-5, 5.30e-5] | 2.40e1 [1.57e1, 3.56e1] | 9.47e1 [2.59e1, 3.94e2] | 1.41e1 [7.61e0, 3.27e1] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 64 | C3, `from_dense` | δ | 6.93e-5 [5.39e-5, 8.76e-5] | 2.77e1 [1.82e1, 3.35e1] | 1.34e2 [3.38e1, 3.82e2] | 1.32e1 [5.04e0, 2.76e1] |
+| `poisson_fno_n129_s64_p0_1794397601` | 32 | Nyström of Kᵢ | Bλ | 2.32e-5 [1.00e-5, 5.65e-5] | 8.09e0 [4.75e0, 1.27e1] | 1.37e2 [5.42e1, 4.04e2] | 6.49e1 [1.59e1, 4.85e2] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 32 | Nyström of Kᵢ | Bλ | 8.25e-6 [7.56e-6, 8.96e-6] | 2.93e1 [2.52e1, 3.55e1] | 6.31e2 [3.41e2, 1.22e3] | 7.10e1 [2.53e1, 1.99e2] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 32 | Nyström of Kᵢ | Bλ | 3.43e-5 [2.81e-5, 4.68e-5] | 3.14e1 [1.88e1, 4.35e1] | 6.00e2 [3.26e2, 9.07e2] | 5.35e1 [2.38e1, 1.12e2] |
+| `poisson_fno_n129_s64_p0_1794397601` | 64 | Nyström of Kᵢ | Bλ | 2.70e-5 [9.35e-6, 6.34e-5] | 8.32e0 [4.83e0, 1.31e1] | 2.35e2 [1.33e2, 6.69e2] | 6.21e2 [1.90e2, 3.24e3] |
+| `poisson_fno_n129_s64_p0_gn_1794402852` | 64 | Nyström of Kᵢ | Bλ | 1.04e-5 [8.94e-6, 1.16e-5] | 3.01e1 [2.62e1, 3.69e1] | 1.70e3 [6.14e2, 4.12e3] | 4.74e2 [2.13e2, 1.03e3] |
+| `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230` | 64 | Nyström of Kᵢ | Bλ | 4.93e-5 [3.99e-5, 6.11e-5] | 3.20e1 [1.88e1, 4.57e1] | 1.29e3 [4.09e2, 2.43e3] | 2.51e2 [7.46e1, 5.73e2] |
+
 ### κ of the 4-sample matrix: `poisson_fno_n129_s64_p0_1794397601`, s = 32
 
 | preconditioner | shift of P | κ, λ = 1e-2 | κ, λ = 1e-5 | κ, λ = 1e-8 | CG, λ = 1e-2 | CG, λ = 1e-5 | CG, λ = 1e-8 |
@@ -443,10 +525,10 @@ C2 by `peel` at b = 1, within the budget, both arms with the same rule for P's s
 | C2's limit, the mean kernel | δ | 1.24e2 | 1.07e5 | 1.07e8 | 6 | 108 | 3273 |
 | C3's limit, each Kᵢ | Bλ | 7.45e1 | 9.60e2 | 2.52e3 | 9 | 46 | 97 |
 | C3's limit, each Kᵢ | δ | 1.02e2 | 9.47e4 | 9.47e7 | 6 | 105 | 3262 |
-| Nyström of the whole matrix, 500 columns | Bλ | 1.03e0 | 7.15e0 | 3.67e3 | 1 | 6 | 147 |
-| Nyström of the whole matrix, 500 columns | δ | 1.03e0 | 4.38e1 | 4.38e4 | 1 | 17 | 613 |
-| Nyström of the whole matrix, 200 columns | Bλ | 1.17e0 | 2.72e1 | 2.22e4 | 1 | 12 | 356 |
-| Nyström of the whole matrix, 200 columns | δ | 1.17e0 | 3.89e2 | 3.89e5 | 1 | 47 | 1436 |
+| Nyström of the whole matrix, 500 columns (1250 products) | Bλ | 1.03e0 | 7.15e0 | 3.67e3 | 1 | 6 | 147 |
+| Nyström of the whole matrix, 500 columns (1250 products) | δ | 1.03e0 | 4.38e1 | 4.38e4 | 1 | 17 | 613 |
+| Nyström of the whole matrix, 200 columns (500 products) | Bλ | 1.17e0 | 2.72e1 | 2.22e4 | 1 | 12 | 356 |
+| Nyström of the whole matrix, 200 columns (500 products) | δ | 1.17e0 | 3.89e2 | 3.89e5 | 1 | 47 | 1436 |
 
 ### κ of the 4-sample matrix: `poisson_fno_n129_s64_p0_gn_1794402852`, s = 32
 
@@ -461,10 +543,10 @@ C2 by `peel` at b = 1, within the budget, both arms with the same rule for P's s
 | C2's limit, the mean kernel | δ | 1.12e4 | 1.12e7 | 1.12e10 | 18 | 458 | 5000 |
 | C3's limit, each Kᵢ | Bλ | 1.86e3 | 1.47e4 | 4.03e4 | 52 | 209 | 406 |
 | C3's limit, each Kᵢ | δ | 8.30e3 | 8.30e6 | 8.30e9 | 18 | 434 | 5000 |
-| Nyström of the whole matrix, 500 columns | Bλ | 1.22e0 | 4.95e1 | 4.68e4 | 2 | 18 | 585 |
-| Nyström of the whole matrix, 500 columns | δ | 1.22e0 | 5.78e2 | 5.78e5 | 2 | 70 | 2232 |
-| Nyström of the whole matrix, 200 columns | Bλ | 1.75e0 | 2.66e2 | 2.63e5 | 2 | 42 | 1309 |
-| Nyström of the whole matrix, 200 columns | δ | 4.25e0 | 4.22e3 | 4.22e6 | 4 | 165 | 5000 |
+| Nyström of the whole matrix, 500 columns (1250 products) | Bλ | 1.22e0 | 4.95e1 | 4.68e4 | 2 | 18 | 585 |
+| Nyström of the whole matrix, 500 columns (1250 products) | δ | 1.22e0 | 5.78e2 | 5.78e5 | 2 | 70 | 2232 |
+| Nyström of the whole matrix, 200 columns (500 products) | Bλ | 1.75e0 | 2.66e2 | 2.63e5 | 2 | 42 | 1309 |
+| Nyström of the whole matrix, 200 columns (500 products) | δ | 4.25e0 | 4.22e3 | 4.22e6 | 4 | 165 | 5000 |
 
 ### κ of the 4-sample matrix: `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230`, s = 32
 
@@ -479,7 +561,7 @@ C2 by `peel` at b = 1, within the budget, both arms with the same rule for P's s
 | C2's limit, the mean kernel | δ | 5.97e3 | 5.95e6 | 5.95e9 | 17 | 408 | 5000 |
 | C3's limit, each Kᵢ | Bλ | 9.39e2 | 8.28e3 | 2.17e4 | 39 | 157 | 309 |
 | C3's limit, each Kᵢ | δ | 4.47e3 | 4.47e6 | 4.47e9 | 17 | 401 | 5000 |
-| Nyström of the whole matrix, 500 columns | Bλ | 1.40e0 | 8.04e1 | 7.72e4 | 2 | 23 | 757 |
-| Nyström of the whole matrix, 500 columns | δ | 1.64e0 | 1.41e3 | 1.41e6 | 2 | 106 | 3320 |
-| Nyström of the whole matrix, 200 columns | Bλ | 1.99e0 | 3.73e2 | 3.69e5 | 3 | 48 | 1598 |
-| Nyström of the whole matrix, 200 columns | δ | 7.23e0 | 7.23e3 | 7.23e6 | 5 | 198 | 5000 |
+| Nyström of the whole matrix, 500 columns (1250 products) | Bλ | 1.40e0 | 8.04e1 | 7.72e4 | 2 | 23 | 757 |
+| Nyström of the whole matrix, 500 columns (1250 products) | δ | 1.64e0 | 1.41e3 | 1.41e6 | 2 | 106 | 3320 |
+| Nyström of the whole matrix, 200 columns (500 products) | Bλ | 1.99e0 | 3.73e2 | 3.69e5 | 3 | 48 | 1598 |
+| Nyström of the whole matrix, 200 columns (500 products) | δ | 7.23e0 | 7.23e3 | 7.23e6 | 5 | 198 | 5000 |

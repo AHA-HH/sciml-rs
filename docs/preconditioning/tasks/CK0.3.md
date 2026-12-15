@@ -38,7 +38,7 @@ layout); `docs/poisson2d/phase10/conditioning.md`; CK0.2's plan, "Two limits for
 
 ## Changes
 
-`examples/predict/ntk_study/` (`main.rs`, `kernels.rs`, `linalg.rs`, `tables.rs`), registered
+`examples/predict/ntk_study/` (`main.rs`, `kernels.rs`, `linalg.rs`, `measure.rs`, `tables.rs`), registered
 in `Cargo.toml` (`datagen`, `test = true`), and the report. Nothing in `src/`; `hmatrix/`'s API is used as it is. Two commands, so that the
 tables can be redone without the products; both resumable (the author, 2026-12-15): a rerun
 skips the blocks on disk and the measurements already in each directory's `measurements.tsv`:
@@ -51,7 +51,7 @@ skips the blocks on disk and the measurements already in each directory's `measu
   times the largest eigenvalue (about 4e3) would hide the small eigenvalues, so K is the f64
   Gram of the f32 gradients. Jᵢ is 38.8 GB at s = 64, so each spectral weight's gradient is
   stored by its exact rank-one factors per mode (one sample's gradient is
-  conj(x̂(in)) ⊗ ĝ(out)), checked by the norm on every gradient.
+  conj(x̂(in)) ⊗ ĝ(out)), what they miss checked to be below 1e-5 on every gradient.
 - `ntk_study tables <out.md> <in_dir> ...`: the tables.
 
 Definitions:
@@ -67,8 +67,8 @@ Definitions:
 - C1: d̂ the exact mean diagonal in the sine basis (the limit of its Hutchinson probes, which
   favours C1), the tensor product of a 1D basis: the s − 2 sine modes and the two end
   points' unit vectors, where every sine vanishes.
-- C2: `peel` and `from_dense` on K̄ (b = 1 and 3), and K̄ itself, uncompressed, the limit of
-  any C2, also rescaled to ‖Kᵢ‖. C3: `peel` and `from_dense` on Kᵢ. `peel` takes p = k:
+- C2: `peel` and `from_dense` on K̄ (b = 1 and 3), and K̄ itself, uncompressed, C2 without
+  compression, also rescaled to ‖Kᵢ‖. C3: `peel` and `from_dense` on Kᵢ. `peel` takes p = k:
   on the first kernels built, p = 8 was 4 to 7 times less accurate at the same products.
 - **The floored shift**, added after the first kernels: each arm also with P's shift
   max(Bλ, δ), δ = ‖Kᵢ − K̂‖₂ the approximation's error, since an approximation in error by
