@@ -110,7 +110,9 @@ CM2.0c done 2026-12-15 (the spectral layer at main: odd grid extents within D3, 
 removed; the Hermitian default a known difference; no file in `src/`).
 CM2.0f done 2026-12-15 (`ic_loss` is main's `ICLoss`: every channel, against the label, any
 spatial rank; FNO outputs unchanged bit for bit).
-Next: CM2.0d, CM2.0e (both started 2026-12-15), then CM2.0g.
+CM2.0d done 2026-12-15 (main's `conv_bias_kernel` and `norm_groups` on `FNOConfig`, within D3
+of main; FNO outputs unchanged bit for bit).
+Next: CM2.0e (started 2026-12-15), then CM2.0g.
 
 ## How to read this file
 
@@ -767,11 +769,13 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     within D3 of main in f32 (2D, 3D, Tucker with gradients, the preset FNO; outputs ≤ 3.7e-7),
     the limit gone from the matrix; `fno3d_scaling` within D3 of main with the option off
     (6.1e-7, its arrays bit for bit 2.0.0's), 5.6e-3 from main's default, recorded as a test.
-  - [ ] **CM2.0d The FNO block options of main.** `conv_bias_kernel` (with the linear skip, a
+  - [x] **CM2.0d The FNO block options of main.** `conv_bias_kernel` (with the linear skip, a
     bias-free `"same"` convolution of kernel k, 1D–3D; an even kernel's extra cell on the high
     side, as torch) and `norm_groups` (group norm with G groups), on `FNOConfig`, `None` today's.
     *Done when:* each within D3 of main in f32 (an even and an odd kernel, 1D and 3D; G > 1);
     FNO outputs unchanged bit for bit. *Needs:* CM2.0b.
+    Done 2026-12-15 (`tasks/CM2.0d.md`): `FNOConfig::{conv_bias_kernel, norm_groups}`, six
+    fixtures at main (kernels 3 and 4 in 1D, 4 in 2D, 2 and 3 in 3D; 3 groups in 2D), ≤ 3.3e-6.
   - [ ] **CM2.0e GaLore at main.** Main's `TensorGRaDProjector`: factors recomputed every
     `update_proj_gap` steps, the first `project` at any step, `warm_restart` (the HOOI started
     from the previous factors; `AdamW`'s default on) and `tucker_n_iter_max` (10), as
@@ -796,7 +800,9 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     folded in), `tools/parity/README.md`, root `CLAUDE.md`'s 2.0.0 lines, and the proposal's 2.0.0 references as a correction for
     sign-off. *Done when:* the matrix names main throughout and no row cites a 2.0.0 behaviour
     main lacks without saying so. *Needs:* CM2.0b–f. Docs only.
-- [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1. As the second
+- [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1. UNO's blocks take the
+  same options, so `FNOConfig::init`'s option checks move first into one private `validate`
+  (CM2.0d's code-quality review, F3). As the second
   registered kind (CM0.8's follow-up): a model built by name needs a `Module` whose parameter
   paths match the kind's own saved weights (Burn's derived enum `Module` prefixes the
   variant, `Fno.`), by a path remap at load or a hand-written `Module`; or none, if every
