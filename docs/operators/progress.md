@@ -1802,3 +1802,28 @@ template:
 - Matrix: the main appendix's Hermitian row (finding 1) and `AdamW` row (unchanged at main).
 - Follow-ups: the three kept files and two tests for CM2.0c (its roadmap line); finding 1 for CM2.0c (its roadmap line: the backward-norm rounding recorded with
   question 6); the cuda fixtures at main in CM2.0b2; the README's rewrite in CM2.0g.
+
+## 2026-12-15: CM2.0c The spectral layer at main
+- Done: no file in `src/`: the crate's corners never had 2.0.0's one-bin shift, which main fixed
+  (#688), and the crate keeps its inverse (CM2.0a question 6 (b)). The three files CM2.0b kept at
+  2.0.0 regenerated at main (`spectral_conv2d_odd_extent_{f32,f64}`; `fno3d_scaling_f32` with
+  `enforce_hermitian_symmetry=False`, its arrays bit for bit 2.0.0's) and off
+  `fixtures.FROZEN`, now a plain set of names. New fixtures `spectral_conv3d_odd_extent_{f32,f64}`,
+  `factorized_tucker2d_odd_extent_f32`, `fno2d_odd_extent_f32` (the preset) and
+  `fno3d_scaling_hermitian_f32` (main's default).
+- Tests: `odd_extent_is_not_representable` became `spectral_conv2d_odd_extent_f32_matches_main`.
+  Within D3 in f32: the 2D, 3D and Tucker layers and the preset FNO on odd extents (3.6e-7,
+  3.3e-7, 2.8e-7 with gradients ≤ 6.5e-7, 3.2e-7), `fno3d_scaling` (6.1e-7). The known
+  difference against main's default, 5.6e-3, asserted between D3 and 1e-2. The two f64 twins
+  `#[ignore]`d (2.5e-7, 2.0e-7), as their family.
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`); `cargo doc
+  --no-deps`; `cargo test` (848 passed, 0 failed, 32 ignored); `--check` of the six CPU
+  generators at main. Not run: datagen and metal (no file in `src/` changed).
+- Decisions: none; no questions.
+- Review: plan review PASS (two advisories, fixed). Code quality APPROVE with findings, grade A−,
+  no blockers (`docs/code-quality/thermo-nuclear-review-2026-12-15-operators-cm2-0c.md`, local):
+  all nine fixed.
+- FNO: unchanged bit for bit (`src/` is `main`'s tree).
+- Matrix: the `FNO` and `SpectralConv` rows (the odd-extent limit removed; CM1.9b3's stays), the
+  main appendix's spectral, Hermitian and preset rows.
+- Follow-ups: none.

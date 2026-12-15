@@ -453,9 +453,9 @@ pub fn check_d3<const R: usize>(actual: Tensor<R>, fixture: &mut Fixture) -> f64
 /// starts one before 0, and the row is zero, a frequency 2.0.0 does not keep. The last axis
 /// (the real FFT's, frequencies `0..K`) is taken whole.
 ///
-/// The corners reproduce 2.0.0 only where the grid's extent is even on every non-last
-/// axis: on an odd extent 2.0.0 applies `fftshift` (not `ifftshift`) again before the
-/// inverse, which moves its output spectrum by one bin.
+/// The corners reproduce main at `a6648ee` on every grid extent (library CM2.0c). 2.0.0 itself
+/// only on even extents of the non-last axes: on an odd one it applied `fftshift` (not
+/// `ifftshift`) again before the inverse, which moved its output spectrum by one bin.
 ///
 /// # Panics
 /// If `a` has fewer than `d + 1` axes or no trailing axis of 2.
