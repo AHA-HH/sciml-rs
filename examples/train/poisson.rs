@@ -331,8 +331,8 @@ fn new_run(device: &Device) -> common::Session<FNO<4>, PoissonConfig> {
             hutchinson: GN_HUTCHINSON,
             hutchinson_probes: GN_HUTCHINSON_PROBES,
             adjoint_check_every: GN_ADJOINT_CHECK_EVERY,
+            hybrid_adam_epochs: Some(HYBRID_ADAM_EPOCHS),
         }),
-        hybrid_adam_epochs: Some(HYBRID_ADAM_EPOCHS),
         lbfgs: Some(LbfgsLiterals {
             arm: LbfgsArm::new(
                 LBFGSConfig::new()

@@ -34,6 +34,9 @@ pub struct GnLiterals {
     pub hutchinson_probes: usize,
     /// The adjoint check, every this many steps (`gn_steps.csv`'s `adjoint_error`).
     pub adjoint_check_every: usize,
+    /// A hybrid run's Adam epochs before Gauss–Newton (`OPTIMIZER=hybrid`, Phase 10 T5);
+    /// `None` for an example that takes no `hybrid`.
+    pub hybrid_adam_epochs: Option<usize>,
 }
 
 /// An example's L-BFGS literals, before `LBFGS_*` overrides them (optimisers CO1.9, from
@@ -61,12 +64,9 @@ pub struct Literals {
     /// [`Arm::NeuralopAdamW`]) that the example takes; the others are taken when their
     /// literals below are there, and listing one here panics ([`training_config`]).
     pub plain_arms: &'static [Arm],
-    /// Gauss–Newton's literals (`OPTIMIZER=gauss-newton`, and `hybrid` with
+    /// Gauss–Newton's literals (`OPTIMIZER=gauss-newton`, and `hybrid` with their
     /// `hybrid_adam_epochs`); `None` for an example that takes neither.
     pub gn: Option<GnLiterals>,
-    /// A hybrid run's Adam epochs (`OPTIMIZER=hybrid`, Phase 10 T5); `None` for an example
-    /// that takes no `hybrid`.
-    pub hybrid_adam_epochs: Option<usize>,
     /// The L-BFGS literals (`OPTIMIZER=lbfgs`, optimisers CO2.1); `None` for an example that
     /// takes no `lbfgs`.
     pub lbfgs: Option<LbfgsLiterals>,
@@ -163,7 +163,10 @@ impl Arm {
         match self {
             Self::Adam | Self::AdamW | Self::NeuralopAdamW => lit.plain_arms.contains(&self),
             Self::GaussNewton => lit.gn.is_some(),
-            Self::Hybrid => lit.gn.is_some() && lit.hybrid_adam_epochs.is_some(),
+            Self::Hybrid => lit
+                .gn
+                .as_ref()
+                .is_some_and(|g| g.hybrid_adam_epochs.is_some()),
             Self::Lbfgs => lit.lbfgs.is_some(),
             Self::Soap => lit.soap.is_some(),
         }
@@ -173,7 +176,7 @@ impl Arm {
 /// The training configuration `OPTIMIZER` (unset is `adam`), one of the arms `lit` allows
 /// ([`Arm`]), asks for, from `lit` and the environment (see the module docs), with seed
 /// `seed` (the weights, the shuffle and Gauss–Newton's probes). `hybrid` is Gauss–Newton
-/// after `lit.hybrid_adam_epochs` Adam epochs, at Adam's batch size.
+/// after the Gauss–Newton literals' `hybrid_adam_epochs` Adam epochs, at Adam's batch size.
 ///
 /// # Panics
 /// For `lit.plain_arms` listing an arm with literals of its own, an `OPTIMIZER` that
@@ -250,7 +253,7 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
             (
                 Some(OptimizerConfig::GaussNewton(gauss_newton(seed, gn_lit()))),
                 None,
-                lit.hybrid_adam_epochs,
+                gn_lit().hybrid_adam_epochs,
                 weight_decay,
             )
         }

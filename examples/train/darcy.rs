@@ -79,8 +79,8 @@ fn new_run() -> common::Session<FNO<4>, DarcyConfig> {
             hutchinson: true,
             hutchinson_probes: 10,
             adjoint_check_every: 10,
+            hybrid_adam_epochs: None,
         }),
-        hybrid_adam_epochs: None,
         lbfgs: None,
         soap: None,
     };
