@@ -49,7 +49,8 @@ pub fn fit_then_compress(
 /// Each step replaces one block by its exact minimiser with the others fixed, the leaves
 /// first, then the off-diagonal blocks from the finest level to the coarsest, both factors at
 /// once (a ridge regression of rank at most `max_rank`, in closed form). So the objective
-/// never increases; a limit is a stationary point, not necessarily the global minimum. The cost is O(n m² L) per sweep for L levels.
+/// never increases; a limit is a stationary point, not necessarily the global minimum.
+/// The cost is O(n m² L) per sweep for L levels.
 ///
 /// A block is determined only if the inputs on its columns have full rank, so by no fewer
 /// pairs than it has columns: n/2 for the root's blocks. Off those inputs' span the block is

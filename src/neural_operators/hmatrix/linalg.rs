@@ -88,7 +88,8 @@ pub(super) fn full_rank_svd(a: ArrayView2<f64>) -> (Array2<f64>, Array1<f64>, Ar
 /// The pseudo-inverse of `a: [m, n]`, `[n, m]`, from its [`full_rank_svd`].
 pub(super) fn pinv(a: ArrayView2<f64>) -> Array2<f64> {
     let (u, sv, v) = full_rank_svd(a);
-    (v / sv).dot(&u.t())
+    // Not v / sv: `peel`'s results stay bit for bit as they were.
+    (v * sv.mapv(f64::recip)).dot(&u.t())
 }
 
 /// x = a⁻¹ b for `a: [n, n]` and `b: [n, m]`, by LU with partial pivoting.
