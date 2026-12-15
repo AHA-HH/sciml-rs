@@ -291,7 +291,6 @@ impl FNOConfig {
             "rank is set without a factorization"
         );
         let kernel = self.conv_bias_kernel.unwrap_or(1);
-        assert!(kernel > 0, "conv_bias_kernel must be at least 1");
         assert!(
             kernel == 1 || matches!(self.fno_skip, Some(SkipKind::Linear)),
             "conv_bias_kernel needs fno_skip = Some(Linear)"

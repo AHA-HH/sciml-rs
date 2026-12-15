@@ -140,7 +140,7 @@ fn conv_bias_kernel_builds_the_linear_skip() {
 }
 
 #[test]
-#[should_panic(expected = "conv_bias_kernel must be at least 1")]
+#[should_panic(expected = "a local skip's kernel must be at least 1")]
 fn conv_bias_kernel_of_0_panics() {
     let _: FNO<4> = config()
         .with_fno_skip(Some(SkipKind::Linear))

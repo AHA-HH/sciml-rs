@@ -96,13 +96,14 @@ impl<const R: usize> Skip<R> {
     /// CM2.0d). Burn's default initialisation, which is torch's.
     ///
     /// # Panics
-    /// Above 3D (`R > 5`), as main.
+    /// If `kernel` is 0, or above 3D (`R > 5`), as main.
     pub fn local(
         in_channels: usize,
         out_channels: usize,
         kernel: usize,
         device: &Device,
     ) -> Skip<R> {
+        assert!(kernel > 0, "a local skip's kernel must be at least 1");
         match R - 2 {
             1 => Skip::Local1d(
                 Conv1dConfig::new(in_channels, out_channels, kernel)
