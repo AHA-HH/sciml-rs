@@ -9,7 +9,7 @@ milestone's gate report is `docs/fitted-residual/gates/<milestone>.md`; results 
 This is the side track to the NTK preconditioning objective (`docs/preconditioning/roadmap.md`,
 the main line), whose `hmatrix/` (its CK0.2) it extends.
 
-Status: **F0 waits on the main line's CK0.2.** Draft 0.1 written 2026-12-11 (#285); D0, D1,
+Status: **F0 under way: CF0.1 done 2026-12-15, CF0.2 next.** Draft 0.1 written 2026-12-11 (#285); D0, D1,
 D4 and D7 signed off 2026-12-14 (the author), as recommended, and D9 changed from the draft:
 F0 (CF0.1, CF0.2) runs right after the main line's CK0.2 (the HODLR core), not after all of
 K0; the proposal at draft 0.2. The side track pauses after F0: F1 needs a new decision of
@@ -17,8 +17,7 @@ the author (D10), taken after F0's gate and the main line's CK0.3, on where a da
 is used (the residual loss as drafted, or as a metric on the data loss). D2, D3, D5, D6 and
 D8 open, each needed in F1 or F2.
 
-Next: CF0.1 once the main line's CK0.2 is merged; then CF0.2 and F0's gate; then the pause
-for D10.
+Next: CF0.2, then F0's gate; then the pause for D10.
 
 ## How to read this file
 
@@ -70,12 +69,12 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 picked (D4); CF0.2's open questions put to the author with D10. The track then pauses until
 D10 is signed off.
 
-- [ ] **CF0.1 `hmatrix::fit`.** Proposal §5.2's two routes in the main line's `hmatrix/`
+- [x] **CF0.1 `hmatrix::fit`.** Proposal §5.2's two routes in the main line's `hmatrix/`
   (D7): **fit then compress** (the minimum-norm dense fit, then a truncated SVD per block)
   and **fit in structure** (alternating least squares over the blocks' factors), each with a
   ridge term. *Done when:* proposal §9's test: `fit` recovers a planted HODLR G from enough
   synthetic pairs, and its error grows as pairs are removed, for both routes. *Needs:* CK0.2,
-  D4, D7. *Machines:* the Mac.
+  D4, D7. *Machines:* the Mac. *Plan and measurements:* `docs/fitted-residual/tasks/CF0.1.md`.
 - [ ] **CF0.2 The fitting study.** The example `fit_study` (Mac, `datagen`): fit G from
   n_ℓ ∈ {25, 100, 250} labels at n = 65 and 129 (D1), both routes (D4); accuracy on and off
   the forcings' span against L_h⁻¹; κ(P L_h) for P0, P3a, P3b, P4 (host Lanczos). *Done
@@ -92,6 +91,11 @@ D10 is signed off.
   for the designed probes such methods use. The main line's CK0.1 read the candidates
   (`docs/preconditioning/tasks/CK0.1.md`, "Question (ii)"): no paper fits a hierarchical
   matrix from fixed pairs; the methods with guarantees choose their probes.
+  From CF0.1 (its plan, "What the pairs determine" and Open question 1): a block is determined
+  only by as many independent inputs as it has columns, which the coarse blocks never get from
+  these labels; the compressed fit is not zero off the labels' span; use a ridge above 0.
+  CF0.2 reports the error per level as well as on and off the span, and the sweeps the
+  in-structure fit needs.
 
 ## F1: The residual loss
 
