@@ -39,9 +39,10 @@ template:
 - Checks: ran fmt, clippy (default, examples, all targets, datagen all targets), `cargo
   test`, `cargo test --features datagen`, `cargo doc` (default and datagen); metal not
   applicable (host only).
-- Decisions: none taken; question for sign-off: peel's product count, 2(k + p)·levels + leaf
-  size in place of (k + p)(levels + 1) (one probe set per level gives only a block's range;
-  Chen et al., SODA 2025, use two per level), to correct proposal §9 and the roadmap.
+- Decisions: signed off 2026-12-15 (the author): peel's product count, 2(k + p)·levels + leaf
+  size, symmetric matrices only, in place of (k + p)(levels + 1) (one probe set
+  per level gives only a block's range; Chen et al., SODA 2025, use two per level); proposal
+  §9 and the roadmap's CK0.2 and CK0.3 corrected.
 - Review: plan review FAIL (the smooth-kernel bound looser than the plan) → fixed → PASS;
   code quality APPROVE, findings fixed (tree methods, stored inverse, `LowRank` helpers,
   odd-grid `apply`/`solve` tests) but one left (a shared `gesvd` wrapper with `metrics::pod`,

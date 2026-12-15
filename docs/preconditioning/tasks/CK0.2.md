@@ -25,7 +25,10 @@ Proposal §9: "**HODLR core:** `from_dense` then `to_dense` of a planted HODLR m
 to 1e-12; `apply` and `solve` against dense products and LAPACK solves; `peel` recovers a
 planted HODLR matrix from (k + p)(levels + 1) designed products to 1e-10."
 
-The product count is Open question 1: peeling needs two probe sets per level, not one.
+Corrected 2026-12-15 (the author, Open question 1): `peel` recovers a planted **symmetric**
+HODLR matrix from 2(k + p)·levels + leaf size designed products to 1e-10. The quotes above
+are the texts as they stood when the task started; the roadmap and §9 now carry the
+correction.
 
 ## Read first
 
@@ -128,7 +131,10 @@ None.
 
 ## Open questions
 
-1. *Peeling's product count.* The roadmap and proposal §9 say (k + p)(levels + 1) products.
+1. *Peeling's product count.* **Signed off 2026-12-15 (the author): yes, the count
+   2(k + p)·levels + leaf size, symmetric matrices only, is accepted as a correction to
+   proposal §9 and the roadmap's CK0.2 and CK0.3 lines.** The question as put:
+   The roadmap and proposal §9 said (k + p)(levels + 1) products.
    One probe set per level gives only the range of each A₂₁; its co-range needs a second set
    on the other children (the symmetric case; a general matrix needs transposed products).
    So `peel` uses 2(k + p) · levels + leaf size. C2 peels the NTK's mean kernel on the

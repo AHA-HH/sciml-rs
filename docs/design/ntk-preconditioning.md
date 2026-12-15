@@ -3,7 +3,8 @@
 Draft 0.2, 2026-12-14 (the sign-offs; Appendix A). Draft 0.1, 2026-12-11, was signed off by
 the author 2026-12-14 as the plan of record: D0, D1 and D6 as recommended (Section 12); D2–D5
 and D7 open; no
-convention changes. It is the main line after the supervisors' meeting (a preconditioner, 2D
+convention changes. Corrected 2026-12-15 (the author): Section 9's product count of `peel`.
+It is the main line after the supervisors' meeting (a preconditioner, 2D
 first, the FNO only, deterministic full-batch Gauss–Newton allowed) and the author's idea of
 2026-12-11: assume a hierarchical-matrix structure (HODLR, HSS, H²) and use the fitted matrix
 as a preconditioner. Here it preconditions the inner linear solve of Gauss–Newton, written
@@ -242,7 +243,9 @@ enough for C3) and GN200 on N = 1,000; μ = 0 (GN200-D); CG cap 150.
 
 - **HODLR core:** `from_dense` then `to_dense` of a planted HODLR matrix is exact to 1e-12;
   `apply` and `solve` against dense products and LAPACK solves; `peel` recovers a planted
-  HODLR matrix from (k + p)(levels + 1) designed products to 1e-10.
+  symmetric HODLR matrix from 2(k + p)·levels + leaf size designed products to 1e-10 (the
+  range and the co-range of each level's blocks take a probe set each, then the leaves;
+  symmetric matrices only, as K̄ is; corrected 2026-12-15).
 - **The dual step:** on a small FNO, it equals the primal step at full CG convergence, at
   μ = 0 and at μ > 0; each preconditioner is symmetric positive definite (checked on random
   vectors); the construction's products are counted in `costs.json`.
@@ -261,7 +264,7 @@ Milestones K0–K3, tasks `CK<m>.<n>` (D0). Each task's plan is written when it 
   - CK0.3 The NTK study: Kᵢ dense for 4 samples at s = 32 and 64 from the three runs of
     Section 3; HODLR ranks at 1e-1 and 1e-2; the spread between samples' kernels and the
     size of a few cross-sample blocks; κ of K + λI under C1, C2 and C3; the products C2's
-    peeling needs.
+    peeling needs, 2(k + p)·levels + leaf size (Section 9).
   - **Gate:** go on if HC1 holds and C2 lowers κ at least 10× below C1 with at most 500
     products.
 - **K1, the output-space solve.** CK1.1 `cg_dual` and the step, with the equality test;
@@ -328,3 +331,7 @@ All the external references are from memory, unverified until CK0.1.
   line, with the side track in its own proposal.
 - Draft 0.2, 2026-12-14: the author's sign-offs, D0, D1 and D6 as recommended; no other
   change.
+- Correction to draft 0.2, 2026-12-15 (signed off by the author; CK0.2's Open question 1):
+  `peel` takes 2(k + p)·levels + leaf size products, of a symmetric matrix only, in place of
+  (k + p)(levels + 1): one probe set per level gives a block's range but not its co-range
+  (Sections 9 and 10).
