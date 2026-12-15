@@ -71,8 +71,6 @@ FC_AXIS = 20  # the extension matrix's axis length
 # name -> (input shape, dims 2.0.0's extend gets)
 FC_INPUTS = {"x1": ((2, 2, 20), 1), "x2": ((2, 1, 16, 13), 2), "x3": ((1, 1, 12, 3, 11), (2, 4))}
 FD_OPTIONS_SEED = 8  # the FourierDiff options' inputs
-IC_SEED = 9  # the 2D initial-condition loss's inputs
-IC_SHAPE = (2, 3, 4, 6, 5)  # (batch, channels, n_t, n_x, n_y), every extent different
 # At least 2 * fc_degree points per axis, 2D non-square with one odd axis.
 FD_OPTIONS_GRIDS = {1: (32,), 2: (24, 19), 3: (10, 9, 8)}
 FD_OPTIONS_TERMS = 3  # smooth inputs: sums of products of sines at non-periodic frequencies
@@ -90,6 +88,8 @@ FD_MIXED = {
     2: ((1, 1), [(1, 0), (0, 2), (1, 1)]),
     3: ((1, 0, 2), [(1, 0, 0), (0, 1, 1), (0, 0, 2)]),
 }
+IC_SEED = 9  # the 2D initial-condition loss's inputs
+IC_SHAPE = (2, 3, 4, 6, 5)  # (batch, channels, n_t, n_x, n_y), every extent different
 # name -> (d, N points, non_uniform_fd kwargs); points uniform in [0, 1)^d
 NON_UNIFORM = {
     "nu2": (2, 40, {"derivative_indices": [0, 1]}),

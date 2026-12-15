@@ -1,4 +1,4 @@
-//! Library CM1.6a–c, CM2.5, CM2.4a and CM2.4b in f32: `parity_losses_common` on the f32 fixtures (D3: 1e-5). The f64
+//! Library CM1.6a–c, CM2.5, CM2.4a, CM2.4b and CM2.0f in f32: `parity_losses_common` on the f32 fixtures (D3: 1e-5). The f64
 //! fixtures are `tests/parity_losses_f64.rs`.
 
 pub mod parity_common;

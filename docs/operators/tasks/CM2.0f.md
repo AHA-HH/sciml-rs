@@ -37,7 +37,7 @@ is rewritten; any number of spatial axes.
 
 ## Tests that prove it
 
-- `ic_loss2d_{f32,f64}_matches_main`: within D3 of main (f32 1e-5, f64 1e-10).
+- `ic_loss2d_{f32,f64}_matches_main`: within D3 of main (f32 1e-5, f64 1e-12).
 - `equation_losses_{f32,f64}_match_2_0_0`, unedited: the one-channel `ic` key.
 - `ic_loss2d_first_channel_fails_parity`: 2.0.0's first-channel loss is off on the new fixture.
 

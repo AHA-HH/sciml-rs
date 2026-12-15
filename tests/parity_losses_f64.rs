@@ -1,4 +1,4 @@
-//! Library CM1.6a–c, CM2.5, CM2.4a and CM2.4b in f64: `parity_losses_common` on the f64 fixtures (D3: 1e-12). Its own
+//! Library CM1.6a–c, CM2.5, CM2.4a, CM2.4b and CM2.0f in f64: `parity_losses_common` on the f64 fixtures (D3: 1e-12). Its own
 //! test binary because it configures Flex's process-wide float dtype to f64. Only
 //! `FourierDiff` goes through an FFT: its test is `#[ignore]`d (D3 as amended), as Flex's f64
 //! `rfft` uses f32 twiddles.

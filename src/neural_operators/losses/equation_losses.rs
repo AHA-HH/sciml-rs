@@ -6,7 +6,8 @@
 //! or a differentiation matrix per axis ([`MatrixDiff`]), such as the crate's Chebyshev
 //! matrices on the CGL grid (CONVENTIONS §12). 2.0.0's base loss is `F.mse_loss`, the mean
 //! over every entry: [`mean_squared_error`], not 2.0.0's `MSELoss`
-//! ([`mse_loss`](super::pointwise::mse_loss)).
+//! ([`mse_loss`](super::pointwise::mse_loss)). [`ic_loss`] follows `neuraloperator` main (#683;
+//! library CM2.0f), not 2.0.0.
 //!
 //! 2.0.0's Poisson interior loss differentiates a point-cloud model's output by autograd
 //! with respect to the query points. Here the left-hand side takes the derivatives as

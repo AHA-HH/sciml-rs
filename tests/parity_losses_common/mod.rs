@@ -2,8 +2,9 @@
 //! `mse_loss` and `LpLoss::rel` against `neuraloperator` 2.0.0's, on the fixtures
 //! `tests/fixtures/parity/losses{1,2,3}d_{f32,f64}`; CM1.6b: the aggregators on
 //! `meta_losses_{f32,f64}`; CM2.5: the equation losses on `equation_losses_{f32,f64}`, and
-//! CM2.0f: main's `ICLoss` on `ic_loss2d_{f32,f64}` (all written by `tools/parity/generate_losses.py`); CM1.6c: `FourierDiff` and `non_uniform_fd`
-//! on `derivatives_{f32,f64}`; CM2.4a: `FourierContinuation` on `fourier_continuation_{f32,f64}`;
+//! CM2.0f: main's `ICLoss` on `ic_loss2d_{f32,f64}` (all written by
+//! `tools/parity/generate_losses.py`); CM1.6c: `FourierDiff` and `non_uniform_fd` on
+//! `derivatives_{f32,f64}`; CM2.4a: `FourierContinuation` on `fourier_continuation_{f32,f64}`;
 //! CM2.4b: `FourierDiff`'s options on `fourier_diff_options_{f32,f64}`.
 //! Used by `tests/parity_losses.rs` (f32) and `tests/parity_losses_f64.rs`.
 
