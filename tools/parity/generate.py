@@ -180,9 +180,11 @@ CONFIGS = {
     "spectral_conv3d": (SpectralConv, dict(in_channels=2, out_channels=3, n_modes=(6, 5, 4)), (2, 2, 12, 10, 9)),
     "spectral_conv2d_separable": (SpectralConv, dict(in_channels=4, out_channels=4, n_modes=(8, 6), separable=True), (2, 4, 24, 21)),
     "spectral_conv2d_max_modes": (SpectralConv, dict(in_channels=3, out_channels=4, n_modes=(6, 6), max_n_modes=(10, 8)), (2, 3, 24, 21)),
-    # Odd extent on a shifted axis: 2.0.0 applies `fftshift` again (not `ifftshift`) before the
-    # inverse, so its output spectrum moves by one bin there; corners cannot represent this.
+    # CM2.0c: odd extents on the shifted axes. Main undoes its `fftshift` with `ifftshift` (#688);
+    # 2.0.0 applied `fftshift` twice, moving its output spectrum by one bin there.
     "spectral_conv2d_odd_extent": (SpectralConv, dict(in_channels=3, out_channels=4, n_modes=(8, 6)), (2, 3, 23, 21)),
+    "spectral_conv3d_odd_extent": (SpectralConv, dict(in_channels=2, out_channels=3, n_modes=(6, 5, 4)), (2, 2, 13, 11, 9)),
+    "fno2d_odd_extent": (FNO, dict(n_modes=(4, 4), in_channels=1, out_channels=1, hidden_channels=8), (2, 1, 23, 21)),
     # CM1.3a: the block parts of FNOBlocks, 1D to 3D.
     "channel_mlp1d": (ChannelMLP, dict(in_channels=4, hidden_channels=2), (2, 4, 7)),
     "channel_mlp3d": (ChannelMLP, dict(in_channels=3, out_channels=5, hidden_channels=4, n_layers=3, non_linearity=torch.tanh), (2, 3, 5, 4, 3)),
@@ -225,7 +227,12 @@ CONFIGS = {
     "fno3d_padding": (FNO, dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, domain_padding=0.25), (2, 2, 8, 6, 5)),
     "fno1d_scaling": (FNO, dict(n_modes=(8,), in_channels=1, out_channels=1, hidden_channels=6, resolution_scaling_factor=[1.5, 1, 0.5, 1]), (2, 1, 32)),
     "fno2d_scaling": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2, resolution_scaling_factor=[[2, 1.5], [0.5, 1]]), (2, 1, 12, 10)),
-    "fno3d_scaling": (FNO, dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, resolution_scaling_factor=[[2, 1, 1.5], [1, 0.5, 1]]), (2, 2, 8, 6, 5)),
+    # CM2.0c: main's `enforce_hermitian_symmetry=True` (its default, #702) zeroes the imaginary
+    # part of the last stored bin when the output's last extent is even; here the kept modes fill
+    # that axis and it is resized, so the bin is an ordinary one. The crate keeps 2.0.0's inverse,
+    # main's `False` (CM2.0a question 6 (b)); `_hermitian` is the default, a known difference.
+    "fno3d_scaling": (FNO, dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, resolution_scaling_factor=[[2, 1, 1.5], [1, 0.5, 1]], enforce_hermitian_symmetry=False), (2, 2, 8, 6, 5)),
+    "fno3d_scaling_hermitian": (FNO, dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, resolution_scaling_factor=[[2, 1, 1.5], [1, 0.5, 1]]), (2, 2, 8, 6, 5)),
     # Padding with scaling runs in 2.0.0 only when one layer scales (its unpad lookup).
     "fno2d_padding_scaling": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=1, domain_padding=0.25, resolution_scaling_factor=2), (2, 1, 12, 10)),
     "fno2d_output_shape": (FNOOutputShape, dict(output_shape=(20, 15), n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2), (2, 1, 12, 10)),
@@ -256,6 +263,8 @@ SWEEPS = {"fno3d", "fno2d_instance_pre", "fno1d_group_skips", "fno2d_separable",
 SWEEPS |= {n for n in CONFIGS if n.endswith(("_padding", "_scaling", "_output_shape"))}
 # CM1.9b3's: the per-layer shapes, the dropout (the training step's MLP has no constant init).
 SWEEPS |= {"fno2d_layer_shapes", "fno2d_dropout"}
+# CM2.0c's: the default FNO on odd extents, and main's Hermitian default on a resized output.
+SWEEPS |= {"fno2d_odd_extent", "fno3d_scaling_hermitian"}
 REDRAW = {"soft_gating2d", "group_norm3d"} | {n for n in CONFIGS if n.startswith("fno_blocks")} | SWEEPS
 # f32 only: the legacy layer computes its spectrum in `cfloat` and returns f32 (no bias to
 # promote it), so an f64 reference would be f32-accurate, and torch refuses a norm with f64

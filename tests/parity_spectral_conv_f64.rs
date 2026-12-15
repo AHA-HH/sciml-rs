@@ -66,3 +66,17 @@ fn spectral_conv2d_separable_f64_matches_2_0_0() {
 fn spectral_conv2d_max_modes_f64_matches_2_0_0() {
     check::<4>(&CASE_2D_MAX_MODES, F64, &flex_f64());
 }
+
+#[cfg(feature = "flex")]
+#[test]
+#[ignore = "main's centred spectrum is cfloat, and flex's f64 rfft uses f32 twiddles"]
+fn spectral_conv2d_odd_extent_f64_matches_main() {
+    check::<4>(&CASE_2D_ODD_EXTENT, F64, &flex_f64());
+}
+
+#[cfg(feature = "flex")]
+#[test]
+#[ignore = "main's centred spectrum is cfloat, and flex's f64 rfft uses f32 twiddles"]
+fn spectral_conv3d_odd_extent_f64_matches_main() {
+    check::<5>(&CASE_3D_ODD_EXTENT, F64, &flex_f64());
+}

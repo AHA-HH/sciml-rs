@@ -54,6 +54,12 @@ const CASES_2D: &[Case] = &[
         factorization: Tucker,
         modes: None,
     },
+    // An odd extent (23) on the shifted axis, against main (#688; library CM2.0c).
+    Case {
+        stem: "factorized_tucker2d_odd_extent",
+        factorization: Tucker,
+        modes: None,
+    },
     // 2.0.0's n_modes (6, 6) under max_n_modes (10, 8): 3 per corner, 6 // 2 + 1 on the last.
     Case {
         stem: "factorized_cp2d_max_modes",

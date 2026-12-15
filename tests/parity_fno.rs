@@ -175,13 +175,21 @@ const FNO2D_SCALING: Case = Case {
     ..FNO1D
 };
 /// `resolution_scaling_factor=[[2, 1, 1.5], [1, 0.5, 1]]` on FNO3D: 16 × 6 × 8 (7.5 rounded
-/// to even), then 16 × 3 × 8, the skips resampled in Fourier space.
+/// to even), then 16 × 3 × 8, the skips resampled in Fourier space. Written by main with
+/// `enforce_hermitian_symmetry=False`, 2.0.0's inverse and the crate's (library CM2.0c).
 const FNO3D_SCALING: Case = Case {
     stem: "fno3d_scaling",
     options: |c| {
         c.with_resolution_scaling_factor(Some(vec![vec![2.0, 1.0, 1.5], vec![1.0, 0.5, 1.0]]))
     },
     ..FNO3D
+};
+/// [`FNO3D_SCALING`] at main's default, `enforce_hermitian_symmetry=True` (#702): the imaginary
+/// part of the last stored bin is zeroed when the output's last extent is even. Resized 5 → 8
+/// with the kept modes filling the axis, that bin is an ordinary one (library CM2.0c).
+const FNO3D_SCALING_HERMITIAN: Case = Case {
+    stem: "fno3d_scaling_hermitian",
+    ..FNO3D_SCALING
 };
 /// `domain_padding=0.25`, `resolution_scaling_factor=2`, one layer (the only combination
 /// 2.0.0 runs); hidden 6, `n_modes=(6, 4)`, on (2, 1, 12, 10): padded 18 × 14, scaled
@@ -263,6 +271,17 @@ fn fno2d_scaling_matches_2_0_0() {
 #[test]
 fn fno3d_scaling_matches_2_0_0() {
     check::<5>(&FNO3D_SCALING, F32, &Device::default());
+}
+
+/// The crate keeps 2.0.0's inverse (CM2.0a question 6 (b)), so on a resized output whose kept
+/// modes fill the last axis it differs from main's default. Recorded as a test: if it starts
+/// to pass within D3, the known difference in the feature matrix is gone.
+#[test]
+fn fno3d_scaling_at_mains_default_is_a_known_difference() {
+    let (y, mut fixture) = load::<5>(&FNO3D_SCALING_HERMITIAN, F32, &Device::default()).run();
+    let err = rel_max_error(y, &fixture.output());
+    println!("fno3d_scaling_hermitian_f32: relative max error {err:.3e}");
+    assert!(err > D3_F32, "main's default now matches: {err:.3e}");
 }
 
 #[test]
@@ -362,6 +381,18 @@ fn fno1d_matches_2_0_0() {
 #[test]
 fn fno2d_matches_2_0_0() {
     check::<4>(&FNO2D, F32, &Device::default());
+}
+
+/// Main's default `FNO`, the `with_neuralop_defaults` preset, on odd extents (2, 1, 23, 21):
+/// the preset already gives main's output where main dropped 2.0.0's shift (#688; library
+/// CM2.0c).
+#[test]
+fn fno2d_odd_extent_matches_main() {
+    let case = Case {
+        stem: "fno2d_odd_extent",
+        ..FNO2D
+    };
+    check::<4>(&case, F32, &Device::default());
 }
 
 #[test]

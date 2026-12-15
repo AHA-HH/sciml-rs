@@ -106,7 +106,9 @@ CM2.0a–g; the preset decided by the author 2026-12-14; CM2.9, CM2.10, CM3.7 an
 main's new items; its questions 1–6 answered by the author 2026-12-14, the pin approved).
 CM2.0b done 2026-12-14 (the CPU fixtures at main, three kept at 2.0.0 until CM2.0c; the cuda
 fixtures moved to CM2.0b2, the author 2026-12-15, which waits for the author's go on the VM).
-Next: CM2.0c.
+CM2.0c done 2026-12-15 (the spectral layer at main: odd grid extents within D3, the limit
+removed; the Hermitian default a known difference; no file in `src/`).
+Next: CM2.0d, CM2.0e (both started 2026-12-15), then CM2.0f.
 
 ## How to read this file
 
@@ -741,7 +743,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     in place with the commit in their metadata, and `tests/parity_precision.rs` passing
     unedited or each failure traced. *Needs:* CM2.0b. *Machines:* the VM (cuda), at the
     author's go.
-  - [ ] **CM2.0c The spectral layer at main.** Main's `ifftshift` (#688) removes the one-bin
+  - [x] **CM2.0c The spectral layer at main.** Main's `ifftshift` (#688) removes the one-bin
     shift of 2.0.0's output on an odd extent on a non-last axis (the `SpectralConv` row's "not
     representable"): the existing `spectral_conv2d_odd_extent` and its test
     `odd_extent_is_not_representable` (`tests/parity_spectral_conv.rs`, an error above D3)
@@ -759,6 +761,10 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     upstream (the author's call). CM2.0b's finding 1 (`results/cm2-0b.md`): under
     `fft_norm="backward"` main's default also differs from `False` by f32 rounding
     (`spectral_conv2d_backward`, 1.4e-7), to be recorded with it. *Needs:* CM2.0b.
+    Done 2026-12-15 (`tasks/CM2.0c.md`; fixtures and tests only, no file in `src/`): odd extents
+    within D3 of main in f32 (2D, 3D, Tucker with gradients, the preset FNO; outputs ≤ 3.7e-7),
+    the limit gone from the matrix; `fno3d_scaling` within D3 of main with the option off
+    (6.1e-7, its arrays bit for bit 2.0.0's), 5.6e-3 from main's default, recorded as a test.
   - [ ] **CM2.0d The FNO block options of main.** `conv_bias_kernel` (with the linear skip, a
     bias-free `"same"` convolution of kernel k, 1D–3D; an even kernel's extra cell on the high
     side, as torch) and `norm_groups` (group norm with G groups), on `FNOConfig`, `None` today's.
