@@ -1827,3 +1827,25 @@ template:
 - Matrix: the `FNO` and `SpectralConv` rows (the odd-extent limit removed; CM1.9b3's stays), the
   main appendix's spectral, Hermitian and preset rows.
 - Follow-ups: none.
+
+## 2026-12-15: CM2.0f `ICLoss` at main
+- Done: `equation_losses::ic_loss` follows main's `ICLoss` at `a6648ee` (#683; CM2.0a question
+  2 (a)): every channel at the first time, against the label, on a tensor of any rank from 3
+  (2.0.0, and the crate until now, took the first channel, against the input). New fixture
+  `ic_loss2d_{f32,f64}` (3 channels, 4 times, a 6 × 5 grid) from `generate_losses.py`.
+- Tests: `ic_loss2d_{f32,f64}_matches_main`, equal to main in f32 and 4.3e-16 in f64 (1.3e-1
+  off with the first channel only, kept as `ic_loss2d_first_channel_fails_parity`); the
+  one-channel `ic` key of `equation_losses_{f32,f64}` by its unedited tests.
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`); `cargo doc
+  --no-deps` (no warnings); `cargo test` (851 passed, 0 failed, 32 ignored);
+  `generate_losses.py --check` at main (18 files the same, no existing one changed);
+  `fno_bit_identity` against `origin/main` (7359a49): the eight dumps identical. Not run locally:
+  datagen and metal (one ungated loss function changed, no caller outside the tests).
+- Decisions: none; no questions.
+- Review: plan review PASS (four advisories: three texts fixed, the fourth the bit-identity run
+  above). Code quality APPROVE with findings, grade A, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-15-operators-cm2-0f.md`, local): all five
+  fixed.
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: the equation-loss row and the main appendix's `ICLoss` row.
+- Follow-ups: none.
