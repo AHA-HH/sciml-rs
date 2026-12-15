@@ -1867,7 +1867,11 @@ template:
   rule that does not involve the crate (the generator's docstring). The complex f32 cases cannot
   be guaranteed within D3 at any seed or rank tried (1.5e-5 at worst); the f64 fixture is their
   strict check.
-- Checks: CHECKS
+- Checks (after merging `origin/main` at 49ec7ca): `cargo fmt -- --check`; clippy (lib,
+  `--examples`, `--all-targets`, datagen); `cargo doc --no-deps`; `cargo test` (871 passed, 0
+  failed, 32 ignored); `cargo test --features datagen` (996 passed, 0 failed, 34 ignored);
+  `generate_galore_main.py --check` and `generate_adamw.py --check` at main (all the same); the
+  GaLore f32 binaries with `--features metal`: 20 passed, 1 failed (the follow-up below).
 - Decisions: the author 2026-12-15, question 1 (a): the options are config fields, and
   `tests/parity_galore_common/mod.rs`'s struct literal gains two `None` fields, the parity
   tests' only edit.
