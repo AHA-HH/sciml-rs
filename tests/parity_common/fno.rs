@@ -114,14 +114,7 @@ impl Case {
     /// The crate's configuration: 2.0.0's counts per corner (CM1.2), `K − K/2` on a
     /// non-last axis; on the last `n // 2 + 1` used, and `max_n_modes` as stored.
     pub fn config(&self) -> FNOConfig {
-        let d = self.n_modes.len();
-        let corners = |counts: &[usize], last: fn(usize) -> usize| -> Vec<usize> {
-            let (rest, &[k]) = counts.split_at(d - 1) else {
-                unreachable!("split_at(d - 1) leaves one count")
-            };
-            rest.iter().map(|k| k - k / 2).chain([last(k)]).collect()
-        };
-        let config = FNOConfig::new(corners(self.n_modes, |k| k / 2 + 1), self.data, self.out)
+        let config = FNOConfig::new(used_modes(self.n_modes), self.data, self.out)
             .with_hidden_channels(self.hidden)
             .with_n_layers(self.n_layers)
             .with_max_modes(self.max_n_modes.map(|m| corners(m, |k| k)));
@@ -129,11 +122,24 @@ impl Case {
     }
 }
 
+/// 2.0.0's `n_modes` as the crate's modes per corner, the last axis `n // 2 + 1`.
+pub fn used_modes(n_modes: &[usize]) -> Vec<usize> {
+    corners(n_modes, |k| k / 2 + 1)
+}
+
+/// 2.0.0's `counts` per corner, `K − K/2` on a non-last axis; `last` of the last one.
+fn corners(counts: &[usize], last: fn(usize) -> usize) -> Vec<usize> {
+    let (rest, &[k]) = counts.split_at(counts.len() - 1) else {
+        unreachable!("split_at(len - 1) leaves one count")
+    };
+    rest.iter().map(|k| k - k / 2).chain([last(k)]).collect()
+}
+
 /// The conversions of the opened fixture for its load: each layer's centred weight to
 /// corners (`fno_blocks.convs.<l>.weight.corner<c>`; separable with a leading axis of 1), or
 /// a factorised weight's mode rows to corner order (library CM2.1b), and its bias
 /// `(W, 1, …)` to `[W]`.
-fn convert(fixture: &mut Fixture, config: &FNOConfig, d: usize) -> Vec<Conversion> {
+pub fn convert(fixture: &mut Fixture, config: &FNOConfig, d: usize) -> Vec<Conversion> {
     let mut converted = Vec::new();
     for l in 0..config.n_layers {
         if let Some(f) = config.factorization {
@@ -169,6 +175,13 @@ fn convert(fixture: &mut Fixture, config: &FNOConfig, d: usize) -> Vec<Conversio
 /// factorised layer's parameters under Burn's variant name (library CM2.1b).
 fn map(config: &FNOConfig, d: usize) -> Vec<MapEntry> {
     let mut m = lift_project(config, "");
+    m.extend(layers(config, d));
+    m
+}
+
+/// [`map`]'s Fourier layers: the convolutions with their biases, then the block parts.
+pub fn layers(config: &FNOConfig, d: usize) -> Vec<MapEntry> {
+    let mut m = Vec::new();
     let complex = |m: &mut Vec<MapEntry>, from: String, to: String| {
         let from = leak(from);
         m.push((from, leak(format!("{to}.re")), Take::Re));

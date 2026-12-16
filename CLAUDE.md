@@ -161,7 +161,7 @@ issues):
   `-D warnings` rejects an undocumented public item.
 
 ## Layout
-- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNO; since library CM1.9b2 `config.rs`: FNOConfig, `BlockMlpConfig`, `PositionalEmbedding`, `init`; `Activation` (ReLU, or GELU since optimisers CO1.1) re-exported from `layers/activation.rs`; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
+- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNO; since library CM1.9b2 `config.rs`: FNOConfig, `BlockMlpConfig`, `PositionalEmbedding`, `init`; since library CM2.2b `block.rs`: `BlockRef`, one layer's forward on borrowed parts, and `FNOBlock` (`FNOConfig::init_block`), one block that owns them, with its own widths; `Activation` (ReLU, or GELU since optimisers CO1.1) re-exported from `layers/activation.rs`; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
   since library CM0.8 `spectral_layers.rs`: `SpectralLayers` (`set_layer_modes`,
   `layer_spectral_weights`), the FNO's incremental hooks, and `FNO::with_layer_modes`),
   `models/operator.rs` (library CM0.3, D4: `Operator`, the trait every model implements for

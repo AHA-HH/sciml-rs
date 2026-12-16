@@ -114,7 +114,7 @@ CM2.0e done 2026-12-15 (main's GaLore refresh, warm start and sweep cap as optio
 2.0.0's; FNO outputs unchanged bit for bit).
 CM2.0d done 2026-12-15 (main's `conv_bias_kernel` and `norm_groups` on `FNOConfig`, within D3
 of main; FNO outputs unchanged bit for bit).
-CM2.2 split 2026-12-16 into CM2.2a–e (proposed); CM2.2a done 2026-12-16 (`FNOConfig::init`'s
+CM2.2 split 2026-12-16 into CM2.2a–e (signed off); CM2.2a done 2026-12-16 (#302; `FNOConfig::init`'s
 option checks in one `validate`; FNO outputs unchanged bit for bit).
 CM3.1 done 2026-12-16, beside M2 (the spherical harmonic transform spike, `spikes/sht/REPORT.md`:
 f32 within D3 of torch_harmonics on Flex and Metal; no file in `src/`).
@@ -122,7 +122,9 @@ CM2.0g done 2026-12-16 (the matrix, the parity README, `CLAUDE.md` and the propo
 main; not waiting for CM2.0b2, the author, 2026-12-16).
 CM2.0b2 done 2026-12-16 (the cuda fixtures at main: 1D bit for bit 2.0.0's, 2D within D3, the
 difference #702's inverse; no file in `src/`); with it CM2.0.
-Next: CM2.2b on the author's answers (`tasks/CM2.2a.md`).
+CM2.2b done 2026-12-16 (one block forward on borrowed parts, and `FNOBlock`, a block with its own
+widths, within D3 of main; FNO outputs unchanged bit for bit).
+Next: CM2.2c.
 
 ## How to read this file
 
@@ -836,25 +838,34 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   `models/spectral.rs`, the FNO keeping its impl (CM0.8's code-quality F-A; the author,
   2026-12-10: kept FNO-side until then). At main (CM2.0a) UNO's `integral_operator` reaches its
   blocks (2.0.0 ignored it), and `norm_groups`, `enforce_hermitian_symmetry` are new. Split 2026-12-16
-  (proposed; CM2.2b–e wait for the author's answers to the questions in `tasks/CM2.2a.md`):
+  into CM2.2a–e. Signed off 2026-12-16 (the author), `tasks/CM2.2a.md`'s questions: 1, the split,
+  yes; 2–7, (a) for all six: 2 one block forward on a borrowed view, the FNO's parameter paths
+  unchanged; 3 a flat `UNOConfig` whose layers derive one-layer `FNOConfig`s; 4 the readers stay
+  generic, no `Module` enum, `any_model_config` kept; 5 the UNO returns `None` for its spectral
+  layers, `SpectralLayers` moves to `models/operator.rs`; 6 a linear channel-MLP skip by default,
+  the difference from main documented; 7 `iterative_resample` and `resample` on some axes only
+  not planned.
   - [x] **CM2.2a `FNOConfig::validate`.** *Done when:* `FNOConfig::init` starts with one private
     `validate` holding every option check it made itself, the messages unchanged; the existing panic
     tests pass unedited; FNO outputs unchanged bit for bit. *Needs:* M1.
     Done 2026-12-16: plan `docs/operators/tasks/CM2.2a.md`; `models/fno/config.rs`.
-  - [ ] **CM2.2b One block for both models.** The FNO's block forward and the builders of its parts
+  - [x] **CM2.2b One block for both models.** The FNO's block forward and the builders of its parts
     (convolution, skips, channel MLP, norms) take an input and an output width and no longer
     need an `FNO`; a caller of the convolution's builder runs `validate` first, as the builder no
     longer rejects a factorised separable weight (CM2.2a's plan review). *Done when:* a block with different widths in and out, at a changed resolution,
     within D3 of main's `FNOBlocks`; the FNO's parameter paths and outputs unchanged (bit for
-    bit). *Needs:* CM2.2a; questions 1, 2 and 7.
+    bit). *Needs:* CM2.2a.
+    Done 2026-12-16: plan `docs/operators/tasks/CM2.2b.md`; `models/fno/block.rs`,
+    `FNOConfig::init_block`. Main's Hermitian default differs where a layer's output is resized and
+    its kept modes fill the last axis (CM2.0c): CM2.2c's fixtures and docs take it into account.
   - [ ] **CM2.2c The `UNO` model.** `models/uno/`: the config, the horizontal skips, the domain
     padding cropped by the end-to-end scaling. *Done when:* 1D, 2D and 3D fixtures at main within
     D3 in f32, with a custom skip map, domain padding, a group norm and a factorised weight among
-    them, and the gradients of one; its feature-matrix row set. *Needs:* CM2.2b; questions 3 and 6.
+    them, and the gradients of one; its feature-matrix row set. *Needs:* CM2.2b.
   - [ ] **CM2.2d The UNO in the stack.** Kind `"uno"` in the registry, the MLflow export's arm,
     `SpectralLayers`' place, `train_poisson` and `predict_poisson` on a UNO. *Done when:* a
     UNO run trains, resumes, reloads and is scored from its run directory, and an FNO run directory
-    still loads; FNO outputs unchanged bit for bit. *Needs:* CM2.2c; questions 4 and 5.
+    still loads; FNO outputs unchanged bit for bit. *Needs:* CM2.2c.
   - [ ] **CM2.2e The UNO's benchmark run** (proposal §6.4). 2D Poisson at the Phase 5 baseline's
     data, epochs and seed, beside the FNO. *Done when:* the report gives both models' five errors,
     parameters and seconds per epoch. *Needs:* CM2.2d. *Machines:* the A100 VM, on the author's go.

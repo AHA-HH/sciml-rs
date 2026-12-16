@@ -5,23 +5,21 @@ use burn::{
     Tensor,
     module::{Module, Param},
     nn::{Linear, conv::Conv1d},
-    tensor::{DType, Device, FloatDType, Int, activation::tanh, ops::PadMode},
+    tensor::{DType, Device, FloatDType, Int, ops::PadMode},
 };
 
 use crate::neural_operators::layers::{
-    channel_mlp::ChannelMlp,
-    embedding::coordinate_channels,
-    norm::Norm,
-    pointwise::{conv1x1, linear_cf},
-    resample::resample,
-    skip::Skip,
-    spectral_convolution::SpectralConv,
+    channel_mlp::ChannelMlp, embedding::coordinate_channels, norm::Norm, pointwise::linear_cf,
+    skip::Skip, spectral_convolution::SpectralConv,
 };
 
+mod block;
 mod config;
 /// The FNO's nonlinearity, [`FNOConfig::activation`]; defined in
 /// [`layers::activation`](crate::neural_operators::layers::activation).
 pub use crate::neural_operators::layers::activation::Activation;
+pub use block::FNOBlock;
+use block::{BlockRef, FnoSkip};
 use config::coord_channels;
 pub use config::{BlockMlpConfig, FNOConfig, PositionalEmbedding};
 
@@ -335,117 +333,35 @@ impl<const R: usize> FNO<R> {
                     .collect(),
                 _ => dims[2..].to_vec(),
             };
-            x = if self.preactivation {
-                self.pre_block(idx, x, embedding, &out)
+            x = self.block(idx).forward(x, embedding, &out);
+        }
+        x
+    }
+
+    /// Fourier layer `idx`'s parts, borrowed from the flat lists.
+    fn block(&self, idx: usize) -> BlockRef<'_, R> {
+        let inner = idx + 1 < self.conv.len();
+        BlockRef {
+            conv: &self.conv[idx],
+            conv_bias: self.conv_biases.get(idx),
+            // `init` builds one list or neither; indexing keeps a length mismatch a panic.
+            fno_skip: if !self.fno_skips.is_empty() {
+                Some(FnoSkip::Configured(&self.fno_skips[idx]))
+            } else if !self.w.is_empty() {
+                Some(FnoSkip::Original(&self.w[idx]))
             } else {
-                self.post_block(idx, x, embedding, &out)
-            };
+                None
+            },
+            channel_mlp: self.channel_mlp.get(idx),
+            channel_mlp_skip: self.channel_mlp_skips.get(idx),
+            norms: (!self.norms.is_empty())
+                .then(|| [&self.norms[2 * idx], &self.norms[2 * idx + 1]]),
+            activation: &self.activation,
+            tanh_stabilizer: self.tanh_stabilizer,
+            preactivation: self.preactivation,
+            activate: inner,
+            activate_again: inner && self.repeat_activation,
         }
-        x
-    }
-
-    /// Layer `idx`, 2.0.0's `forward_with_postactivation`, its output on the spatial extents
-    /// `out`. With every option absent: `act(conv(x) + w(x))`, the activation skipped after
-    /// the last layer.
-    fn post_block(
-        &self,
-        idx: usize,
-        x: Tensor<R>,
-        embedding: Option<&Tensor<1>>,
-        out: &[usize],
-    ) -> Tensor<R> {
-        let last = idx + 1 == self.conv.len();
-        let mlp_skip = self.channel_mlp_skip(idx, &x, out);
-        let x_fno = self.norm(2 * idx, self.spectral(idx, x.clone(), out), embedding);
-        let mut x = plus(x_fno, self.fno_skip(idx, x).map(|s| resample(s, out)));
-        if !last {
-            x = self.activate(x);
-        }
-        x = self.norm(2 * idx + 1, self.channel_mlp(idx, x, mlp_skip), embedding);
-        if !last && self.repeat_activation {
-            x = self.activate(x);
-        }
-        x
-    }
-
-    /// Layer `idx`, 2.0.0's `forward_with_preactivation`, its output on the extents `out`.
-    fn pre_block(
-        &self,
-        idx: usize,
-        x: Tensor<R>,
-        embedding: Option<&Tensor<1>>,
-        out: &[usize],
-    ) -> Tensor<R> {
-        let last = idx + 1 == self.conv.len();
-        let x = self.norm(2 * idx, self.activate(x), embedding);
-        let mlp_skip = self.channel_mlp_skip(idx, &x, out);
-        let x_fno = self.spectral(idx, x.clone(), out);
-        let mut x = plus(x_fno, self.fno_skip(idx, x).map(|s| resample(s, out)));
-        if !last {
-            x = self.activate(x);
-        }
-        let x = self.norm(2 * idx + 1, x, embedding);
-        self.channel_mlp(idx, x, mlp_skip)
-    }
-
-    /// Layer `idx`'s spectral convolution of `x` (`[B, W, s..]`) onto the extents `out`:
-    /// `tanh` first with [`FNOConfig::tanh_stabilizer`], the bias after with
-    /// [`FNOConfig::conv_bias`], as in 2.0.0's `FNOBlocks`; the convolution alone with neither.
-    fn spectral(&self, idx: usize, x: Tensor<R>, out: &[usize]) -> Tensor<R> {
-        let x = if self.tanh_stabilizer { tanh(x) } else { x };
-        let y = self.conv[idx].forward_to(x, out);
-        match self.conv_biases.get(idx) {
-            Some(bias) => {
-                let mut shape = [1; R];
-                shape[1] = bias.dims()[0];
-                y + bias.val().reshape(shape)
-            }
-            None => y,
-        }
-    }
-
-    /// Layer `idx`'s FNO skip: the configured one, the original `w`, or none when
-    /// [`SkipKind::Disabled`].
-    fn fno_skip(&self, idx: usize, x: Tensor<R>) -> Option<Tensor<R>> {
-        // `init` builds one list or neither; indexing keeps a length mismatch a panic.
-        if !self.fno_skips.is_empty() {
-            Some(self.fno_skips[idx].forward(x))
-        } else if !self.w.is_empty() {
-            Some(conv1x1(&self.w[idx], x))
-        } else {
-            None
-        }
-    }
-
-    /// Layer `idx`'s channel-MLP skip of `x`, resampled onto the extents `out`, if it has one.
-    fn channel_mlp_skip(&self, idx: usize, x: &Tensor<R>, out: &[usize]) -> Option<Tensor<R>> {
-        self.channel_mlp_skips
-            .get(idx)
-            .map(|skip| resample(skip.forward(x.clone()), out))
-    }
-
-    /// Layer `idx`'s channel MLP plus its skip, or `x` unchanged without an MLP.
-    fn channel_mlp(&self, idx: usize, x: Tensor<R>, skip: Option<Tensor<R>>) -> Tensor<R> {
-        let Some(mlp) = self.channel_mlp.get(idx) else {
-            return x;
-        };
-        plus(mlp.forward(x), skip)
-    }
-
-    /// Norm `k` (two per layer), or `x` unchanged without a norm.
-    fn norm(&self, k: usize, x: Tensor<R>, embedding: Option<&Tensor<1>>) -> Tensor<R> {
-        match self.norms.get(k) {
-            Some(norm) => norm.forward(x, embedding),
-            None => x,
-        }
-    }
-}
-
-/// `x + skip`, or `x` without a skip.
-fn plus<const R: usize>(x: Tensor<R>, skip: Option<Tensor<R>>) -> Tensor<R> {
-    match skip {
-        Some(skip) => x + skip,
-        None => x,
     }
 }
 

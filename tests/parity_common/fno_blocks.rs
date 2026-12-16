@@ -2,17 +2,20 @@
 //! block options (`FNO::fourier_layers`), on the `fno_blocks_*` fixtures of
 //! `tools/parity/generate.py`. 2.0.0's block runs the legacy corner-layout convolution without
 //! its bias there (the crate's `SpectralConv` has none). The fixtures hold no lifting or
-//! projection, so only the FNO's block parameters are loaded and checked complete.
+//! projection, so only the FNO's block parameters are loaded and checked complete. Since library
+//! CM2.2b also one block of its own, `FNOBlock`, on the `fno_block_widths_*` fixtures, with main's
+//! centred convolution and its bias.
 
 use burn::{module::Param, prelude::*, store::PathFilter};
 use sciml_rs::neural_operators::{
-    layers::{norm::NormKind, skip::SkipKind},
+    layers::{norm::NormKind, skip::SkipKind, spectral_convolution::Factorization},
     models::fno::{Activation, BlockMlpConfig, FNO, FNOConfig},
 };
 
 use crate::{
+    fno,
     fno_map::{block_defaults as defaults, block_parts, leak},
-    parity_common::{Fixture, MapEntry, Precision, Take, check_d3, load_into_part},
+    parity_common::{Fixture, MapEntry, Precision, Take, check_d3, load_into, load_into_part},
 };
 
 /// The FNO and, for AdaIN, the fixture's embedding as a test-only parameter.
@@ -188,4 +191,91 @@ pub fn check<const R: usize>(case: &Case, device: &Device) -> f64 {
         .fno
         .fourier_layers(fixture.input::<R>(device), embedding);
     check_d3(out, &mut fixture)
+}
+
+/// A fixture of one block whose width and resolution change (library CM2.2b).
+pub struct WidthsCase {
+    /// The fixture's name without `_f32`.
+    pub stem: &'static str,
+    /// 2.0.0's `in_channels` and `out_channels`.
+    pub channels: (usize, usize),
+    /// 2.0.0's `n_modes`.
+    pub n_modes: &'static [usize],
+    /// The options on top of [`widths_defaults`].
+    pub options: fn(FNOConfig) -> FNOConfig,
+}
+
+/// 2.0.0's `FNOBlocks` defaults with the convolution's bias, but a linear MLP skip: soft gating
+/// keeps the width.
+fn widths_defaults(c: FNOConfig) -> FNOConfig {
+    let mlp = BlockMlpConfig::new().with_skip(Some(SkipKind::Linear));
+    defaults(c)
+        .with_channel_mlp(Some(mlp))
+        .with_conv_bias(Some(true))
+}
+
+pub const WIDTHS_POST_1D: WidthsCase = WidthsCase {
+    stem: "fno_block_widths_post1d",
+    channels: (3, 5),
+    n_modes: &[8],
+    options: |c| c,
+};
+pub const WIDTHS_PRE_2D: WidthsCase = WidthsCase {
+    stem: "fno_block_widths_pre2d",
+    channels: (3, 6),
+    n_modes: &[6, 4],
+    options: |c| pre(c).with_norm(Some(NormKind::Instance)),
+};
+pub const WIDTHS_GROUP_3D: WidthsCase = WidthsCase {
+    stem: "fno_block_widths_group3d",
+    channels: (4, 6),
+    n_modes: &[4, 4, 4],
+    options: |c| {
+        c.with_norm(Some(NormKind::Group))
+            .with_norm_groups(Some(3))
+            .with_factorization(Some(Factorization::Tucker))
+            .with_rank(Some(0.5))
+    },
+};
+
+/// The map of the FNO's layer 0 with the paths of an `FNOBlock`, which holds single parts where
+/// the FNO holds lists.
+fn block_map(config: &FNOConfig, d: usize) -> Vec<MapEntry> {
+    let block_path = |path: &str| {
+        for (list, part) in [
+            ("conv.0.", "conv."),
+            ("conv_biases.0", "conv_bias"),
+            ("fno_skips.0.", "fno_skip."),
+            ("channel_mlp.0.", "channel_mlp."),
+            ("channel_mlp_skips.0.", "channel_mlp_skip."),
+        ] {
+            if let Some(rest) = path.strip_prefix(list) {
+                return leak(format!("{part}{rest}"));
+            }
+        }
+        leak(path.to_owned()) // the norms: `norms.0` and `norms.1` in both
+    };
+    fno::layers(config, d)
+        .into_iter()
+        .map(|(from, to, take)| (from, block_path(to), take))
+        .collect()
+}
+
+/// Runs `case`'s f32 fixture through `FNOConfig::init_block`'s block, onto the fixture
+/// output's extents, and returns the relative max error, asserted within D3 and printed.
+///
+/// # Panics
+/// If the load is incomplete or the error exceeds D3.
+pub fn check_widths<const R: usize>(case: &WidthsCase, device: &Device) -> f64 {
+    let d = R - 2;
+    let config = FNOConfig::new(fno::used_modes(case.n_modes), 1, 1).with_n_layers(1);
+    let config = (case.options)(widths_defaults(config));
+    let (i, o) = case.channels;
+    let mut block = config.init_block::<R>(i, o, device);
+    let mut fixture = Fixture::open_as(case.stem, Precision::F32);
+    let converted = fno::convert(&mut fixture, &config, d);
+    load_into(&mut block, &mut fixture, &block_map(&config, d), &converted);
+    let out = fixture.output().shape()[2..].to_vec();
+    let y = block.forward_to(fixture.input::<R>(device), &out);
+    check_d3(y, &mut fixture)
 }

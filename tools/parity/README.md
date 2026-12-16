@@ -92,6 +92,9 @@ main's `enforce_hermitian_symmetry`): the last commit whose `generate.py` reprod
 | `fno_blocks_group_pre3d_f32` | `norm="group_norm"`, both skips `"identity"`, pre-activation; input (2, 4, 8, 7, 6) | 2,124 | 38 kB |
 | `fno_blocks_ada_in_{post,pre}2d_f32` | `FNOBlocks(2, 2, n_modes=(6, 4), n_layers=1, norm="ada_in", ada_in_features=2)`, one seeded embedding buffer; input (2, 2, 12, 10) | 7,285 | 39 kB |
 | `fno_blocks_plain1d_f32` | `use_channel_mlp=False`, `fno_skip="soft-gating"`, `non_linearity=torch.tanh`; input (2, 4, 20) | 264 | 4 kB |
+| `fno_block_widths_post1d_f32` | one `FNOBlocks(3, 5, n_modes=(8,), n_layers=1)` with the centred convolution and its bias, `resolution_scaling_factor=[[1.5]]`, `channel_mlp_skip="linear"` (CM2.2b, as the two below); input (2, 3, 20) | 212 | 6 kB |
+| `fno_block_widths_pre2d_f32` | 3 → 6, `n_modes=(6, 4)`, scaling `[[0.5, 1.5]]`, `norm="instance_norm"`, `preactivation=True`; input (2, 3, 12, 10) | 735 | 13 kB |
+| `fno_block_widths_group3d_f32` | 4 → 6, `n_modes=(4, 4, 4)`, scaling `[[2, 1, 1.5]]`, `norm="group_norm"`, `norm_groups=3`, `factorization="tucker"`, `rank=0.5`; input (2, 4, 6, 7, 6) | 1,083 | 54 kB |
 | `activations1d_f32` | `Activations`: `ACTIVATIONS` (relu, gelu, tanh, sigmoid, silu, leaky_relu, selu, mish, hardswish, softsign) each on the input, stacked as channels; input (2, 1, 64) | 0 | 6 kB |
 | `fno_lift_project1d_{f32,f64}` | `FNO(n_modes=(8,), in_channels=2, out_channels=1, hidden_channels=6, n_layers=0)`: the grid, lifting and projection alone (CM1.4); input (2, 2, 20) | 223 | 6 kB |
 | `fno_lift_project2d_linear_{f32,f64}` | `n_modes=(4, 4)`, 2 → 3 channels, hidden 5, `lifting_channel_ratio=0`, `projection_channel_ratio=1.5`, tanh (2.0.0's, frozen); input (2, 2, 6, 5) | 91 | 5 kB |

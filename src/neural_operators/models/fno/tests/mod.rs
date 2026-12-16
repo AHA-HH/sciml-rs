@@ -16,6 +16,7 @@ use super::*;
 use crate::neural_operators::data::host_float::HostFloat;
 use crate::neural_operators::layers::{
     embedding::GridEmbeddingNd,
+    pointwise::conv1x1,
     skip::SkipKind,
     spectral_convolution::{BlockPrecision, Factorization, SpectralInit},
 };
