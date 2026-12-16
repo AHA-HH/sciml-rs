@@ -131,7 +131,9 @@ None.
 
 ## Open questions
 
-For the author's sign-off; the evidence is in `docs/fitted-residual/results/CF0.2.md`.
+All five signed off by the author 2026-12-16, as recommended; the track closes at F0
+(`docs/fitted-residual/gates/F0.md`). D10 (i) is not pursued. The evidence is in
+`docs/fitted-residual/results/CF0.2.md`.
 
 1. *The route (D4).* Proposed: `fit_then_compress`, if a fit from fixed labels is used at all.
 2. *HB1's verdict and F0's gate.* HB1 fails for P3a and P3b. It would pass only with the tail

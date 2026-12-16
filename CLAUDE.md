@@ -46,8 +46,9 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   `hmatrix/` (CK0.2). Constraint 1: every existing output stays bit for bit identical.
 - Objective fitted residual preconditioner (a hierarchical inverse fitted from labels to
   precondition a PDE residual loss; side track to NTK preconditioning): proposal
-  docs/design/fitted-residual-preconditioner.md (draft 0.2, 2026-12-14; D0, D1, D4, D7 and
-  D9 signed off 2026-12-14, D9 changed: F0 right after CK0.2, then a pause for D10);
+  docs/design/fitted-residual-preconditioner.md (draft 0.3). Closed at F0 2026-12-16 (the
+  author), a negative result: a HODLR matrix fitted to at most 250 labels does not precondition
+  the residual (docs/fitted-residual/results/CF0.2.md); F1–F3 not started, `hmatrix/` stays;
   milestones F0–F3, tasks `CF<m>.<n>`, decisions D0–D10 in docs/fitted-residual/roadmap.md;
   log docs/fitted-residual/progress.md. Constraint 1: every existing output stays bit for
   bit identical.

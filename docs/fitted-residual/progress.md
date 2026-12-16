@@ -68,11 +68,25 @@ template:
 - Checks: ran fmt, clippy (default, examples, all targets, datagen all targets), `cargo test`
   (871 passed), `cargo test --features datagen` (1,017 passed), `cargo doc`; metal not
   applicable (host only).
-- Decisions: none; five questions for sign-off (the plan's "Open questions"): the route (D4,
+- Decisions: five questions for sign-off, answered in the next entry: the route (D4,
   proposed `fit_then_compress`), HB1's verdict and the gate, D10 (i) and (ii), §5.2.
 - Review: plan review FAIL (two statements on CF0.1 and §5.2 too strong, a test looser than the
   plan) → fixed → PASS; code quality BLOCKED (a large LU on a test thread's 2 MB stack) →
   fixed → APPROVE (left: the table rows' assembly, the excited directions' repeated "leaves"
   column, two helpers that repeat private ones in `src/`).
 - Existing outputs: not touched (a new example and docs; `src/` unchanged).
-- Follow-ups: none before F0's gate and D10.
+- Follow-ups: none.
+
+## 2026-12-16: F0 gate and the track's close
+- Done: the author signed off CF0.2's five questions and closed the track at F0, with a
+  negative result. Gate report `docs/fitted-residual/gates/F0.md` (not met); the proposal at
+  draft 0.3 (§5.2 corrected, a closing note); the roadmap, root `CLAUDE.md` and
+  `docs/README.md` updated. In CF0.2's PR.
+- Tests: none (docs).
+- Checks: the link check on the changed documents.
+- Decisions: D4's route and D10 signed off 2026-12-16, as recommended. D2, D3, D5, D6 and D8 not
+  needed, open.
+- Review: code quality across the milestone APPROVE, eight Low findings; the whole-repository
+  review not run.
+- Existing outputs: not touched. `hmatrix/`, with `fit`, stays.
+- Follow-ups: four small ones for `hmatrix/`, in the gate report's Section 4.
