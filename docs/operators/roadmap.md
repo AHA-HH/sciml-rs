@@ -803,7 +803,8 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     row's status, the options appendix regenerated with `ast` from `a6648ee`, the main appendix
     folded in), `tools/parity/README.md`, root `CLAUDE.md`'s 2.0.0 lines, and the proposal's 2.0.0 references as a correction for
     sign-off. *Done when:* the matrix names main throughout and no row cites a 2.0.0 behaviour
-    main lacks without saying so. *Needs:* CM2.0b–f. Docs only. It also asks the author what to
+    main lacks without saying so. *Needs:* CM2.0b–f; signed off 2026-12-16 (the author): CM2.0g
+    does not wait for CM2.0b2. Docs only. It also asks the author what to
     do with `matrix_galore_f32_matches_2_0_0_f64` on metal (CM2.0e: 1.604e-5 against its bound
     1.395e-5, on `main` too; CI runs Flex only, where it passes).
 - [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1. UNO's blocks take the
