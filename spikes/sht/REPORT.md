@@ -21,7 +21,7 @@ high degree reordering the axes costs far more than the Legendre sums. CM3.2 (SF
 - `src/lib.rs`: the two grids `SphericalConv` offers (equiangular with Clenshaw–Curtis weights,
   Gauss–Legendre by Newton's method), the Legendre table by torch_harmonics' recurrence in f64,
   rounded once to f32, and the two transforms. Norm `ortho`, Condon–Shortley phase, as main uses
-  them. Its eight tests use closed forms only.
+  them. Its eight tests need no reference: closed forms, a round trip, the rejected shapes.
 - `tools/parity/probe_sht.py`: the references, in f64 from random fields and random coefficients.
   The coefficients are random everywhere, also where they must not count (the imaginary part of
   m = 0, and l < m).
@@ -33,7 +33,8 @@ the `schmidt` and `four-pi` norms.
 ## Accuracy
 
 D3's error, max |a − e| / max |e|, against f64 torch_harmonics; torch's own f32 error in
-parentheses. The nodes and weights agree to 7.8e-15. The gradient is that of ½‖isht(sht(x))‖². `eq` is equiangular, `gl` Gauss–Legendre.
+parentheses. The nodes and weights agree to 7.8e-15. The gradient is that of ½‖isht(sht(x))‖².
+`eq` is equiangular, `gl` Gauss–Legendre.
 
 | case | l × m | tables, f64 | sht, Flex | isht, Flex | gradient, Flex | sht, Metal | isht, Metal | gradient, Metal |
 |---|---|---|---|---|---|---|---|---|
@@ -119,11 +120,11 @@ before the matmul):
 - **The Legendre sums are not the cost.** They grow as m·l·nlat, but at 256×128 one is 8 ms on
   Flex, against 20 ms for an FFT and 60 ms for one reordering of the axes. Using the tables' parity
   or their zeros at l < m would save little.
-- **Flex's remainder is not isolated.** The parts sum to 88 ms, of `sht`'s 121 and `isht`'s 230. What
+- **Flex's remainder is not isolated.** The parts sum to 87 to 88 ms, of `sht`'s 121 and `isht`'s 230. What
   is left includes joining the real and imaginary parts and, in `isht`, an `irfft` that reads the
   matmul's result through a permuted view.
 - **On Metal** the pair is cheaper than the 2D FFT pair in these figures, though not in every
-  single round; one axis is transformed by FFT instead of two, and the FFT is most of the time.
+  single round; one axis is transformed by FFT instead of two, and the FFTs are the largest part.
 - **Tables** take 4·m·l·nlat bytes each in f32. At 721 × 1440 they would be 24 MB each at
   l × m = 128×64 and 1.5 GB each at 720×721. Main keeps a pair per layer.
 - Set-up is host work, once per model.

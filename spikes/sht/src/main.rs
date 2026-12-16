@@ -17,6 +17,10 @@ use sciml_rs::neural_operators::{
 };
 use sht_spike::{Grid, InverseRealSht, RealSht, gram_error, legendre_table};
 
+/// The timed inputs' batch and channels; `probe_sht.py` times the same.
+const BATCH: usize = 4;
+const CHANNELS: usize = 32;
+
 /// D3's bounds on max |a − e| / max |e|.
 const TOL_F64: f64 = 1e-12;
 const TOL_F32: f64 = 1e-5;
@@ -139,22 +143,23 @@ fn timings(device: &Device) {
         device.sync().unwrap();
         let setup = 1e3 * t.elapsed().as_secs_f64();
         let normal = Distribution::Normal(0.0, 1.0);
-        let x = Tensor::<4>::random([4, 32, size.0, size.1], normal, device);
+        let x = Tensor::<4>::random([BATCH, CHANNELS, size.0, size.1], normal, device);
         let (re, im) = sht.forward(x.clone());
         let forward = best_ms(device, || sht.forward(x.clone()));
         let inverse = best_ms(device, || isht.forward(re.clone(), im.clone()));
         // the parts of the transforms, each alone on contiguous inputs of its shapes
         let (l, m) = modes;
         let table = Tensor::<3>::random([m, l, size.0], normal, device);
-        let orders = Tensor::<3>::random([m, size.0, 2 * 4 * 32], normal, device);
+        let orders = Tensor::<3>::random([m, size.0, 2 * BATCH * CHANNELS], normal, device);
         let matmul = best_ms(device, || table.clone().matmul(orders.clone()));
         let rfft = best_ms(device, || signal::rfft(x.clone(), 3, None));
-        let parts = Tensor::<4>::random([4, 64, size.0, m], normal, device);
+        let parts = Tensor::<4>::random([BATCH, 2 * CHANNELS, size.0, m], normal, device);
         let axes = best_ms(device, || {
             let t = parts.clone().permute([3, 2, 0, 1]);
-            t.reshape([m, size.0, 2 * 4 * 32])
+            t.reshape([m, size.0, 2 * BATCH * CHANNELS])
         });
-        let half = parts.clone().narrow(1, 0, 32) + 0.0;
+        // + 0.0 copies the view, so irfft reads contiguous memory
+        let half = parts.clone().narrow(1, 0, CHANNELS) + 0.0;
         let irfft = best_ms(device, || {
             signal::irfft(half.clone(), half.clone(), 3, Some(size.1))
         });
@@ -168,7 +173,7 @@ fn timings(device: &Device) {
         // one multiply per coefficient between the 2D FFT and its inverse: the FFTs' cost
         let conv = SpectralConv::<4>::new_separable(
             device,
-            32,
+            CHANNELS,
             &[modes.0 / 2, modes.1],
             SpectralInit::LiUniform,
         );

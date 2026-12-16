@@ -1,7 +1,8 @@
 //! Library CM3.1: the scalar spherical harmonic transform of torch_harmonics 0.7.4
 //! (`RealSHT`, `InverseRealSHT`, `norm="ortho"`, Condon–Shortley phase) on Burn's `rfft`,
 //! `irfft` and batched matmul. Tables are built in f64 on the host and rounded once to the
-//! `dtype` given, which must be the input's. Latitudes run from θ = 0 (north) to π, longitudes over [0, 2π).
+//! `dtype` given, which must be the input's. Latitudes run from θ = 0 (north) to π,
+//! longitudes over [0, 2π).
 
 use std::f64::consts::PI;
 
@@ -363,6 +364,7 @@ mod tests {
             }
         }
     }
+
     #[test]
     #[should_panic(expected = "the field's grid")]
     fn rejects_another_longitude_count() {

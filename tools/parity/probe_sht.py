@@ -1,9 +1,9 @@
 """Library CM3.1: torch_harmonics' scalar transforms, the reference of spikes/sht.
 
 Writes one .npz per case into the directory given (uncommitted, e.g. target/sht): the input
-grid's nodes and weights and the tables in f64, and inputs with their f64 outputs; `torch_f32` holds torch's own f32 errors
-(D3's max|a - e| / max|e|) for the forward and inverse transforms and the gradient. With
-`--time` it prints CPU timings instead.
+grid's nodes and weights and the tables in f64, and inputs with their f64 outputs; `torch_f32`
+holds torch's own f32 errors (D3's max|a - e| / max|e|) for the forward and inverse transforms
+and the gradient. With `--time` it prints CPU timings instead.
 
     uv run --locked --project tools/parity python -I tools/parity/probe_sht.py target/sht [--time]
 """
