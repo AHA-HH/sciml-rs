@@ -109,13 +109,13 @@ none). Measured:
 ## Runs (the Mac) and the time they take
 
 `nice -n 10`, `RAYON_NUM_THREADS=4`, into `runs/2d_poisson_ntk_nystrom/` of the main checkout; CK0.3's
-s = 32 blocks are cloned there, the runs and `runs/2d_poisson_ntk_study/` only read. The
-estimates are from CK0.3's log (25 s per sample's 1,024 VJPs, 1.5 s per block) and from
-n² · 4 bytes of memory traffic per product:
+s = 32 blocks are cloned there, the runs and `runs/2d_poisson_ntk_study/` only read. Estimated
+2026-12-16 from the first run's blocks and its B = 4 solves, with other lanes running (the first
+guess, from CK0.3's log, was 1.2 h and 3 h):
 
-- `batch-kernels`: 40 builds and 126 new blocks per run, about 20–25 min; **about 1.2 h** in all.
-- `nystrom`: about 45 min per run at B = 16, a quarter of it at B = 8; **about 3 h** in all.
-- Together **4–5 h**, more while other lanes load the machine.
+- `batch-kernels`: 28 min per run, **1.4 h** in all.
+- `nystrom`: 5 min per run at B = 4, and as B² 20 min at B = 8 and 80 min at B = 16: **about 5 h**
+  in all.
 
 B = 16 needs 2.1 GB for the matrix and about 0.5 GB beside it: it runs if that much is free when it
 starts, one run at a time, after B = 4 and 8 of all runs.
