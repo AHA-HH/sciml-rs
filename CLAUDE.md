@@ -48,8 +48,9 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   `hmatrix/` (CK0.2). Constraint 1: every existing output stays bit for bit identical.
 - Objective fitted residual preconditioner (a hierarchical inverse fitted from labels to
   precondition a PDE residual loss; side track to NTK preconditioning): proposal
-  docs/design/fitted-residual-preconditioner.md (draft 0.2, 2026-12-14; D0, D1, D4, D7 and
-  D9 signed off 2026-12-14, D9 changed: F0 right after CK0.2, then a pause for D10);
+  docs/design/fitted-residual-preconditioner.md (draft 0.3). Closed at F0 2026-12-16 (the
+  author), a negative result: a HODLR matrix fitted to at most 250 labels does not precondition
+  the residual (docs/fitted-residual/results/CF0.2.md); F1–F3 not started, `hmatrix/` stays;
   milestones F0–F3, tasks `CF<m>.<n>`, decisions D0–D10 in docs/fitted-residual/roadmap.md;
   log docs/fitted-residual/progress.md. Constraint 1: every existing output stays bit for
   bit identical.
@@ -660,3 +661,7 @@ than trusting prose when checking how an API behaves.
 - Plot one Poisson test sample (f, u, û, û − u on the CGL nodes, on the run's stage; writes
   `prediction_<sample>.png`):
   `cargo run --release --example poisson_plot [--features metal] -- runs/<run_dir> [<sample>]`
+- Fitting study of the fitted residual preconditioner (fitted-residual CF0.2: HODLR fits of
+  the Poisson inverse from 25–250 labels, κ(P L); about 2 h and 9 GB for both n; modules in
+  `examples/predict/fit_study/`):
+  `cargo run --release --features datagen --example fit_study -- <out.md> [<n> ...]`
