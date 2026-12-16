@@ -49,22 +49,26 @@ const TOLERANCES: [f64; 2] = [1e-1, 1e-2];
 /// Seed of the probes and of the Nyström columns.
 const SEED: u64 = 0;
 
+/// CK0.4: the batch sizes, nested, and their grid.
+const BATCHES: [usize; 3] = [4, 8, 16];
+const BATCH_GRID: usize = 32;
+
 /// Bλ for each of [`LAMBDAS`].
 fn shifts() -> Vec<f64> {
     LAMBDAS.iter().map(|l| B * l).collect()
 }
 
-/// The cross-sample blocks (i, j), i < j, formed at grid s.
-fn cross_pairs(s: usize) -> Vec<(usize, usize)> {
-    (1..SAMPLES)
+/// The cross-sample blocks (i, j), i < j, formed at grid s between `samples` samples.
+fn cross_pairs(s: usize, samples: usize) -> Vec<(usize, usize)> {
+    (1..samples)
         .flat_map(|j| (0..j).map(move |i| (i, j)))
         .filter(|&(i, _)| i == 0 || s < FEW_CROSS_FROM)
         .collect()
 }
 
 fn main() {
-    let usage =
-        "usage: ntk_study kernels <out_dir> <s> <run_dir> ... | tables <out.md> <kernel_dir> ...";
+    let usage = "usage: ntk_study kernels <out_dir> <s> <run_dir> ... | tables <out.md> <kernel_dir> ... \
+         | batch-kernels <out_dir> <run_dir> ... | nystrom <out.md> <kernel_dir> ...";
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["kernels", out, s, ref runs @ ..] if !runs.is_empty() => {
@@ -72,7 +76,20 @@ fn main() {
             let device = Device::default().autodiff();
             println!("device {device:?}");
             for run in runs {
-                kernels::kernels(Path::new(out), s, Path::new(run), &device);
+                kernels::kernels(Path::new(out), s, SAMPLES, Path::new(run), &device);
+            }
+        }
+        ["batch-kernels", out, ref runs @ ..] if !runs.is_empty() => {
+            let device = Device::default().autodiff();
+            println!("device {device:?}");
+            for run in runs {
+                kernels::kernels(
+                    Path::new(out),
+                    BATCH_GRID,
+                    BATCHES[BATCHES.len() - 1],
+                    Path::new(run),
+                    &device,
+                );
             }
         }
         ["tables", out, ref dirs @ ..] if !dirs.is_empty() => {

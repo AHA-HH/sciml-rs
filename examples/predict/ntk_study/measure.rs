@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use ndarray::{Array2, ArrayView2, s};
 use ndarray_npy::read_npy;
 
+use super::kernels::block_path;
 use super::linalg::{
     Approx, Arm, PerShift, Precond, above, cut_error, eigh, frobenius, full_hodlr, nystrom, peeled,
     rel_error, sine_diagonal, singular_values, unpreconditioned,
@@ -210,7 +211,7 @@ fn settings() -> String {
     )
 }
 
-/// One kernel directory's finished measurements, `measurements.tsv` in it: [`settings`], then
+/// One kernel directory's finished measurements, `measurements.tsv` in it: a settings line, then
 /// a line per measurement, appended as it is made, so that a rerun skips it.
 pub struct Store {
     path: PathBuf,
@@ -220,7 +221,7 @@ pub struct Store {
 impl Store {
     /// # Panics
     /// If the file was measured with other settings.
-    pub fn open(dir: &Path) -> Self {
+    pub fn open(dir: &Path, settings: &str) -> Self {
         let path = dir.join("measurements.tsv");
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
@@ -239,10 +240,10 @@ impl Store {
                 .expect("drop the partial line");
         }
         if whole.is_empty() {
-            file.write_all(settings().as_bytes())
+            file.write_all(settings.as_bytes())
                 .expect("write the settings");
         }
-        let lines = whole.strip_prefix(&settings());
+        let lines = whole.strip_prefix(settings);
         assert!(
             whole.is_empty() || lines.is_some(),
             "{}: measured with other settings, move it away",
@@ -291,7 +292,7 @@ impl Store {
         self.done.insert(key.to_owned(), values);
     }
 
-    fn measure<R: Record>(&mut self, key: &str, record: impl FnOnce() -> R) {
+    pub fn measure<R: Record>(&mut self, key: &str, record: impl FnOnce() -> R) {
         if !self.has(key) {
             self.put(key, &record());
         }
@@ -315,7 +316,7 @@ impl Store {
 
 /// A kernel directory `<run>_s<s>`: its path, the run's name and s.
 pub struct Kernels {
-    dir: PathBuf,
+    pub dir: PathBuf,
     pub run: String,
     pub s: usize,
 }
@@ -331,8 +332,8 @@ impl Kernels {
         }
     }
 
-    fn block(&self, i: usize, j: usize) -> Array2<f64> {
-        let path = self.dir.join(format!("K{i}{j}.npy"));
+    pub fn block(&self, i: usize, j: usize) -> Array2<f64> {
+        let path = block_path(&self.dir, i, j);
         read_npy(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
     }
 
@@ -340,7 +341,7 @@ impl Kernels {
     /// sample's kernel (C3), "one" from another sample's and "mean" from the mean of the other
     /// samples' (C2 at b = 1 and [`OTHERS`]), "batch" on the whole matrix.
     pub fn measure(&self) -> Store {
-        let mut store = Store::open(&self.dir);
+        let mut store = Store::open(&self.dir, &settings());
         let s = self.s;
         let own: Vec<Array2<f64>> = (0..SAMPLES).map(|i| self.block(i, i)).collect();
         let norm: Vec<f64> = own.iter().map(|k| frobenius(k.view())).collect();
@@ -357,7 +358,7 @@ impl Kernels {
                 });
             }
         }
-        for (i, j) in cross_pairs(s) {
+        for (i, j) in cross_pairs(s, SAMPLES) {
             store.measure(&format!("cross {i}{j}"), || {
                 [frobenius(self.block(i, j).view()) / (norm[i] * norm[j]).sqrt()]
             });
@@ -407,7 +408,7 @@ impl Kernels {
         for (i, block) in own.iter().enumerate() {
             set(i, i, block.view());
         }
-        for (i, j) in cross_pairs(self.s) {
+        for (i, j) in cross_pairs(self.s, SAMPLES) {
             let block = self.block(i, j);
             set(i, j, block.view());
             set(j, i, block.t());
@@ -457,11 +458,11 @@ mod tests {
     #[test]
     fn a_rerun_keeps_finished_measurements_only() {
         let dir = scratch("rerun");
-        Store::open(&dir).put("a 0", &[1.5, 2e-9]);
+        Store::open(&dir, &settings()).put("a 0", &[1.5, 2e-9]);
         let path = dir.join("measurements.tsv");
         let whole = std::fs::read_to_string(&path).unwrap();
         std::fs::write(&path, format!("{whole}b 0\t3.2")).unwrap();
-        let mut store = Store::open(&dir);
+        let mut store = Store::open(&dir, &settings());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), whole);
         assert_eq!(store.get::<[f64; 2]>("a 0"), [1.5, 2e-9]);
         assert!(!store.has("b 0"));
@@ -474,7 +475,7 @@ mod tests {
     fn a_store_of_other_settings_is_refused() {
         let dir = scratch("settings");
         std::fs::write(dir.join("measurements.tsv"), "# B=1\na 0\t1e0\n").unwrap();
-        Store::open(&dir);
+        Store::open(&dir, &settings());
     }
 
     /// Every record comes back from its line as it was, each field its own.
