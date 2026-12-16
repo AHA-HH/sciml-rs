@@ -1911,3 +1911,21 @@ template:
 - FNO: unchanged bit for bit (`fno_bit_identity`).
 - Matrix: the `FNO`, `FNOBlocks`, `skip_connection` and norm rows; the main appendix's option rows.
 - Follow-ups: `FNOConfig::init`'s option checks into one `validate` (CM2.2).
+
+## 2026-12-16: CM2.2a The FNO config's checks in one `validate`
+- Done: the ten option checks of `FNOConfig::init` in one private `validate`, run before any
+  weight is drawn, the messages unchanged; the layers keep the checks on their own arguments.
+  CM2.2 split into CM2.2a–e (proposed), with seven questions for the author (`tasks/CM2.2a.md`).
+- Finding: main's `UNO` raises `ValueError` with its own default `channel_mlp_skip`,
+  `"soft-gating"`, under its default horizontal skips, even at a constant width (run at `a6648ee`).
+- Tests: the panic tests, unedited (each check has one).
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`); `cargo doc
+  --no-deps`; `cargo test` (889 passed, 0 failed, 32 ignored); `fno_bit_identity` against 0e1eea3:
+  the eight dumps identical. Not run: datagen and metal (no tensor operation changed).
+- Decisions: none; seven questions open, for CM2.2b–e.
+- Review: plan review PASS, three advisories, fixed or in CM2.2b's line. Code quality APPROVE,
+  grade A, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-16-operators-cm2-2a.md`, local): F1–F3 fixed.
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: no row changes.
+- Follow-ups: CM2.2b–e (roadmap).

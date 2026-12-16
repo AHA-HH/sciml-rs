@@ -28,7 +28,7 @@ drawn, with every FNO output unchanged.
 - `models/fno/config.rs`: `fn validate(&self, d: usize)`, the ten checks of `init` moved with
   their messages and their order, the factorised separable weight's `panic!` (in `init`'s match)
   among them. Two values that both the checks and the construction need become private methods:
-  the domain padding with all-zero fractions dropped, and the projection's width.
+  the domain padding, dropped when its fractions do not sum above 0, and the projection's width.
 - The checks the layers make on their own arguments stay in the layers (`SpectralConv::with_modes`,
   `new_factorized`, `NormKind::init_grouped`, `Skip::local`, Burn's dropout).
 - `docs/operators/roadmap.md`: CM2.2 split into CM2.2a–e.
@@ -57,6 +57,8 @@ None.
 - Constraint 1: the checks draw nothing from the RNG, and the modules are built in the same order.
 - A config that breaks two rules at once may now report the other one first: a check that ran
   after some weights were drawn now runs before them.
+- A factorised separable config with `n_layers = 0` built before, as that check ran once per
+  layer; it now panics, as `init` documents.
 
 ## Pending runs
 
@@ -82,9 +84,9 @@ None for this part. The questions on CM2.2b–e are below; nothing in this part 
    `Module` enum and no remap. It also gives `any_model_config` a second caller, so it stays.
    (b) A `Model<R>` enum with a path remap at load. (c) A hand-written `Module` enum.
    Recommended: (a).
-5. **`SpectralLayers` (CM2.2d).** Main's incremental trainer reads `model.fno_blocks.convs[0]`,
-   which the UNO does not have (its `fno_blocks` is a list of blocks), so it cannot train a
-   UNO. (a) The UNO returns `None`; the trait moves to `models/operator.rs`, beside the hook that
+5. **`SpectralLayers` (CM2.2d).** Main's `IncrementalFNOTrainer` asserts that its model is an
+   `FNO` or a `TFNO`, and reads `model.fno_blocks.convs[0]`, which the UNO does not have (its
+   `fno_blocks` is a list of blocks), so it cannot train a UNO. (a) The UNO returns `None`; the trait moves to `models/operator.rs`, beside the hook that
    returns it. (b) The UNO implements it too, beyond main. (c) `None`, and the trait stays in
    `models/fno/`. Recommended: (a).
 6. **The channel MLP's skip by default (CM2.2c).** Main's default, `"soft-gating"`, cannot be built

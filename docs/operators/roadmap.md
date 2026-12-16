@@ -114,7 +114,9 @@ CM2.0e done 2026-12-15 (main's GaLore refresh, warm start and sweep cap as optio
 2.0.0's; FNO outputs unchanged bit for bit).
 CM2.0d done 2026-12-15 (main's `conv_bias_kernel` and `norm_groups` on `FNOConfig`, within D3
 of main; FNO outputs unchanged bit for bit).
-Next: CM2.0g.
+CM2.2 split 2026-12-16 into CM2.2a–e (proposed); CM2.2a done 2026-12-16 (`FNOConfig::init`'s
+option checks in one `validate`; FNO outputs unchanged bit for bit).
+Next: CM2.0g, and CM2.2b on the author's answers (`tasks/CM2.2a.md`).
 
 ## How to read this file
 
@@ -819,12 +821,14 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   2026-12-10: kept FNO-side until then). At main (CM2.0a) UNO's `integral_operator` reaches its
   blocks (2.0.0 ignored it), and `norm_groups`, `enforce_hermitian_symmetry` are new. Split 2026-12-16
   (proposed; CM2.2b–e wait for the author's answers to the questions in `tasks/CM2.2a.md`):
-  - [ ] **CM2.2a `FNOConfig::validate`.** *Done when:* `FNOConfig::init` starts with one private
+  - [x] **CM2.2a `FNOConfig::validate`.** *Done when:* `FNOConfig::init` starts with one private
     `validate` holding every option check it made itself, the messages unchanged; the existing panic
     tests pass unedited; FNO outputs unchanged bit for bit. *Needs:* M1.
+    Done 2026-12-16: plan `docs/operators/tasks/CM2.2a.md`; `models/fno/config.rs`.
   - [ ] **CM2.2b One block for both models.** The FNO's block forward and the builders of its parts
     (convolution, skips, channel MLP, norms) take an input and an output width and no longer
-    need an `FNO`. *Done when:* a block with different widths in and out, at a changed resolution,
+    need an `FNO`; a caller of the convolution's builder runs `validate` first, as the builder no
+    longer rejects a factorised separable weight (CM2.2a's plan review). *Done when:* a block with different widths in and out, at a changed resolution,
     within D3 of main's `FNOBlocks`; the FNO's parameter paths and outputs unchanged (bit for
     bit). *Needs:* CM2.2a; questions 1, 2 and 7.
   - [ ] **CM2.2c The `UNO` model.** `models/uno/`: the config, the horizontal skips, the domain
