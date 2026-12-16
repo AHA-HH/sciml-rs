@@ -108,8 +108,8 @@ and `ruff check` on `tools/petscml/`; `bash -n` on every script; the two compari
 diff shows constraint 1.
 
 ## VM runs
-None. The queues are unchanged by the dry-run comparison; the next VM use of a queue (CP4.4
-does not use them) is its own smoke.
+None planned. One was added on 2026-12-16 at the author's go: the Navier–Stokes TR-GN, LS-GN
+and L-BFGS comparison (Results).
 
 ## Constraints and risks
 - Constraint 1: no crate file; the drivers' outputs unchanged (the comparisons).
@@ -149,19 +149,43 @@ PETScML `a253a8bf` on `PYTHONPATH`. `origin/main` (`2358909`) extracted beside t
 - **Navier–Stokes** (20 / 10 samples, chunk 10): REF (1 epoch, 2 steps) identical but for
   wall times: `train_cfg.json`, `metrics.csv`, `steps.csv`, `costs.json`. So REF's Optax
   path, whose f64 now comes from PETScML's import rather than `burgers_fno`'s, is unchanged.
-  TR-GN, LS-GN and L-BFGS: not compared. `main`'s side ran (about 8 min a TR-GN step on the
-  CPU); the branch's side was stopped by the host for low memory, and the author declined a
-  rerun on the Mac (2026-12-15).
+  TR-GN, LS-GN and L-BFGS were not compared on the Mac: the host stopped the branch's side
+  for low memory, and the author declined a rerun there (2026-12-15). They ran on the VM.
+
+### Navier–Stokes TR-GN, LS-GN and L-BFGS (2026-12-16, the VM, A100, GPU 0)
+
+`main` (`3e4d50c`), the branch (`d98d175`), then `main` again as the control: 20 / 10 samples,
+chunk 10, 3 steps, seed 42. Every run finished (189, 132 and 134 s a side, the first with the
+warm-up). Every value of `train_cfg.json`, `metrics.csv`, `steps.csv`, `costs.json` and TR-GN's
+`petsc_info.log.0` compared, wall times excluded. Runs and logs:
+`runs/2d_ns_petscml_harness_check/` (the Mac).
+
+| Solver | Values | `main` vs branch | `main` vs `main` again |
+| --- | --- | --- | --- |
+| TR-GN | 194 | 2: `step_norm`, steps 0 and 1, 1 ulp each | 0 |
+| LS-GN | 177 | 0 | 5: `step_norm`, steps 0–2, 1 ulp each; `alpha`, step 1, 2 ulp, and step 2, 1 ulp |
+| L-BFGS | 166 | 0 | 2: `step_norm`, step 0, 1 ulp, and step 1, 2 ulp |
+| All | 537 | 2 | 7 |
+
+TR-GN's two: 0.2 against 0.19999999999999998, and 0.3999999999999999 against
+0.39999999999999997. `alpha` is `step_norm` over the direction's norm. Both columns are only
+written to `steps.csv`, never passed back to the solver, and both sides compute `step_norm` by
+the same `jnp.linalg.norm` call. Every other value is identical on all three sides: losses,
+gradient norms, test metrics, weight norms, ρ, the CG columns, the call counts, TR-GN's PETSc
+log and `peak_gpu_memory` (14,566 MiB for TR-GN and LS-GN, 7,526 MiB for L-BFGS).
+
+So `main` does not reproduce its own `step_norm` on the GPU, and the branch differs from it in
+the same column by no more. **Caveat:** for TR-GN itself `main`'s two runs agreed and only the
+branch differed, so that its difference is the GPU's round-off is inferred from LS-GN and
+L-BFGS, not observed on `main`'s TR-GN. The mechanism inside JAX/XLA was not identified.
+
+**Decision (the author, 2026-12-16, option A): accepted as passed.** The alternative, not
+taken, was to repeat TR-GN several times on both sides.
 
 ## Pending runs
-- Navier–Stokes TR-GN, LS-GN and L-BFGS, the branch compared with `main`. A rerun on the Mac
-  was declined by the author on 2026-12-15; where it runs is still to be decided. CP4.5's
-  roadmap box stays unticked until it has run (the author, 2026-12-15).
-
-On the VM, at the author's go (not needed for this task's acceptance): the next
-queue smoke compares its `costs.json` (`peak_gpu_memory`) with an earlier run's, since
-PETScML's sub-packages now load in another order (`petsc` and `torch` before `jax` in the
-Burgers driver), which the CPU cannot show for GPU memory.
+None. A follow-up, not needed for acceptance: the next Burgers run on the VM compares its
+`peak_gpu_memory` with an earlier one's, since PETScML's sub-packages load in another order
+there too and only Navier–Stokes' was checked.
 
 ## Open questions
 None. The code-quality review's F2, answered by the author on 2026-12-15 (no change, the
