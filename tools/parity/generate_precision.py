@@ -9,9 +9,9 @@ cuda, for the record (main's own half error). The format is generate.py's (READM
 Run on the VM, from the repository's root, in this directory's locked environment with torch's
 cu128 build (docs/operators/tasks/CM2.0b2.md; `train/`'s cuda environment is 2.0.0's):
 
-    uv export -q --locked --project tools/parity --no-hashes --no-emit-package torch -o target/req.txt
+    uv export -q --locked --project tools/parity --no-hashes -o target/req.txt
     uv venv --python 3.12 target/parity-cuda
-    uv pip install --python target/parity-cuda --torch-backend cu128 -r target/req.txt torch==2.9.0
+    uv pip install --python target/parity-cuda --torch-backend cu128 -r target/req.txt
     target/parity-cuda/bin/python tools/parity/generate_precision.py [--check]
 """
 

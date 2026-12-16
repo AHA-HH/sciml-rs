@@ -289,10 +289,10 @@ both libraries.
 ## Half-precision blocks (CM1.7g, CM2.0b2)
 
 `generate_precision.py` writes `{spectral_conv1d,fno2d}_{half,mixed}_f32`: main's
-`fno_block_precision` `"half"` and `"mixed"`, which torch runs only on cuda, so it runs on the
-GPU VM, since CM2.0b2 at main's `a6648ee` in this directory's locked environment with torch's
-cu128 build (the commands in its docstring; `train/`'s cuda environment is 2.0.0's). Against
-2.0.0 the 1D files are bit for bit, the 2D outputs differ by ≤ 2.8e-5, #702's inverse
+`fno_block_precision` `"half"` and `"mixed"`. Torch runs them only on cuda, so it runs on the
+GPU VM, in this directory's locked environment with torch's cu128 build (the commands are in its
+docstring; `train/`'s cuda environment is 2.0.0's). Since CM2.0b2 the files are main's. The 1D
+ones equal 2.0.0's bit for bit; the 2D outputs differ by ≤ 2.8e-5, because of #702's inverse
 (`docs/operators/results/cm2-0b.md`, "The cuda fixtures").
 `spectral_conv1d` is the centred `SpectralConv(4, 4, n_modes=(16,))` on (2, 4, 64);
 `fno2d` is `generate.py`'s (main's defaults, (2, 1, 32, 32)). Built and drawn on the CPU

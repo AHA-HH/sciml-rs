@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # Library CM1.7h's VM step (docs/operators/tasks/CM1.7h.md, "VM runs"): Poisson epochs timed
 # on cuda, f32 against mixed precision (train_poisson's defaults: n = 65, s = 64, padding 4,
-# seed 42; 5 epochs per arm, epoch 1 with the kernels' autotune), then CM1.7g's half-precision
-# fixtures again with generate.py's sidecar fields.
+# seed 42; 5 epochs per arm, epoch 1 with the kernels' autotune). Its last step, the cuda fixtures
+# in the 2.0.0 environment, was removed in CM2.0b2: they are main's since (generate_precision.py).
 # Run from the task's worktree on the VM, under `env -i` (the plan's "VM runs"):
 #   env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin CUDA_VISIBLE_DEVICES=N \
 #     bash ~/sciml-rs-wt/cm1-7h/tools/parity/vm_cm1_7h.sh 2>&1 | tee ~/sciml-rs/logs/cm1-7h.log
-# ARMS picks the training arms (default all three: "f32 mixed mixed-1024"); the fixtures
-# always run.
+# ARMS picks the training arms (default all three: "f32 mixed mixed-1024").
 set -euo pipefail
 cd ~/sciml-rs-wt/cm1-7h            # cubek.toml (TF32 off) is found from here
 # .cargo/config.toml links with -fuse-ld=lld on aarch64 Linux: env -i's PATH has no ld.lld,
@@ -49,8 +48,4 @@ for arm in ${ARMS:-f32 mixed mixed-1024}; do
   echo "== $run"
   cat "$run/metrics.csv"
 done
-echo "== generate_precision.py (neuraloperator 2.0.0, cuda)"
-(cd tools/parity/train && uv sync --locked)
-uv run --no-sync --project tools/parity/train python -W ignore tools/parity/generate_precision.py
-git status --short tests/fixtures/parity   # expected: only the four .json sidecars modified
 echo "== done"

@@ -85,7 +85,7 @@ generic model-config reader and resume, `OperatorConfig` beside `Operator`, `Mod
 the FNO's spectral hooks behind `SpectralLayers`; FNO outputs unchanged bit for bit). CM0.9 done 2026-12-10
 (test code and Python only: the parity helpers as `pub mod`, no `dead_code` allow, in place
 of a test-support crate (the author's answer); one fixture writer, `tools/parity/fixtures.py`,
-every CPU generator's `--check` bit for bit; `generate_precision.py --check` pending on cuda). CM1.9b split into b1–b4 2026-12-10 (the author's
+every CPU generator's `--check` bit for bit; `generate_precision.py --check` on cuda in CM2.0b2). CM1.9b split into b1–b4 2026-12-10 (the author's
 answers). CM1.9b1 done 2026-12-10 (one `forward_flat`, one `run_loop`, one generic order,
 `TrainingConfig::validate` and `one_device_only`, the incremental schedules through serde, every
 float as its bits; FNO outputs unchanged bit for bit). CM1.9b4 done 2026-12-10 (one
@@ -105,7 +105,7 @@ CM2.0 added ahead of CM2.2. CM2.0a done 2026-12-14 (the 2.0.0 → main review; C
 CM2.0a–g; the preset decided by the author 2026-12-14; CM2.9, CM2.10, CM3.7 and CM3.8 added for
 main's new items; its questions 1–6 answered by the author 2026-12-14, the pin approved).
 CM2.0b done 2026-12-14 (the CPU fixtures at main, three kept at 2.0.0 until CM2.0c; the cuda
-fixtures moved to CM2.0b2, the author 2026-12-15, which waits for the author's go on the VM).
+fixtures moved to CM2.0b2, the author 2026-12-15).
 CM2.0c done 2026-12-15 (the spectral layer at main: odd grid extents within D3, the limit
 removed; the Hermitian default a known difference; no file in `src/`).
 CM2.0f done 2026-12-15 (`ic_loss` is main's `ICLoss`: every channel, against the label, any
@@ -116,6 +116,8 @@ CM2.0d done 2026-12-15 (main's `conv_bias_kernel` and `norm_groups` on `FNOConfi
 of main; FNO outputs unchanged bit for bit).
 CM2.2 split 2026-12-16 into CM2.2a–e (proposed); CM2.2a done 2026-12-16 (`FNOConfig::init`'s
 option checks in one `validate`; FNO outputs unchanged bit for bit).
+CM2.0b2 done 2026-12-16 (the cuda fixtures at main: 1D bit for bit 2.0.0's, 2D within D3, the
+difference #702's inverse; fixtures and Python only).
 Next: CM2.0g, and CM2.2b on the author's answers (`tasks/CM2.2a.md`).
 
 ## How to read this file
@@ -675,8 +677,8 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   separated (CM0.2's F1). *Done when:* the parity tests pass unedited in substance and
   `--check` regenerates every fixture bit for bit. *Needs:* M0. Test code and Python only.
   Done 2026-12-10: plan `docs/operators/tasks/CM0.9.md`. F7 by `pub mod` in `tests/`, not a
-  crate (the author, 2026-12-10). Open: `generate_precision.py --check` on cuda, at the next
-  VM session.
+  crate (the author, 2026-12-10). `generate_precision.py --check` on cuda: the same, 2026-12-16
+  (CM2.0b2's control).
 
 - **CM2.1 TFNO.** Tucker, CP and tensor-train factorised spectral weights, factorised
   and reconstructed contractions, with gradient parity. *Needs:* M1, waived by the author
@@ -741,7 +743,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     7 frozen; the two parity tests expected to fail fail against main's files, traced, and their
     three files are kept at 2.0.0 until CM2.0c, the author's answer (c) of 2026-12-14; finding 1:
     `spectral_conv2d_backward` changes through #702 under `fft_norm="backward"`, f32 rounding).
-  - [ ] **CM2.0b2 The cuda fixtures at main.** Split from CM2.0b by the author 2026-12-15
+  - [x] **CM2.0b2 The cuda fixtures at main.** Split from CM2.0b by the author 2026-12-15
     (CM2.0b question 2). `generate_precision.py` rerun on the VM at main (`a6648ee`): the four
     files `spectral_conv1d_{half,mixed}_f32` and `fno2d_{half,mixed}_f32`, still 2.0.0's, and
     whether #702's inverse changes them. The script's documented environment,
@@ -751,6 +753,9 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     in place with the commit in their metadata, and `tests/parity_precision.rs` passing
     unedited or each failure traced. *Needs:* CM2.0b. *Machines:* the VM (cuda), at the
     author's go.
+    Done 2026-12-16 (`tasks/CM2.0b2.md`; `results/cm2-0b.md`, "The cuda fixtures"): the two 1D
+    files bit for bit 2.0.0's, the two 2D outputs within D3 (2.7e-5 and 2.2e-5), #702's inverse
+    the whole difference; `tests/parity_precision.rs` passes unedited on Flex, Metal and cuda.
   - [x] **CM2.0c The spectral layer at main.** Main's `ifftshift` (#688) removes the one-bin
     shift of 2.0.0's output on an odd extent on a non-last axis (the `SpectralConv` row's "not
     representable"): the existing `spectral_conv2d_odd_extent` and its test
