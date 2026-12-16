@@ -1917,9 +1917,11 @@ template:
   every row, the main appendix folded into the rows (its new items in their tables), the options
   appendix regenerated with `ast`; a list of the evidence still from 2.0.0 (the four cuda
   precision fixtures until CM2.0b2, the linear lifting, GaLore without a refresh, CM1.8).
-  `tools/parity/README.md` and root `CLAUDE.md`'s 2.0.0 lines. Three stale cells corrected:
+  `tools/parity/README.md` and root `CLAUDE.md`'s 2.0.0 lines. Stale cells corrected:
   `TFNO` "done" to partial (the `FNO` row's missing options apply), `ChannelMLP`'s dropout (done in
-  CM1.9b3), the patching transforms' task (left out by CM1.7d).
+  CM1.9b3), the patching transforms' task (left out by CM1.7d), `validate_scaling_factor`'s status
+  ("not planned (internal)"), where main uses the sinusoidal and rotary embeddings (not in
+  CODANO), and CM1.9b3 and CM1.7g among the tasks of `FNO` and `SpectralConv`.
 - Tests: none (docs). Mechanical, against a clone: the `ast` script on tag 2.0.0 reproduces the
   replaced appendix; each of the 201 public items at main is in a row, the 13 `mpu` functions by
   description; every source path exists at main; every item whose code differs between the two
@@ -1933,7 +1935,8 @@ template:
   failure and CM1.7b's pass are both right.
 - Decisions: the author, 2026-12-16: CM2.0g does not wait for CM2.0b2. Questions for sign-off
   (`tasks/CM2.0g.md`): 1, the metal bound; 2, the proposal's 2.0.0 references as draft 0.3.
-- Review: REVIEW
+- Review: plan review PASS, no blocking items; its five advisories fixed. No code-quality review
+  (docs-only task).
 - FNO: not touched (no file in `src/`, `tests/` or `examples/`).
 - Matrix: every row.
 - Follow-ups: CM2.0b2 updates the half-precision rows (its roadmap line).

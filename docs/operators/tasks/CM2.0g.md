@@ -48,7 +48,9 @@ Docs, so mechanical checks, run from a clone of `neuraloperator`:
    described in its row or changes no output and no option.
 4. Every line of the matrix that still says 2.0.0 is read: it contrasts 2.0.0 with main, or names
    evidence from 2.0.0.
-5. The 2.0.0 evidence list equals the sidecars whose version is plain 2.0.0.
+5. The 2.0.0 evidence list equals the sidecars whose version is plain 2.0.0. The `factorized*` and
+   `tfno*` sidecars record no version: `results/cm2-0b.md` (rerun at main, bit for bit) and CM2.0c
+   (`factorized_tucker2d_odd_extent`, written at main) are their evidence.
 
 ## Checks
 
@@ -80,7 +82,7 @@ For the author, in the PR.
    CubeCL's autotuner, which times the candidate kernels on first use and keeps its choice in
    the checkout's `target/environment/`: with that cache kept, 1.316e-5 in 16 of 16 runs (the
    test alone, all five, one thread or the default); with it deleted before each run of the
-   binary, 1.604e-5 in 4 of 5 and 1.316e-5 in 1. So CM2.0e's failure and CM1.7b's 1.3e-5 are
+   binary, 1.604e-5 in 8 of 9 and 1.316e-5 in 1. So CM2.0e's failure and CM1.7b's 1.3e-5 are
    both right, and neither is a change in the code. The case is ill-conditioned by construction
    (the test's comment): step 1's projected gradient is diagonal up to round-off, which Adam
    amplifies near ε. Its bound is the reference's own f32 error, one draw of the same round-off,
@@ -101,7 +103,7 @@ For the author, in the PR.
    | Recommendation; §1.1 | `neuraloperator` main at `a6648ee` (2026-10-17), no release since 2.0.0 (`b307030`, 2025-10-22), the earlier pin |
    | §1.2 | "The models at main": the nine of 2.0.0, and ConditionalFNO, RNO, OTNO (CM2.9, CM2.10, CM3.7); training features gain TensorGRaD (CM3.8); M4 is operators "not in `neuraloperator`" |
    | §2 | "`neuraloperator`'s `complex_data`" |
-   | §3 | Title "The reference (main at `a6648ee`)". Table: models + `rno`, `otno`; spectral layers + `enforce_hermitian_symmetry`, the conditional layer; other layers + `rno_block`; training `tensorgrad` for `tensor_galore_projector`; data + the OT datasets |
+   | §3 | Title "The reference (main at `a6648ee`)". Table: models + `ConditionalFNO` (in `fno`), `rno`, `otno`; spectral layers + `enforce_hermitian_symmetry`, the conditional layer; other layers + `rno_block`; training `tensorgrad` for `tensor_galore_projector`; data + the OT datasets |
    | §4.1–4.3 | Diagram labels: "`neuraloperator` main, pinned environment", "M4 beyond `neuraloperator`", "in `neuraloperator`" |
    | §5, §6.2–6.4 | "written by main on the CPU", "`get_model`", "main's parameter names", "fixtures from main"; §5 adds that CM1.8's training parity is a result against 2.0.0 |
    | §7 | The 2.0.0 file counts stay (the estimate was made on them); main adds two model files and one layer file |
@@ -112,6 +114,6 @@ For the author, in the PR.
    | Appendix A | A draft 0.3 entry; the entries of drafts 0.1 and 0.2 unchanged |
 
    With it, `docs/README.md`'s row for this objective ("2.0.0 and beyond", "draft 0.1", "M0
-   runnable") and root `CLAUDE.md`'s draft number. (a, recommended) apply it on this branch before
+   runnable"), the roadmap's heading "M4: Beyond 2.0.0" and root `CLAUDE.md`'s draft number. (a, recommended) apply it on this branch before
    the merge; (b) only R3, D1 and an Appendix A entry that says to read "2.0.0" as main elsewhere;
    (c) leave the proposal, the roadmap's D1 being the record.
