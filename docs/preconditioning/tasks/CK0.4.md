@@ -53,6 +53,16 @@ serve*. The first means K1 starts by the roadmap's rule, the last that it does n
 is put to the author as such. A count at the cap of 1,000 enters as 1,000; at the
 cap C4 fails.
 
+### Added after the rule was fixed (2026-12-16)
+
+The rule above is unchanged since the plan's first commit (2768263). The first code review,
+with the B = 4 and 8 counts of the Adam run measured, found that plain CG's counts are largely
+rounding: at λ = 1e-5 and B = 4 it takes 390 iterations without a preconditioner on the Adam run,
+and 115 with every residual reorthogonalised, while C4's 57 stay 55. Plain CG is what a training
+step runs and what the rule counts, but a reorthogonalising CG would be a cheaper rival than the
+rule sees. So every count on the residual is also measured **without rounding**, and the rule
+applied to those counts is printed beside the verdict, as a diagnostic that does not decide it.
+
 ## Read first
 
 `examples/predict/ntk_study/` (all of it); `training/gn.rs` (`GridResidual`); CK0.3's plan.
@@ -63,14 +73,15 @@ cap C4 fails.
 
 - `kernels.rs`: the sample count a parameter, the Jacobians held 4 at a time (one is 0.33 GB
   at s = 32, 16 are 5.3 GB), so a Jacobian is rebuilt once per group: 40 builds per run
-  for 16 samples. It also writes the run's residual per sample, `residual.npy`.
+  for 16 samples. `batch-kernels` also writes the run's residual per sample, `residual.npy`.
 - `linalg.rs`: `nystrom` split into its factor (with a seed) and the product, same values.
 - `measure.rs`: `Store` takes its settings line.
 - `system.rs` (new): the B-sample system K + cI, K and the Cholesky factor in the two
   triangles of one buffer (2.1 GB at B = 16); a preconditioner P = V diag(w) Vᵀ + c'I with V thin
   (C4), per sample (C1) or empty (none); preconditioned CG; κ by Lanczos on P^(−1/2)(K +
   cI)P^(−1/2) and on its inverse.
-- `columns.rs` (new): the measurements, tables and the verdict by the rule above.
+- `rule.rs` (new): the rule above, a pure function of the counts. `columns.rs` (new): the
+  measurements and tables.
 - `main.rs`: `batch-kernels <out_dir> <run_dir> ...` (s = 32, 16 samples) and
   `nystrom <out.md> <kernel_dir> ...`. Both resume. CK0.3's two commands stay as they are.
 
@@ -93,7 +104,7 @@ Definitions beyond CK0.3's:
 
 Unit tests in the example: K·x and the solve from the shared buffer against dense products and
 K⁻¹K; κ and the CG count of `system.rs` against `linalg.rs`'s dense eigenvalue path, on a small
-kernel, for none, C1 and C4; the rule on made-up counts (serves, in part, does not, needs
+kernel, for none, C1 and C4 (the counts by a dense projection on the Krylov space); the rule on made-up counts (serves, in part, does not, needs
 none). Measured:
 
 - the rebuilt blocks of samples 0–3 equal CK0.3's **bit for bit** on one run. A relative
