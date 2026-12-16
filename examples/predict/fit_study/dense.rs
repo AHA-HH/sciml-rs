@@ -53,19 +53,27 @@ pub fn dense(h: &Hodlr) -> Array2<f64> {
     h.to_dense().as_standard_layout().into_owned()
 }
 
-/// An orthonormal basis of the columns of `a: [m, c]`, their singular values, and the right
-/// singular vectors, at the relative tolerance 1e-13.
-pub fn basis(a: ArrayView2<f64>) -> (Array2<f64>, Array1<f64>, Array2<f64>) {
-    let LowRank { mut u, v } = LowRank::truncated(
+/// The thin SVD a = Q diag(σ) Vᵀ of `a: [m, c]`, cut at 1e-13 σ_1 to rank r.
+pub struct Basis {
+    /// An orthonormal basis of a's columns, `[m, r]`.
+    pub q: Array2<f64>,
+    /// The singular values, descending, `[r]`.
+    pub sv: Array1<f64>,
+    /// The right singular vectors, `[c, r]`.
+    pub v: Array2<f64>,
+}
+
+pub fn basis(a: ArrayView2<f64>) -> Basis {
+    let LowRank { u: mut q, v } = LowRank::truncated(
         a,
         Truncation {
             max_rank: usize::MAX,
             rel_tol: 1e-13,
         },
     );
-    let sv = u.map_axis(Axis(0), |c| c.dot(&c).sqrt());
-    u /= &sv;
-    (u, sv, v)
+    let sv = q.map_axis(Axis(0), |c| c.dot(&c).sqrt());
+    q /= &sv;
+    Basis { q, sv, v }
 }
 
 pub fn gaussian(m: usize, c: usize) -> Array2<f64> {
@@ -83,17 +91,18 @@ pub fn compress(b: ArrayView2<f64>, k: usize) -> LowRank {
     if b.nrows().min(b.ncols()) <= 2 * (k + 10) {
         return LowRank::truncated(b, truncation);
     }
-    let mut q = basis(b.dot(&gaussian(b.ncols(), k + 10)).view()).0;
+    let mut q = basis(b.dot(&gaussian(b.ncols(), k + 10)).view()).q;
     for _ in 0..2 {
-        let z = basis(b.t().dot(&q).view()).0;
-        q = basis(b.dot(&z).view()).0;
+        let z = basis(b.t().dot(&q).view()).q;
+        q = basis(b.dot(&z).view()).q;
     }
     let v = b.t().dot(&q);
     LowRank { u: q, v }.recompress(truncation)
 }
 
 /// σ_max of an n × n operator A given by x ↦ A x and x ↦ Aᵀ x: Lanczos on AᵀA with full
-/// reorthogonalisation, until σ_max settles to 1e-4 (at most 300 steps).
+/// reorthogonalisation, until σ_max settles to 1e-4 over five steps (at most 300, with a
+/// warning). A lower bound, so κ is if anything slightly too small.
 pub fn sigma_max(
     n: usize,
     apply: impl Fn(&Array1<f64>) -> Array1<f64>,
@@ -126,7 +135,11 @@ pub fn sigma_max(
             }
             let ev = t.eigenvaluesh().expect("the Lanczos matrix's eigenvalues");
             let top = ev[[j]].max(0.0).sqrt();
-            if done || (top - last).abs() <= 1e-4 * top {
+            let settled = (top - last).abs() <= 1e-4 * top;
+            if done || settled {
+                if j + 1 == 300 && !settled {
+                    eprintln!("warning: σ_max not settled after 300 Lanczos steps");
+                }
                 return top;
             }
             last = top;

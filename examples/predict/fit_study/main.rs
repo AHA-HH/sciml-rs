@@ -15,10 +15,11 @@
 mod dense;
 mod problem;
 
-use std::fmt::Write as _;
+use std::fs::File;
+use std::io::Write as _;
 use std::time::Instant;
 
-use ndarray::{Array1, Array2, ArrayView2, s};
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2, s};
 use sciml_rs::neural_operators::{
     chebyshev::clencurt,
     data::loaders::poisson::subset_indices,
@@ -27,7 +28,7 @@ use sciml_rs::neural_operators::{
     utils::backend::git_commit,
 };
 
-use dense::{basis, dense, norm};
+use dense::{Basis, basis, dense, norm};
 use problem::{Pairs, Problem};
 
 /// The label budgets n_ℓ (proposal D6).
@@ -48,10 +49,29 @@ const SWEEPS: usize = 50;
 const SWEEP_COUNTS: [usize; 6] = [1, 5, 10, 20, 50, 100];
 /// The ranks of the rank table.
 const RANKS: [usize; 4] = [5, 10, 20, 40];
-/// A condition number above this is reported as singular to working precision.
-const SINGULAR: f64 = 1e14;
+/// The n whose study also has the sweeps at every n_ℓ, the rank table and the Euclidean norm:
+/// cheap at 65, hours more at 129.
+const FULL_STUDY: usize = 65;
 
 // --- the fits ------------------------------------------------------------------------------
+
+/// One label set with the SVD of its forcings.
+struct Labels {
+    pairs: Pairs,
+    svd: Basis,
+}
+
+impl Labels {
+    fn new(pairs: Pairs) -> Self {
+        let svd = basis(pairs.f.view());
+        Self { pairs, svd }
+    }
+
+    /// n_ℓ.
+    fn count(&self) -> usize {
+        self.pairs.f.ncols()
+    }
+}
 
 /// D4's two routes.
 #[derive(Clone, Copy, PartialEq)]
@@ -71,10 +91,10 @@ impl Route {
     }
 
     /// Ĝ from `labels` at ridge `rho` ‖F‖_F² and rank `k`, with the fit's seconds.
-    fn fit(self, p: &Problem, labels: &Pairs, rho: f64, k: usize, sweeps: usize) -> (Hodlr, f64) {
+    fn fit(self, p: &Problem, labels: &Labels, rho: f64, k: usize, sweeps: usize) -> (Hodlr, f64) {
         let start = Instant::now();
-        let ridge = rho * norm(labels.f.view()).powi(2);
-        let (f, u) = (labels.f.view(), labels.u.view());
+        let ridge = rho * norm(labels.pairs.f.view()).powi(2);
+        let (f, u) = (labels.pairs.f.view(), labels.pairs.u.view());
         let truncation = Truncation {
             max_rank: k,
             rel_tol: 0.0,
@@ -99,51 +119,55 @@ struct Score {
 }
 
 impl Score {
-    const HEADER: &str = "misfit | held-out | on span | off span | κ P3a | κ P3b | κ labels' span";
-    const RULE: &str = "--- | --- | --- | --- | --- | --- | ---";
+    const HEADS: [&str; 7] = [
+        "misfit",
+        "held-out",
+        "on span",
+        "off span",
+        "κ P3a",
+        "κ P3b",
+        "κ labels' span",
+    ];
 
-    fn new(p: &Problem, g: &Hodlr, labels: &Pairs, held_out: &Pairs) -> Self {
+    fn new(p: &Problem, g: &Hodlr, labels: &Labels, held_out: &Pairs) -> Self {
         let fit = dense(g);
         let (on, off) = p.split_error(&fit);
         let tail = p.with_tail(fit.clone());
-        let q = basis(labels.f.view()).0;
+        let q = &labels.svd.q;
         Self {
-            misfit: labels.mean_error(g),
+            misfit: labels.pairs.mean_error(g),
             held_out: held_out.mean_error(g),
             on,
             off,
             kappa_a: p.kappa(fit),
             kappa_b: p.kappa(tail),
-            kappa_labels: p.kappa(p.on_span_of(&q, g.apply(q.view()))),
+            kappa_labels: p.kappa(p.on_span_of(q, g.apply(q.view()))),
         }
     }
 
-    fn cells(&self) -> String {
-        format!(
-            "{:.1e} | {:.1e} | {:.1e} | {:.1e} | {} | {} | {}",
-            self.misfit,
-            self.held_out,
-            self.on,
-            self.off,
-            kappa_cell(self.kappa_a),
-            kappa_cell(self.kappa_b),
-            kappa_cell(self.kappa_labels)
-        )
+    fn cells(&self) -> Vec<String> {
+        let errors = [self.misfit, self.held_out, self.on, self.off].map(sci);
+        let kappas = [self.kappa_a, self.kappa_b, self.kappa_labels].map(kappa_cell);
+        [&errors[..], &kappas[..]].concat()
     }
 }
 
+fn sci(x: f64) -> String {
+    format!("{x:.1e}")
+}
+
 fn kappa_cell(kappa: f64) -> String {
-    if kappa < SINGULAR {
-        format!("{kappa:.1e}")
+    if kappa.is_finite() {
+        sci(kappa)
     } else {
         "singular".into()
     }
 }
 
 /// P = U F⁺ on the labels' own span and Jacobi off it: labels without a hierarchical matrix.
-fn unstructured(p: &Problem, labels: &Pairs) -> Array2<f64> {
-    let (q, sv, v) = basis(labels.f.view());
-    p.on_span_of(&q, labels.u.dot(&(v / &sv)))
+fn unstructured(p: &Problem, labels: &Labels) -> Array2<f64> {
+    let Basis { q, sv, v } = &labels.svd;
+    p.on_span_of(q, labels.pairs.u.dot(&(v / sv)))
 }
 
 /// Per level 0, …, L − 1 and for the leaves: the number of singular values of the labels'
@@ -155,7 +179,7 @@ fn excited(p: &Problem, inputs: &Array2<f64>) -> Vec<(f64, f64)> {
         let count = 1 << l;
         let mut sum = (0.0, 0.0);
         for i in 0..count {
-            let sv = basis(f.slice(s![p.tree.cluster(l, i), ..])).1;
+            let sv = basis(f.slice(s![p.tree.cluster(l, i), ..])).sv;
             let above = |tol: f64| sv.iter().filter(|&&x| x > tol * sv[0]).count() as f64;
             sum = (sum.0 + above(1e-2), sum.1 + above(1e-4));
         }
@@ -168,9 +192,9 @@ fn excited(p: &Problem, inputs: &Array2<f64>) -> Vec<(f64, f64)> {
 
 /// ‖G (I − QQᵀ)‖_F / ‖G‖_F, the part of G the labels leave undetermined without structure,
 /// and ‖(I − QQᵀ) G (I − QQᵀ)‖_F / ‖G‖_F, what is left of it if G is also symmetric.
-fn undetermined(p: &Problem, labels: &Pairs) -> (f64, f64) {
-    let q = basis(labels.f.view()).0;
-    let (gq, qg) = (p.g.dot(&q), q.t().dot(&p.g));
+fn undetermined(p: &Problem, labels: &Labels) -> (f64, f64) {
+    let q = &labels.svd.q;
+    let (gq, qg) = (p.g.dot(q), q.t().dot(&p.g));
     let sq = |a: ArrayView2<f64>| norm(a).powi(2);
     let total = sq(p.g.view());
     let right = total - sq(gq.view());
@@ -186,247 +210,278 @@ fn splice(coarse: &Hodlr, fine: &Hodlr, cut: usize) -> Hodlr {
 
 // --- the report ----------------------------------------------------------------------------
 
-/// The report so far, echoed to stderr as it grows.
-struct Report(String);
+/// The report, written line by line and echoed to stderr.
+struct Report(File);
 
 impl Report {
     fn line(&mut self, line: &str) {
         eprintln!("{line}");
-        writeln!(self.0, "{line}").expect("writing to a String");
+        writeln!(self.0, "{line}").expect("writing the report");
+    }
+
+    /// A table's header and rule.
+    fn head<S: AsRef<str>>(&mut self, heads: &[S]) {
+        self.row(heads);
+        self.row(&vec!["---"; heads.len()]);
+    }
+
+    fn row<S: AsRef<str>>(&mut self, cells: &[S]) {
+        let cells: Vec<&str> = cells.iter().map(AsRef::as_ref).collect();
+        self.line(&format!("| {} |", cells.join(" | ")));
     }
 }
 
-/// The main table in `p`'s norm; returns each (n_ℓ, route)'s Ĝ at the ρ of least held-out
-/// error.
-fn main_table(
-    r: &mut Report,
-    p: &Problem,
-    labels: &[Pairs],
-    held_out: &Pairs,
-) -> Vec<(usize, Route, f64, Hodlr)> {
-    r.line(&format!("| n_ℓ | route | ρ | {} | fit, s |", Score::HEADER));
-    r.line(&format!("| --- | --- | --- | {} | --- |", Score::RULE));
-    let mut best = Vec::new();
-    for set in labels {
-        for route in Route::ALL {
-            let mut top: Option<(f64, f64, Hodlr)> = None;
-            for rho in RIDGES {
-                let (g, time) = route.fit(p, set, rho, RANK, SWEEPS);
-                let score = Score::new(p, &g, set, held_out);
-                r.line(&format!(
-                    "| {} | {} | {rho:.0e} | {} | {time:.1} |",
-                    set.f.ncols(),
-                    route.name(),
-                    score.cells()
-                ));
-                if top.as_ref().is_none_or(|t| score.held_out < t.0) {
-                    top = Some((score.held_out, rho, g));
-                }
-            }
-            let (_, rho, g) = top.expect("RIDGES is not empty");
-            best.push((set.f.ncols(), route, rho, g));
+/// `first`'s cells, then `rest`'s.
+fn cells<const N: usize>(first: [&str; N], rest: Vec<String>) -> Vec<String> {
+    first.into_iter().map(String::from).chain(rest).collect()
+}
+
+/// `first`, then [`Score::HEADS`].
+fn score_heads<const N: usize>(first: [&str; N]) -> Vec<String> {
+    cells(first, Score::HEADS.map(String::from).to_vec())
+}
+
+/// One (n_ℓ, route)'s fit at the ρ of least held-out error.
+struct Best<'a> {
+    labels: &'a Labels,
+    route: Route,
+    rho: f64,
+    g: Hodlr,
+}
+
+/// One n in one norm, with its data and G's own HODLR form.
+struct Study {
+    p: Problem,
+    /// One per entry of [`LABELS`].
+    labels: Vec<Labels>,
+    held_out: Pairs,
+    exact: Hodlr,
+}
+
+impl Study {
+    /// The problem at `n` in the norm of the 1D weights `w: [n]`, with its labels.
+    ///
+    /// # Panics
+    /// If the stored solutions are not G f to 1e-6 on the held-out forcings.
+    fn new(n: usize, w: ArrayView1<f64>) -> Self {
+        let p = Problem::new(n, k_default(n), w, LEAF);
+        let train = p.pairs(n, "train", N_TRAIN);
+        let labels = LABELS.map(|l| {
+            let rows = subset_indices(N_TRAIN, l, SUBSET_SEED);
+            Labels::new(train.subset(&rows))
+        });
+        let held_out = p.pairs(n, "test", N_TEST);
+        let e = norm((p.g.dot(&held_out.f) - &held_out.u).view()) / norm(held_out.u.view());
+        assert!(e < 1e-6, "the data's solutions differ from G f by {e:.1e}");
+        Self {
+            exact: p.exact_hodlr(RANK),
+            p,
+            labels: labels.into(),
+            held_out,
         }
     }
-    best
-}
 
-/// κ of P0, P4 and the controls in `p`'s norm.
-fn references(r: &mut Report, p: &Problem, labels: &[Pairs], exact: &Hodlr) {
-    r.line("| P | κ(P L) | against κ(L) |");
-    r.line("| --- | --- | --- |");
-    let raw = p.kappa(Array2::eye(p.len()));
-    let mut row = |name: &str, a: Array2<f64>| {
-        let kappa = p.kappa(a);
-        let cell = kappa_cell(kappa);
-        r.line(&format!("| {name} | {cell} | {:.1e} |", raw / kappa));
-    };
-    row("P0, the raw residual", Array2::eye(p.len()));
-    row("P4, Jacobi", Array2::from_diag(&p.jacobi));
-    row(
-        "P3b's ceiling: G on the span, Jacobi off it",
-        p.with_tail(p.g.clone()),
-    );
-    row("format: G's HODLR form at rank 20", dense(exact));
-    row("format, with P3b's tail", p.with_tail(dense(exact)));
-    for set in labels {
-        let name = format!("no structure, {} labels", set.f.ncols());
-        row(&name, unstructured(p, set));
+    fn score(&self, g: &Hodlr, labels: &Labels) -> Score {
+        Score::new(&self.p, g, labels, &self.held_out)
+    }
+
+    /// κ of P0, P4 and the controls.
+    fn references(&self, r: &mut Report) {
+        let p = &self.p;
+        r.head(&["P", "κ(P L)", "κ(L) / κ(P L)"]);
+        let raw = p.kappa(Array2::eye(p.len()));
+        let mut row = |name: &str, kappa: f64| {
+            r.row(&[name, &kappa_cell(kappa), &sci(raw / kappa)]);
+        };
+        row("P0, the raw residual", raw);
+        row("P4, Jacobi", p.kappa(Array2::from_diag(&p.jacobi)));
+        let ceiling = p.kappa(p.with_tail(p.g.clone()));
+        row("P3b's ceiling: G on the span, Jacobi off it", ceiling);
+        let format = format!("format: G's HODLR form at rank {RANK}");
+        row(&format, p.kappa(dense(&self.exact)));
+        let tail = p.kappa(p.with_tail(dense(&self.exact)));
+        row("format, with P3b's tail", tail);
+        for set in &self.labels {
+            let name = format!("no structure, {} labels", set.count());
+            row(&name, p.kappa(unstructured(p, set)));
+        }
+    }
+
+    /// How symmetric G is, and what symmetry would add to the labels.
+    fn symmetry(&self, r: &mut Report) {
+        let g = &self.p.g;
+        let asymmetry = norm((g - &g.t()).view()) / norm(g.view());
+        r.line(&format!("\n‖G − Gᵀ‖_F / ‖G‖_F = {asymmetry:.1e}.\n"));
+        r.head(&["n_ℓ", "undetermined part of G", "left if G is symmetric"]);
+        for set in &self.labels {
+            let (right, both) = undetermined(&self.p, set);
+            r.row(&[set.count().to_string(), sci(right), sci(both)]);
+        }
+    }
+
+    /// The in-structure fit against its sweeps, for `sets`.
+    fn sweeps(&self, r: &mut Report, sets: &[Labels]) {
+        r.head(&[score_heads(["n_ℓ", "sweeps"]), vec!["fit, s".into()]].concat());
+        for set in sets {
+            for sweeps in SWEEP_COUNTS {
+                let (g, time) = Route::InStructure.fit(&self.p, set, SWEEPS_RIDGE, RANK, sweeps);
+                let first = [&*set.count().to_string(), &*sweeps.to_string()];
+                let score = self.score(&g, set).cells();
+                r.row(&[cells(first, score), vec![format!("{time:.1}")]].concat());
+            }
+        }
+    }
+
+    /// Both routes over n_ℓ and ρ; returns the best fits, (n_ℓ, route) in table order.
+    fn fits(&self, r: &mut Report) -> Vec<Best<'_>> {
+        r.head(&[score_heads(["n_ℓ", "route", "ρ"]), vec!["fit, s".into()]].concat());
+        let mut best = Vec::new();
+        for labels in &self.labels {
+            for route in Route::ALL {
+                let mut top: Option<(f64, Best)> = None;
+                for rho in RIDGES {
+                    let (g, time) = route.fit(&self.p, labels, rho, RANK, SWEEPS);
+                    let score = self.score(&g, labels);
+                    let count = labels.count().to_string();
+                    let first = [&*count, route.name(), &*format!("{rho:.0e}")];
+                    r.row(&[cells(first, score.cells()), vec![format!("{time:.1}")]].concat());
+                    if top.as_ref().is_none_or(|t| score.held_out < t.0) {
+                        let fit = Best {
+                            labels,
+                            route,
+                            rho,
+                            g,
+                        };
+                        top = Some((score.held_out, fit));
+                    }
+                }
+                best.push(top.expect("RIDGES is not empty").1);
+            }
+        }
+        best
+    }
+
+    /// The error of `best` per level, and the directions the labels excite there.
+    fn per_level(&self, r: &mut Report, best: &[Best]) {
+        let p = &self.p;
+        let mut levels: Vec<String> = (0..p.tree.levels())
+            .map(|l| format!("{l} ({})", p.block_columns(l)))
+            .collect();
+        levels.push("leaves".into());
+        r.head(&cells(["n_ℓ", "route", "ρ"], levels.clone()));
+        let errors = |g| p.level_errors(g).into_iter().map(sci).collect();
+        let exact = format!("G at rank {RANK}");
+        r.row(&cells(["–", &exact, "–"], errors(&self.exact)));
+        for b in best {
+            let (count, rho) = (b.labels.count().to_string(), format!("{:.0e}", b.rho));
+            r.row(&cells([&count, b.route.name(), &rho], errors(&b.g)));
+        }
+        r.line("\nDirections the labels excite on a block's columns: the singular values of the");
+        r.line("inputs there above 1e-2 / 1e-4 of the largest, the mean over the level.\n");
+        r.head(&cells(["n_ℓ"], levels));
+        for set in &self.labels {
+            let counts = excited(p, &set.pairs.f).into_iter();
+            let counts = counts.map(|(a, b)| format!("{a:.0} / {b:.0}")).collect();
+            r.row(&cells([&set.count().to_string()], counts));
+        }
+    }
+
+    /// The levels whose blocks have more columns than `most` labels, 0, …, cut − 1, replaced by
+    /// G's own blocks in each fit of `best`, and the reverse.
+    fn spliced(&self, r: &mut Report, best: &[Best], most: usize) {
+        let levels = 0..self.p.tree.levels();
+        let cut = levels.filter(|&l| self.p.block_columns(l) > most).count();
+        let coarse = format!("levels 0–{}", cut - 1);
+        r.head(&score_heads(["route", &coarse, "other levels"]));
+        for b in best {
+            for (coarse, fine, h) in [
+                ("fitted", "fitted", b.g.clone()),
+                ("exact", "fitted", splice(&self.exact, &b.g, cut)),
+                ("fitted", "exact", splice(&b.g, &self.exact, cut)),
+            ] {
+                let score = self.score(&h, b.labels).cells();
+                r.row(&cells([b.route.name(), coarse, fine], score));
+            }
+        }
+    }
+
+    /// The fits of `best` at other ranks.
+    fn ranks(&self, r: &mut Report, best: &[Best]) {
+        r.head(&score_heads(["route", "rank"]));
+        for b in best {
+            for k in RANKS {
+                let (g, _) = b.route.fit(&self.p, b.labels, b.rho, k, SWEEPS);
+                let score = self.score(&g, b.labels).cells();
+                r.row(&cells([b.route.name(), &k.to_string()], score));
+            }
+        }
     }
 }
 
 /// Every table at one n.
 fn study(r: &mut Report, n: usize) {
-    let k = k_default(n);
-    let p = Problem::new(n, k, clencurt(n).view(), LEAF);
-    let load = |p: &Problem| {
-        let train = p.pairs(n, "train", N_TRAIN);
-        let labels = LABELS.map(|l| train.subset(&subset_indices(N_TRAIN, l, SUBSET_SEED)));
-        (labels, p.pairs(n, "test", N_TEST))
-    };
-    let (labels, held_out) = load(&p);
-    let levels = p.tree.levels();
+    let s = Study::new(n, clencurt(n).view());
+    let (k, len, levels) = (k_default(n), s.p.len(), s.p.tree.levels());
     r.line(&format!(
-        "\n## n = {n} (N = {}, K = {k}, {} of {} directions in the span, {levels} levels)\n",
-        p.len(),
-        k * k,
-        p.len()
+        "\n## n = {n} (N = {len}, K = {k}, {} of {len} directions in the span, {levels} levels)",
+        k * k
     ));
+    r.line(&format!("\n### {n}.1 References and controls\n"));
+    s.references(r);
+    s.symmetry(r);
 
-    r.line(&format!("### {n}.1 References and controls\n"));
-    let exact = p.exact_hodlr(RANK);
-    references(r, &p, &labels, &exact);
-
-    let asymmetry = norm((&p.g - &p.g.t()).view()) / norm(p.g.view());
-    r.line(&format!("\n‖G − Gᵀ‖_F / ‖G‖_F = {asymmetry:.1e}.\n"));
-    r.line("| n_ℓ | undetermined part of G | left if G is symmetric |");
-    r.line("| --- | --- | --- |");
-    for set in &labels {
-        let (right, both) = undetermined(&p, set);
-        r.line(&format!("| {} | {right:.1e} | {both:.1e} |", set.f.ncols()));
-    }
-
+    let most = LABELS.len() - 1;
     r.line(&format!(
         "\n### {n}.2 Sweeps of the in-structure fit (ρ = {SWEEPS_RIDGE:.0e})\n"
     ));
-    r.line(&format!("| n_ℓ | sweeps | {} | fit, s |", Score::HEADER));
-    r.line(&format!("| --- | --- | {} | --- |", Score::RULE));
-    // past n = 65 only the largest label set: about 5 s a sweep at n = 129
-    let swept = if n == 65 {
-        &labels[..]
-    } else {
-        &labels[LABELS.len() - 1..]
-    };
-    for set in swept {
-        for sweeps in SWEEP_COUNTS {
-            let (g, time) = Route::InStructure.fit(&p, set, SWEEPS_RIDGE, RANK, sweeps);
-            let cells = Score::new(&p, &g, set, &held_out).cells();
-            r.line(&format!(
-                "| {} | {sweeps} | {cells} | {time:.1} |",
-                set.f.ncols()
-            ));
-        }
-    }
-
+    let first = if n == FULL_STUDY { 0 } else { most };
+    s.sweeps(r, &s.labels[first..]);
     r.line(&format!(
         "\n### {n}.3 The fits (rank {RANK}, {SWEEPS} sweeps)\n"
     ));
-    let best = main_table(r, &p, &labels, &held_out);
-
+    let best = s.fits(r);
     r.line(&format!(
         "\n### {n}.4 Relative error per level, at the ρ of least held-out error\n"
     ));
-    let heads: Vec<String> = (0..levels)
-        .map(|l| format!("{l} ({})", p.block_columns(l)))
-        .collect();
-    r.line(&format!(
-        "| n_ℓ | route | ρ | {} | leaves |",
-        heads.join(" | ")
-    ));
-    r.line(&format!(
-        "| --- | --- | --- |{} --- |",
-        " --- |".repeat(levels)
-    ));
-    let level_row = |r: &mut Report, name: String, g: &Hodlr| {
-        let cells: Vec<String> = p
-            .level_errors(g)
-            .iter()
-            .map(|e| format!("{e:.1e}"))
-            .collect();
-        r.line(&format!("| {name} | {} |", cells.join(" | ")));
-    };
-    level_row(r, "– | G at rank 20 | –".into(), &exact);
-    for (l, route, rho, g) in &best {
-        level_row(r, format!("{l} | {} | {rho:.0e}", route.name()), g);
-    }
-    r.line("\nDirections the labels excite on a block's columns (singular values of the inputs");
-    r.line("there above 1e-2 / 1e-4 of the largest, the mean over the level):\n");
-    r.line(&format!("| n_ℓ | {} | leaves |", heads.join(" | ")));
-    r.line(&format!("| --- |{} --- |", " --- |".repeat(levels)));
-    for set in &labels {
-        let counts = excited(&p, &set.f);
-        let cells: Vec<String> = counts
-            .iter()
-            .map(|(a, b)| format!("{a:.0} / {b:.0}"))
-            .collect();
-        r.line(&format!("| {} | {} |", set.f.ncols(), cells.join(" | ")));
-    }
+    s.per_level(r, &best);
 
-    let most = LABELS[LABELS.len() - 1];
-    // The levels with a block of more columns than labels are the first `cut`.
-    let cut = (0..levels).filter(|&l| p.block_columns(l) > most).count();
+    let last = &best[Route::ALL.len() * most..];
+    let most = LABELS[most];
     r.line(&format!(
-        "\n### {n}.5 What the undetermined levels cost (n_ℓ = {most}; levels 0–{} undetermined)\n",
-        cut - 1
+        "\n### {n}.5 What the undetermined levels cost (n_ℓ = {most})\n"
     ));
-    r.line(&format!(
-        "| route | levels 0–{} | other levels | {} |",
-        cut - 1,
-        Score::HEADER
-    ));
-    r.line(&format!("| --- | --- | --- | {} |", Score::RULE));
-    let set = &labels[LABELS.len() - 1];
-    for (_, route, _, g) in best.iter().filter(|b| b.0 == most) {
-        for (coarse, fine, h) in [
-            ("fitted", "fitted", g.clone()),
-            ("exact", "fitted", splice(&exact, g, cut)),
-            ("fitted", "exact", splice(g, &exact, cut)),
-        ] {
-            let cells = Score::new(&p, &h, set, &held_out).cells();
-            r.line(&format!(
-                "| {} | {coarse} | {fine} | {cells} |",
-                route.name()
-            ));
-        }
+    s.spliced(r, last, most);
+    if n == FULL_STUDY {
+        r.line(&format!(
+            "\n### {n}.6 Rank (n_ℓ = {most}, at the ρ of {n}.4)\n"
+        ));
+        s.ranks(r, last);
+        r.line(&format!("\n### {n}.7 In the Euclidean norm (w = 1)\n"));
+        let s = Study::new(n, Array1::ones(n).view());
+        s.references(r);
+        r.line("");
+        s.fits(r);
     }
-
-    if n != 65 {
-        return;
-    }
-    r.line(&format!(
-        "\n### {n}.6 Rank (n_ℓ = {most}, each route's ρ of 65.3)\n"
-    ));
-    r.line(&format!("| route | rank | {} |", Score::HEADER));
-    r.line(&format!("| --- | --- | {} |", Score::RULE));
-    for (_, route, rho, _) in best.iter().filter(|b| b.0 == most) {
-        for k in RANKS {
-            let (g, _) = route.fit(&p, set, *rho, k, SWEEPS);
-            let cells = Score::new(&p, &g, set, &held_out).cells();
-            r.line(&format!("| {} | {k} | {cells} |", route.name()));
-        }
-    }
-
-    r.line(&format!(
-        "\n### {n}.7 The same in the Euclidean norm (w = 1)\n"
-    ));
-    let p = Problem::new(n, k, Array1::ones(n).view(), LEAF);
-    let (labels, held_out) = load(&p);
-    references(r, &p, &labels, &p.exact_hodlr(RANK));
-    r.line("");
-    main_table(r, &p, &labels, &held_out);
 }
 
 fn main() {
     let mut args = std::env::args().skip(1);
     let out = args.next().expect("usage: fit_study -- <out.md> [<n> ...]");
-    let mut ns: Vec<usize> = args
-        .map(|a| {
-            a.parse()
-                .unwrap_or_else(|_| panic!("n must be a number, got {a}"))
-        })
-        .collect();
+    let parse = |a: String| {
+        a.parse()
+            .unwrap_or_else(|_| panic!("n must be a number, got {a}"))
+    };
+    let mut ns: Vec<usize> = args.map(parse).collect();
     if ns.is_empty() {
-        ns = vec![65, 129];
+        ns = vec![FULL_STUDY, 129];
     }
-    let mut r = Report(String::new());
+    let mut r = Report(File::create(&out).unwrap_or_else(|e| panic!("{out}: {e}")));
     r.line(&format!("Written by `fit_study` at {}.", git_commit()));
     for n in ns {
         let start = Instant::now();
         study(&mut r, n);
-        r.line(&format!(
-            "\nn = {n} took {:.0} s.",
-            start.elapsed().as_secs_f64()
-        ));
-        std::fs::write(&out, &r.0).unwrap_or_else(|e| panic!("{out}: {e}"));
+        let time = start.elapsed().as_secs_f64();
+        r.line(&format!("\nn = {n} took {time:.0} s."));
     }
 }
 
@@ -506,7 +561,7 @@ mod tests {
             Array2::from_diag(&p.jacobi),
             nonsymmetric(&p),
         ] {
-            let sv = basis(dense.dot(&l).view()).1;
+            let sv = basis(dense.dot(&l).view()).sv;
             let exact = sv[0] / sv[sv.len() - 1];
             let kappa = p.kappa(dense);
             assert!(
@@ -552,10 +607,11 @@ mod tests {
     fn unstructured_fits_the_labels_and_is_jacobi_off_them() {
         let p = problem();
         let f = gaussian(p.len(), 5);
-        let labels = Pairs { u: p.g.dot(&f), f };
+        let labels = Labels::new(Pairs { u: p.g.dot(&f), f });
         let dense = unstructured(&p, &labels);
-        assert_close(dense.dot(&labels.f).view(), labels.u.view(), 1e-10);
-        let q = basis(labels.f.view()).0;
+        let Pairs { f, u } = &labels.pairs;
+        assert_close(dense.dot(f).view(), u.view(), 1e-10);
+        let q = &labels.svd.q;
         let off = Array2::eye(p.len()) - q.dot(&q.t());
         let jacobi = Array2::from_diag(&p.jacobi).dot(&off);
         assert_close(dense.dot(&off).view(), jacobi.view(), 1e-12);
@@ -576,20 +632,51 @@ mod tests {
         let reference = Hodlr::from_dense(p.g.view(), p.tree.clone(), truncation);
         let exact = p.exact_hodlr(5);
         assert_close(exact.to_dense().view(), reference.to_dense().view(), 1e-6);
-        assert!(p.kappa(dense(&exact)) > 1.0);
 
         let full = p.exact_hodlr(usize::MAX / 4);
         assert!(p.level_errors(&full).iter().all(|&e| e < 1e-12));
         let errors = p.level_errors(&splice(&exact, &full, 1));
-        assert!(errors[0] > 1e-9 && errors[1..].iter().all(|&e| e < 1e-12));
+        assert!(errors[1..].iter().all(|&e| e < 1e-12));
+        // the spliced matrix differs from G on the root's two blocks only
+        let g =
+            p.g.select(Axis(0), p.tree.perm())
+                .select(Axis(1), p.tree.perm());
+        let (c1, c2) = p.tree.children(0, 0);
+        let (a, b) = (g.slice(s![c1.clone(), c2.clone()]), g.slice(s![c2, c1]));
+        let root = norm(a).hypot(norm(b));
+        let difference = dense(&splice(&exact, &full, 1)) - &p.g;
+        assert!((errors[0] / (norm(difference.view()) / root) - 1.0).abs() < 1e-8);
+    }
+
+    #[test]
+    fn singular_preconditioners_have_infinite_kappa() {
+        let p = problem();
+        // zero off the span, up to rounding
+        assert!(p.kappa(p.g.dot(&dense_pi(&p))).is_infinite());
+    }
+
+    #[test]
+    fn mean_error_is_the_mean_relative_error() {
+        let p = problem();
+        let g = p.exact_hodlr(usize::MAX / 4);
+        let f = gaussian(p.len(), 2);
+        let mut u = p.g.dot(&f);
+        // labels 1 and 3 times the true ones: errors 0 and 2/3
+        u.column_mut(1).mapv_inplace(|x| 3.0 * x);
+        assert!((Pairs { f, u }.mean_error(&g) - 1.0 / 3.0).abs() < 1e-10);
     }
 
     #[test]
     fn excited_counts_the_inputs_rank_on_each_cluster() {
         let p = problem();
-        // 5 independent pairs on the root's children, of 21 points or more
-        let f = gaussian(p.len(), 5);
-        assert_eq!(excited(&p, &f)[0].1, 5.0);
+        // 49 independent inputs fill every cluster: the mean cluster size, 49 / 2 at the root's
+        // children, 49 / 2^L at the leaves and at the finest blocks
+        let (f, levels) = (gaussian(p.len(), p.len()), p.tree.levels());
+        let counts = excited(&p, &f);
+        let leaf = 49.0 / (1 << levels) as f64;
+        assert_eq!(counts.len(), levels + 1);
+        assert_eq!(counts[0].1, 24.5);
+        assert_eq!((counts[levels - 1].1, counts[levels].1), (leaf, leaf));
         // multiples of one input excite one direction everywhere
         let one = f.slice(s![.., ..1]).dot(&Array2::ones((1, 5)));
         assert!(excited(&p, &one).iter().all(|&c| c == (1.0, 1.0)));

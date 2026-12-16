@@ -44,6 +44,30 @@ impl Pairs {
     }
 }
 
+/// (Π₁ ⊗ Π₁) x for `pi1: [m, m]`.
+fn project(pi1: &Array2<f64>, x: ArrayView1<f64>) -> Array1<f64> {
+    let x = x.into_shape_with_order(pi1.dim()).expect("N = m²");
+    pi1.dot(&x).dot(pi1).flatten().into_owned()
+}
+
+/// ‖A Π‖_F and ‖A (I − Π)‖_F for the n × n matrix of rows `row(i)`.
+fn split_norms(
+    n: usize,
+    pi1: &Array2<f64>,
+    row: impl Fn(usize) -> Array1<f64> + Sync,
+) -> (f64, f64) {
+    let mut sq = Array2::<f64>::zeros((n, 2));
+    par_rows(&mut sq, |i, mut out| {
+        let a = row(i);
+        let on = project(pi1, a.view());
+        out[0] = on.dot(&on);
+        let off = a - on;
+        out[1] = off.dot(&off);
+    });
+    let total = sq.sum_axis(Axis(0)).mapv(f64::sqrt);
+    (total[0], total[1])
+}
+
 /// −Δ on the m × m interior CGL nodes, N = m², with its exact inverse, all in the norm of the
 /// per-axis weights: matrices are W^½ · W^−½. Dense matrices are `[N, N]`, row-major.
 pub struct Problem {
@@ -88,9 +112,11 @@ impl Problem {
         let sines = Array2::from_shape_fn((m, k), |(i, j)| {
             sw1[i] * ((j + 1) as f64 * std::f64::consts::PI * (x[i + 1] + 1.0) / 2.0).sin()
         });
-        let q = basis(sines.view()).0;
+        let q = basis(sines.view()).q;
         assert_eq!(q.ncols(), k, "the sine modes are independent on the grid");
-        let mut problem = Self {
+        let pi1 = q.dot(&q.t());
+        let g_split = split_norms(m * m, &pi1, |i| g.row(i).to_owned());
+        Self {
             m,
             jacobi: Array1::from_shape_fn(m * m, |p| {
                 -1.0 / (d2[[p / m, p / m]] + d2[[p % m, p % m]])
@@ -98,12 +124,10 @@ impl Problem {
             sqrt_w,
             d2,
             g,
-            pi1: q.dot(&q.t()),
-            g_split: (1.0, 1.0),
+            pi1,
+            g_split,
             tree: ClusterTree::new(&[m, m], leaf),
-        };
-        problem.g_split = problem.split_error(&Array2::zeros((0, 0)));
-        problem
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -130,25 +154,13 @@ impl Problem {
 
     /// Π x.
     pub fn project(&self, x: ArrayView1<f64>) -> Array1<f64> {
-        let x = x.into_shape_with_order((self.m, self.m)).expect("N = m²");
-        self.pi1.dot(&x).dot(&self.pi1).flatten().into_owned()
+        project(&self.pi1, x)
     }
 
-    /// ‖(P − G) Π‖_F / ‖G Π‖_F and ‖(P − G)(I − Π)‖_F / ‖G (I − Π)‖_F; an empty `p` is zero.
+    /// ‖(P − G) Π‖_F / ‖G Π‖_F and ‖(P − G)(I − Π)‖_F / ‖G (I − Π)‖_F.
     pub fn split_error(&self, p: &Array2<f64>) -> (f64, f64) {
-        let mut sq = Array2::<f64>::zeros((self.len(), 2));
-        par_rows(&mut sq, |i, mut out| {
-            let mut e = self.g.row(i).to_owned();
-            if !p.is_empty() {
-                e -= &p.row(i);
-            }
-            let on = self.project(e.view());
-            out[0] = on.dot(&on);
-            e -= &on;
-            out[1] = e.dot(&e);
-        });
-        let total = sq.sum_axis(Axis(0)).mapv(f64::sqrt);
-        (total[0] / self.g_split.0, total[1] / self.g_split.1)
+        let (on, off) = split_norms(self.len(), &self.pi1, |i| &self.g.row(i) - &p.row(i));
+        (on / self.g_split.0, off / self.g_split.1)
     }
 
     /// P Π + J (I − Π): `p` on the forcings' span, Jacobi off it.
@@ -174,7 +186,8 @@ impl Problem {
         dense
     }
 
-    /// κ(P L) = σ_max / σ_min for a dense P; infinite when P has a zero pivot.
+    /// κ(P L) = σ_max / σ_min for a dense P; infinite when P is singular to working
+    /// precision (a pivot of its LU below N ε of the largest).
     pub fn kappa(&self, mut p: Array2<f64>) -> f64 {
         let n = self.len();
         let top = sigma_max(
@@ -186,6 +199,13 @@ impl Problem {
         let mut ipiv = vec![0; n];
         let lu = p.as_slice_mut().expect("row-major");
         if f64::getrf(n, n, lu, n, &mut ipiv).is_err() {
+            return f64::INFINITY;
+        }
+        let pivots = (0..n).map(|i| lu[i * n + i].abs());
+        let (least, most) = pivots.fold((f64::INFINITY, 0.0), |(lo, hi), x| {
+            (f64::min(lo, x), f64::max(hi, x))
+        });
+        if least < n as f64 * f64::EPSILON * most {
             return f64::INFINITY;
         }
         let solve = |trans, x: &Array1<f64>| {
