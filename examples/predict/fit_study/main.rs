@@ -18,7 +18,7 @@ mod problem;
 use std::fmt::Write as _;
 use std::time::Instant;
 
-use ndarray::{Array1, Array2, ArrayView2, Axis, s};
+use ndarray::{Array1, Array2, ArrayView2, s};
 use sciml_rs::neural_operators::{
     chebyshev::clencurt,
     data::loaders::poisson::subset_indices,
@@ -434,6 +434,7 @@ fn main() {
 mod tests {
     use super::*;
     use crate::dense::{gaussian, matvec, matvec_t};
+    use ndarray::Axis;
     use sciml_rs::neural_operators::chebyshev::nodes;
 
     const N: usize = 9;
