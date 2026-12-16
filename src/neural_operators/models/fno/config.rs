@@ -493,7 +493,7 @@ impl FNOConfig {
 
 /// The coordinate channels `embedding` appends in `d` spatial dimensions: `d`, or 0 when
 /// [`PositionalEmbedding::Disabled`].
-pub(super) fn coord_channels(embedding: Option<&PositionalEmbedding>, d: usize) -> usize {
+pub(crate) fn coord_channels(embedding: Option<&PositionalEmbedding>, d: usize) -> usize {
     match embedding {
         Some(PositionalEmbedding::Disabled) => 0,
         None | Some(PositionalEmbedding::GridNd(_)) => d,

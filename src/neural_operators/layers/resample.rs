@@ -11,6 +11,11 @@ use burn::{
 
 use crate::neural_operators::utils::fft::{fft_ctensor, ifft_ctensor_to};
 
+/// Extent `n` scaled by `r`: Python's `round(n · r)`, half to even.
+pub(crate) fn scaled(n: usize, r: f64) -> usize {
+    (n as f64 * r).round_ties_even() as usize
+}
+
 /// `[B, C, s..]` → `[B, C, out..]` by 2.0.0's method for the rank: linear interpolation in
 /// 1D and bicubic (`a = −0.75`, edges clamped) in 2D, both with `align_corners=True` (torch's
 /// `F.interpolate`, here Burn's `interpolate`); for three or more axes a Fourier resize, the
