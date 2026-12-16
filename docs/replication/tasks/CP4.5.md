@@ -126,7 +126,7 @@ PyPI's sources against Homebrew's MPICH (CP2.7's build, from uv's cache), mpi4py
 PETScML `a253a8bf` on `PYTHONPATH`. `origin/main` (`2358909`) extracted beside the branch.
 
 - `pytest tools/petscml/`: 66 passed (65 on `main`; the new
-  `test_the_driver_imports_no_jax`). `ruff format --check` clean; `ruff check` the same 18
+  `test_the_driver_imports_no_jax`). `ruff format --check` clean; `ruff check` (0.17.6) the same 18
   findings as `main` (two moved with their lines into `petscml_run.py`). `bash -n` on every
   script. `cargo test --lib reads_the_writers_fixture`: 1 passed (the fixture unchanged).
 - **Every queue:** each `vm_*.sh` queue (`vm_burgers_probe.sh`, `vm_cp1_2.sh` smoke, ref, a,
@@ -157,7 +157,8 @@ PETScML `a253a8bf` on `PYTHONPATH`. `origin/main` (`2358909`) extracted beside t
 `main` (`3e4d50c`), the branch (`d98d175`), then `main` again as the control: 20 / 10 samples,
 chunk 10, 3 steps, seed 42. Every run finished (189, 132 and 134 s a side, the first with the
 warm-up). Every value of `train_cfg.json`, `metrics.csv`, `steps.csv`, `costs.json` and TR-GN's
-`petsc_info.log.0` compared, wall times excluded. Runs and logs:
+`petsc_info.log.0` compared, wall times and the run directory's path
+excluded. Runs and logs:
 `runs/2d_ns_petscml_harness_check/` (the Mac).
 
 | Solver | Values | `main` vs branch | `main` vs `main` again |
@@ -168,7 +169,7 @@ warm-up). Every value of `train_cfg.json`, `metrics.csv`, `steps.csv`, `costs.js
 | All | 537 | 2 | 7 |
 
 TR-GN's two: 0.2 against 0.19999999999999998, and 0.3999999999999999 against
-0.39999999999999997. `alpha` is `step_norm` over the direction's norm. Both columns are only
+0.39999999999999997. LS-GN's `alpha` is `step_norm` over the direction's norm. Both columns are only
 written to `steps.csv`, never passed back to the solver, and both sides compute `step_norm` by
 the same `jnp.linalg.norm` call. Every other value is identical on all three sides: losses,
 gradient norms, test metrics, weight norms, ρ, the CG columns, the call counts, TR-GN's PETSc

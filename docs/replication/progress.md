@@ -1039,19 +1039,20 @@ template:
   modes, `init_survey.py` and Navier–Stokes REF identical but for wall times. On
   the VM (2026-12-16, GPU 0, 3 steps, 20 / 10 samples; `runs/2d_ns_petscml_harness_check/`),
   Navier–Stokes TR-GN, LS-GN and L-BFGS: `main` against the branch 2 of 537 values differ
-  (TR-GN's `step_norm` at steps 0 and 1, 1 ulp each); `main` against itself 7 (`step_norm` and
-  the `alpha` computed from it, LS-GN and L-BFGS, 1–2 ulp); every other value, TR-GN's PETSc
-  log and `peak_gpu_memory` identical. Caveat: `main`'s two TR-GN runs agreed, so that TR-GN's
+  (TR-GN's `step_norm` at steps 0 and 1, 1 ulp each); `main` against itself 7 (LS-GN's
+  `step_norm` and the `alpha` computed from it, L-BFGS's `step_norm`, 1–2 ulp); every other
+  value, TR-GN's PETSc log (but for the run directory's path) and `peak_gpu_memory` identical. Caveat: `main`'s two TR-GN runs agreed, so that TR-GN's
   difference is the GPU's round-off is inferred from the other two solvers. Pending: none.
 - Decisions: the seed stays inside `init:<seed>` specs (the author, 2026-12-15). The roadmap
   box stays unticked until the Navier–Stokes TR-GN, LS-GN and L-BFGS comparison has run (the
   author, 2026-12-15). That comparison accepted as passed (the author, 2026-12-16, option A).
-- Review: plan review FAIL (the Navier–Stokes comparison pending; REF since shown
-  identical); code quality APPROVE with findings: F3, F4, F11, F12 fixed; F1 (the trial log
+- Review: plan review FAIL (the Navier–Stokes comparison pending), then PASS once it had run
+  (2026-12-16, wording fixed); code quality APPROVE with findings: F3, F4, F11, F12 fixed; F1 (the trial log
   through five signatures), F2 (`Start`'s two kinds in one type, the seed twice), F6–F10 left
   (PR text). Report `docs/code-quality/thermo-nuclear-review-2026-12-14-replication-cp4-5.md`
   (git-ignored).
 - Existing outputs: unchanged bit for bit on the Mac; on the VM but for TR-GN's `step_norm`
   (above, accepted); no crate file.
 - Follow-ups: the next Burgers run on the VM compares `peak_gpu_memory` with an earlier one's
-  (its import order changed too; only Navier–Stokes' was checked); `runs/curve.rs:640` still names `--init` in a comment (a crate task's).
+  (its import order changed too; only Navier–Stokes' was checked); `runs/curve.rs:640`'s comment
+  calls the writer `burgers_fno.py`'s, now `petscml_run.py`'s (a crate task's).
