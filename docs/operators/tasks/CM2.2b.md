@@ -37,12 +37,13 @@ width and the resolution.
 - `models/fno/mod.rs`: `FNO::block(idx)` builds the `BlockRef` of a layer from the FNO's flat
   lists, which stay as they are.
 - `models/fno/config.rs`: one private builder per part, each taking the widths; `init` calls them
-  in today's order (the RNG stream); `FNOConfig::init_block(in, out, device)` runs `validate`, then
+  in today's order; `FNOConfig::init_block(in, out, device)` runs `validate`, then
   the same builders.
 - A pre-activation block's first norm is built on the input width, since it runs on the input.
   Main builds it on the output width: there a group or batch norm fails when the widths differ, and
   only the instance norm, which has no width, runs (probed at `a6648ee`).
 - `tools/parity/generate.py`: three f32 fixtures; README, feature matrix, CLAUDE.md's Layout.
+- `layers/skip.rs`: the doc of `Skip::Linear`, which can now hold a bias.
 
 Conventions: none.
 
@@ -57,7 +58,8 @@ Conventions: none.
     weight.
 - `models/fno/tests/blocks.rs`: the crate's own block (no option set) with different widths is its
   convolution plus its biased pointwise skip, resampled; a separable block with different widths
-  panics; `init_block` runs `validate`.
+  panics, and so does an AdaIN one (`forward_to` takes no embedding); a pre-activation block's first
+  norm has the input's width; `init_block` runs `validate`.
 - Constraint 1: `fno_bit_identity` (release) against `main` at 3e4d50c; every existing test
   unedited, the checkpoint tests among them for the parameter paths.
 
@@ -74,7 +76,9 @@ None.
 
 ## Constraints and risks
 
-- Constraint 1: the same operations in the same order, the modules built in the same order.
+- Constraint 1: the same operations in the same order, the modules built in the same order. Both
+  fix a seeded model: the spectral weights are drawn in `init`, and Burn draws the other parameters
+  at their first use, in the forward.
 - Main's Hermitian default differs from the crate's inverse where a resized layer's kept modes fill
   the last axis (CM2.0c). These fixtures stay clear of it, at main's default.
 

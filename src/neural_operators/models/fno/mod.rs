@@ -340,6 +340,7 @@ impl<const R: usize> FNO<R> {
 
     /// Fourier layer `idx`'s parts, borrowed from the flat lists.
     fn block(&self, idx: usize) -> BlockRef<'_, R> {
+        let inner = idx + 1 < self.conv.len();
         BlockRef {
             conv: &self.conv[idx],
             conv_bias: self.conv_biases.get(idx),
@@ -353,12 +354,13 @@ impl<const R: usize> FNO<R> {
             },
             channel_mlp: self.channel_mlp.get(idx),
             channel_mlp_skip: self.channel_mlp_skips.get(idx),
-            norms: [self.norms.get(2 * idx), self.norms.get(2 * idx + 1)],
+            norms: (!self.norms.is_empty())
+                .then(|| [&self.norms[2 * idx], &self.norms[2 * idx + 1]]),
             activation: &self.activation,
             tanh_stabilizer: self.tanh_stabilizer,
             preactivation: self.preactivation,
-            last: idx + 1 == self.conv.len(),
-            repeat_activation: self.repeat_activation,
+            activate: inner,
+            activate_again: inner && self.repeat_activation,
         }
     }
 }

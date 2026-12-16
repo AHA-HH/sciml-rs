@@ -8,7 +8,10 @@
 use burn::{
     config::Config,
     module::Param,
-    nn::{Initializer, LinearConfig, conv::Conv1dConfig},
+    nn::{
+        Initializer, LinearConfig,
+        conv::{Conv1d, Conv1dConfig},
+    },
     tensor::{Device, Tensor},
 };
 
@@ -241,7 +244,8 @@ impl FNOConfig {
             (0..n).filter_map(|_| build()).collect()
         }
 
-        // Built in this order: it is the order of the draws.
+        // The spectral weights are drawn here, in this order. Burn draws the other parameters at
+        // their first use, so the forward's order of use fixes theirs.
         FNO {
             fc0: LinearConfig::new(
                 self.data_channels + coord_channels,
@@ -249,11 +253,7 @@ impl FNOConfig {
             )
             .init(device),
             conv: each(n, || Some(self.init_conv(width, width, device))),
-            w: each(n, || {
-                self.fno_skip
-                    .is_none()
-                    .then(|| Conv1dConfig::new(width, width, 1).init(device))
-            }),
+            w: each(n, || self.init_original_skip(width, width, device)),
             fc1: LinearConfig::new(self.hidden_channels, projection).init(device),
             fc2: LinearConfig::new(projection, self.out_channels).init(device),
             padding: self.padding.unwrap_or(0),
@@ -290,8 +290,9 @@ impl FNOConfig {
     /// # Panics
     /// As [`FNOConfig::init`] for the block options; if `in_channels != out_channels` with
     /// [`FNOConfig::separable`] or a skip that keeps the width (the identity or soft gating;
-    /// [`BlockMlpConfig::skip`]'s default is soft gating); or if [`FNOConfig::norm_groups`]
-    /// does not divide a norm's channels.
+    /// [`BlockMlpConfig::skip`]'s default is soft gating); if [`FNOConfig::norm_groups`]
+    /// does not divide a norm's channels; or if the norm is [`NormKind::AdaIn`]
+    /// ([`FNOBlock::forward_to`] takes no embedding, as main's `UNO` gives none).
     pub fn init_block<const R: usize>(
         &self,
         in_channels: usize,
@@ -299,6 +300,10 @@ impl FNOConfig {
         device: &Device,
     ) -> FNOBlock<R> {
         self.validate(R - 2);
+        assert!(
+            !matches!(self.norm, Some(NormKind::AdaIn { .. })),
+            "a block of its own takes no AdaIN embedding"
+        );
         let preactivation = self.preactivation == Some(true);
         let first_norm = if preactivation {
             in_channels
@@ -308,18 +313,16 @@ impl FNOConfig {
         FNOBlock {
             conv: self.init_conv(in_channels, out_channels, device),
             conv_bias: self.init_conv_bias(in_channels, out_channels, device),
-            fno_skip: match self.fno_skip {
-                Some(_) => self.init_fno_skip(in_channels, out_channels, device),
-                None => Some(Skip::Linear(
-                    Conv1dConfig::new(in_channels, out_channels, 1).init(device),
-                )),
-            },
+            fno_skip: self
+                .init_original_skip(in_channels, out_channels, device)
+                .map(Skip::Linear)
+                .or_else(|| self.init_fno_skip(in_channels, out_channels, device)),
             channel_mlp: self.init_channel_mlp(out_channels, device),
             channel_mlp_skip: self.init_channel_mlp_skip(in_channels, out_channels, device),
-            norms: [first_norm, out_channels]
-                .into_iter()
-                .filter_map(|channels| self.init_norm(channels, device))
-                .collect(),
+            norms: self
+                .init_norm(first_norm, device)
+                .zip(self.init_norm(out_channels, device))
+                .map(<[Norm; 2]>::from),
             activation: self.activation.clone().unwrap_or(Activation::Relu),
             tanh_stabilizer: self.tanh_stabilizer == Some(true),
             preactivation,
@@ -364,6 +367,11 @@ impl FNOConfig {
         })
     }
 
+    /// The original block's skip, a pointwise convolution with bias, when none is configured.
+    fn init_original_skip(&self, i: usize, o: usize, device: &Device) -> Option<Conv1d> {
+        (self.fno_skip.is_none()).then(|| Conv1dConfig::new(i, o, 1).init(device))
+    }
+
     /// The configured FNO skip ([`FNOConfig::fno_skip`], [`FNOConfig::conv_bias_kernel`]).
     fn init_fno_skip<const R: usize>(
         &self,
@@ -404,7 +412,7 @@ impl FNOConfig {
         Some(kind.init_grouped(channels, self.norm_groups, device))
     }
 
-    /// The option checks of [`FNOConfig::init`] for `d` spatial axes, before any weight is
+    /// The option checks of [`FNOConfig::init`] and [`FNOConfig::init_block`] for `d` spatial axes, before any weight is
     /// drawn. The layers check their own arguments (`init`'s Panics lists both).
     ///
     /// # Panics

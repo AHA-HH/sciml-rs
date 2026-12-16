@@ -1,7 +1,8 @@
 //! Library CM1.3b: 2.0.0's `FNOBlocks` (legacy convolution) against the FNO's Fourier layers
 //! built from the block options, post- and pre-activation, for each norm, in f32 (D3 as
 //! amended 2026-11-25). No f64 fixtures: the legacy layer computes in `cfloat`, so an f64
-//! reference would be f32-accurate (`tools/parity/generate.py`, `F32_ONLY`).
+//! reference would be f32-accurate (`tools/parity/generate.py`, `F32_ONLY`). Since library CM2.2b
+//! also `FNOBlock` against main's `FNOBlocks` with its centred convolution.
 
 #[path = "parity_common/fno.rs"]
 pub mod fno;

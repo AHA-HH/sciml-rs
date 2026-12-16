@@ -2,7 +2,9 @@
 //! block options (`FNO::fourier_layers`), on the `fno_blocks_*` fixtures of
 //! `tools/parity/generate.py`. 2.0.0's block runs the legacy corner-layout convolution without
 //! its bias there (the crate's `SpectralConv` has none). The fixtures hold no lifting or
-//! projection, so only the FNO's block parameters are loaded and checked complete.
+//! projection, so only the FNO's block parameters are loaded and checked complete. Since library
+//! CM2.2b also one block of its own, `FNOBlock`, on the `fno_block_widths_*` fixtures, with main's
+//! centred convolution and its bias.
 
 use burn::{module::Param, prelude::*, store::PathFilter};
 use sciml_rs::neural_operators::{
@@ -236,7 +238,8 @@ pub const WIDTHS_GROUP_3D: WidthsCase = WidthsCase {
     },
 };
 
-/// The map of the FNO's layer 0 with the paths of an `FNOBlock`, whose lists have one entry.
+/// The map of the FNO's layer 0 with the paths of an `FNOBlock`, which holds single parts where
+/// the FNO holds lists.
 fn block_map(config: &FNOConfig, d: usize) -> Vec<MapEntry> {
     let block_path = |path: &str| {
         for (list, part) in [
@@ -250,7 +253,7 @@ fn block_map(config: &FNOConfig, d: usize) -> Vec<MapEntry> {
                 return leak(format!("{part}{rest}"));
             }
         }
-        leak(path.to_owned()) // the norms: a list in both
+        leak(path.to_owned()) // the norms: `norms.0` and `norms.1` in both
     };
     fno::layers(config, d)
         .into_iter()

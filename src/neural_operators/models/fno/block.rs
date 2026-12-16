@@ -36,18 +36,18 @@ pub(super) struct BlockRef<'a, const R: usize> {
     pub fno_skip: Option<FnoSkip<'a, R>>,
     pub channel_mlp: Option<&'a ChannelMlp>,
     pub channel_mlp_skip: Option<&'a Skip<R>>,
-    /// The block's two norms, both or neither.
-    pub norms: [Option<&'a Norm>; 2],
+    /// The block's two norms.
+    pub norms: Option<[&'a Norm; 2]>,
     pub activation: &'a Activation,
     /// [`FNOConfig::tanh_stabilizer`].
     pub tanh_stabilizer: bool,
     /// [`FNOConfig::preactivation`].
     pub preactivation: bool,
-    /// Whether this is the model's last block (2.0.0's `index == n_layers - 1`), which no
-    /// activation closes.
-    pub last: bool,
-    /// Whether a post-activation block that is not the last activates twice, as 2.0.0's.
-    pub repeat_activation: bool,
+    /// Whether the sum of the convolution and the skip is activated: not in a model's last
+    /// block (2.0.0's `index == n_layers - 1`).
+    pub activate: bool,
+    /// Whether a post-activation block activates again after its channel MLP.
+    pub activate_again: bool,
 }
 
 impl<const R: usize> BlockRef<'_, R> {
@@ -75,11 +75,11 @@ impl<const R: usize> BlockRef<'_, R> {
         let mlp_skip = self.channel_mlp_skip(&x, out);
         let x_fno = self.norm(0, self.spectral(x.clone(), out), embedding);
         let mut x = plus(x_fno, self.fno_skip(x).map(|s| resample(s, out)));
-        if !self.last {
+        if self.activate {
             x = self.activation.apply(x);
         }
         x = self.norm(1, self.channel_mlp(x, mlp_skip), embedding);
-        if !self.last && self.repeat_activation {
+        if self.activate_again {
             x = self.activation.apply(x);
         }
         x
@@ -96,7 +96,7 @@ impl<const R: usize> BlockRef<'_, R> {
         let mlp_skip = self.channel_mlp_skip(&x, out);
         let x_fno = self.spectral(x.clone(), out);
         let mut x = plus(x_fno, self.fno_skip(x).map(|s| resample(s, out)));
-        if !self.last {
+        if self.activate {
             x = self.activation.apply(x);
         }
         let x = self.norm(1, x, embedding);
@@ -143,8 +143,8 @@ impl<const R: usize> BlockRef<'_, R> {
 
     /// Norm `k` of the block's two, or `x` unchanged without a norm.
     fn norm(&self, k: usize, x: Tensor<R>, embedding: Option<&Tensor<1>>) -> Tensor<R> {
-        match self.norms[k] {
-            Some(norm) => norm.forward(x, embedding),
+        match self.norms {
+            Some(norms) => norms[k].forward(x, embedding),
             None => x,
         }
     }
@@ -162,6 +162,9 @@ fn plus<const R: usize>(x: Tensor<R>, skip: Option<Tensor<R>>) -> Tensor<R> {
 /// the layer a model stacks when the width or the resolution changes between layers (library
 /// CM2.2b). As main's, it is its own last layer, so no activation closes it. Built by
 /// [`FNOConfig::init_block`].
+///
+/// It differs from main's default (`enforce_hermitian_symmetry`) where the output's extents
+/// change and the kept modes fill its last axis (library CM2.0c).
 #[derive(Module, Debug)]
 pub struct FNOBlock<const R: usize> {
     pub(super) conv: SpectralConv<R>,
@@ -170,8 +173,7 @@ pub struct FNOBlock<const R: usize> {
     pub(super) fno_skip: Option<Skip<R>>,
     pub(super) channel_mlp: Option<ChannelMlp>,
     pub(super) channel_mlp_skip: Option<Skip<R>>,
-    /// Two, or none.
-    pub(super) norms: Vec<Norm>,
+    pub(super) norms: Option<[Norm; 2]>,
     #[module(skip)]
     pub(super) activation: Activation,
     pub(super) tanh_stabilizer: bool,
@@ -185,8 +187,7 @@ impl<const R: usize> FNOBlock<R> {
     ///
     /// # Panics
     /// If `x` is not `in` channels wide, if `out` has not `R - 2` positive entries, if the
-    /// modes do not fit `x`'s grid ([`SpectralConv::forward_to`]), or if the norm is AdaIN
-    /// (main's `UNO` gives it no embedding).
+    /// modes do not fit `x`'s grid ([`SpectralConv::forward_to`]).
     pub fn forward_to(&self, x: Tensor<R>, out: &[usize]) -> Tensor<R> {
         BlockRef {
             conv: &self.conv,
@@ -194,12 +195,12 @@ impl<const R: usize> FNOBlock<R> {
             fno_skip: self.fno_skip.as_ref().map(FnoSkip::Configured),
             channel_mlp: self.channel_mlp.as_ref(),
             channel_mlp_skip: self.channel_mlp_skip.as_ref(),
-            norms: [self.norms.first(), self.norms.get(1)],
+            norms: self.norms.as_ref().map(|norms| norms.each_ref()),
             activation: &self.activation,
             tanh_stabilizer: self.tanh_stabilizer,
             preactivation: self.preactivation,
-            last: true,
-            repeat_activation: false, // unread in a last block
+            activate: false,
+            activate_again: false,
         }
         .forward(x, None, out)
     }

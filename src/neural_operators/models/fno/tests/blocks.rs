@@ -248,3 +248,12 @@ fn init_block_validates_the_options() {
         .with_factorization(Some(Factorization::Tucker))
         .init_block(4, 4, &Device::default());
 }
+
+/// `forward_to` has no embedding to give it (library CM2.2b).
+#[test]
+#[should_panic(expected = "a block of its own takes no AdaIN embedding")]
+fn an_ada_in_block_panics() {
+    let _: FNOBlock<4> = config()
+        .with_norm(Some(NormKind::AdaIn { embed_dim: 2 }))
+        .init_block(4, 4, &Device::default());
+}
