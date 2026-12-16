@@ -61,6 +61,8 @@ pub fn config(case: &str) -> TensorGaLoreConfig {
         update_proj_gap: gap,
         scale,
         refresh: false,
+        warm_restart: None,
+        tucker_n_iter_max: None,
     }
 }
 

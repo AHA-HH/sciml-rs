@@ -1,0 +1,70 @@
+{
+  "config": "galore_main",
+  "dtype": "f32",
+  "cases": {
+    "matrix": {
+      "shape": [
+        12,
+        7
+      ],
+      "rank": 3,
+      "scale": 1.0,
+      "seeds": {
+        "projector": 1169,
+        "adamw": 0
+      }
+    },
+    "tensor4": {
+      "shape": [
+        6,
+        5,
+        4,
+        3
+      ],
+      "rank": [
+        3,
+        2,
+        3,
+        2
+      ],
+      "scale": 0.25,
+      "seeds": {
+        "projector": 1927,
+        "complex": 1249,
+        "adamw": 2
+      }
+    },
+    "fraction": {
+      "shape": [
+        8,
+        6,
+        5
+      ],
+      "rank": 0.5,
+      "scale": 1.0,
+      "seeds": {
+        "projector": 1186,
+        "complex": 442,
+        "adamw": 0
+      }
+    }
+  },
+  "inputs": "torch.randn, drawn in f32 (cfloat when complex), then cast",
+  "projector": "neuralop.training.tensorgrad.TensorGRaDProjector(rank, update_proj_gap, scale, warm_restart), defaults otherwise (tucker_n_iter_max 10)",
+  "update_proj_gap": 5,
+  "iters": [
+    3,
+    4,
+    5,
+    10
+  ],
+  "keys": "<case>.grad<i>, <case>.<warm|fresh>.<i>.{factor<k>,low,back}",
+  "mode": "CPU, deterministic algorithms",
+  "versions": {
+    "python": "3.12.12",
+    "neuraloperator": "2.0.0 (git a6648eeeb60fe0837f2d7d021517a945a159a0c8)",
+    "torch": "2.9.0",
+    "numpy": "2.3.4"
+  },
+  "platform": "Darwin arm64"
+}

@@ -13,10 +13,7 @@
 //! - the factors are computed on the first `project` (its `iter` a multiple of
 //!   `update_proj_gap`) and never again: 2.0.0 never resets them, so its `update_proj_gap`
 //!   only gates the first call and its `warm_restart` and `tucker_n_iter_max` never take
-//!   effect (they are not offered). GaLore's intended refresh, the factors recomputed at
-//!   every `iter` that is a multiple of `update_proj_gap`, is opt-in here:
-//!   [`TensorGaLoreConfig::refresh`] (CM3.6c; off by default, as 2.0.0; a config field
-//!   since CM1.7b);
+//!   effect. Main's projector is opt-in (below);
 //! - the factors come from the higher-order orthogonal iteration: each Fₖ starts as the
 //!   leading left singular vectors of G's mode-k unfolding, then each sweep recomputes every
 //!   Fₖ from the unfolding of G multiplied by the other factors, transposed; up to 100
@@ -24,6 +21,14 @@
 //!   √|‖G‖² − ‖core‖²| / ‖G‖ changes by less than 1e-4;
 //! - each singular vector's sign is fixed as tensorly's `svd_flip`: the entry of largest
 //!   magnitude (the first, on a tie) positive.
+//!
+//! `neuraloperator` main (`a6648ee`, `training/tensorgrad.py`, `TensorGRaDProjector`)
+//! recomputes the factors at every `iter` that is a multiple of `update_proj_gap`, as GaLore
+//! intends, with at most 10 sweeps, and its `AdamW` starts each recomputation from the
+//! previous factors. Here these are option values, the defaults 2.0.0's (library CM2.0e):
+//! [`refresh`](TensorGaLoreConfig::refresh) on,
+//! [`warm_restart`](TensorGaLoreConfig::warm_restart) `Some(true)` and
+//! [`tucker_n_iter_max`](TensorGaLoreConfig::tucker_n_iter_max) `Some(10)` are main's `AdamW`.
 //!
 //! For a complex tensor, as tensorly: the products with Fₖᵀ use the conjugate transpose Fₖᴴ,
 //! the norms are √Σ|x|², and `svd_flip` multiplies each column by sgn(u_max) = u_max / |u_max|,
@@ -56,7 +61,7 @@ mod complex_svd;
 #[cfg(test)]
 mod tests;
 
-/// tensorly's `tucker` defaults, which 2.0.0 does not override.
+/// tensorly's `tucker` defaults, which 2.0.0 does not override (main: 10 sweeps).
 const HOOI_MAX_SWEEPS: usize = 100;
 const HOOI_TOL: f64 = 1e-4;
 /// Bisection steps for the fraction rule's root: enough to reach f64 resolution on its
@@ -262,30 +267,51 @@ impl<const D: usize> GaLoreTensor<D> for ComplexTensor<D> {
 }
 
 /// The projector's settings: 2.0.0's `TensorGaLoreProjector` arguments that take effect, at
-/// its defaults, and the opt-in refresh.
+/// its defaults, and main's refresh, warm start and sweep cap, opt-in.
 #[derive(Config, Debug, PartialEq)]
 pub struct TensorGaLoreConfig {
     /// The Tucker rank of the projected gradient.
     pub rank: GaLoreRank,
-    /// The first `project` must have an `iter` that is a multiple of this (2.0.0's default
-    /// 200; see the module documentation); with [`refresh`](Self::refresh), the refresh
-    /// period too.
+    /// With [`refresh`](Self::refresh), the refresh period; without it, the first `project`
+    /// must have an `iter` that is a multiple of this (2.0.0's default 200; see the module
+    /// documentation). Positive.
     #[config(default = 200)]
     pub update_proj_gap: usize,
     /// The factor on `project_back`'s output (2.0.0's default 1.0).
     #[config(default = 1.0)]
     pub scale: f64,
     /// [`project`](TensorGaLoreProjector::project) recomputes the factors from its gradient
-    /// at every `iter` that is a multiple of `update_proj_gap` (GaLore's schedule, a fresh
-    /// [`tucker_factors`] each time); off (the default, 2.0.0's behaviour), only the first
-    /// call computes them (CM3.6c; a config field since CM1.7b).
+    /// at every `iter` that is a multiple of `update_proj_gap` (GaLore's schedule, and
+    /// main's), and its first call may have any `iter`; off (the default, 2.0.0's
+    /// behaviour), only the first call computes them (CM3.6c; a config field since CM1.7b).
     #[config(default = false)]
     pub refresh: bool,
+    /// Main's `warm_restart`: each recomputation starts from the previous factors. `None`
+    /// (the default) or `Some(false)`: from the SVDs, as [`tucker_factors`]. Needs `refresh`.
+    pub warm_restart: Option<bool>,
+    /// Main's `tucker_n_iter_max` (10 there): the sweeps a computation of the factors may
+    /// take. `None` (the default): 100, tensorly's default, which 2.0.0 leaves.
+    pub tucker_n_iter_max: Option<usize>,
 }
 
 impl TensorGaLoreConfig {
+    /// Panics as [`init_with`](Self::init_with) documents; an optimiser calls it when built.
+    pub(super) fn validate(&self) {
+        assert!(
+            self.update_proj_gap > 0,
+            "GaLore's update_proj_gap must be positive"
+        );
+        assert!(
+            self.refresh || self.warm_restart != Some(true),
+            "GaLore's warm_restart needs refresh"
+        );
+    }
+
     /// A projector for rank-`D` gradients of type `T` (`Tensor<D>` or [`ComplexTensor<D>`]),
     /// without factors until its first `project`.
+    ///
+    /// # Panics
+    /// As [`init_with`](Self::init_with).
     pub fn init<const D: usize, T: GaLoreTensor<D>>(&self) -> TensorGaLoreProjector<D, T> {
         self.init_with(None)
     }
@@ -293,10 +319,15 @@ impl TensorGaLoreConfig {
     /// As [`init`](Self::init), with `factors` (from [`TensorGaLoreProjector::into_factors`])
     /// in place of the first call's: an optimiser's projector carried across steps or a
     /// resume.
+    ///
+    /// # Panics
+    /// If `update_proj_gap` is 0, or `warm_restart` is on without `refresh` (it would never
+    /// take effect).
     pub fn init_with<const D: usize, T: GaLoreTensor<D>>(
         &self,
         factors: Option<[T::Factor; D]>,
     ) -> TensorGaLoreProjector<D, T> {
+        self.validate();
         TensorGaLoreProjector {
             config: self.clone(),
             factors,
@@ -314,33 +345,31 @@ pub struct TensorGaLoreProjector<const D: usize, T: GaLoreTensor<D> = Tensor<D>>
 
 impl<const D: usize, T: GaLoreTensor<D>> TensorGaLoreProjector<D, T> {
     /// `grad` (`[I_0, .., I_{D−1}]`) in the low-rank space, `[r_0, .., r_{D−1}]`: G ×ₖ Fₖᴴ
-    /// for every mode k (Fₖᵀ when real). The first call computes the factors from `grad` by
+    /// for every mode k (Fₖᵀ when real). The first call computes the factors from `grad` as
     /// [`tucker_factors`]; later calls reuse them, whatever `iter` (as 2.0.0), unless
     /// [`TensorGaLoreConfig::refresh`] is on and `iter` is a multiple of
-    /// `update_proj_gap`, when they are computed again from `grad`.
+    /// `update_proj_gap`, when they are computed again from `grad` (from the previous ones
+    /// with [`TensorGaLoreConfig::warm_restart`]).
     ///
     /// # Panics
-    /// On the first call, if `update_proj_gap` is 0 or `iter` is not a multiple of it
-    /// (2.0.0 has no factors to apply then), or as [`tucker_factors`].
+    /// When it computes the factors, as [`tucker_factors`]; on the first call without
+    /// `refresh`, if `iter` is not a multiple of `update_proj_gap` (2.0.0 has no factors to
+    /// apply then).
     pub fn project(&mut self, grad: T, iter: usize) -> T {
-        // A zero gap is caught below: the refresh drops the factors, so the first call's check runs.
-        if self.config.refresh && iter.is_multiple_of(self.config.update_proj_gap) {
-            self.factors = None;
-        }
-        let factors = self.factors.get_or_insert_with(|| {
+        let c = &self.config;
+        let at_gap = iter.is_multiple_of(c.update_proj_gap);
+        if self.factors.is_none() || (c.refresh && at_gap) {
             assert!(
-                self.config.update_proj_gap > 0,
-                "update_proj_gap must be positive"
-            );
-            assert!(
-                iter.is_multiple_of(self.config.update_proj_gap),
+                c.refresh || at_gap,
                 "the first project needs iter ({iter}) a multiple of update_proj_gap ({})",
-                self.config.update_proj_gap
+                c.update_proj_gap
             );
-            let ranks = self.config.rank.ranks(grad.shape());
-            tucker_factors(grad.clone(), ranks)
-        });
-        grad.to_low_rank(factors)
+            let start = self.factors.take().filter(|_| c.warm_restart == Some(true));
+            let sweeps = c.tucker_n_iter_max.unwrap_or(HOOI_MAX_SWEEPS);
+            let ranks = c.rank.ranks(grad.shape());
+            self.factors = Some(hooi(grad.clone(), ranks, start, sweeps));
+        }
+        grad.to_low_rank(self.factors.as_ref().expect("computed above"))
     }
 
     /// `low` (`[r_0, .., r_{D−1}]`) back in the full space, `[I_0, .., I_{D−1}]`:
@@ -380,6 +409,18 @@ pub fn tucker_factors<const D: usize, T: GaLoreTensor<D>>(
     x: T,
     ranks: [usize; D],
 ) -> [T::Factor; D] {
+    hooi(x, ranks, None, HOOI_MAX_SWEEPS)
+}
+
+/// [`tucker_factors`] with at most `max_sweeps` sweeps, starting from the factors `start`
+/// (`[I_k, r_k]` each) if given instead of the SVDs: tensorly's `init=(core, factors)`, whose
+/// core is unused.
+fn hooi<const D: usize, T: GaLoreTensor<D>>(
+    x: T,
+    ranks: [usize; D],
+    start: Option<[T::Factor; D]>,
+    max_sweeps: usize,
+) -> [T::Factor; D] {
     let dims = x.shape();
     for k in 0..D {
         let others: usize = (0..D).filter(|&j| j != k).map(|j| ranks[j]).product();
@@ -390,11 +431,11 @@ pub fn tucker_factors<const D: usize, T: GaLoreTensor<D>>(
             dims[k]
         );
     }
-    let mut factors: [T::Factor; D] =
-        std::array::from_fn(|k| x.clone().leading_factor(k, ranks[k]));
+    let mut factors =
+        start.unwrap_or_else(|| std::array::from_fn(|k| x.clone().leading_factor(k, ranks[k])));
     let norm_sq = x.clone().norm_sq();
     let mut previous = None;
-    for sweep in 0..HOOI_MAX_SWEEPS {
+    for sweep in 0..max_sweeps {
         for k in 0..D {
             let partial = mode_products(x.clone(), &factors, Some(k), true);
             factors[k] = partial.leading_factor(k, ranks[k]);

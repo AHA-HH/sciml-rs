@@ -110,9 +110,11 @@ CM2.0c done 2026-12-15 (the spectral layer at main: odd grid extents within D3, 
 removed; the Hermitian default a known difference; no file in `src/`).
 CM2.0f done 2026-12-15 (`ic_loss` is main's `ICLoss`: every channel, against the label, any
 spatial rank; FNO outputs unchanged bit for bit).
+CM2.0e done 2026-12-15 (main's GaLore refresh, warm start and sweep cap as options, the defaults
+2.0.0's; FNO outputs unchanged bit for bit).
 CM2.0d done 2026-12-15 (main's `conv_bias_kernel` and `norm_groups` on `FNOConfig`, within D3
 of main; FNO outputs unchanged bit for bit).
-Next: CM2.0e (started 2026-12-15), then CM2.0g.
+Next: CM2.0g.
 
 ## How to read this file
 
@@ -776,7 +778,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     FNO outputs unchanged bit for bit. *Needs:* CM2.0b.
     Done 2026-12-15 (`tasks/CM2.0d.md`): `FNOConfig::{conv_bias_kernel, norm_groups}`, six
     fixtures at main (kernels 3 and 4 in 1D, 4 in 2D, 2 and 3 in 3D; 3 groups in 2D), ≤ 3.3e-6.
-  - [ ] **CM2.0e GaLore at main.** Main's `TensorGRaDProjector`: factors recomputed every
+  - [x] **CM2.0e GaLore at main.** Main's `TensorGRaDProjector`: factors recomputed every
     `update_proj_gap` steps, the first `project` at any step, `warm_restart` (the HOOI started
     from the previous factors; `AdamW`'s default on) and `tucker_n_iter_max` (10), as
     CM2.0a question 1 decides. *Done when:* `NeuralopAdamW` with GaLore over more steps than one
@@ -785,7 +787,9 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     (the default) still checked against the frozen 2.0.0 `generate_galore.py` fixtures (CM2.0b,
     decision B), the parity tests unchanged; FNO outputs unchanged bit for bit. Question 1 signed off 2026-12-14:
     (a), main's behaviour as option values, the defaults 2.0.0's, every saved config unchanged.
-    *Needs:* CM2.0b.
+    *Needs:* CM2.0b. Done 2026-12-15: `tasks/CM2.0e.md` (`tests/parity_galore_main*.rs`; the
+    parity tests' one edit, two `None` fields in a struct literal, by the author's answer of
+    2026-12-15).
   - [x] **CM2.0f `ICLoss` at main.** Every channel at the first time, against the label `y` (#683;
     2.0.0 took the first channel against the input `x`, so through the `Trainer` the target
     changes even with one channel), as CM2.0a question 2 decides: `ic_loss`'s second argument
@@ -799,7 +803,9 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     row's status, the options appendix regenerated with `ast` from `a6648ee`, the main appendix
     folded in), `tools/parity/README.md`, root `CLAUDE.md`'s 2.0.0 lines, and the proposal's 2.0.0 references as a correction for
     sign-off. *Done when:* the matrix names main throughout and no row cites a 2.0.0 behaviour
-    main lacks without saying so. *Needs:* CM2.0b–f. Docs only.
+    main lacks without saying so. *Needs:* CM2.0b–f. Docs only. It also asks the author what to
+    do with `matrix_galore_f32_matches_2_0_0_f64` on metal (CM2.0e: 1.604e-5 against its bound
+    1.395e-5, on `main` too; CI runs Flex only, where it passes).
 - [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1. UNO's blocks take the
   same options, so `FNOConfig::init`'s option checks move first into one private `validate`
   (CM2.0d's code-quality review, F3). As the second
