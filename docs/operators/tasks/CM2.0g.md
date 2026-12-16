@@ -71,4 +71,47 @@ None.
 
 ## Open questions
 
-Filled below when they arise.
+For the author, in the PR.
+
+1. **`matrix_galore_f32_matches_2_0_0_f64` on Metal** (`tests/parity_adamw_galore.rs`; CI runs
+   Flex only, where it passes at 8.3e-6). Measured 2026-12-16 on the Mac (M2 Pro), the code of
+   `main` at 6e56133, the test unedited: the error on Metal is one of two values, **1.316e-5**
+   (passes) or **1.604e-5** (fails), against the bound 1.395e-5. Which one is decided by
+   CubeCL's autotuner, which times the candidate kernels on first use and keeps its choice in
+   the checkout's `target/environment/`: with that cache kept, 1.316e-5 in 16 of 16 runs (the
+   test alone, all five, one thread or the default); with it deleted before each run of the
+   binary, 1.604e-5 in 4 of 5 and 1.316e-5 in 1. So CM2.0e's failure and CM1.7b's 1.3e-5 are
+   both right, and neither is a change in the code. The case is ill-conditioned by construction
+   (the test's comment): step 1's projected gradient is diagonal up to round-off, which Adam
+   amplifies near ε. Its bound is the reference's own f32 error, one draw of the same round-off,
+   so a correct kernel can land on either side. The strict check of the case is f64 (≤ 2.5e-14,
+   Flex), and the two other cases hold D3 on Metal in every run.
+   (a, recommended) on a GPU backend bound the case by twice the reference's own f32 error
+   (2.79e-5), Flex's bound unchanged: the case stays checked on Metal and no longer depends on
+   the autotuner; (b) run this case on Flex whatever the backend: Metal then has only the two
+   higher-order cases; (c) leave it, a known failure on Metal recorded here and in the matrix.
+   (a) and (b) edit one test, which this task does not do without the answer.
+
+2. **The proposal's 2.0.0 references** (`docs/design/neural-operator-library.md`, 27 lines; D1
+   was amended 2026-12-11, the proposal was not). Not edited here. The correction, as draft 0.3:
+
+   | Where | Correction |
+   | --- | --- |
+   | Header | "Draft 0.3, <date>: the reference is main (D1 amended 2026-12-11)"; the sentence on the discussion of 2026-11-11 stays, as history |
+   | Recommendation; §1.1 | `neuraloperator` main at `a6648ee` (2026-10-17), no release since 2.0.0 (`b307030`, 2025-10-22), the earlier pin |
+   | §1.2 | "The models at main": the nine of 2.0.0, and ConditionalFNO, RNO, OTNO (CM2.9, CM2.10, CM3.7); training features gain TensorGRaD (CM3.8); M4 is operators "not in `neuraloperator`" |
+   | §2 | "`neuraloperator`'s `complex_data`" |
+   | §3 | Title "The reference (main at `a6648ee`)". Table: models + `rno`, `otno`; spectral layers + `enforce_hermitian_symmetry`, the conditional layer; other layers + `rno_block`; training `tensorgrad` for `tensor_galore_projector`; data + the OT datasets |
+   | §4.1–4.3 | Diagram labels: "`neuraloperator` main, pinned environment", "M4 beyond `neuraloperator`", "in `neuraloperator`" |
+   | §5, §6.2–6.4 | "written by main on the CPU", "`get_model`", "main's parameter names", "fixtures from main"; §5 adds that CM1.8's training parity is a result against 2.0.0 |
+   | §7 | The 2.0.0 file counts stay (the estimate was made on them); main adds two model files and one layer file |
+   | §8 R2, §9, §11 | "`neuraloperator`" for "2.0.0" |
+   | §8 R3 | "Main moves; the pin is the commit `a6648ee`, and a later commit or release is a new decision" |
+   | §12 D1 | "`neuraloperator` main at `a6648ee` (the author, 2026-12-11); 2.0.0 the earlier pin (2026-11-11)" |
+   | §13 | "`neuraloperator` main at `a6648ee`; 2.0.0 (tag `2.0.0`)" |
+   | Appendix A | A draft 0.3 entry; the entries of drafts 0.1 and 0.2 unchanged |
+
+   With it, `docs/README.md`'s row for this objective ("2.0.0 and beyond", "draft 0.1", "M0
+   runnable") and root `CLAUDE.md`'s draft number. (a, recommended) apply it on this branch before
+   the merge; (b) only R3, D1 and an Appendix A entry that says to read "2.0.0" as main elsewhere;
+   (c) leave the proposal, the roadmap's D1 being the record.

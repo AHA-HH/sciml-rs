@@ -114,7 +114,9 @@ CM2.0e done 2026-12-15 (main's GaLore refresh, warm start and sweep cap as optio
 2.0.0's; FNO outputs unchanged bit for bit).
 CM2.0d done 2026-12-15 (main's `conv_bias_kernel` and `norm_groups` on `FNOConfig`, within D3
 of main; FNO outputs unchanged bit for bit).
-Next: CM2.0g.
+CM2.0g done 2026-12-16 (the matrix, the parity README and `CLAUDE.md` at main; not waiting for
+CM2.0b2, the author, 2026-12-16). Of CM2.0 only CM2.0b2 is open (the VM, on the author's go).
+Next: CM2.2.
 
 ## How to read this file
 
@@ -747,8 +749,8 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     environment at `a6648ee`. *Done when:* each of the four classed against its 2.0.0 file in
     `results/cm2-0b.md` (bit for bit, within D3, or changed and traced), the files regenerated
     in place with the commit in their metadata, and `tests/parity_precision.rs` passing
-    unedited or each failure traced. *Needs:* CM2.0b. *Machines:* the VM (cuda), at the
-    author's go.
+    unedited or each failure traced, and the matrix's half-precision rows and "Evidence still from
+    2.0.0" updated (CM2.0g). *Needs:* CM2.0b. *Machines:* the VM (cuda), at the author's go.
   - [x] **CM2.0c The spectral layer at main.** Main's `ifftshift` (#688) removes the one-bin
     shift of 2.0.0's output on an odd extent on a non-last axis (the `SpectralConv` row's "not
     representable"): the existing `spectral_conv2d_odd_extent` and its test
@@ -799,7 +801,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     main (every channel, against the label, any spatial rank). *Needs:* CM2.0b.
     Done 2026-12-15 (`tasks/CM2.0f.md`): `ic_loss2d` (3 channels, 2D) equal to main in f32,
     4.3e-16 in f64; `equation_losses_{f32,f64}` regenerate bit for bit.
-  - [ ] **CM2.0g The re-pin's close.** The feature matrix read against main (its title, every
+  - [x] **CM2.0g The re-pin's close.** The feature matrix read against main (its title, every
     row's status, the options appendix regenerated with `ast` from `a6648ee`, the main appendix
     folded in), `tools/parity/README.md`, root `CLAUDE.md`'s 2.0.0 lines, and the proposal's 2.0.0 references as a correction for
     sign-off. *Done when:* the matrix names main throughout and no row cites a 2.0.0 behaviour
@@ -807,6 +809,10 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     does not wait for CM2.0b2. Docs only. It also asks the author what to
     do with `matrix_galore_f32_matches_2_0_0_f64` on metal (CM2.0e: 1.604e-5 against its bound
     1.395e-5, on `main` too; CI runs Flex only, where it passes).
+    Done 2026-12-16 (`tasks/CM2.0g.md`): the matrix, its options appendix, the parity README and
+    `CLAUDE.md` at main; the half-precision rows say their cuda fixtures are 2.0.0's until
+    CM2.0b2. Open for the author there: the metal bound (the error is 1.316e-5 or 1.604e-5 by the
+    kernels CubeCL's autotuner picks) and the proposal's correction.
 - [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1. UNO's blocks take the
   same options, so `FNOConfig::init`'s option checks move first into one private `validate`
   (CM2.0d's code-quality review, F3). As the second

@@ -1911,3 +1911,29 @@ template:
 - FNO: unchanged bit for bit (`fno_bit_identity`).
 - Matrix: the `FNO`, `FNOBlocks`, `skip_connection` and norm rows; the main appendix's option rows.
 - Follow-ups: `FNOConfig::init`'s option checks into one `validate` (CM2.2).
+
+## 2026-12-16: CM2.0g The re-pin's close
+- Done: the feature matrix read against `neuraloperator` main at `a6648ee`: its title and header,
+  every row, the main appendix folded into the rows (its new items in their tables), the options
+  appendix regenerated with `ast`; a list of the evidence still from 2.0.0 (the four cuda
+  precision fixtures until CM2.0b2, the linear lifting, GaLore without a refresh, CM1.8).
+  `tools/parity/README.md` and root `CLAUDE.md`'s 2.0.0 lines. Three stale cells corrected:
+  `TFNO` "done" to partial (the `FNO` row's missing options apply), `ChannelMLP`'s dropout (done in
+  CM1.9b3), the patching transforms' task (left out by CM1.7d).
+- Tests: none (docs). Mechanical, against a clone: the `ast` script on tag 2.0.0 reproduces the
+  replaced appendix; each of the 201 public items at main is in a row, the 13 `mpu` functions by
+  description; every source path exists at main; every item whose code differs between the two
+  versions (docstrings stripped) is described in its row or changes no output; the 11 fixtures
+  whose sidecar says 2.0.0 are the ones the header lists.
+- Checks: every relative link in the changed files resolves. `cargo test --features metal --test
+  parity_adamw_galore` (nothing changed, for question 1): passes or fails by the autotuner's
+  choice, below. Not run: the other Rust checks (no Rust changed), the VM.
+- Finding: on Metal `matrix_galore_f32_matches_2_0_0_f64` is at 1.316e-5 or 1.604e-5 (bound
+  1.395e-5), by the kernels CubeCL's autotuner picks and keeps in `target/environment/`: CM2.0e's
+  failure and CM1.7b's pass are both right.
+- Decisions: the author, 2026-12-16: CM2.0g does not wait for CM2.0b2. Questions for sign-off
+  (`tasks/CM2.0g.md`): 1, the metal bound; 2, the proposal's 2.0.0 references as draft 0.3.
+- Review: REVIEW
+- FNO: not touched (no file in `src/`, `tests/` or `examples/`).
+- Matrix: every row.
+- Follow-ups: CM2.0b2 updates the half-precision rows (its roadmap line).
