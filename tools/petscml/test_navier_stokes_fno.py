@@ -6,12 +6,16 @@ optax 0.2.9, numpy, scipy, pytest):
     python -m pytest tools/petscml/test_navier_stokes_fno.py
 """
 
+import ast
 import csv
 import json
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
+import jax
 import numpy as np
 import pytest
 import scipy.io
@@ -19,8 +23,12 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-import burgers_fno as bf
 import navier_stokes_fno as ns
+import petscml_run as pr
+
+# JAX in f64, as PETScML's import sets it in a run (the step norm, REF's DLPack round trip); the
+# driver itself no longer imports JAX (and with it burgers_fno's switch)
+jax.config.update('jax_enable_x64', True)
 
 torch.set_default_dtype(torch.float64)  # as PETScML's f64 backend
 
@@ -319,7 +327,6 @@ def test_load_refuses_bad_files():
 def test_parse_args_and_run_name():
     args = ns.parse_args(['--solver', 'tr-gn', '--data', 'd', '--runs', 'r', '--set', 'a=1'])
     assert (args.steps, args.chunk, args.n_train, args.n_test) == (5, 50, 1000, 200)
-    assert args.save_epochs == []  # burgers_fno.ref_run reads it; not offered here
     assert ns.run_name(args, 7) == 'navier_stokes_petscml_tr-gn_a-1_seed42_7'
     args = ns.parse_args(['--solver', 'ls-gn', '--data', 'd', '--runs', 'r', '--chunk', '25'])
     assert ns.run_name(args, 7) == 'navier_stokes_petscml_ls-gn_chunk25_seed42_7'
@@ -337,12 +344,12 @@ def test_parse_args_and_run_name():
 
 
 def test_ref_rows_close_an_epoch_every_100_steps(tmp_path):
-    # burgers_fno's monitor and writer with the torch flatten, REF's B/N 10/1000
-    writer = bf.RunWriter(tmp_path, {'solver': 'ref'})
+    # the harness's monitor and writer with the torch flatten, REF's B/N 10/1000
+    writer = pr.RunWriter(tmp_path, {'solver': 'ref'})
     evals = {'train_loss': 1.0, 'train_metric': 1.0, 'test_metric': 0.5, 'output_norm_ratio': 0.1}
-    evals |= dict.fromkeys(bf.PROJECTION_NORM_COLUMNS, 2.0)
+    evals |= dict.fromkeys(pr.PROJECTION_NORM_COLUMNS, 2.0)
     steps_per_epoch = ns.N_TRAIN // ns.REF_BATCH
-    monitor = bf.Monitor(
+    monitor = pr.Monitor(
         writer, lambda p: evals, ns.REF_BATCH / ns.N_TRAIN, steps_per_epoch, flatten=ns.flat_params
     )
     log = {'o': {}, 'g': {}, 'h': {}}
@@ -393,3 +400,18 @@ def test_protocol_dlpack_makes_optaxs_torch_conversions_work():
     back = tdl.from_dlpack(jdl.to_dlpack(j * 2))  # _to_torch
     assert j.dtype == jax.numpy.float64 and back.dtype == torch.float64
     assert back.tolist() == [0.0, 2.0, 4.0, 6.0, 8.0]
+
+
+def test_the_driver_imports_no_jax():
+    # CP4.5 (CP4.1's F2): the harness, not burgers_fno, so neither JAX nor Flax is loaded
+    code = 'import sys, navier_stokes_fno; print(sorted({m.split(".")[0] for m in sys.modules}))'
+    out = subprocess.run(
+        [sys.executable, '-c', code],
+        cwd=Path(__file__).parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    loaded = set(ast.literal_eval(out))
+    assert {'torch', 'petscml_run'} <= loaded
+    assert not loaded & {'jax', 'jaxlib', 'flax', 'burgers_fno', 'petscml'}

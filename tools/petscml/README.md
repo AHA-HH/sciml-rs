@@ -85,8 +85,9 @@ loss and eq. 7's metric, one solver per process, f64:
 | `l-bfgs` | TAO `blmvm` | `pasc.py`'s `l-bfgs` (history 30, Armijo) |
 
 The second-order settings are read from the pinned clone's `demo/options/pasc.py`, the
-authors' file, and recorded in the run's `train_cfg.json`. Every solver starts from the
-parameters of `jax.random.PRNGKey(--seed)` (their SHA-256 in `train_cfg.json`). Each run
+authors' file, and recorded in the run's `train_cfg.json`. Every solver starts from
+`--start` (CP4.5), by default `init:<--seed>`, the parameters of `jax.random.PRNGKey(--seed)`
+(their SHA-256 in `train_cfg.json`); `--seed` is also PETScML's `rc.seed` and REF's shuffle. Each run
 writes `<--runs>/burgers_petscml_<solver>_seed<seed>_<unix secs>/` in the shared layout
 (`docs/replication/roadmap.md`), a row per step, which `cargo run --release --example
 replication_plots` reads.
@@ -100,36 +101,41 @@ bash tools/petscml/vm_burgers_probe.sh ~/sciml-rs/datasets/burgers_data_R10.mat 
 
 CP1.1's full runs at the published setting are the same script with D5's caps
 (`SOLVERS="tr-gn ls-gn" STEPS=500`, `SOLVERS=l-bfgs STEPS=10000`, `SOLVERS=ref EPOCHS=500`;
-the exact commands in `docs/replication/tasks/CP1.1.md`).
+the exact commands in `docs/replication/tasks/CP1.1.md`). Arguments after the runs directory
+go to every run (`... runs --start init:42:he`).
 
-`--init` picks the initialisation (`INIT` in the script): `haiku`, the default (D9), or `he`
+**The start** (CP4.5; it replaced `--init`, `--fc2-scale` and `--start <file>`, whose run
+names it keeps): `--start init:<seed>[:<init>[:<c>]]` or `--start <file>.npz`, the spec
+`curvature.py`'s points use. An `init:` start's seed must be `--seed` (the run name carries
+one). The initialisation is `haiku`, the default (D9), or `he`
 (CP1.3: the dense layers' kernels from Haiku's `VarianceScaling(2.0)`, the spectral weights
 as `haiku`), which starts near Fig. 1's initial test metric of about 2.5; a non-default
 initialisation is named in the run directory (`burgers_petscml_<solver>_he_seed<seed>_…`).
 `init_survey.py` is CP1.3's forward-pass survey of the candidates (no PETSc; its docstring
 gives the `uv run` command, results in `docs/replication/results/CP1.3.md`).
 
-`SEEDS="42 43 44"` runs every solver at each seed in turn (CP2.1; unset, the one `SEED`).
+`SEEDS="42 43 44"` runs every solver at each seed in turn (CP2.1; unset, the one `SEED`); a
+start other than the default draw then needs a loop per seed (`SEED=$s ... --start init:$s:he`).
 Each epoch's end (every step for the full-batch solvers) logs, beside `test_metric` and
 `output_norm_ratio`, the projection's kernel norms `fc1_weight_norm` and `fc2_weight_norm`
 (Frobenius; H7's evidence), also in `train_cfg.json`'s `initial`.
 
-`--set KEY=VALUE` (repeatable; `SET="KEY=VALUE ..."` in the script) puts a PETSc option over
+`--set KEY=VALUE` (repeatable) puts a PETSc option over
 `pasc.py`'s for a full-batch solver (CP2.2's ablations, e.g. `--set snes_tr_delta0=2`); the
 merged options and the overrides go in `train_cfg.json`, the overrides in the run directory's
 name (`burgers_petscml_tr-gn_snes_tr_delta0-2_seed42_…`). `vm_cp2_2.sh` holds CP2.2's queues.
 
-`--fc2-scale c` (`FC2_SCALE` in the script; any solver, default 1) multiplies `fc2`'s initial
+A start's scale c (`init:<seed>:<init>:<c>`; any solver, default 1) multiplies `fc2`'s initial
 kernel and bias by c > 0 after the draw, every other layer as drawn: CP2.5's zero-output
 start (H7). At 1 nothing changes (the draw, `init_sha256` and `model.init`); otherwise
 `model.init` says the scale and the run directory is `burgers_petscml_<solver>_fc2-<c>_seed<seed>_…`.
 `vm_cp2_5.sh` holds CP2.5's queues.
 
-The hybrid of Fig. 2 (CP1.2): `ref --save-epochs K ...` (`SAVE_EPOCHS="K ..."` in the
-script) writes REF's parameters after each epoch K to `ref-epoch<K>.npz` in its run directory
-(every leaf by name, f64); a full-batch solver with `--start <that file>` (`START=`) starts
+The hybrid of Fig. 2 (CP1.2): `ref --save-epochs K ...` writes REF's parameters after each
+epoch K to `ref-epoch<K>.npz` in its run directory
+(every leaf by name, f64); a full-batch solver with `--start <that file>` starts
 from them instead of the seed's draw. The file must exist and hold this model's names and shapes
-(`--init` stays `haiku`, REF's draw); `train_cfg.json` records it as `model.start`, with its
+(REF's draw is `haiku`); `train_cfg.json` records it as `model.start`, with its
 hash as `init_sha256`, and the run
 directory is named `burgers_petscml_<solver>_from-ref-epoch<K>_seed<seed>_…`. `vm_cp1_2.sh`
 holds CP1.2's queues.
@@ -143,8 +149,9 @@ and largest, the smallest positive, the count below zero and the start's Rayleig
 The products are PETScML's (`flax.py`'s `_minibatch_hessian_mult_gn` and `_full`). File
 mode needs no PETSc and runs on any CPU (about 1 s a Gauss–Newton product, 2.5 s an exact
 one, on an M2 Pro): `--points init:42 init:42:he init:42:haiku:0.01 <run>/ref-epoch1.npz`
-(the driver's draw, or parameters saved by CP1.2's `--save-epochs`). Solver mode
-(`--solver tr-gn|ls-gn --steps n --points <one>`, the VM) runs the driver's PETScML solver and
+(the driver's starts: a draw, or parameters saved by CP1.2's `--save-epochs`). Solver mode
+(`--solver tr-gn|ls-gn|ls-h|tr-h --steps n --points <one>`, the Newton solvers of the driver's
+table, the VM) runs the driver's PETScML solver and
 measures at iterations 0..n through PETScML's own Hessian `Mat`, which any PETScML model
 provides (Navier–Stokes' PyTorch one is the follow-up); at iteration 0 its gradient-start
 records carry `ritz_diff_rel`, how far our JAX products' Ritz values are from PETScML's, and
@@ -175,6 +182,20 @@ oracle count, layout) need JAX, Flax, DM-Haiku, Optax, SciPy and pytest at `pixi
 pins, not PETSc: `python -m pytest tools/petscml/test_burgers_fno.py` (one test also runs
 `replication_plots` through cargo). Format: `ruff format` (`ruff.toml`: CP0.1's single quotes, line length 100).
 
+## The harness and the VM queues (CP4.5)
+
+`petscml_run.py` is what the drivers share and holds no model: the run layout's writer and
+monitor, PETScML's oracle rule, TR's trial log, the solver table `SECOND_ORDER` (each
+full-batch solver's `pasc.py` option set, PETSc object, Hessian product and configure hook),
+the REF and full-batch builders, PETScML's start-up (`start_petscml`) and a run's tail
+(`train`). It imports neither JAX nor PETScML at module level.
+
+Every `vm_*.sh` queue sources `vm_env.sh`: the Spack check, `~/petscml`'s interpreter, one GPU,
+the commit and GPU at the top of the log, and `drive <driver.py> <args>`, one run (`FAILED
+...` and exit status 1 if it fails, the queue going on). `DRY_RUN=1` prints each driver
+command without running it (a queue that waits for an earlier run's files, as
+`vm_cp1_2.sh smoke`, then reports them missing).
+
 ## The Navier-Stokes driver (CP4.1)
 
 `navier_stokes_fno.py` runs PETScML's Navier-Stokes FNO case (§4.1.2 of their paper): Li et
@@ -188,7 +209,7 @@ wrapper, batch 10, lr 1e-3 halved every 100 epochs, weight decay 1e-4), `tr-gn`,
 ran out of memory). The full-batch solvers see the 1,000 samples as `--chunk` (50) equal
 minibatches, which PETScML's `Model` averages to the full-batch mean: a memory knob only.
 Runs go to `<--runs>/navier_stokes_petscml_<solver>_seed<seed>_<unix secs>/`, the shared
-layout, through `burgers_fno.py`'s writer and monitor.
+layout, through `petscml_run.py`'s writer and monitor; the driver imports no JAX module.
 
 Two changes to `fourier_3d.py`, neither to its function or initial values: its complex
 spectral weights are stored as their real views (`TorchFunction` flattens real parameters
@@ -206,6 +227,8 @@ without PETSc. The probe, on the VM from a fresh login shell:
 ```sh
 bash tools/petscml/vm_navier_stokes_probe.sh datasets/ns_V1e-3_N1200_T50.mat runs 2>&1 | tee ~/sciml-rs/logs/cp4-1.log
 ```
+
+Arguments after the runs directory (`--set KEY=VALUE`, ...) go to the full-batch solvers.
 
 Tests: `python -m pytest tools/petscml/test_navier_stokes_fno.py` (torch and the JAX
 stack as above; the model against a verbatim copy of Li's classes).

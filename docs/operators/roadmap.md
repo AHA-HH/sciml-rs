@@ -1,6 +1,6 @@
 # Neural operator library roadmap
 
-The tasks of `docs/design/neural-operator-library.md` (draft 0.2), Section 10, in the order
+The tasks of `docs/design/neural-operator-library.md` (draft 0.3), Section 10, in the order
 they are taken. The proposal is the full record: where a task's *Done when* and the
 proposal differ, the proposal wins. Progress is logged in `docs/operators/progress.md`;
 each task's plan is `docs/operators/tasks/<ID>.md`, written when it starts; each
@@ -85,7 +85,7 @@ generic model-config reader and resume, `OperatorConfig` beside `Operator`, `Mod
 the FNO's spectral hooks behind `SpectralLayers`; FNO outputs unchanged bit for bit). CM0.9 done 2026-12-10
 (test code and Python only: the parity helpers as `pub mod`, no `dead_code` allow, in place
 of a test-support crate (the author's answer); one fixture writer, `tools/parity/fixtures.py`,
-every CPU generator's `--check` bit for bit; `generate_precision.py --check` pending on cuda). CM1.9b split into b1–b4 2026-12-10 (the author's
+every CPU generator's `--check` bit for bit; `generate_precision.py --check` on cuda in CM2.0b2). CM1.9b split into b1–b4 2026-12-10 (the author's
 answers). CM1.9b1 done 2026-12-10 (one `forward_flat`, one `run_loop`, one generic order,
 `TrainingConfig::validate` and `one_device_only`, the incremental schedules through serde, every
 float as its bits; FNO outputs unchanged bit for bit). CM1.9b4 done 2026-12-10 (one
@@ -105,14 +105,24 @@ CM2.0 added ahead of CM2.2. CM2.0a done 2026-12-14 (the 2.0.0 → main review; C
 CM2.0a–g; the preset decided by the author 2026-12-14; CM2.9, CM2.10, CM3.7 and CM3.8 added for
 main's new items; its questions 1–6 answered by the author 2026-12-14, the pin approved).
 CM2.0b done 2026-12-14 (the CPU fixtures at main, three kept at 2.0.0 until CM2.0c; the cuda
-fixtures moved to CM2.0b2, the author 2026-12-15, which waits for the author's go on the VM).
+fixtures moved to CM2.0b2, the author 2026-12-15).
 CM2.0c done 2026-12-15 (the spectral layer at main: odd grid extents within D3, the limit
 removed; the Hermitian default a known difference; no file in `src/`).
 CM2.0f done 2026-12-15 (`ic_loss` is main's `ICLoss`: every channel, against the label, any
 spatial rank; FNO outputs unchanged bit for bit).
 CM2.0e done 2026-12-15 (main's GaLore refresh, warm start and sweep cap as options, the defaults
 2.0.0's; FNO outputs unchanged bit for bit).
-Next: CM2.0d (started 2026-12-15), then CM2.0g.
+CM2.0d done 2026-12-15 (main's `conv_bias_kernel` and `norm_groups` on `FNOConfig`, within D3
+of main; FNO outputs unchanged bit for bit).
+CM2.2 split 2026-12-16 into CM2.2a–e (proposed); CM2.2a done 2026-12-16 (`FNOConfig::init`'s
+option checks in one `validate`; FNO outputs unchanged bit for bit).
+CM3.1 done 2026-12-16, beside M2 (the spherical harmonic transform spike, `spikes/sht/REPORT.md`:
+f32 within D3 of torch_harmonics on Flex and Metal; no file in `src/`).
+CM2.0g done 2026-12-16 (the matrix, the parity README, `CLAUDE.md` and the proposal, draft 0.3, at
+main; not waiting for CM2.0b2, the author, 2026-12-16).
+CM2.0b2 done 2026-12-16 (the cuda fixtures at main: 1D bit for bit 2.0.0's, 2D within D3, the
+difference #702's inverse; no file in `src/`); with it CM2.0.
+Next: CM2.2b on the author's answers (`tasks/CM2.2a.md`).
 
 ## How to read this file
 
@@ -671,8 +681,8 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   separated (CM0.2's F1). *Done when:* the parity tests pass unedited in substance and
   `--check` regenerates every fixture bit for bit. *Needs:* M0. Test code and Python only.
   Done 2026-12-10: plan `docs/operators/tasks/CM0.9.md`. F7 by `pub mod` in `tests/`, not a
-  crate (the author, 2026-12-10). Open: `generate_precision.py --check` on cuda, at the next
-  VM session.
+  crate (the author, 2026-12-10). `generate_precision.py --check` on cuda: the same, 2026-12-16
+  (CM2.0b2's control).
 
 - **CM2.1 TFNO.** Tucker, CP and tensor-train factorised spectral weights, factorised
   and reconstructed contractions, with gradient parity. *Needs:* M1, waived by the author
@@ -737,7 +747,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     7 frozen; the two parity tests expected to fail fail against main's files, traced, and their
     three files are kept at 2.0.0 until CM2.0c, the author's answer (c) of 2026-12-14; finding 1:
     `spectral_conv2d_backward` changes through #702 under `fft_norm="backward"`, f32 rounding).
-  - [ ] **CM2.0b2 The cuda fixtures at main.** Split from CM2.0b by the author 2026-12-15
+  - [x] **CM2.0b2 The cuda fixtures at main.** Split from CM2.0b by the author 2026-12-15
     (CM2.0b question 2). `generate_precision.py` rerun on the VM at main (`a6648ee`): the four
     files `spectral_conv1d_{half,mixed}_f32` and `fno2d_{half,mixed}_f32`, still 2.0.0's, and
     whether #702's inverse changes them. The script's documented environment,
@@ -745,8 +755,11 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     environment at `a6648ee`. *Done when:* each of the four classed against its 2.0.0 file in
     `results/cm2-0b.md` (bit for bit, within D3, or changed and traced), the files regenerated
     in place with the commit in their metadata, and `tests/parity_precision.rs` passing
-    unedited or each failure traced. *Needs:* CM2.0b. *Machines:* the VM (cuda), at the
-    author's go.
+    unedited or each failure traced, and the matrix's half-precision rows and "Evidence still from
+    2.0.0" updated (CM2.0g). *Needs:* CM2.0b. *Machines:* the VM (cuda), at the author's go.
+    Done 2026-12-16 (`tasks/CM2.0b2.md`; `results/cm2-0b.md`, "The cuda fixtures"): the two 1D
+    files bit for bit 2.0.0's, the two 2D outputs within D3 (2.7e-5 and 2.2e-5), #702's inverse
+    the whole difference; `tests/parity_precision.rs` passes unedited on Flex, Metal and cuda.
   - [x] **CM2.0c The spectral layer at main.** Main's `ifftshift` (#688) removes the one-bin
     shift of 2.0.0's output on an odd extent on a non-last axis (the `SpectralConv` row's "not
     representable"): the existing `spectral_conv2d_odd_extent` and its test
@@ -769,11 +782,13 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     within D3 of main in f32 (2D, 3D, Tucker with gradients, the preset FNO; outputs ≤ 3.7e-7),
     the limit gone from the matrix; `fno3d_scaling` within D3 of main with the option off
     (6.1e-7, its arrays bit for bit 2.0.0's), 5.6e-3 from main's default, recorded as a test.
-  - [ ] **CM2.0d The FNO block options of main.** `conv_bias_kernel` (with the linear skip, a
+  - [x] **CM2.0d The FNO block options of main.** `conv_bias_kernel` (with the linear skip, a
     bias-free `"same"` convolution of kernel k, 1D–3D; an even kernel's extra cell on the high
     side, as torch) and `norm_groups` (group norm with G groups), on `FNOConfig`, `None` today's.
     *Done when:* each within D3 of main in f32 (an even and an odd kernel, 1D and 3D; G > 1);
     FNO outputs unchanged bit for bit. *Needs:* CM2.0b.
+    Done 2026-12-15 (`tasks/CM2.0d.md`): `FNOConfig::{conv_bias_kernel, norm_groups}`, six
+    fixtures at main (kernels 3 and 4 in 1D, 4 in 2D, 2 and 3 in 3D; 3 groups in 2D), ≤ 3.3e-6.
   - [x] **CM2.0e GaLore at main.** Main's `TensorGRaDProjector`: factors recomputed every
     `update_proj_gap` steps, the first `project` at any step, `warm_restart` (the HOOI started
     from the previous factors; `AdamW`'s default on) and `tucker_n_iter_max` (10), as
@@ -795,14 +810,23 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     main (every channel, against the label, any spatial rank). *Needs:* CM2.0b.
     Done 2026-12-15 (`tasks/CM2.0f.md`): `ic_loss2d` (3 channels, 2D) equal to main in f32,
     4.3e-16 in f64; `equation_losses_{f32,f64}` regenerate bit for bit.
-  - [ ] **CM2.0g The re-pin's close.** The feature matrix read against main (its title, every
+  - [x] **CM2.0g The re-pin's close.** The feature matrix read against main (its title, every
     row's status, the options appendix regenerated with `ast` from `a6648ee`, the main appendix
     folded in), `tools/parity/README.md`, root `CLAUDE.md`'s 2.0.0 lines, and the proposal's 2.0.0 references as a correction for
     sign-off. *Done when:* the matrix names main throughout and no row cites a 2.0.0 behaviour
-    main lacks without saying so. *Needs:* CM2.0b–f. Docs only. It also asks the author what to
+    main lacks without saying so. *Needs:* CM2.0b–f; signed off 2026-12-16 (the author): CM2.0g
+    does not wait for CM2.0b2. Docs only. It also asks the author what to
     do with `matrix_galore_f32_matches_2_0_0_f64` on metal (CM2.0e: 1.604e-5 against its bound
     1.395e-5, on `main` too; CI runs Flex only, where it passes).
-- [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1. As the second
+    Done 2026-12-16 (`tasks/CM2.0g.md`): the matrix, its options appendix, the parity README and
+    `CLAUDE.md` at main; the half-precision rows said their cuda fixtures were 2.0.0's, until
+    CM2.0b2. Its two questions signed off 2026-12-16 (the author): "yes go with (a) for both": on a
+    GPU backend the metal case is bounded by twice the reference's own f32 error (2.79e-5; the
+    error is 1.316e-5 or 1.604e-5 by the kernels CubeCL's autotuner picks), Flex's bound unchanged;
+    the proposal's correction applied as draft 0.3.
+- **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1. UNO's blocks take the
+  same options, so `FNOConfig::init`'s option checks move first into one private `validate`
+  (CM2.0d's code-quality review, F3). As the second
   registered kind (CM0.8's follow-up): a model built by name needs a `Module` whose parameter
   paths match the kind's own saved weights (Burn's derived enum `Module` prefixes the
   variant, `Fno.`), by a path remap at load or a hand-written `Module`; or none, if every
@@ -811,7 +835,29 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   spectral model, `SpectralLayers` moved out of `models/fno/` into `models/operator.rs` or a
   `models/spectral.rs`, the FNO keeping its impl (CM0.8's code-quality F-A; the author,
   2026-12-10: kept FNO-side until then). At main (CM2.0a) UNO's `integral_operator` reaches its
-  blocks (2.0.0 ignored it), and `norm_groups`, `enforce_hermitian_symmetry` are new.
+  blocks (2.0.0 ignored it), and `norm_groups`, `enforce_hermitian_symmetry` are new. Split 2026-12-16
+  (proposed; CM2.2b–e wait for the author's answers to the questions in `tasks/CM2.2a.md`):
+  - [x] **CM2.2a `FNOConfig::validate`.** *Done when:* `FNOConfig::init` starts with one private
+    `validate` holding every option check it made itself, the messages unchanged; the existing panic
+    tests pass unedited; FNO outputs unchanged bit for bit. *Needs:* M1.
+    Done 2026-12-16: plan `docs/operators/tasks/CM2.2a.md`; `models/fno/config.rs`.
+  - [ ] **CM2.2b One block for both models.** The FNO's block forward and the builders of its parts
+    (convolution, skips, channel MLP, norms) take an input and an output width and no longer
+    need an `FNO`; a caller of the convolution's builder runs `validate` first, as the builder no
+    longer rejects a factorised separable weight (CM2.2a's plan review). *Done when:* a block with different widths in and out, at a changed resolution,
+    within D3 of main's `FNOBlocks`; the FNO's parameter paths and outputs unchanged (bit for
+    bit). *Needs:* CM2.2a; questions 1, 2 and 7.
+  - [ ] **CM2.2c The `UNO` model.** `models/uno/`: the config, the horizontal skips, the domain
+    padding cropped by the end-to-end scaling. *Done when:* 1D, 2D and 3D fixtures at main within
+    D3 in f32, with a custom skip map, domain padding, a group norm and a factorised weight among
+    them, and the gradients of one; its feature-matrix row set. *Needs:* CM2.2b; questions 3 and 6.
+  - [ ] **CM2.2d The UNO in the stack.** Kind `"uno"` in the registry, the MLflow export's arm,
+    `SpectralLayers`' place, `train_poisson` and `predict_poisson` on a UNO. *Done when:* a
+    UNO run trains, resumes, reloads and is scored from its run directory, and an FNO run directory
+    still loads; FNO outputs unchanged bit for bit. *Needs:* CM2.2c; questions 4 and 5.
+  - [ ] **CM2.2e The UNO's benchmark run** (proposal §6.4). 2D Poisson at the Phase 5 baseline's
+    data, epochs and seed, beside the FNO. *Done when:* the report gives both models' five errors,
+    parameters and seconds per epoch. *Needs:* CM2.2d. *Machines:* the A100 VM, on the author's go.
 - [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
   At main (CM2.0a) `norm_groups` and `enforce_hermitian_symmetry` are new.
 - **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1, waived by the
@@ -883,10 +929,15 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
 
 ## M3: The costly operators
 
-- [ ] **CM3.1 Spike: spherical harmonic transforms.** Legendre quadrature and the
+- [x] **CM3.1 Spike: spherical harmonic transforms.** Legendre quadrature and the
   transform in Rust against torch_harmonics. *Done when:* a spike report with accuracy
-  and cost. *Needs:* M1.
-- [ ] **CM3.2 SFNO.** *Needs:* CM3.1.
+  and cost. *Needs:* M1. Done 2026-12-16: plan `docs/operators/tasks/CM3.1.md`, report
+  `spikes/sht/REPORT.md` (on Burn's `rfft`, `irfft` and matmul; f32 within D3 of
+  torch_harmonics 0.7.4 on Flex and Metal, gradient included).
+- [ ] **CM3.2 SFNO.** *Needs:* CM3.1. From CM3.1's report ("For CM3.2"): start from
+  `spikes/sht/src/lib.rs`, one pair of tables shared by the layers; propose a CONVENTIONS section
+  for spherical grids; a guard or the scaled recurrence above degree 1,900; cuda timings of the
+  transform (*Machines:* the VM).
 - [ ] **CM3.3 Point-cloud inputs.** Neighbour search, segment reductions, the GNO block,
   the trait's input type (R4). *Needs:* M1.
 - [ ] **CM3.4 GINO and FNOGNO.** *Needs:* CM3.3. With them 2.0.0's
@@ -927,7 +978,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   random indices from the fixture); FNO outputs unchanged bit for bit. *Needs:* CM2.0e.
   Added by CM2.0a.
 
-## M4: Beyond 2.0.0
+## M4: Beyond `neuraloperator`
 
 Operators from the author's reading, one task each, under the recipe of proposal §6.4.
 Candidates (not yet chosen): Spectral Neural Operator (Chebyshev basis), Convolutional

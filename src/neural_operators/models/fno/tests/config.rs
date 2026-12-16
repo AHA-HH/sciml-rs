@@ -45,6 +45,7 @@ fn an_old_model_cfg_json_loads_with_every_newer_option_none() {
     );
 
     assert_eq!((c.factorization, c.rank), (None, None));
+    assert_eq!((c.conv_bias_kernel, c.norm_groups), (None, None));
 
     let device = Device::default();
     let new: FNO<4> = FNOConfig::new(vec![12, 12], 1, 1)

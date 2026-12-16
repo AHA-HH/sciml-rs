@@ -1,13 +1,18 @@
-"""Write the half-precision parity fixtures from neuraloperator 2.0.0 (library CM1.7g).
+"""Write the half-precision parity fixtures from neuraloperator main (library CM1.7g; at main's
+a6648ee since CM2.0b2).
 
-2.0.0's `fno_block_precision` `"half"` and `"mixed"`, which torch runs only on cuda: the
+Main's `fno_block_precision` `"half"` and `"mixed"`, which torch runs only on cuda: the
 centred `SpectralConv` in 1D and the `FNO` in 2D. Each model is built and its input drawn on
 the CPU with generate.py's seeds (f32 weights, as `"full"`), then run on cuda in eval under
 `torch.no_grad`; the output is cast to f32. `output_full` is the same model in `"full"` on
-cuda, for the record (2.0.0's own half error). The format is generate.py's (README.md).
-Run on the VM with tools/parity/train's cuda environment (docs/operators/tasks/CM1.7g.md):
+cuda, for the record (main's own half error). The format is generate.py's (README.md).
+Run on the VM, from the repository's root, in this directory's locked environment with torch's
+cu128 build (docs/operators/tasks/CM2.0b2.md; `train/`'s cuda environment is 2.0.0's):
 
-    uv run --no-sync --project tools/parity/train python tools/parity/generate_precision.py [--check]
+    uv export -q --locked --project tools/parity --no-hashes -o target/req.txt
+    uv venv --python 3.12 target/parity-cuda
+    uv pip install --python target/parity-cuda --torch-backend cu128 -r target/req.txt
+    target/parity-cuda/bin/python tools/parity/generate_precision.py [--check]
 """
 
 import os
@@ -88,7 +93,7 @@ def fixtures_all(dev):
             }
             e = data["output_full"]
             err = np.abs(data["output"] - e).max() / np.abs(e).max()
-            print(f"{name}_f32: P = {n_params}; 2.0.0's {precision} {err:.2e} from its f32")
+            print(f"{name}_f32: P = {n_params}; neuralop's {precision} {err:.2e} from its f32")
             yield f"{name}_f32", data, meta
 
 

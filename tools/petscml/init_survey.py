@@ -48,17 +48,17 @@ CANDIDATES = {
     'dense lecun_normal (Flax default)': {'dense_init': init.lecun_normal()},
     'dense glorot_uniform': {'dense_init': init.glorot_uniform()},
     "dense PyTorch U(±1/sqrt(fan_in)) (Li's code)": {'dense_init': torch_linear},
-    'dense he_normal, Haiku VarianceScaling(2.0) (`--init he`)': bf.INITS['he'],
+    'dense he_normal, Haiku VarianceScaling(2.0) (`--init he`)': bf.INITS['he'].kwargs,
     'spectral U[0, 1) (no 1/(c_in c_out))': {'spectral_init': uniform(lambda i, o: 1.0)},
     'spectral U[0, 1/c_in)': {'spectral_init': uniform(lambda i, o: 1.0 / i)},
     'spectral U[0, 1/sqrt(c_in))': {'spectral_init': uniform(lambda i, o: 1.0 / np.sqrt(i))},
     "spectral neuraloperator 'auto'": {'spectral_init': neuralop_spectral},
     'dense he_normal + spectral U[0, 1/c_in)': {
-        **bf.INITS['he'],
+        **bf.INITS['he'].kwargs,
         'spectral_init': uniform(lambda i, o: 1.0 / i),
     },
     "dense he_normal + spectral neuraloperator 'auto'": {
-        **bf.INITS['he'],
+        **bf.INITS['he'].kwargs,
         'spectral_init': neuralop_spectral,
     },
 }
