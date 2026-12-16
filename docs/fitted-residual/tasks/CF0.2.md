@@ -141,6 +141,8 @@ For the author's sign-off; the evidence is in `docs/fitted-residual/results/CF0.
 4. *D10 (ii), the sampling method.* Fixed smooth labels do not stand in for designed probes
    here: they leave 0.11 of G undetermined at 250 and excite few directions on the small
    clusters. Using G's symmetry lowers 0.11 to 0.095 only.
-5. *Proposal §5.2* (CF0.1's Open question 1, still open). The data support both corrections.
-   They add a third: for smooth forcings the count of pairs overstates what is determined on
-   the fine blocks too (17 of 64 directions above 1e-2 with 250 labels, n = 129).
+5. *Proposal §5.2* (CF0.1's Open question 1, still open). The data support (a). They do not
+   test (b), which rests on CF0.1's planted matrices: the compressed fit's error off the sine
+   span is 1.0 to the two digits printed, as a zero fit's would be. They add a third
+   point: for smooth forcings the count of pairs overstates what is determined on the fine
+   blocks too (17 of 64 directions above 1e-2 with 250 labels, n = 129).

@@ -37,7 +37,8 @@ Two qualifications:
   passes the 100× bar. It was added after the first n = 65 run, before any at n = 129. It does
   not rescue the idea: at 250 labels it gains 2.3–2.7× on Jacobi, and U F⁺, which has no
   hierarchical matrix in it, gains the same. At 25 and 100 labels, at n = 129, both are worse
-  than Jacobi.
+  than Jacobi. At n = 65 the gain at 250 labels is 6.2–6.8×, but in the Euclidean norm there
+  both are worse than Jacobi (2.9e3 against 2.0e3), so the gain depends on the norm (D2, open).
   That is the outcome of the proposal's §8, risk 1: the track reduces to "Jacobi plus labels".
 
 ## What the tables show
@@ -57,10 +58,13 @@ Two qualifications:
    | exact | fitted | singular | 2.6e7 |
    | fitted | exact | 2.8e2 | 3.0e2 |
 
-   Exact coarse blocks do not help. Exact fine ones give κ 28× below Jacobi's, with the
-   coarse blocks still fitted. (These splices use G itself: a diagnosis, not a method.)
-4. **CF0.1's count is not enough for the fine blocks either.** It took a block to be
-   determined once the pairs outnumber its columns. On the 64-node clusters at n = 129, 250
+   Here exact coarse blocks do not help, and exact fine ones give κ 28× below Jacobi's with
+   the coarse blocks still fitted. In the other cases (n = 65, and the in-structure route at
+   both n) exact coarse blocks do lower P3b's κ, but never below Jacobi's; and exact fine
+   blocks do not rescue the in-structure route (1.2e6 at n = 129). These splices use G itself:
+   a diagnosis, not a method.
+4. **The fine blocks meet CF0.1's count, but with nearly dependent inputs.** As many pairs as
+   columns is necessary, not sufficient (CF0.1). On the 64-node clusters at n = 129, 250
    labels excite 17 directions above 1e-2 of the largest and 41 above 1e-4: the forcings are
    smooth, so they vary little over a small cluster. This is consistent with item 3, but the
    study does not isolate it as the cause.
@@ -83,15 +87,15 @@ At n = 129 with 250 labels, each route at its ridge of least held-out error:
 | time | 8 s | 179 s at 50 sweeps, 344 s at 100 |
 
 **Sweeps.** With 250 labels the in-structure fit has not converged after 100: from 50 to 100
-its held-out error still halves, at both grid sizes. The number it needs is above 100 and was not found.
-Off the span it extrapolates wrongly, by 21 to 41 times G's own norm there, where the compressed
-fit's error of 1.0 is no better than zero.
+its held-out error still halves, at both grid sizes. The number it needs is above 100 and was
+not found. Off the sine span it extrapolates wrongly at this ρ, by 21 to 41 times G's own norm
+there (2.6e3 times at ρ = 1e-8, 1.0 at ρ ≥ 1e-2), where the compressed fit's error of 1.0 is no
+better than zero.
 
 **Proposed: `fit_then_compress`**, if a fit from fixed labels is used at all. It is more
 accurate on held-out data, over 20× cheaper and needs no sweep count. The in-structure route
-has the lower useful κ in one place only, the labels'-span variant at 250 labels and
-ρ = 1e-8 (3.2e3 against 3.7e3), where
-it matches U F⁺. Neither route makes P3a or P3b usable.
+has the lower useful κ in one place only, the labels'-span variant at 250 labels
+(3.2e3 at ρ = 1e-8, against 3.7e3 at ρ = 1e-4 compressed), where it matches U F⁺. Neither route makes P3a or P3b usable.
 
 ## What was not measured
 
