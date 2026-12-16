@@ -337,6 +337,21 @@ impl Kernels {
         read_npy(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
     }
 
+    /// The matrix [Kᵢⱼ] of the first `b` samples.
+    pub fn batch_matrix(&self, b: usize) -> Array2<f64> {
+        let n = self.s * self.s;
+        let mut k = Array2::zeros((b * n, b * n));
+        let range = |i: usize| i * n..(i + 1) * n;
+        for j in 0..b {
+            for i in 0..=j {
+                let block = self.block(i, j);
+                k.slice_mut(s![range(i), range(j)]).assign(&block);
+                k.slice_mut(s![range(j), range(i)]).assign(&block.t());
+            }
+        }
+        k
+    }
+
     /// Every measurement not yet in the directory's [`Store`]. The arms' keys: "own" from the
     /// sample's kernel (C3), "one" from another sample's and "mean" from the mean of the other
     /// samples' (C2 at b = 1 and [`OTHERS`]), "batch" on the whole matrix.
@@ -379,7 +394,12 @@ impl Kernels {
         }
         for i in 0..SAMPLES {
             let target = |arm: &str| [(format!("{arm} {i}"), own[i].view())];
-            let mean = mean_of(own.iter().enumerate().filter(|(j, _)| *j != i).map(|x| x.1));
+            let mean = mean_of(
+                own.iter()
+                    .enumerate()
+                    .filter(|(j, _)| *j != i)
+                    .map(|x| x.1.view()),
+            );
             store.arm(target("mean sine"), || sine_diagonal(mean.view(), s));
             store.arm(target("mean scaled"), || {
                 Precond::new((&mean * (norm[i] / frobenius(mean.view()))).view())
@@ -399,21 +419,8 @@ impl Kernels {
     /// The whole [`SAMPLES`]-sample matrix [Kᵢⱼ] under block-diagonal preconditioners and a
     /// global Nyström one.
     fn measure_batch(&self, store: &mut Store, own: &[Array2<f64>]) {
-        let n = self.s * self.s;
-        let mut k = Array2::zeros((n * SAMPLES, n * SAMPLES));
-        let mut set = |i: usize, j: usize, block: ArrayView2<f64>| {
-            k.slice_mut(s![i * n..(i + 1) * n, j * n..(j + 1) * n])
-                .assign(&block);
-        };
-        for (i, block) in own.iter().enumerate() {
-            set(i, i, block.view());
-        }
-        for (i, j) in cross_pairs(self.s, SAMPLES) {
-            let block = self.block(i, j);
-            set(i, j, block.view());
-            set(j, i, block.t());
-        }
-        let mean = mean_of(own.iter());
+        let k = self.batch_matrix(SAMPLES);
+        let mean = mean_of(own.iter().map(|k| k.view()));
         let target = |arm: &str| [(format!("batch {arm}"), k.view())];
         let repeat = |p: Precond| Precond::block_diagonal(&[&p; SAMPLES]);
         store.measure("batch none", || unpreconditioned(&eigh(k.view(), false).0));
@@ -436,13 +443,15 @@ impl Kernels {
     }
 }
 
-fn mean_of<'a>(kernels: impl Iterator<Item = &'a Array2<f64>>) -> Array2<f64> {
-    let kernels: Vec<_> = kernels.collect();
-    let mut sum = kernels[0].clone();
-    for k in &kernels[1..] {
-        sum += *k;
+pub fn mean_of<'a>(kernels: impl IntoIterator<Item = ArrayView2<'a, f64>>) -> Array2<f64> {
+    let mut kernels = kernels.into_iter();
+    let mut sum = kernels.next().expect("≥ 1 kernel").to_owned();
+    let mut n = 1;
+    for k in kernels {
+        sum += &k;
+        n += 1;
     }
-    sum / kernels.len() as f64
+    sum / f64::from(n)
 }
 
 #[cfg(test)]

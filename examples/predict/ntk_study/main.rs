@@ -26,6 +26,7 @@ mod columns;
 mod kernels;
 mod linalg;
 mod measure;
+mod rule;
 mod system;
 mod tables;
 
@@ -57,6 +58,9 @@ const CG_CAP: usize = 5000;
 const TOLERANCES: [f64; 2] = [1e-1, 1e-2];
 /// Seed of the probes and of the Nyström columns.
 const SEED: u64 = 0;
+
+/// The threads of a Gram or a matrix-vector product: ndarray's run on one here.
+const THREADS: usize = 4;
 
 /// CK0.4: the batch sizes, nested, and their grid.
 const BATCHES: [usize; 3] = [4, 8, 16];
@@ -92,13 +96,9 @@ fn main() {
             let device = Device::default().autodiff();
             println!("device {device:?}");
             for run in runs {
-                kernels::kernels(
-                    Path::new(out),
-                    BATCH_GRID,
-                    BATCHES[BATCHES.len() - 1],
-                    Path::new(run),
-                    &device,
-                );
+                let (out, run) = (Path::new(out), Path::new(run));
+                kernels::residuals(out, BATCH_GRID, BATCHES[BATCHES.len() - 1], run, &device);
+                kernels::kernels(out, BATCH_GRID, BATCHES[BATCHES.len() - 1], run, &device);
             }
         }
         ["tables", out, ref dirs @ ..] if !dirs.is_empty() => {

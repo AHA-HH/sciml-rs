@@ -7,164 +7,29 @@ use ndarray::{Array1, Array2, s};
 use ndarray_npy::read_npy;
 
 use super::linalg::{nystrom_factor, sine_diagonal};
-use super::measure::{Kernels, Store};
-use super::system::{Basis, System, cg, kappa, white};
+use super::measure::{Kernels, Store, mean_of};
+use super::rule::{
+    ALLOWED, COLUMNS, COST_BAR, Case, FULL_BATCH, KAPPA_BAR, Point, REFRESH, STEP_CAP, verdict,
+};
+use super::system::{Arithmetic, Basis, System, cg, kappa, white};
 use super::tables::{count, per_lambda, sci, summary, table};
 use super::{B, BATCHES, CG_TOL, LAMBDAS, SEED, shifts};
 
-/// C4's columns ℓ.
-const COLUMNS: [usize; 5] = [50, 100, 200, 400, 800];
-/// The verdict's largest ℓ.
-const ALLOWED: usize = 200;
 /// The column draws, seeds [`SEED`]`..`, for ℓ ≤ [`ALLOWED`]; one above.
 const DRAWS: u64 = 3;
 /// The CG cap.
 const CAP: usize = 1000;
-/// T, the steps between two constructions (D4's default).
-const REFRESH: f64 = 10.0;
-/// C1's construction in batch products, the fewest probes of proposal §5.1.
-const C1_PRODUCTS: f64 = 10.0;
-/// Plain CG within this many iterations needs no preconditioner.
-const FEW: f64 = 20.0;
-/// The largest κ(C4)/κ(C1) and t(C4)/t(rival) that serve.
-const KAPPA_BAR: f64 = 0.1;
-const COST_BAR: f64 = 0.5;
-/// The batch the counts are extrapolated to, and the most CG iterations C4 may need there
-/// (D5's cap).
-const FULL_BATCH: f64 = B;
-const STEP_CAP: f64 = 150.0;
 /// Seed of the white right-hand side.
 const WHITE_SEED: u64 = 100;
 
-/// The batch products of C4's construction: a VJP on one sample and a J v on all B per column.
-fn c4_products(l: usize, b: usize) -> f64 {
-    (1.0 + 1.0 / b as f64) * l as f64 / 2.0
-}
-
-/// An arm at one B, or C4's worst draw: κ and the CG iterations on the residual.
-#[derive(Clone, Copy, Debug)]
-struct Point {
-    kappa: f64,
-    cg: f64,
-}
-
-/// One (run, λ) as B grows over [`BATCHES`].
-struct Case {
-    none: Vec<Point>,
-    c1: Vec<Point>,
-    /// Per ℓ of [`COLUMNS`].
-    c4: Vec<Vec<Point>>,
-}
-
-/// C4 at one ℓ against the plan's three conditions.
-#[derive(Debug, PartialEq)]
-struct Judged {
-    /// The largest κ(C4)/κ(C1) over B.
-    kappa_ratio: f64,
-    /// The largest t(C4)/t(rival) over B.
-    cost_ratio: f64,
-    /// N(C4) extrapolated to [`FULL_BATCH`], and t(C4)/t(rival) there.
-    full_cg: f64,
-    full_cost_ratio: f64,
-    /// The numbers of the conditions that fail.
-    failed: Vec<usize>,
-}
-
-/// a Bᵠ, the least-squares fit in logarithms to `n` over [`BATCHES`], at [`FULL_BATCH`].
-fn extrapolate(n: impl Iterator<Item = f64>) -> f64 {
-    let points: Vec<(f64, f64)> = BATCHES
-        .iter()
-        .zip(n)
-        .map(|(&b, n)| ((b as f64).ln(), n.ln()))
-        .collect();
-    let m = points.len() as f64;
-    let (x, y) = points
-        .iter()
-        .fold((0.0, 0.0), |s, p| (s.0 + p.0 / m, s.1 + p.1 / m));
-    let slope = points.iter().map(|p| (p.0 - x) * (p.1 - y)).sum::<f64>()
-        / points.iter().map(|p| (p.0 - x).powi(2)).sum::<f64>();
-    (y + slope * (FULL_BATCH.ln() - x)).exp()
-}
-
-impl Case {
-    fn needs_none(&self) -> bool {
-        self.none.last().expect("≥ 1 batch").cg <= FEW
-    }
-
-    fn judge(&self, column: usize) -> Judged {
-        let (l, c4) = (COLUMNS[column], &self.c4[column]);
-        let rival = |none: f64, c1: f64| none.min(c1 + C1_PRODUCTS / REFRESH);
-        let ratio = |i: usize, b: usize| {
-            (c4[i].cg + c4_products(l, b) / REFRESH) / rival(self.none[i].cg, self.c1[i].cg)
-        };
-        let over_b = |f: &dyn Fn(usize, usize) -> f64| {
-            let each = BATCHES.iter().enumerate().map(|(i, &b)| f(i, b));
-            each.fold(0.0, f64::max)
-        };
-        let kappa_ratio = over_b(&|i, _| c4[i].kappa / self.c1[i].kappa);
-        let cost_ratio = over_b(&ratio);
-        let full = |arm: &[Point]| extrapolate(arm.iter().map(|p| p.cg));
-        let full_cg = full(c4);
-        let full_cost_ratio = (full_cg + c4_products(l, FULL_BATCH as usize) / REFRESH)
-            / rival(full(&self.none), full(&self.c1));
-        let capped = c4.iter().any(|p| p.cg >= CAP as f64);
-        let conditions = [
-            kappa_ratio <= KAPPA_BAR,
-            cost_ratio <= COST_BAR && !capped,
-            full_cg <= STEP_CAP && full_cost_ratio <= COST_BAR,
-        ];
-        Judged {
-            kappa_ratio,
-            cost_ratio,
-            full_cg,
-            full_cost_ratio,
-            failed: (1..=3).filter(|i| !conditions[i - 1]).collect(),
-        }
-    }
-
-    /// The smallest ℓ that serves at every B, of all of [`COLUMNS`].
-    fn serving(&self) -> Option<usize> {
-        (0..COLUMNS.len())
-            .find(|&i| self.judge(i).failed.is_empty())
-            .map(|i| COLUMNS[i])
-    }
-
-    fn served(&self) -> bool {
-        self.serving().is_some_and(|l| l <= ALLOWED)
-    }
-}
-
-/// The plan's verdict on `cases[λ][run]`.
-fn verdict(cases: &[Vec<Case>]) -> String {
-    // Per λ: whether it has cases that need a preconditioner, and whether all are served.
-    let per_lambda: Vec<(bool, bool)> = cases
-        .iter()
-        .map(|runs| {
-            let needing: Vec<&Case> = runs.iter().filter(|c| !c.needs_none()).collect();
-            (!needing.is_empty(), needing.iter().all(|c| c.served()))
-        })
-        .collect();
-    let named = |served: bool| {
-        let at = per_lambda.iter().zip(LAMBDAS);
-        let at = at.filter(|(p, _)| p.0 && p.1 == served);
-        let at: Vec<String> = at.map(|(_, l)| format!("{l:e}")).collect();
-        at.join(", ")
-    };
-    match (named(true), named(false)) {
-        (yes, _) if yes.is_empty() => "does not serve".into(),
-        (_, no) if no.is_empty() => "serves".into(),
-        (yes, no) => format!("serves in part: at λ = {yes}, not at λ = {no}"),
-    }
-}
-
-/// The arms measured: (key, label), then what they are built from.
-enum Arm {
+/// What is measured: no preconditioner, C1, or C4 from one draw of ℓ columns.
+enum Candidate {
     None,
     C1,
     C4 { l: usize, draw: u64 },
 }
 
-impl Arm {
+impl Candidate {
     fn all() -> Vec<Self> {
         let draws = |l: usize| 0..if l <= ALLOWED { DRAWS } else { 1 };
         let c4 = COLUMNS
@@ -187,13 +52,11 @@ impl Arm {
         match *self {
             Self::None => Basis::none(m),
             Self::C1 => {
-                let b = k.nrows() / m;
-                let mut mean = Array2::<f64>::zeros((m, m));
-                for i in 0..b {
-                    let r = i * m..(i + 1) * m;
-                    mean += &k.slice(s![r.clone(), r]);
-                }
-                Basis::per_sample(sine_diagonal((mean / b as f64).view(), s))
+                let own = k
+                    .exact_chunks((m, m))
+                    .into_iter()
+                    .step_by(k.nrows() / m + 1);
+                Basis::per_sample(sine_diagonal(mean_of(own).view(), s))
             }
             Self::C4 { l, draw } => {
                 Basis::low_rank(nystrom_factor(k.view(), l, SEED + draw).view())
@@ -210,52 +73,54 @@ fn settings() -> String {
     )
 }
 
-/// The matrix [Kᵢⱼ] of the first `b` samples.
-fn batch_matrix(kernels: &Kernels, b: usize) -> Array2<f64> {
-    let m = kernels.s * kernels.s;
-    let mut k = Array2::zeros((b * m, b * m));
-    let range = |i: usize| i * m..(i + 1) * m;
-    for j in 0..b {
-        for i in 0..=j {
-            let block = kernels.block(i, j);
-            k.slice_mut(s![range(i), range(j)]).assign(&block);
-            k.slice_mut(s![range(j), range(i)]).assign(&block.t());
-        }
-    }
-    k
+/// The [`Store`]'s keys, `l` the index of λ and `arm` a [`Candidate::key`] or its part before the
+/// draw. κ, and CG on the residual, on white noise and on K times it:
+fn own_key(b: usize, l: usize, arm: &str) -> String {
+    format!("{b} {l} {arm}")
 }
 
-/// Every measurement at batch `b` not yet in the store, keyed by B, λ's index and the arm:
-/// - "B l arm": κ, and CG on the residual, on white noise and on K times it;
-/// - "scan B l arm": the best c'/c of a half-decade scan up to λ₁, its CG count on the residual;
-/// - "check l arm" (at B = 4): κ with CK0.3's shift 100λ.
+/// The count on the residual without rounding, [`Arithmetic::Reorthogonalised`].
+fn exact_key(b: usize, l: usize, arm: &str) -> String {
+    format!("exact {b} {l} {arm}")
+}
+
+/// The best c'/c of a half-decade scan of P's shift, and its count on the residual.
+fn scan_key(b: usize, l: usize, arm: &str) -> String {
+    format!("scan {b} {l} {arm}")
+}
+
+/// κ at the smallest B with CK0.3's shift 100λ.
+fn check_key(l: usize, arm: &str) -> String {
+    format!("check {l} {arm}")
+}
+
+/// Every measurement at batch `b` not yet in the store.
 fn measure(kernels: &Kernels, store: &mut Store, b: usize) {
-    let arms = Arm::all();
+    let candidates = Candidate::all();
     let scanned = ["c1 0".to_owned(), format!("c4-{ALLOWED} 0")];
-    let checked = ["none 0".to_owned(), scanned[0].clone(), scanned[1].clone()];
+    let checked =
+        |arm: &str| b == BATCHES[0] && (arm == "none 0" || scanned.iter().any(|s| s == arm));
     let lambdas = 0..LAMBDAS.len();
-    let keys = lambdas.clone().flat_map(|l| {
-        let own = arms.iter().map(move |arm| format!("{b} {l} {}", arm.key()));
-        own.chain(scanned.iter().map(move |arm| format!("scan {b} {l} {arm}")))
-            .chain(
-                checked
-                    .iter()
-                    .filter(|_| b == BATCHES[0])
-                    .map(move |arm| format!("check {l} {arm}")),
-            )
-            .collect::<Vec<_>>()
+    let finished = lambdas.clone().all(|l| {
+        candidates.iter().all(|candidate| {
+            let arm = candidate.key();
+            store.has(&own_key(b, l, &arm))
+                && store.has(&exact_key(b, l, &arm))
+                && (!scanned.contains(&arm) || store.has(&scan_key(b, l, &arm)))
+                && (!checked(&arm) || store.has(&check_key(l, &arm)))
+        })
     });
-    if keys.into_iter().all(|key| store.has(&key)) {
+    if finished {
         return;
     }
-    let k = batch_matrix(kernels, b);
+    let k = kernels.batch_matrix(b);
     let path = kernels.dir.join("residual.npy");
     let residuals: Array2<f32> =
         read_npy(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
     let residual = Array1::from_iter(residuals.slice(s![..b, ..]).iter().map(|&r| f64::from(r)));
-    let bases: Vec<(String, Basis)> = arms
+    let bases: Vec<(String, Basis)> = candidates
         .iter()
-        .map(|arm| (arm.key(), arm.basis(&k, kernels.s)))
+        .map(|candidate| (candidate.key(), candidate.basis(&k, kernels.s)))
         .collect();
     let mut system = System::new(k);
     let noise = white(residual.len(), WHITE_SEED);
@@ -264,8 +129,8 @@ fn measure(kernels: &Kernels, store: &mut Store, b: usize) {
         let c = b as f64 * LAMBDAS[l];
         system.shift(c);
         for (arm, basis) in &bases {
-            store.measure(&format!("{b} {l} {arm}"), || {
-                let on = |rhs: &Array1<f64>| cg(&system, basis, c, rhs, CG_TOL, CAP) as f64;
+            store.measure(&own_key(b, l, arm), || {
+                let on = |rhs| cg(&system, basis, c, rhs, CAP, Arithmetic::Plain) as f64;
                 [
                     kappa(&system, basis, c),
                     on(&residual),
@@ -273,18 +138,36 @@ fn measure(kernels: &Kernels, store: &mut Store, b: usize) {
                     on(&smooth),
                 ]
             });
+            store.measure(&exact_key(b, l, arm), || {
+                [cg(
+                    &system,
+                    basis,
+                    c,
+                    &residual,
+                    CAP,
+                    Arithmetic::Reorthogonalised,
+                ) as f64]
+            });
         }
         for (arm, basis) in bases.iter().filter(|x| scanned.contains(&x.0)) {
-            store.measure(&format!("scan {b} {l} {arm}"), || {
+            let own: [f64; 4] = store.get(&own_key(b, l, arm));
+            store.measure(&scan_key(b, l, arm), || {
                 let top = basis.w.iter().copied().fold(0.0, f64::max);
-                let mut best = (1.0, cg(&system, basis, c, &residual, CG_TOL, CAP));
+                let mut best = (1.0, own[1] as usize);
                 for half_decades in 1.. {
                     let factor = 10f64.powf(f64::from(half_decades) / 2.0);
                     if factor * c > top {
                         break;
                     }
                     // Given up once it is no better than the best so far.
-                    let n = cg(&system, basis, factor * c, &residual, CG_TOL, best.1);
+                    let n = cg(
+                        &system,
+                        basis,
+                        factor * c,
+                        &residual,
+                        best.1,
+                        Arithmetic::Plain,
+                    );
                     if n < best.1 {
                         best = (factor, n);
                     }
@@ -295,8 +178,8 @@ fn measure(kernels: &Kernels, store: &mut Store, b: usize) {
         if b == BATCHES[0] {
             let c = shifts()[l];
             system.shift(c);
-            for (arm, basis) in bases.iter().filter(|x| checked.contains(&x.0)) {
-                store.measure(&format!("check {l} {arm}"), || [kappa(&system, basis, c)]);
+            for (arm, basis) in bases.iter().filter(|x| checked(&x.0)) {
+                store.measure(&check_key(l, arm), || [kappa(&system, basis, c)]);
             }
         }
     }
@@ -313,14 +196,27 @@ pub fn nystrom(out: &Path, dirs: &[PathBuf]) {
             measure(kernels, store, b);
         }
     }
-    let cases: Vec<Vec<Case>> = (0..LAMBDAS.len())
-        .map(|l| measured.iter().map(|(_, store)| case(store, l)).collect())
-        .collect();
-    let mut md = format!(
-        "**By the plan's rule, C4 with ℓ ≤ {ALLOWED}: {}.**\n",
-        verdict(&cases)
+    let cases = |arithmetic: Arithmetic| -> Vec<Vec<Case>> {
+        let at = |l| {
+            measured
+                .iter()
+                .map(move |(_, store)| case(store, l, arithmetic))
+        };
+        (0..LAMBDAS.len()).map(|l| at(l).collect()).collect()
+    };
+    let (plain, exact) = (
+        cases(Arithmetic::Plain),
+        cases(Arithmetic::Reorthogonalised),
     );
-    md += &judged_table(&measured, &cases);
+    let mut md = format!(
+        "**By the plan's rule, C4 with ℓ ≤ {ALLOWED}: {}.**\n\nThe same rule on the counts without \
+         rounding, a diagnostic added after the plan: {}.\n",
+        verdict(&plain),
+        verdict(&exact)
+    );
+    md += &judged_table("The rule", &measured, &plain);
+    md += &judged_table("The rule on counts without rounding", &measured, &exact);
+    md += &exact_table(&measured);
     for (kernels, store) in &measured {
         md += &arms_table(kernels, store);
     }
@@ -330,13 +226,26 @@ pub fn nystrom(out: &Path, dirs: &[PathBuf]) {
     println!("wrote {}", out.display());
 }
 
-fn case(store: &Store, l: usize) -> Case {
+/// The case of λ's index `l`, with the CG counts of `arithmetic`.
+fn case(store: &Store, l: usize, arithmetic: Arithmetic) -> Case {
     let worst = |arm: &str| -> Vec<Point> {
-        let at = |b: &usize| {
-            let draws: Vec<[f64; 4]> = store.all(&format!("{b} {l} {arm}"));
+        let at = |&b: &usize| {
+            let own: Vec<[f64; 4]> = store.all(&own_key(b, l, arm));
+            let counts: Vec<f64> = match arithmetic {
+                Arithmetic::Plain => own.iter().map(|d| d[1]).collect(),
+                Arithmetic::Reorthogonalised => exact_counts(store, b, l, arm),
+            };
+            let kappas = own.iter().map(|d| d[0]);
+            // `f64::max` would pass over a NaN.
+            assert!(
+                kappas
+                    .clone()
+                    .chain(counts.iter().copied())
+                    .all(f64::is_finite)
+            );
             Point {
-                kappa: draws.iter().map(|d| d[0]).fold(0.0, f64::max),
-                cg: draws.iter().map(|d| d[1]).fold(0.0, f64::max),
+                kappa: kappas.fold(0.0, f64::max),
+                cg: counts.into_iter().fold(0.0, f64::max),
             }
         };
         BATCHES.iter().map(at).collect()
@@ -348,7 +257,45 @@ fn case(store: &Store, l: usize) -> Case {
     }
 }
 
-fn judged_table(measured: &[(Kernels, Store)], cases: &[Vec<Case>]) -> String {
+/// The draws' counts without rounding.
+fn exact_counts(store: &Store, b: usize, l: usize, arm: &str) -> Vec<f64> {
+    let counts: Vec<[f64; 1]> = store.all(&exact_key(b, l, arm));
+    counts.into_iter().flatten().collect()
+}
+
+/// The arms in the tables: (label, key without the draw).
+fn labelled() -> Vec<(String, String)> {
+    let c4 = COLUMNS.map(|l| (format!("C4, ℓ = {l}"), format!("c4-{l}")));
+    [("none".into(), "none".into()), ("C1".into(), "c1".into())]
+        .into_iter()
+        .chain(c4)
+        .collect()
+}
+
+/// The cells of `value(l)` over λ's index, joined by `between`.
+fn over_lambdas(value: impl Fn(usize) -> String, between: &str) -> String {
+    let cells: Vec<String> = (0..LAMBDAS.len()).map(value).collect();
+    cells.join(between)
+}
+
+fn exact_table(measured: &[(Kernels, Store)]) -> String {
+    let mut rows = Vec::new();
+    for (kernels, store) in measured {
+        for (label, arm) in labelled() {
+            for b in BATCHES {
+                let cells =
+                    over_lambdas(|l| summary(exact_counts(store, b, l, &arm), count), " | ");
+                rows.push(format!("`{}` | {label} | {b} | {cells}", kernels.run));
+            }
+        }
+    }
+    let text = "CG iterations on the residual with every residual reorthogonalised against all \
+                before it, the count of exact arithmetic; otherwise as the tables below.";
+    let columns = format!("run | preconditioner | B | {}", per_lambda("CG"));
+    table("CG without rounding", text, &columns, rows)
+}
+
+fn judged_table(title: &str, measured: &[(Kernels, Store)], cases: &[Vec<Case>]) -> String {
     let mut rows = Vec::new();
     for (runs, lambda) in cases.iter().zip(LAMBDAS) {
         for (case, (kernels, _)) in runs.iter().zip(measured) {
@@ -381,34 +328,23 @@ fn judged_table(measured: &[(Kernels, Store)], cases: &[Vec<Case>]) -> String {
     );
     let columns = "λ | run | ℓ | largest κ(C4)/κ(C1) | largest t(C4)/t(rival) | N(C4) at B = 100 | \
                    t(C4)/t(rival) at B = 100 | outcome";
-    table("The rule", &text, columns, rows)
+    table(title, &text, columns, rows)
 }
 
 fn arms_table(kernels: &Kernels, store: &Store) -> String {
-    let arms = [
-        ("none".to_owned(), "none".to_owned()),
-        ("C1".into(), "c1".into()),
-    ]
-    .into_iter()
-    .chain(COLUMNS.map(|l| (format!("C4, ℓ = {l}"), format!("c4-{l}"))));
     let mut rows = Vec::new();
-    for (label, arm) in arms {
+    for (label, arm) in labelled() {
         for b in BATCHES {
-            let cells = |what: usize, show: fn(f64) -> String| -> String {
-                let at = (0..LAMBDAS.len()).map(|l| {
-                    let draws: Vec<[f64; 4]> = store.all(&format!("{b} {l} {arm}"));
-                    summary(draws.iter().map(|d| d[what]), show)
-                });
-                at.collect::<Vec<_>>().join(" | ")
+            let cells = |what: usize, show: fn(f64) -> String, between: &str| {
+                let draws = |l| store.all::<[f64; 4]>(&own_key(b, l, &arm));
+                over_lambdas(|l| summary(draws(l).iter().map(|d| d[what]), show), between)
             };
-            // The right-hand sides other than the residual share a cell per λ.
-            let other = |what: usize| cells(what, count).replace(" | ", " / ");
             rows.push(format!(
                 "{label} | {b} | {} | {} | {} | {}",
-                cells(0, sci),
-                cells(1, count),
-                other(2),
-                other(3)
+                cells(0, sci, " | "),
+                cells(1, count, " | "),
+                cells(2, count, " / "),
+                cells(3, count, " / ")
             ));
         }
     }
@@ -431,23 +367,19 @@ fn scan_table(measured: &[(Kernels, Store)]) -> String {
     for (kernels, store) in measured {
         for (label, arm) in [("C1", "c1".to_owned()), ("C4", format!("c4-{ALLOWED}"))] {
             for b in BATCHES {
-                let cells = (0..LAMBDAS.len()).map(|l| {
-                    let own: [f64; 4] = store.get(&format!("{b} {l} {arm} 0"));
-                    let [factor, best]: [f64; 2] = store.get(&format!("scan {b} {l} {arm} 0"));
+                let cells = |l| {
+                    let own: [f64; 4] = store.get(&own_key(b, l, &format!("{arm} 0")));
+                    let [factor, best]: [f64; 2] = store.get(&scan_key(b, l, &format!("{arm} 0")));
                     format!("{} → {} at {factor:.0e}", count(own[1]), count(best))
-                });
-                let cells: Vec<String> = cells.collect();
-                rows.push(format!(
-                    "`{}` | {label} | {b} | {}",
-                    kernels.run,
-                    cells.join(" | ")
-                ));
+                };
+                let cells = over_lambdas(cells, " | ");
+                rows.push(format!("`{}` | {label} | {b} | {cells}", kernels.run));
             }
         }
     }
     let text = format!(
         "CG iterations on the residual with P's shift c → with the best c' of a half-decade scan \
-         from c to λ₁, chosen in hindsight, at c'/c. C4 at ℓ = {ALLOWED}, the first draw."
+         from c to the largest eigenvalue of P's approximation, chosen in hindsight, at c'/c. C4 at ℓ = {ALLOWED}, the first draw."
     );
     let columns = format!("run | preconditioner | B | {}", per_lambda("CG"));
     table("The scan of P's shift", &text, &columns, rows)
@@ -461,16 +393,9 @@ fn check_table(measured: &[(Kernels, Store)]) -> String {
             ("C1", "c1".into()),
             ("C4", format!("c4-{ALLOWED}")),
         ] {
-            let cells = (0..LAMBDAS.len()).map(|l| {
-                let [kappa]: [f64; 1] = store.get(&format!("check {l} {arm} 0"));
-                sci(kappa)
-            });
-            let cells: Vec<String> = cells.collect();
-            rows.push(format!(
-                "`{}` | {label} | {}",
-                kernels.run,
-                cells.join(" | ")
-            ));
+            let kappa = |l| store.get::<[f64; 1]>(&check_key(l, &format!("{arm} 0")))[0];
+            let cells = over_lambdas(|l| sci(kappa(l)), " | ");
+            rows.push(format!("`{}` | {label} | {cells}", kernels.run));
         }
     }
     let text = format!(
@@ -480,91 +405,4 @@ fn check_table(measured: &[(Kernels, Store)]) -> String {
     );
     let columns = format!("run | preconditioner | {}", per_lambda("κ"));
     table("Check against CK0.3", &text, &columns, rows)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn points(kappa: f64, cg: [f64; 3]) -> Vec<Point> {
-        cg.map(|cg| Point { kappa, cg }).into()
-    }
-
-    /// Plain CG and C1 with the counts given, C4 with `c4` at every ℓ and κ 1e4 below C1's.
-    fn made_up(none: [f64; 3], c1: [f64; 3], c4: [f64; 3]) -> Case {
-        Case {
-            none: points(1e8, none),
-            c1: points(1e6, c1),
-            c4: COLUMNS.map(|_| points(1e2, c4)).into(),
-        }
-    }
-
-    #[test]
-    fn a_power_law_is_extrapolated_exactly() {
-        let n = BATCHES.map(|b| 3.0 * (b as f64).powf(0.7));
-        assert!((extrapolate(n.into_iter()) / (3.0 * 100f64.powf(0.7)) - 1.0).abs() < 1e-12);
-    }
-
-    #[test]
-    fn each_condition_fails_alone() {
-        let good = || made_up([200.0; 3], [300.0; 3], [20.0; 3]);
-        // t = 20 + (1 + 1/4) 50/2 / 10 at ℓ = 50 and B = 4, against 200.
-        let judged = good().judge(0);
-        assert_eq!(judged.failed, [0; 0]);
-        assert!((judged.cost_ratio - 23.125 / 200.0).abs() < 1e-12);
-        assert_eq!(good().serving(), Some(50));
-
-        let mut case = good();
-        case.c4[2][1].kappa = 2e5;
-        assert_eq!(case.judge(2).failed, [1]);
-        // One B at which C4 costs more than half of the rival's t, the fit still below it.
-        let mut case = good();
-        case.c4[2] = points(1e2, [95.0, 20.0, 20.0]);
-        assert_eq!(case.judge(2).failed, [2]);
-        // Growing as B: 20 at B = 16 is 125 at 100, under the cap but not under half of 200.
-        assert_eq!(
-            made_up([200.0; 3], [300.0; 3], [5.0, 10.0, 20.0])
-                .judge(0)
-                .failed,
-            [3]
-        );
-        // Over the cap of a step, whatever the rival.
-        assert_eq!(
-            made_up([900.0; 3], [900.0; 3], [160.0; 3]).judge(0).failed,
-            [3]
-        );
-        // C1 is the rival where it is the cheaper.
-        assert_eq!(
-            made_up([200.0; 3], [29.0; 3], [20.0; 3]).judge(0).failed,
-            [2, 3]
-        );
-    }
-
-    #[test]
-    fn the_verdict_names_what_is_served() {
-        let good = || made_up([200.0; 3], [300.0; 3], [20.0; 3]);
-        let bad = || made_up([200.0; 3], [300.0; 3], [190.0; 3]);
-        let easy = || made_up([10.0, 15.0, 20.0], [30.0; 3], [2.0; 3]);
-        assert!(easy().needs_none());
-        assert_eq!(
-            verdict(&[vec![easy()], vec![good()], vec![good(), easy()]]),
-            "serves"
-        );
-        assert_eq!(
-            verdict(&[vec![easy()], vec![good(), bad()], vec![bad()]]),
-            "does not serve"
-        );
-        assert_eq!(
-            verdict(&[vec![easy()], vec![good()], vec![good(), bad()]]),
-            "serves in part: at λ = 1e-5, not at λ = 1e-8"
-        );
-        assert_eq!(
-            verdict(&[vec![easy()], vec![easy()], vec![easy()]]),
-            "does not serve"
-        );
-        // Served by 400 columns only.
-        let mut case = bad();
-        case.c4[3] = points(1e2, [20.0; 3]);
-        assert_eq!((case.serving(), case.served()), (Some(400), false));
-    }
 }

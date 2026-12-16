@@ -9,9 +9,7 @@ use rand_chacha::{
 use rlst::dense::linalg::lapack::interface::potrf::{Potrf, PotrfUplo};
 
 use super::linalg::{Precond, eigh};
-
-/// The threads of one product, as many as [`super::kernels`] takes.
-const THREADS: usize = 4;
+use super::{CG_TOL, THREADS};
 
 /// K + cI, K symmetric positive semidefinite `[n, n]`, with its Cholesky factor, in one n × n
 /// buffer: at B = 16, s = 32 that is 2.1 GB.
@@ -126,7 +124,8 @@ impl Basis {
 
     /// Pᵉ x for the shift c' = `c`.
     fn power(&self, c: f64, e: f64, x: ArrayView1<f64>) -> Array1<f64> {
-        let outside = c.powf(e);
+        // A square V leaves nothing outside its span: its I − VVᵀ is rounding, times c⁻¹.
+        let outside = if self.v.is_square() { 0.0 } else { c.powf(e) };
         let gain = self.w.mapv(|w| (w + c).powf(e) - outside);
         let mut y = &x * outside;
         let blocks = y.axis_chunks_iter_mut(Axis(0), self.v.nrows());
@@ -137,24 +136,45 @@ impl Basis {
     }
 }
 
+/// Which CG [`cg`] counts.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Arithmetic {
+    /// As a training step runs it.
+    Plain,
+    /// Every residual reorthogonalised against all before it: the count of exact arithmetic,
+    /// for two vectors of storage per iteration.
+    Reorthogonalised,
+}
+
 /// CG's iterations on (K + cI) y = b, preconditioned by `basis` with the shift `c_p`, until
-/// ‖b − (K + cI)y‖₂ ≤ `tol` ‖b‖₂; `cap` if that takes as many or more.
+/// ‖b − (K + cI)y‖₂ ≤ [`CG_TOL`] ‖b‖₂; `cap` if that takes as many or more.
 pub fn cg(
     system: &System,
     basis: &Basis,
     c_p: f64,
     b: &Array1<f64>,
-    tol: f64,
     cap: usize,
+    arithmetic: Arithmetic,
 ) -> usize {
     let mut r = b.clone();
-    let target = tol * b.dot(b).sqrt();
+    let target = CG_TOL * b.dot(b).sqrt();
     let mut z = basis.power(c_p, -1.0, r.view());
     let mut p = z.clone();
     let mut rz = r.dot(&z);
+    // Each residual r and P⁻¹r / (r · P⁻¹r).
+    let mut before: Vec<(Array1<f64>, Array1<f64>)> = Vec::new();
     for iteration in 1..cap {
+        if arithmetic == Arithmetic::Reorthogonalised {
+            before.push((r.clone(), &z / rz));
+        }
         let ap = system.apply(p.view());
         r.scaled_add(-rz / p.dot(&ap), &ap);
+        for _ in 0..2 {
+            for (r_j, z_j) in &before {
+                let along = r.dot(z_j);
+                r.scaled_add(-along, r_j);
+            }
+        }
         if r.dot(&r).sqrt() <= target {
             return iteration;
         }
@@ -185,10 +205,6 @@ fn largest_eigenvalue(n: usize, apply: impl Fn(ArrayView1<f64>) -> Array1<f64>) 
     let mut last = 0.0;
     for j in 0..MAX.min(n) {
         let norm = next.dot(&next).sqrt();
-        // An invariant subspace: the Ritz values are eigenvalues.
-        if j > 0 && norm <= 1e-13 * t[[0, 0]].abs() {
-            return last;
-        }
         if j > 0 {
             t[[j, j - 1]] = norm;
             t[[j - 1, j]] = norm;
@@ -202,10 +218,12 @@ fn largest_eigenvalue(n: usize, apply: impl Fn(ArrayView1<f64>) -> Array1<f64>) 
                 next.scaled_add(-along, v);
             }
         }
-        if j % 5 == 4 || j + 1 == n || next.dot(&next).sqrt() <= 1e-13 * t[[0, 0]].abs() {
+        // An invariant subspace: the Ritz values are eigenvalues.
+        let exhausted = next.dot(&next).sqrt() <= 1e-13 * t[[0, 0]];
+        if j % 5 == 4 || j + 1 == n || exhausted {
             let (w, _) = eigh(t.slice(s![..=j, ..=j]), false);
             let found = w[j];
-            if (found - last).abs() <= 1e-6 * found {
+            if exhausted || (found - last).abs() <= 1e-6 * found {
                 return found;
             }
             last = found;
@@ -269,11 +287,11 @@ mod tests {
         let none = Precond::new(Array2::zeros((n, n)).view());
         let c1 = sine_diagonal(mean.view(), s);
         let c1_dense = Precond::block_diagonal(&[&c1, &c1]);
-        let c4 = Precond::new(nystrom(k.view(), 20).view());
+        let c4 = Precond::new(nystrom(k.view(), 6).view());
         let cases = [
             (none, Basis::none(n)),
             (c1_dense, Basis::per_sample(c1)),
-            (c4, Basis::low_rank(nystrom_factor(k.view(), 20, 0).view())),
+            (c4, Basis::low_rank(nystrom_factor(k.view(), 6, 0).view())),
         ];
         for (i, (dense, basis)) in cases.iter().enumerate() {
             for c_p in [c, 10.0 * c] {
@@ -290,18 +308,65 @@ mod tests {
                 );
             }
         }
-        // Without a preconditioner, on equal parts in every eigenvector, the stop is
-        // `conditioning`'s: at a shift where CG ends before rounding costs it its orthogonality
-        // (at c = 1e-3 the residuals agree up to step 9 only, and the counts are 21 and 20).
+        // Without a preconditioner, on equal parts in every eigenvector, the count is
+        // `conditioning`'s at a shift where CG ends before rounding costs it its orthogonality.
+        use Arithmetic::{Plain, Reorthogonalised};
         let c = 0.1;
         system.shift(c);
         let (w, v) = eigh(k.view(), true);
         let b = v.sum_axis(Axis(1));
-        let count = cg(&system, &cases[0].1, c, &b, 1e-2, 5000);
+        let count = cg(&system, &cases[0].1, c, &b, 5000, Plain);
         assert_eq!(count as f64, conditioning(&(w + c)).1);
-        assert_eq!(cg(&system, &cases[0].1, c, &b, 1e-2, 3), 3);
-        // The kernel itself as its preconditioner: one iteration.
-        let own = Basis::low_rank(nystrom_factor(k.view(), n, 0).view());
-        assert_eq!(cg(&system, &own, c, &b, 1e-2, 9), 1);
+        assert_eq!(cg(&system, &cases[0].1, c, &b, 3, Plain), 3);
+        // Under each preconditioner, the first Krylov space of P⁻¹(K + cI) in which the minimiser of
+        // the energy norm, by a dense projection, has a residual within the tolerance.
+        let b = white(n, 7);
+        let shifted = &k + &(c * &Array2::eye(n));
+        for (i, (dense, basis)) in cases.iter().enumerate() {
+            let d = dense.w.mapv(|w| (w + c).recip());
+            let inverse = (&dense.v * &d).dot(&dense.v.t());
+            let expected = galerkin_count(&shifted, &inverse, &b);
+            assert!(expected > 1, "{i}: {expected}");
+            for arithmetic in [Plain, Reorthogonalised] {
+                assert_eq!(cg(&system, basis, c, &b, 5000, arithmetic), expected, "{i}");
+            }
+        }
+    }
+
+    /// The smallest m for which y in span{(P⁻¹A)ʲ P⁻¹b, j < m} with Qᵀ(b − Ay) = 0 has ‖b − Ay‖ ≤
+    /// [`CG_TOL`] ‖b‖, Q an orthonormal basis of that space: CG's count, in exact arithmetic.
+    fn galerkin_count(a: &Array2<f64>, inverse: &Array2<f64>, b: &Array1<f64>) -> usize {
+        let n = b.len();
+        let mut q = Array2::<f64>::zeros((n, 0));
+        let mut next = inverse.dot(b);
+        for m in 1..=n {
+            for _ in 0..2 {
+                next = &next - &q.dot(&q.t().dot(&next));
+            }
+            next /= next.dot(&next).sqrt();
+            q.push_column(next.view()).unwrap();
+            let (w, u) = eigh(q.t().dot(a).dot(&q).view(), true);
+            let y = q.dot(&u.dot(&(u.t().dot(&q.t().dot(b)) / w)));
+            let r = b - &a.dot(&y);
+            if r.dot(&r).sqrt() <= CG_TOL * b.dot(b).sqrt() {
+                return m;
+            }
+            next = inverse.dot(&a.dot(&next));
+        }
+        n
+    }
+
+    /// On n distinct eigenvalues exact CG takes at most n iterations; with κ = 5e7 rounding
+    /// makes the plain one take more.
+    #[test]
+    fn reorthogonalised_cg_ends_with_the_space() {
+        let n = 24;
+        let w = Array1::from_shape_fn(n, |i| 10f64.powf(i as f64 / 3.0));
+        let system = System::new(Array2::from_diag(&w));
+        let b = white(n, 2);
+        let count = |arithmetic| cg(&system, &Basis::none(n), 1.0, &b, 5000, arithmetic);
+        let plain = count(Arithmetic::Plain);
+        let exact = count(Arithmetic::Reorthogonalised);
+        assert!(exact <= n && plain > n, "{exact} {plain}");
     }
 }
