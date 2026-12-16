@@ -3,6 +3,8 @@
 //! amended 2026-11-25). No f64 fixtures: the legacy layer computes in `cfloat`, so an f64
 //! reference would be f32-accurate (`tools/parity/generate.py`, `F32_ONLY`).
 
+#[path = "parity_common/fno.rs"]
+pub mod fno;
 #[path = "parity_common/fno_blocks.rs"]
 pub mod fno_blocks;
 #[path = "parity_common/fno_map.rs"]
@@ -59,6 +61,24 @@ fn fno_blocks_ada_in_pre2d_matches_2_0_0() {
 #[test]
 fn fno_blocks_plain1d_matches_2_0_0() {
     check::<3>(&PLAIN_1D, &Device::default());
+}
+
+// Library CM2.2b: one block (a UNO layer) that changes the width and the resolution, with main's
+// centred convolution.
+
+#[test]
+fn fno_block_widths_post1d_matches_main() {
+    check_widths::<3>(&WIDTHS_POST_1D, &Device::default());
+}
+
+#[test]
+fn fno_block_widths_pre2d_matches_main() {
+    check_widths::<4>(&WIDTHS_PRE_2D, &Device::default());
+}
+
+#[test]
+fn fno_block_widths_group3d_matches_main() {
+    check_widths::<5>(&WIDTHS_GROUP_3D, &Device::default());
 }
 
 /// Every `FNOConfig::activation` against torch's function (`activations1d`: each applied to
