@@ -256,8 +256,9 @@ impl FNOConfig {
 
             conv: (0..self.n_layers)
                 .map(|_| {
-                    let conv = match (self.factorization, self.separable == Some(true)) {
-                        (Some(f), _) => SpectralConv::<R>::new_factorized(
+                    // `validate` rejects a factorisation with `separable`.
+                    let conv = match self.factorization {
+                        Some(f) => SpectralConv::<R>::new_factorized(
                             device,
                             width,
                             width,
@@ -265,10 +266,10 @@ impl FNOConfig {
                             f,
                             self.rank.unwrap_or(1.0),
                         ),
-                        (None, true) => {
+                        None if self.separable == Some(true) => {
                             SpectralConv::<R>::new_separable(device, width, stored, init.clone())
                         }
-                        (None, false) => SpectralConv::<R>::new_with_init(
+                        None => SpectralConv::<R>::new_with_init(
                             device,
                             width,
                             width,
@@ -397,8 +398,8 @@ impl FNOConfig {
         );
     }
 
-    /// [`FNOConfig::domain_padding`], empty when unset or all zero: as 2.0.0, which builds no
-    /// `DomainPadding` unless the fractions sum above 0.
+    /// [`FNOConfig::domain_padding`], empty when unset or when the fractions do not sum above
+    /// 0: 2.0.0 then builds no `DomainPadding`.
     fn nonzero_domain_padding(&self) -> Vec<f64> {
         self.domain_padding
             .clone()
