@@ -254,7 +254,11 @@ weight decay accounts for. The Darcy 2 × 2 (CO1.4) moved outside the gate (the 
   graph for each VJP; check it fits one A100 before the cells, and if not, the batch is a
   question for the author (a departure from D12). From CO1.3: sample peak memory per process
   (`nvidia-smi --query-compute-apps`), not the whole device, whose readings most likely
-  included other processes in 16 of CO1.3's 50 runs.
+  included other processes in 16 of CO1.3's 50 runs. Stage 0 ran 2026-12-03 (recorded
+  2026-12-16): the full batch fits (peak 55,528 of 81,920 MiB); A1's median epoch is 44.9 s,
+  so T is about 22,500 s and the 25 runs about 156 GPU-h, 81 h of wall time on two GPUs (the
+  plan guessed 42 GPU-h). Next a Gauss–Newton timing probe (the author, 2026-12-16), then the
+  author's go on that cost.
 
 - [x] **CO1.5 Split `trainer.rs`'s tests.** Move `training/trainer.rs`'s `mod tests`
   (about 1,150 of its 1,950 lines after CO1.1) into a test module of its own, unchanged.

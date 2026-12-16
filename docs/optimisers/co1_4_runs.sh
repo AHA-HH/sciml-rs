@@ -12,7 +12,9 @@
 #                               not fit: the author's fallback, a departure from D12)
 # The A cells run 500 epochs unless <epochs> is given (a multiple of 5). Gauss-Newton runs
 # stop at the budget; EPOCHS is set far above what any budget reaches, since a run also
-# stops at EPOCHS.
+# stops at EPOCHS. A fourth field, <cell>:<seed>:<budget_s>:<epochs>, sets it (the timing
+# probe: one epoch is one full-batch step). RUN_LIMIT (a `timeout` duration, unset for the
+# cells) kills a run at that wall time; its finished steps stay in gn_steps.csv.
 #
 # From the run's worktree, inside tmux, with the Spack environment and CARGO_TARGET_DIR
 # set in the same command (a running tmux server does not pass the client's environment):
@@ -22,18 +24,22 @@
 #
 # The script builds train_darcy, then runs a copy of it in $LOGDIR/bin-<commit>/, so
 # another worktree building into the same CARGO_TARGET_DIR cannot swap the binary between
-# specs. Every training variable is cleared before each run, so nothing in the
-# environment changes a cell. Run directories never collide (CO0.4).
+# specs. Every training variable is cleared before each run (train_vars.sh), so nothing in
+# the environment changes a cell. Run directories never collide (CO0.4).
 #
-# Each run's peak GPU memory (whole device, sampled every second) replaces "unavailable"
-# in its costs.json. Logs go to ~/sciml-rs/logs/co1-4/; progress.txt there gets one line
-# per run, "done <spec> <run dir> <s>s peak <MiB> MiB". A spec already marked done is
-# skipped, so rerunning resumes; a failed run is logged and the list carries on.
+# Each run's peak GPU memory (its own process, sampled every second) replaces "unavailable"
+# in its costs.json; the whole device's peak is logged beside it. Logs go to
+# ~/sciml-rs/logs/co1-4/; progress.txt there gets one line per run, "done <spec> <run dir>
+# <s>s peak <MiB> MiB (device <MiB> MiB)". A spec already marked done is skipped, so
+# rerunning resumes; a failed run is logged and the list carries on.
 
 set -u
 GPU=${GPU:-0}
 : "${CARGO_TARGET_DIR:?set CARGO_TARGET_DIR as in the plan setup}"
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel) || exit 1
+# every training variable, cleared before each run (CO1.7)
+. "$REPO/docs/optimisers/train_vars.sh"
+train_unset_args "$REPO"
 LOGDIR=${LOGDIR:-$HOME/sciml-rs/logs/co1-4}
 PROGRESS=$LOGDIR/progress.txt
 mkdir -p "$LOGDIR"
@@ -65,9 +71,9 @@ for spec in "$@"; do
       case $cell in a1) wd=1e-4 ;; a0) wd=0 ;; esac
       vars=(OPTIMIZER=adamw WEIGHT_DECAY=$wd ${a:+EPOCHS=$a}) ;;
     g1|g0|g0b200|g1b200)
-      [ -n "$seed" ] && [ -n "$a" ] && [ -z "$extra" ] || { echo "FAILED $spec: $cell takes <seed>:<budget_s>" | tee -a "$PROGRESS"; continue; }
+      [ -n "$seed" ] && [ -n "$a" ] || { echo "FAILED $spec: $cell takes <seed>:<budget_s>[:<epochs>]" | tee -a "$PROGRESS"; continue; }
       case $cell in g1*) mu=1e-4 ;; *) mu=0 ;; esac
-      vars=(OPTIMIZER=gauss-newton GN_WEIGHT_DECAY=$mu TIME_BUDGET_S="$a" EPOCHS=100000)
+      vars=(OPTIMIZER=gauss-newton GN_WEIGHT_DECAY=$mu TIME_BUDGET_S="$a" EPOCHS="${extra:-100000}")
       case $cell in *b200) vars+=(GN_BATCH_SIZE=200) ;; esac ;;
     *) echo "FAILED $spec: unknown cell" | tee -a "$PROGRESS"; continue ;;
   esac
@@ -75,31 +81,35 @@ for spec in "$@"; do
   mem=$LOGDIR/${spec//:/_}.mem
   echo "start $spec $(date -Is)"
 
-  nvidia-smi -i "$GPU" --query-gpu=memory.used --format=csv,noheader,nounits -l 1 > "$mem" &
+  nvidia-smi -i "$GPU" --query-compute-apps=pid,used_memory --format=csv,noheader,nounits -l 1 > "$mem" &
   smi=$!
+  nvidia-smi -i "$GPU" --query-gpu=memory.used --format=csv,noheader,nounits -l 1 > "$mem.device" &
+  smi_device=$!
   start=$(date +%s)
   # PCI order, so CUDA's device $GPU is the one nvidia-smi -i $GPU samples
-  env -u OPTIMIZER -u EPOCHS -u TIME_BUDGET_S -u WEIGHT_DECAY -u SEED -u RECIPE -u SUBSAMPLE \
-    -u GN_BATCH_SIZE -u GN_PRECONDITIONER -u GN_WEIGHT_DECAY -u GN_CG_MAX_ITERS \
-    -u MLFLOW_EXPERIMENT_NAME -u BURN_DEVICE SEED="$seed" "${vars[@]}" \
-    CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="$GPU" "$BIN" > "$log" 2>&1
+  # sh writes its pid and becomes the run (exec), so the samples can be filtered to it
+  env "${TRAIN_UNSET[@]}" SEED="$seed" "${vars[@]}" \
+    CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="$GPU" \
+    ${RUN_LIMIT:+timeout "$RUN_LIMIT"} sh -c 'echo $$ > "$1"; exec "$2"' sh "$mem.pid" "$BIN" > "$log" 2>&1
   status=$?
-  kill "$smi" 2>/dev/null
-  wait "$smi" 2>/dev/null
+  kill "$smi" "$smi_device" 2>/dev/null
+  wait "$smi" "$smi_device" 2>/dev/null
   secs=$(( $(date +%s) - start ))
 
-  peak=$(sort -n "$mem" | tail -1)
+  peak=$(awk -F', *' -v pid="$(cat "$mem.pid")" '$1 == pid { print $2 }' "$mem" | sort -n | tail -1)
+  device="(device $(sort -n "$mem.device" | tail -1) MiB)"
   dir=$(sed -n 's/^run written to //p' "$log")
   if [ "$status" -ne 0 ] || [ -z "$dir" ]; then
-    # an out-of-memory failure shows here as a peak near the device's 81,920 MiB
-    echo "FAILED $spec exit $status after ${secs}s peak ${peak:-?} MiB, see $log" | tee -a "$PROGRESS"
+    # out of memory: the log says so (the peak can sit below the device's 81,920 MiB, as
+    # the allocator asks for large pages); exit 124: RUN_LIMIT
+    echo "FAILED $spec exit $status after ${secs}s peak ${peak:-?} MiB $device, see $log" | tee -a "$PROGRESS"
     continue
   fi
   if [ -n "$peak" ]; then
     sed -i "s/\"peak_gpu_memory\": \"unavailable\"/\"peak_gpu_memory\": \"$peak MiB\"/" \
       "$dir/costs.json"
   fi
-  echo "done $spec $dir ${secs}s peak ${peak:-?} MiB" | tee -a "$PROGRESS"
+  echo "done $spec $dir ${secs}s peak ${peak:-?} MiB $device" | tee -a "$PROGRESS"
 done
 echo "finished $(date -Is)" >> "$PROGRESS"
 grep "^FAILED" "$PROGRESS" || echo "no failures"
