@@ -10,8 +10,9 @@ This is the main line; the side track, a hierarchical inverse fitted from labels
 `docs/fitted-residual/roadmap.md`, and it reuses this objective's `hmatrix/` (CK0.2).
 
 Status: **K0 runnable.** Draft 0.1 written 2026-12-11 (#285); D0, D1 and D6 signed off
-2026-12-14 (the author), as recommended; the proposal at draft 0.2. D3 signed off 2026-12-16;
-D2, D4, D5 and D7 open, each needed in K1 or K2. The side track's F0 runs right after CK0.2 (its D9, changed 2026-12-14), and
+2026-12-14 (the author), as recommended; the proposal at draft 0.2. D3 and D4
+signed off 2026-12-16; D2, D5 and D7 open, each needed in K1 or K2. The side track's F0 runs
+right after CK0.2 (its D9, changed 2026-12-14), and
 its F1 waits on an author decision taken after F0's gate and this objective's CK0.3.
 
 CK0.1 done 2026-12-14 (the literature check, `docs/preconditioning/tasks/CK0.1.md`): the
@@ -27,7 +28,7 @@ HODLR of rank ≤ 5 at 1e-2, but differ between samples by as much as their own 
 holds in part and C2 misses the gate's κ bar (κ(C1)/κ(C2) ≤ 1.45, against 10).
 
 Next: CK0.4 (D3, 2026-12-16), which decides whether arm C4 joins and whether K1 starts; K0's
-gate stays open until it is done. D4 waits for the author's answer.
+gate stays open until it is done.
 
 ## How to read this file
 
@@ -67,7 +68,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D1 | Testbed | stage 3 (n = 129, K = 64), s = 64, as Phases 5–10 and O0 | – | CK0.3 | signed off 2026-12-14: as recommended (testbed 2D Poisson stage 3 (n = 129, K = 64), s = 64) |
 | D2 | Formulation | the output-space step, opt-in (`GaussNewtonConfig::solve`), primal by default | – | CK1.1 | open |
 | D3 | Arms | C0p, C0d, C1, C2; C3 if K0 asks | CK0.3 | CK1.2 | signed off 2026-12-16: as recommended by CK0.3, option (a) (arms C0p, C0d and C1; C2 and C3 dropped; C4, Nyström of the whole batch matrix, added only if CK0.4 passes) |
-| D4 | Refresh | T ∈ {10, 50} | CK0.3 | CK1.2 | open |
+| D4 | Refresh | T ∈ {10, 50} | CK0.3 | CK1.2 | signed off 2026-12-16: as recommended by CK0.3 (T ∈ {10, 50}, T = 10 the default; CK1.2 logs CG iterations against the preconditioner's age, and D4 is revisited then) |
 | D5 | Settings | full batch on N = 100 subset 0, and GN200 on N = 1,000; μ = 0 | – | CK2.1 | open |
 | D6 | Format and code | HODLR, own code, host f64, ndarray and LAPACK behind `datagen`; dense device apply in 2D | – | CK0.2 | signed off 2026-12-14: as recommended (HODLR, own code, host f64, ndarray and LAPACK behind `datagen`; dense device apply in 2D) |
 | D7 | Budgets, seeds and the success bars | equal time B = 2,952 s, seeds 42–44, the bars of HC1–HC3 as written | – | CK2.1 | open |
@@ -111,8 +112,8 @@ next draft (§5.1, §12) at the gate too.
   input to D3); the products C2's peeling needs, 2(k + p)·levels + leaf size (corrected
   2026-12-15, the author, CK0.2). *Done when:* the tables in
   `docs/preconditioning/results/CK0.3.md`, with HC1 and the gate's κ bar judged; D3 (whether
-  K0 asks for C3) and D4 proposed. *Needs:* CK0.2, D1. *Machines:* the Mac. *Sign-off:* D3
-  (signed off 2026-12-16), D4.
+  K0 asks for C3) and D4 proposed. *Needs:* CK0.2, D1. *Machines:* the Mac. *Sign-off:* D3,
+  D4 (both signed off 2026-12-16).
 - [ ] **CK0.4 Nyström columns against the batch.** Added 2026-12-16 (D3). In the example
   `ntk_study` (Mac, `datagen`), at s = 32 on CK0.3's three runs: κ and CG counts of C4,
   Nyström of the whole B-sample matrix, against its columns ℓ at B = 4 and 8, and 16 if memory
@@ -142,8 +143,9 @@ each preconditioner symmetric positive definite; the construction's products cou
   cost counting (proposal §5); `train_poisson`'s `GN_SOLVE=dual`,
   `GN_OUTPUT_PRECONDITIONER=c1|c4`, `GN_PRECOND_REFRESH`, run names `_dual_<arm>`.
   *Done when:* each preconditioner symmetric positive definite on random vectors; the
-  construction's products in `costs.json` with the step's; a short Mac run per arm.
-  *Needs:* CK1.1, D3, D4. *Machines:* the Mac.
+  construction's products in `costs.json` with the step's; a short Mac run per arm,
+  with CG iterations logged against the preconditioner's age, on which D4 (T = 10 the default) is
+  revisited. *Needs:* CK1.1, D3, D4. *Machines:* the Mac. *Sign-off:* D4 again.
 
 ## K2: The experiment
 

@@ -139,7 +139,7 @@ and, if memory allows, 16, with the runs' own residuals as right-hand sides; and
 The alternatives: (b) the arms as planned, C2 included, accepting the failed gate; (c) stop at
 K0 and record the negative result.
 
-**D4, the refresh.** Keep **T ∈ {10, 50}**, with T = 10 the default. K0 cannot measure
+**D4, the refresh.** (Signed off 2026-12-16, the author: as recommended here.) Keep **T ∈ {10, 50}**, with T = 10 the default. K0 cannot measure
 staleness: the runs keep only their final weights. Two indirect facts favour the short
 interval. Cost: at T = 10, ℓ = 200 adds 10 batch products per step and ℓ = 500 adds 25, at
 T = 50, 2 and 5. Sensitivity: an error of δ/λ₁ = 1e-4 to 4e-4 (C3 by `peel`) already

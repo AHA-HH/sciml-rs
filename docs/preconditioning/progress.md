@@ -94,7 +94,8 @@ template:
   test`, `cargo test --features datagen`, `cargo doc`; metal not applicable (Flex and host).
 - Decisions: D3 signed off 2026-12-16 (the author), as recommended, option (a): arms C0p, C0d
   and C1; C2 and C3 dropped; C4 (Nyström of the whole batch matrix) only if CK0.4 passes. D4
-  proposed in the report, open.
+  signed off 2026-12-16 (the author), as recommended: T ∈ {10, 50}, T = 10 the default; CK1.2
+  logs CG iterations against the preconditioner's age, and D4 is revisited then.
 - Review: plan review FAIL (four claims of the report's text against its own tables; the code
   and the gate verdict confirmed by an independent recomputation) → fixed → PASS; code quality
   BLOCKED (measurements stored by position, a store that did not know its settings, each arm
