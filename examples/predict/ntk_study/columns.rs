@@ -379,7 +379,8 @@ fn scan_table(measured: &[(Kernels, Store)]) -> String {
     }
     let text = format!(
         "CG iterations on the residual with P's shift c → with the best c' of a half-decade scan \
-         from c to the largest eigenvalue of P's approximation, chosen in hindsight, at c'/c. C4 at ℓ = {ALLOWED}, the first draw."
+         from c to the largest eigenvalue of P's approximation, chosen in hindsight, at c'/c. \
+         C4 at ℓ = {ALLOWED}, the first draw."
     );
     let columns = format!("run | preconditioner | B | {}", per_lambda("CG"));
     table("The scan of P's shift", &text, &columns, rows)

@@ -93,7 +93,8 @@ impl System {
 }
 
 /// The approximation V diag(w) Vᵀ a preconditioner P = V diag(w) Vᵀ + c'I is made from, the
-/// same on each of the n/m diagonal blocks: V `[m, r]` with orthonormal columns, w ≥ 0.
+/// same on each of the n/m diagonal blocks: V `[m, r]` with orthonormal columns
+/// (an orthogonal basis if m = r, as C1's), w ≥ 0.
 pub struct Basis {
     v: Array2<f64>,
     pub w: Array1<f64>,

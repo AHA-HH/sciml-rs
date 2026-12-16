@@ -56,12 +56,17 @@ cap C4 fails.
 ### Added after the rule was fixed (2026-12-16)
 
 The rule above is unchanged since the plan's first commit (2768263). The first code review,
-with the B = 4 and 8 counts of the Adam run measured, found that plain CG's counts are largely
-rounding: at λ = 1e-5 and B = 4 it takes 390 iterations without a preconditioner on the Adam run,
-and 115 with every residual reorthogonalised, while C4's 57 stay 55. Plain CG is what a training
+with the Adam run's counts measured at B = 4 and 8 and, for λ = 1e-2 and 1e-5, at B = 16 (the
+GN runs' not), found that plain CG's counts are largely rounding: by its own NumPy CG, at
+λ = 1e-5 and B = 4 the Adam run takes 390 iterations without a preconditioner and 115 with
+every residual reorthogonalised, while C4's 57 become 55. Plain CG is what a training
 step runs and what the rule counts, but a reorthogonalising CG would be a cheaper rival than the
 rule sees. So every count on the residual is also measured **without rounding**, and the rule
 applied to those counts is printed beside the verdict, as a diagnostic that does not decide it.
+
+The same review found C1's P⁻¹ applied in a form that loses digits where c is small; it was corrected
+and C1 measured again on the Adam run (the GN runs had none yet). C1 can be the rival, so this
+changes counts the rule uses; the results give the old and new ones.
 
 ## Read first
 
@@ -125,8 +130,8 @@ s = 32 blocks are cloned there, the runs and `runs/2d_poisson_ntk_study/` only r
 guess, from CK0.3's log, was 1.2 h and 3 h):
 
 - `batch-kernels`: 28 min per run, **1.4 h** in all.
-- `nystrom`: 5 min per run at B = 4, and as B² 20 min at B = 8 and 80 min at B = 16: **about 5 h**
-  in all.
+- `nystrom`: 5 min per run at B = 4, 20 at B = 8, and about 2 h at B = 16, most of it at λ = 1e-8
+  and in the scans: **8–9 h** in all (revised from 5 h once the first B = 16 counts were in).
 
 B = 16 needs 2.1 GB for the matrix and about 0.5 GB beside it: it runs if that much is free when it
 starts, one run at a time, after B = 4 and 8 of all runs.

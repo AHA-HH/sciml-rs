@@ -17,7 +17,7 @@
 //! - `cargo run … --example ntk_study -- batch-kernels <out_dir> <run_dir> ...`: the blocks
 //!   between 16 samples (a rerun, or CK0.3's blocks put there, are kept) and the residuals.
 //! - `cargo run … --example ntk_study -- nystrom <out.md> <kernel_dir> ...`: the tables and the
-//!   verdict. Needs 2.6 GB at B = 16.
+//!   verdict. Needs 2.9 GB at B = 16.
 //!
 //! K is the f64 Gram of the f32 gradients, not a sequence of products J(Jᵀv): the
 //! finite-difference J v's error, times the largest eigenvalue, would hide the small ones.
