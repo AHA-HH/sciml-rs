@@ -113,6 +113,10 @@ main's `enforce_hermitian_symmetry`): the last commit whose `generate.py` reprod
 | `fno2d_odd_extent_f32` | as `fno2d` on input (2, 1, 23, 21), constant inits redrawn (CM2.0c) | 7,129 | 49 kB |
 | `fno2d_padding_scaling_f32` | `n_modes=(6, 4)`, hidden 6, `n_layers=1`, `domain_padding=0.25`, `resolution_scaling_factor=2`; input (2, 1, 12, 10) | 1,612 | 17 kB |
 | `fno2d_output_shape_f32` | `n_modes=(6, 4)`, hidden 6, `n_layers=2`, `forward(x, output_shape=(20, 15))` (`FNOOutputShape`); input (2, 1, 12, 10) | 3,001 | 23 kB |
+| `fno1d_conv_bias_{k3,k4}_f32` | `n_modes=(8,)`, hidden 6, `n_layers=2`, `conv_bias_kernel` 3 and 4 (CM2.0d, as the next three rows: main's options, not in 2.0.0); input (2, 1, 32) | 1,261, 1,333 | 14 kB |
+| `fno2d_conv_bias_k4_f32` | `n_modes=(6, 4)`, hidden 6, `n_layers=2`, `conv_bias_kernel=4`; input (2, 1, 16, 12) | 4,081 | 28 kB |
+| `fno3d_conv_bias_{k2,k3}_f32` | `n_modes=(4, 4, 4)`, 2 → 1, hidden 4, `n_layers=2`, `conv_bias_kernel` 2 and 3; input (2, 2, 8, 6, 5) | 3,521, 4,129 | 29, 31 kB |
+| `fno2d_norm_groups_f32` | `n_modes=(6, 4)`, hidden 6, `n_layers=2`, `norm="group_norm"`, `norm_groups=3`; input (2, 1, 16, 12) | 3,049 | 26 kB |
 | `grid_embedding2d_{f32,f64}` | `GridEmbeddingND(3, dim=2, grid_boundaries=BOUNDARIES)`; input (2, 3, 6, 5) | 0 | 4 kB |
 | `sinusoidal_{transformer,nerf}_{f32,f64}` | `SinusoidalEmbedding(3, num_frequencies=4)`, `embedding_type` as named; input (2, 10, 3) | 0 | 5 kB |
 | `rotary2d_{f32,f64}` | `Rotary2d(8)`: `RotaryEmbedding2D(8)` on channels 0 and 1 as x and y, `apply_2d_rotary_pos_emb` on the other 16; input (2, 10, 18) | 0 | 6 kB |

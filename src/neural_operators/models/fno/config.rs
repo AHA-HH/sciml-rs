@@ -17,7 +17,7 @@ use crate::neural_operators::layers::{
     channel_mlp::ChannelMlpConfig,
     embedding::GridEmbeddingNd,
     norm::NormKind,
-    skip::SkipKind,
+    skip::{Skip, SkipKind},
     spectral_convolution::{BlockPrecision, Factorization, SpectralConv, SpectralInit},
 };
 
@@ -155,6 +155,16 @@ pub struct FNOConfig {
     /// parameters (tensorly's rank rule); only with a factorisation ([`FNOConfig::init`]
     /// panics otherwise, where 2.0.0 ignores it). `None` is 2.0.0's `FNO` default, 1.0.
     pub rank: Option<f64>,
+    // The block options `neuraloperator` main (`a6648ee`) adds to 2.0.0's (library CM2.0d). Each
+    // `None` is today's model, and an `Option` so that saved configs load as `None`.
+    /// Main's `conv_bias_kernel`: with [`FNOConfig::fno_skip`] `Some(SkipKind::Linear)`, the
+    /// skip as a convolution of this kernel on every axis instead of a pointwise one
+    /// ([`Skip::local`]; 1D to 3D). `None` and `Some(1)` leave every skip as it is.
+    pub conv_bias_kernel: Option<usize>,
+    /// Main's `norm_groups`: the groups of [`NormKind::Group`], a divisor of
+    /// [`FNOConfig::hidden_channels`]; only with that norm ([`FNOConfig::init`] panics
+    /// otherwise, where main ignores it). `None` is 1.
+    pub norm_groups: Option<usize>,
 }
 
 /// The FNO's coordinate channels other than CONVENTIONS §2's grid
@@ -210,7 +220,10 @@ impl FNOConfig {
     /// in an FNO of more than one layer, if [`FNOConfig::rank`] is set without
     /// [`FNOConfig::factorization`], or if the factorisation is set with
     /// [`FNOConfig::separable`] (not supported), or the rank is not positive or gives a CP rank of 0
-    /// ([`SpectralConv::new_factorized`]), or if [`BlockMlpConfig::dropout`] is not in [0, 1).
+    /// ([`SpectralConv::new_factorized`]), or if [`BlockMlpConfig::dropout`] is not in [0, 1),
+    /// if [`FNOConfig::conv_bias_kernel`] is 0, or above 1 without the linear
+    /// [`FNOConfig::fno_skip`] or above 3D, or if [`FNOConfig::norm_groups`] is set without
+    /// [`NormKind::Group`] or does not divide the width.
     /// Modes that do not fit the grid panic later, in [`FNO::forward`].
     pub fn init<const R: usize>(&self, device: &Device) -> FNO<R> {
         assert_eq!(
@@ -277,6 +290,15 @@ impl FNOConfig {
             self.rank.is_none() || self.factorization.is_some(),
             "rank is set without a factorization"
         );
+        let kernel = self.conv_bias_kernel.unwrap_or(1);
+        assert!(
+            kernel == 1 || matches!(self.fno_skip, Some(SkipKind::Linear)),
+            "conv_bias_kernel needs fno_skip = Some(Linear)"
+        );
+        assert!(
+            self.norm_groups.is_none() || self.norm.is_some(),
+            "norm_groups needs a group norm, not None"
+        );
         let stored = self.max_modes.as_deref().unwrap_or(&self.modes);
         let init = self.spectral_init.clone().unwrap_or_default();
         // Empty for no kind, and for `SkipKind::Disabled`, which builds no skip.
@@ -336,7 +358,10 @@ impl FNOConfig {
             fc2: LinearConfig::new(projection, self.out_channels).init(device),
             padding: self.padding.unwrap_or(0),
             activation: self.activation.clone().unwrap_or(Activation::Relu),
-            fno_skips: skips(self.fno_skip.as_ref()),
+            fno_skips: match kernel {
+                1 => skips(self.fno_skip.as_ref()),
+                k => layers(self.n_layers, || Skip::local(width, width, k, device)),
+            },
             channel_mlp: match &self.channel_mlp {
                 Some(mlp) => {
                     let hidden = (width as f64 * mlp.expansion).round_ties_even() as usize;
@@ -350,7 +375,9 @@ impl FNOConfig {
             },
             channel_mlp_skips: skips(self.channel_mlp.as_ref().and_then(|m| m.skip.as_ref())),
             norms: match &self.norm {
-                Some(kind) => layers(2 * self.n_layers, || kind.init(width, device)),
+                Some(kind) => layers(2 * self.n_layers, || {
+                    kind.init_grouped(width, self.norm_groups, device)
+                }),
                 None => Vec::new(),
             },
             preactivation: self.preactivation.unwrap_or(false),

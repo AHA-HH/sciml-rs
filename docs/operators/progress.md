@@ -1883,3 +1883,31 @@ template:
 - Follow-ups: on metal `parity_adamw_galore`'s `matrix_galore_f32_matches_2_0_0_f64` fails at
   1.604e-5 against its bound 1.395e-5, the same on `main` at 4c27558 (1.3e-5 when CM1.7b
   measured it); its roadmap line is in CM2.0g.
+
+## 2026-12-15: CM2.0d The FNO block options of main
+- Done: `FNOConfig::conv_bias_kernel` (main's, #722: with the linear skip, a bias-free `"same"`
+  convolution of kernel k, 1D–3D; `Skip::Local`, `Skip::local`) and `FNOConfig::norm_groups`
+  (#715; `NormKind::init_grouped`), each `None` today's. `init` panics on a kernel above 1
+  without the linear skip, as main, and on groups without a group norm, which main ignores.
+  Burn's `Conv3d` module rejects `"same"` with an even kernel (Burn #2676), so the skip calls
+  Burn's convolution functions, which take asymmetric padding. Six f32 fixtures at main.
+- Tests: `tests/parity_fno.rs` against main, relative max error: `fno1d_conv_bias_k3` 1.9e-7,
+  `fno1d_conv_bias_k4` 9.4e-8, `fno2d_conv_bias_k4` 1.1e-7, `fno3d_conv_bias_k2` 1.0e-7,
+  `fno3d_conv_bias_k3` 3.3e-6 (torch's f32 output there is 2.6e-6 from its f64 one),
+  `fno2d_norm_groups` 4.5e-7; one group in place of three breaks D3. An even kernel's side and
+  its gradients in closed form, 1D–3D; the rejected options; an old `model_cfg.json`.
+- Checks: after merging `main` (79f0b0e): `cargo fmt -- --check`; clippy (lib, `--examples`,
+  `--all-targets`, `datagen --all-targets`); `cargo doc --no-deps`; `cargo test` (889 passed);
+  `cargo test --features datagen` (1014 passed); `generate.py --check`; `fno_bit_identity` against
+  79f0b0e: the eight dumps identical. Before the merges, which changed no file in `layers/` or
+  `models/`: `--features metal` `parity_fno` (47), the fno (88) and layers (84) lib tests and
+  `gpu_parity` (9). Not run: cuda.
+- Decisions: none.
+- Review: plan review PASS (advisories fixed, or in the PR text). Code quality APPROVE with
+  findings, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-15-operators-cm2-0d.md`, local): F1 (one
+  skip variant, not one per rank), F2 (`init_grouped`), F4 (the gradient tests) and F5 (docs)
+  fixed; F3 in CM2.2.
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: the `FNO`, `FNOBlocks`, `skip_connection` and norm rows; the main appendix's option rows.
+- Follow-ups: `FNOConfig::init`'s option checks into one `validate` (CM2.2).

@@ -247,6 +247,14 @@ CONFIGS = {
     # CM1.5c: 2.0.0's batch norm (eval: the running statistics), and no FNO skip at all.
     "fno2d_batch_norm": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, norm="batch_norm"), (2, 1, 16, 12)),
     "fno1d_pre_no_skip": (FNO, dict(n_modes=(8,), in_channels=1, out_channels=1, hidden_channels=6, norm="batch_norm", fno_skip=None, preactivation=True), (2, 1, 32)),
+    # CM2.0d, main's block options (not in 2.0.0): the linear skip as a "same" convolution of
+    # kernel k (an even k pads its extra cell on the high side), and group norm with G groups.
+    "fno1d_conv_bias_k3": (FNO, dict(n_modes=(8,), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2, conv_bias_kernel=3), (2, 1, 32)),
+    "fno1d_conv_bias_k4": (FNO, dict(n_modes=(8,), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2, conv_bias_kernel=4), (2, 1, 32)),
+    "fno2d_conv_bias_k4": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2, conv_bias_kernel=4), (2, 1, 16, 12)),
+    "fno3d_conv_bias_k2": (FNO, dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, conv_bias_kernel=2), (2, 2, 8, 6, 5)),
+    "fno3d_conv_bias_k3": (FNO, dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, conv_bias_kernel=3), (2, 2, 8, 6, 5)),
+    "fno2d_norm_groups": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2, norm="group_norm", norm_groups=3), (2, 1, 16, 12)),
     "grid_embedding2d": (GridEmbeddingND, dict(in_channels=3, dim=2, grid_boundaries=BOUNDARIES), (2, 3, 6, 5)),
     "sinusoidal_transformer": (SinusoidalEmbedding, dict(in_channels=3, num_frequencies=4), (2, 10, 3)),
     "sinusoidal_nerf": (SinusoidalEmbedding, dict(in_channels=3, num_frequencies=4, embedding_type="nerf"), (2, 10, 3)),
@@ -265,6 +273,8 @@ SWEEPS = {"fno3d", "fno2d_instance_pre", "fno1d_group_skips", "fno2d_separable",
 SWEEPS |= {n for n in CONFIGS if n.endswith(("_padding", "_scaling", "_output_shape"))}
 # CM1.9b3's: the per-layer shapes, the dropout (the training step's MLP has no constant init).
 SWEEPS |= {"fno2d_layer_shapes", "fno2d_dropout"}
+# CM2.0d's: main's block options.
+SWEEPS |= {n for n in CONFIGS if "_conv_bias_" in n} | {"fno2d_norm_groups"}
 # CM2.0c's: the default FNO on odd extents, and main's Hermitian default on a resized output.
 SWEEPS |= {"fno2d_odd_extent", "fno3d_scaling_hermitian"}
 REDRAW = {"soft_gating2d", "group_norm3d"} | {n for n in CONFIGS if n.startswith("fno_blocks")} | SWEEPS
