@@ -73,7 +73,7 @@ impl System {
             let parts = workers.into_iter().map(|w| w.join().expect("a product"));
             parts.reduce(|a, b| a + b).expect("≥ 1 thread")
         });
-        y += &((&self.diagonal + self.c) * &x);
+        y += &((&self.diagonal + self.c) * x);
         y
     }
 
