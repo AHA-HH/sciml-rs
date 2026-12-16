@@ -1940,15 +1940,19 @@ template:
   CM1.9b3), the patching transforms' task (left out by CM1.7d), `validate_scaling_factor`'s status
   ("not planned (internal)"), where main uses the sinusoidal and rotary embeddings (not in
   CODANO), and CM1.9b3 and CM1.7g among the tasks of `FNO` and `SpectralConv`.
-- Tests: none (docs). Mechanical, against a clone: the `ast` script on tag 2.0.0 reproduces the
+- Tests: one edited, on the author's answer: `matrix_galore_f32_matches_2_0_0_f64`'s bound on a GPU
+  backend. For the docs, mechanical, against a clone: the `ast` script on tag 2.0.0 reproduces the
   replaced appendix; each of the 201 public items at main is in a row, the 13 `mpu` functions by
   description; every source path exists at main; every item whose code differs between the two
   versions (docstrings stripped) is described in its row or changes no output; the 11 fixtures
   whose sidecar says 2.0.0 are the ones the header lists.
-- Checks: every relative link in the changed files resolves. `cargo test --features metal --test
-  parity_adamw_galore` (nothing changed, for question 1): passes or fails by the autotuner's
-  choice, below. Not run: the other Rust checks (no Rust changed), the VM.
-- Finding: on Metal `matrix_galore_f32_matches_2_0_0_f64` is at 1.316e-5 or 1.604e-5 (bound
+- Checks: every relative link in the changed files resolves. `cargo fmt -- --check`; clippy (lib,
+  `--examples`, `--all-targets`); `cargo doc --no-deps`; `cargo test` (889 passed, 0 failed, 32
+  ignored). The edited test, with its file's other four: Flex 8.279e-6 (bound 1.395e-5); metal
+  (bound 2.79e-5) 1.604e-5 in 3 of 3 runs with the autotune cache kept, and with it deleted before
+  each run 1.604e-5 in 4 of 6 and 1.316e-5 in 2; all passed. Not run: datagen locally (CI runs
+  it), the other metal tests, the VM.
+- Finding: on Metal `matrix_galore_f32_matches_2_0_0_f64` is at 1.316e-5 or 1.604e-5 (old bound
   1.395e-5), by the kernels CubeCL's autotuner picks and keeps in `target/environment/`: CM2.0e's
   failure and CM1.7b's pass are both right.
 - Decisions: the author, 2026-12-16: CM2.0g does not wait for CM2.0b2. The two questions
@@ -1956,8 +1960,11 @@ template:
   case is bounded by twice the reference's own f32 error (2.79e-5), Flex's bound unchanged
   (`tests/parity_adamw_galore.rs`, the only test edited). 2: the proposal's draft 0.3, with
   `docs/README.md`'s row and the roadmap's M4 heading.
-- Review: plan review PASS, no blocking items; its five advisories fixed. No code-quality review
-  (docs-only task).
+- Review: plan review PASS, its five advisories fixed; after the author's answers FAIL on this
+  entry, which predated the test edit, fixed. Code quality APPROVE, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-16-operators-cm2-0g.md`, local): F1 (this
+  entry) and F4 (the parity README's opening) fixed; F2 needs nothing (the test compiles without
+  the `flex` feature); F3 (a shorter test comment) not taken, the measurements being asked for.
 - FNO: not touched (no file in `src/` or `examples/`).
 - Matrix: every row.
 - Follow-ups: CM2.0b2 updates the half-precision rows (its roadmap line).

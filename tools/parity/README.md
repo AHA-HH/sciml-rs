@@ -2,7 +2,7 @@
 
 The reference is `neuraloperator` main at `a6648ee` (D1, amended 2026-12-11; since library
 CM2.0b, 2026-12-14). "Main" below is that commit; 2.0.0 is named where a fixture or a run is
-2.0.0's: "Frozen at 2.0.0", "Half-precision blocks" and "Training parity".
+2.0.0's, or where main differs from it.
 
 The Python side of the library objective (`docs/design/neural-operator-library.md`,
 decision D2): a locked environment with `neuraloperator` and the generators that write

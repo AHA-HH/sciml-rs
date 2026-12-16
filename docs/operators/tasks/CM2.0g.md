@@ -41,7 +41,7 @@ four cuda precision fixtures are still 2.0.0's the matrix says so and points to 
 
 ## Tests that prove it
 
-Docs, so mechanical checks, run from a clone of `neuraloperator`:
+For the docs, mechanical checks, run from a clone of `neuraloperator`:
 
 1. The `ast` script run on tag 2.0.0 reproduces the committed 2.0.0 appendix; on `a6648ee` it
    writes the new one.
@@ -54,11 +54,15 @@ Docs, so mechanical checks, run from a clone of `neuraloperator`:
    `tfno*` sidecars record no version: `results/cm2-0b.md` (rerun at main, bit for bit) and CM2.0c
    (`factorized_tucker2d_odd_extent`, written at main) are their evidence.
 
+For the one test edited after the author's answers: `matrix_galore_f32_matches_2_0_0_f64` passes on
+Flex at its old bound, and on metal with the autotune cache kept and with it deleted.
+
 ## Checks
 
 `/verify` for Markdown: every relative link in the changed files resolves. For the metal
-question, the existing test on metal (nothing changed): `cargo test --features metal --test
-parity_adamw_galore`.
+question, the test unedited on metal: `cargo test --features metal --test parity_adamw_galore`.
+After the answers, `/verify` for the edited test: fmt, clippy (lib, `--examples`,
+`--all-targets`), `cargo test`, `cargo doc --no-deps`, and the same metal command.
 
 ## VM runs
 
