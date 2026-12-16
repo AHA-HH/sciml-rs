@@ -43,7 +43,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
 - Objective NTK preconditioning (a hierarchical-matrix preconditioner of Gauss–Newton's
   output-space solve, the FNO's empirical NTK, on 2D Poisson; main line): proposal
   docs/design/ntk-preconditioning.md (draft 0.2, 2026-12-14; D0, D1 and D6 signed off
-  2026-12-14); milestones K0–K3, tasks `CK<m>.<n>`, decisions D0–D7 in
+  2026-12-14, D3 and D4 2026-12-16); milestones K0–K3, tasks `CK<m>.<n>`, decisions D0–D7 in
   docs/preconditioning/roadmap.md; log docs/preconditioning/progress.md. Owns the shared
   `hmatrix/` (CK0.2). Constraint 1: every existing output stays bit for bit identical.
 - Objective fitted residual preconditioner (a hierarchical inverse fitted from labels to
@@ -644,6 +644,11 @@ than trusting prose when checking how an API behaves.
   128, the tangent kernel in the sine basis, the Laplacians' κ; `datagen` adds the
   Chebyshev κ): `cargo run --release --example poisson_conditioning --
   docs/poisson2d/phase10/conditioning.md runs/<run_dir> ...`
+- The NTK study (preconditioning CK0.3; `datagen`, Mac): one sample's dense tangent kernels
+  Kᵢⱼ = JᵢJⱼᵀ of trained Poisson runs, then HODLR ranks and κ under C1, C2, C3 and Nyström; both
+  commands resume. `cargo run --release --features datagen --example ntk_study -- kernels
+  <out_dir> <s> runs/<run_dir> ...`, then `... -- tables <out.md> <out_dir>/<run>_s<s> ...`
+  (modules in `examples/predict/ntk_study/`)
 - Resolution study (errors 3 and 4 of a Poisson run on finer grids at the run's K, weights
   unchanged, normalisers refit on that n's `_train` split):
   `cargo run --release --example poisson_resolution [--features metal] -- runs/<run_dir> <n> [<n> ...]`

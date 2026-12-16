@@ -76,3 +76,30 @@ template:
 - Follow-ups: for CK0.3, the plan's two limits (the 500-product budget counts single-sample
   products, so b samples per probe cost b times `peel`'s count; `peel` is less accurate than
   `from_dense` off the HODLR class). The shared `gesvd` wrapper is a line in the PR.
+
+## 2026-12-15: CK0.3 The NTK study
+- Done: the example `ntk_study` (`examples/predict/ntk_study/`, `datagen`, resumable): dense
+  Kᵢⱼ = JᵢJⱼᵀ of 4 samples at s = 32 and 64 from three trained runs, and their tables;
+  `docs/preconditioning/results/CK0.3.md`. HC1 holds for the ranks (≤ 5 at 1e-2) and fails for
+  the spread between samples (0.4 to 4.6 times their own size); the gate's κ bar is not met
+  (κ(C1)/κ(C2) ≤ 1.45 in any single case, against 10), nor by the uncompressed mean kernel.
+  The cross-sample blocks are as large as the diagonal ones, so every block-diagonal arm is
+  limited, and C1 saves CG iterations on 4 samples at λ = 1e-8 only. CK0.2's two limits measured: the 500-product budget fits k = 18 at s = 64 at b = 1,
+  k = 4 at b = 3; `peel` is 5–9 times less accurate than `from_dense` at k = p ≥ 8.
+- Tests: 8 in the example (the factored Jacobian's Gram against VJP dot products, κ closed
+  forms, C1 on a sine-diagonal kernel, Nyström at the rank, the truncation error, resuming, a
+  store of other settings refused, the records' round trip). Measured: the sine
+  diagonal of K₀ equals Phase 10 T6's to its four printed digits on all three runs.
+- Checks: ran fmt, clippy (default, examples, all targets, datagen all targets), `cargo
+  test`, `cargo test --features datagen`, `cargo doc`; metal not applicable (Flex and host).
+- Decisions: D3 signed off 2026-12-16 (the author), as recommended, option (a): arms C0p, C0d
+  and C1; C2 and C3 dropped; C4 (Nyström of the whole batch matrix) only if CK0.4 passes. D4
+  signed off 2026-12-16 (the author), as recommended: T ∈ {10, 50}, T = 10 the default; CK1.2
+  logs CG iterations against the preconditioner's age, and D4 is revisited then.
+- Review: plan review FAIL (four claims of the report's text against its own tables; the code
+  and the gate verdict confirmed by an independent recomputation) → fixed → PASS; code quality
+  BLOCKED (measurements stored by position, a store that did not know its settings, each arm
+  defined twice) → fixed, the stored values reproduced → APPROVE.
+- Existing outputs: not touched (`src/` unchanged; one new `[[example]]` in `Cargo.toml`).
+- Follow-ups: CK0.4, C4's columns against B, added to the roadmap under K0; K0's gate stays open
+  until it is done.
