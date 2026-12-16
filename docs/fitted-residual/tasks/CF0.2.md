@@ -122,7 +122,8 @@ None. The Mac run is estimated at one to two hours (n = 129: one LU of a 16,129�
 
 Constraint 1 (proposal §1.4): a new example and docs; no library code changes. Risk: a fit that
 is singular to working precision has no meaningful κ: it is reported as such when the least
-pivot of P's LU is below N ε times the largest.
+pivot of P's LU is below N ε times the largest. The pivots miss some (the results, "What was
+not measured").
 
 ## Pending runs
 
@@ -135,7 +136,8 @@ For the author's sign-off; the evidence is in `docs/fitted-residual/results/CF0.
 1. *The route (D4).* Proposed: `fit_then_compress`, if a fit from fixed labels is used at all.
 2. *HB1's verdict and F0's gate.* HB1 fails for P3a and P3b. It would pass only with the tail
    taken off the labels' own span, a variant that U F⁺ matches without a hierarchical matrix,
-   at 2.7× Jacobi. Recommendation: the gate is not met, and F1 does not start as drafted.
+   at 2.7× Jacobi (and, at n = 65, worse than Jacobi in the Euclidean norm).
+   Recommendation: the gate is not met, and F1 does not start as drafted.
 3. *D10 (i), where a fitted map enters training.* A metric on the data loss needs the inverse of
    the fitted map, and every map fitted here is singular to working precision, so it would
    need a damping or a tail as well, and that would set the metric off the labels' span. Not

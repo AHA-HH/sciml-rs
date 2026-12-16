@@ -95,7 +95,8 @@ better than zero.
 **Proposed: `fit_then_compress`**, if a fit from fixed labels is used at all. It is more
 accurate on held-out data, over 20× cheaper and needs no sweep count. The in-structure route
 has the lower useful κ in one place only, the labels'-span variant at 250 labels
-(3.2e3 at ρ = 1e-8, against 3.7e3 at ρ = 1e-4 compressed), where it matches U F⁺. Neither route makes P3a or P3b usable.
+(3.2e3 at ρ = 1e-8, against 3.7e3 at ρ = 1e-4 compressed), where it matches U F⁺.
+Neither route makes P3a or P3b usable.
 
 ## What was not measured
 

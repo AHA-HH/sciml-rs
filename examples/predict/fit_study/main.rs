@@ -9,7 +9,8 @@
 //! Everything is on the interior CGL nodes in the Clenshaw–Curtis norm: vectors are scaled by
 //! w^½ and matrices by W^½ · W^−½, so norms are Euclidean and G is nearly symmetric. Writes
 //! the tables as Markdown to `<out.md>`, overwriting it: give a scratch path such as
-//! `target/fit/CF0.2.md`. The judgement on them is `docs/fitted-residual/results/CF0.2.md`. Needs the Poisson datasets: see
+//! `target/fit/CF0.2.md`. The judgement on them is
+//! `docs/fitted-residual/results/CF0.2.md`. Needs the Poisson datasets: see
 //! datasets/README.md.
 
 mod dense;
