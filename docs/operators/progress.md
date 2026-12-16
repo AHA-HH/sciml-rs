@@ -1896,10 +1896,10 @@ template:
   `fno3d_conv_bias_k3` 3.3e-6 (torch's f32 output there is 2.6e-6 from its f64 one),
   `fno2d_norm_groups` 4.5e-7; one group in place of three breaks D3. An even kernel's side and
   its gradients in closed form, 1D–3D; the rejected options; an old `model_cfg.json`.
-- Checks: after merging `main` (49ec7ca): `cargo fmt -- --check`; clippy (lib, `--examples`,
-  `--all-targets`, `datagen --all-targets`); `cargo doc --no-deps`; `cargo test` (869 passed);
-  `cargo test --features datagen` (994 passed); `generate.py --check`; `fno_bit_identity` against
-  49ec7ca: the eight dumps identical. Before the merge, which changed no file in `layers/` or
+- Checks: after merging `main` (79f0b0e): `cargo fmt -- --check`; clippy (lib, `--examples`,
+  `--all-targets`, `datagen --all-targets`); `cargo doc --no-deps`; `cargo test` (889 passed);
+  `cargo test --features datagen` (1014 passed); `generate.py --check`; `fno_bit_identity` against
+  79f0b0e: the eight dumps identical. Before the merges, which changed no file in `layers/` or
   `models/`: `--features metal` `parity_fno` (47), the fno (88) and layers (84) lib tests and
   `gpu_parity` (9). Not run: cuda.
 - Decisions: none.
