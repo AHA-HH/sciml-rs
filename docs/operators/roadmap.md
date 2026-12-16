@@ -114,9 +114,11 @@ CM2.0e done 2026-12-15 (main's GaLore refresh, warm start and sweep cap as optio
 2.0.0's; FNO outputs unchanged bit for bit).
 CM2.0d done 2026-12-15 (main's `conv_bias_kernel` and `norm_groups` on `FNOConfig`, within D3
 of main; FNO outputs unchanged bit for bit).
+CM2.2 split 2026-12-16 into CM2.2a–e (proposed); CM2.2a done 2026-12-16 (`FNOConfig::init`'s
+option checks in one `validate`; FNO outputs unchanged bit for bit).
 CM3.1 done 2026-12-16, beside M2 (the spherical harmonic transform spike, `spikes/sht/REPORT.md`:
 f32 within D3 of torch_harmonics on Flex and Metal; no file in `src/`).
-Next: CM2.0g.
+Next: CM2.0g, and CM2.2b on the author's answers (`tasks/CM2.2a.md`).
 
 ## How to read this file
 
@@ -808,7 +810,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     main lacks without saying so. *Needs:* CM2.0b–f. Docs only. It also asks the author what to
     do with `matrix_galore_f32_matches_2_0_0_f64` on metal (CM2.0e: 1.604e-5 against its bound
     1.395e-5, on `main` too; CI runs Flex only, where it passes).
-- [ ] **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1. UNO's blocks take the
+- **CM2.2 UNO.** Resolution-changing blocks on `resample`. *Needs:* M1. UNO's blocks take the
   same options, so `FNOConfig::init`'s option checks move first into one private `validate`
   (CM2.0d's code-quality review, F3). As the second
   registered kind (CM0.8's follow-up): a model built by name needs a `Module` whose parameter
@@ -819,7 +821,29 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   spectral model, `SpectralLayers` moved out of `models/fno/` into `models/operator.rs` or a
   `models/spectral.rs`, the FNO keeping its impl (CM0.8's code-quality F-A; the author,
   2026-12-10: kept FNO-side until then). At main (CM2.0a) UNO's `integral_operator` reaches its
-  blocks (2.0.0 ignored it), and `norm_groups`, `enforce_hermitian_symmetry` are new.
+  blocks (2.0.0 ignored it), and `norm_groups`, `enforce_hermitian_symmetry` are new. Split 2026-12-16
+  (proposed; CM2.2b–e wait for the author's answers to the questions in `tasks/CM2.2a.md`):
+  - [x] **CM2.2a `FNOConfig::validate`.** *Done when:* `FNOConfig::init` starts with one private
+    `validate` holding every option check it made itself, the messages unchanged; the existing panic
+    tests pass unedited; FNO outputs unchanged bit for bit. *Needs:* M1.
+    Done 2026-12-16: plan `docs/operators/tasks/CM2.2a.md`; `models/fno/config.rs`.
+  - [ ] **CM2.2b One block for both models.** The FNO's block forward and the builders of its parts
+    (convolution, skips, channel MLP, norms) take an input and an output width and no longer
+    need an `FNO`; a caller of the convolution's builder runs `validate` first, as the builder no
+    longer rejects a factorised separable weight (CM2.2a's plan review). *Done when:* a block with different widths in and out, at a changed resolution,
+    within D3 of main's `FNOBlocks`; the FNO's parameter paths and outputs unchanged (bit for
+    bit). *Needs:* CM2.2a; questions 1, 2 and 7.
+  - [ ] **CM2.2c The `UNO` model.** `models/uno/`: the config, the horizontal skips, the domain
+    padding cropped by the end-to-end scaling. *Done when:* 1D, 2D and 3D fixtures at main within
+    D3 in f32, with a custom skip map, domain padding, a group norm and a factorised weight among
+    them, and the gradients of one; its feature-matrix row set. *Needs:* CM2.2b; questions 3 and 6.
+  - [ ] **CM2.2d The UNO in the stack.** Kind `"uno"` in the registry, the MLflow export's arm,
+    `SpectralLayers`' place, `train_poisson` and `predict_poisson` on a UNO. *Done when:* a
+    UNO run trains, resumes, reloads and is scored from its run directory, and an FNO run directory
+    still loads; FNO outputs unchanged bit for bit. *Needs:* CM2.2c; questions 4 and 5.
+  - [ ] **CM2.2e The UNO's benchmark run** (proposal §6.4). 2D Poisson at the Phase 5 baseline's
+    data, epochs and seed, beside the FNO. *Done when:* the report gives both models' five errors,
+    parameters and seconds per epoch. *Needs:* CM2.2d. *Machines:* the A100 VM, on the author's go.
 - [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
   At main (CM2.0a) `norm_groups` and `enforce_hermitian_symmetry` are new.
 - **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1, waived by the
