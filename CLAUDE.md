@@ -307,7 +307,10 @@ issues):
   complex: a host f64 Jacobi SVD on `num-complex`, gesdd's phase, then tensorly's sgn rule); tests in
   `galore/tests.rs`, parity in `tests/parity_galore*.rs`. Since CM1.7b `TensorGaLoreConfig`
   is a Burn `Config` with the refresh as its field `refresh` (`with_refresh` retired),
-  `init_with` (saved factors) and `into_factors`; `NeuralopAdamW` uses it.
+  `init_with` (saved factors) and `into_factors`; `NeuralopAdamW` uses it. Since CM2.0e main's
+  schedule as options of both configs (`refresh`, `warm_restart: Some(true)`,
+  `tucker_n_iter_max: Some(10)`; the defaults stay 2.0.0's), parity
+  `tests/parity_galore_main*.rs` on fixtures from `tools/parity/generate_galore_main.py`.
 - `runs` (`RunDir`, `EpochMetrics`, `RunCosts`) owns the run directory:
   `create(root, name)`, `save_configs`, `append_metrics` (the only `metrics.csv` writer,
   one row per epoch, with `epoch_time_s` since Phase 5 T4; old five-column files still

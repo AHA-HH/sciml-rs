@@ -1,0 +1,67 @@
+{
+  "config": "adamw_galore_main",
+  "dtype": "f32",
+  "cases": {
+    "matrix": {
+      "shape": [
+        12,
+        7
+      ],
+      "rank": 3,
+      "scale": 1.0,
+      "seeds": {
+        "projector": 1169,
+        "adamw": 0
+      }
+    },
+    "tensor4": {
+      "shape": [
+        6,
+        5,
+        4,
+        3
+      ],
+      "rank": [
+        3,
+        2,
+        3,
+        2
+      ],
+      "scale": 0.25,
+      "seeds": {
+        "projector": 1927,
+        "complex": 1249,
+        "adamw": 2
+      }
+    },
+    "fraction": {
+      "shape": [
+        8,
+        6,
+        5
+      ],
+      "rank": 0.5,
+      "scale": 1.0,
+      "seeds": {
+        "projector": 1186,
+        "complex": 442,
+        "adamw": 0
+      }
+    }
+  },
+  "inputs": "torch.randn, drawn in f32 (cfloat when complex), then cast",
+  "optimizer": "neuralop.training.adamw.AdamW([unused], lr, weight_decay, galore_params=[p], galore_rank, galore_scale, galore_update_proj_gap), defaults otherwise (warm_restart True)",
+  "update_proj_gap": 2,
+  "steps": 6,
+  "lr": 0.01,
+  "weight_decay": 0.1,
+  "keys": "<case>.{param0, grads (steps, *shape), params (steps, *shape)}; complex_parts (f32): tensor4's settings on the parts of a complex weight, a trailing axis of 2",
+  "mode": "CPU, deterministic algorithms",
+  "versions": {
+    "python": "3.12.12",
+    "neuraloperator": "2.0.0 (git a6648eeeb60fe0837f2d7d021517a945a159a0c8)",
+    "torch": "2.9.0",
+    "numpy": "2.3.4"
+  },
+  "platform": "Darwin arm64"
+}

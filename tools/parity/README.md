@@ -215,6 +215,27 @@ complex gradient to `cfloat` and then fails on a `cdouble` one (a dtype mismatch
 `multi_mode_dot`), so the f64 fixture is tensorly's `tucker` on the `cdouble` gradient with
 2.0.0's `transform` / `inverse_transform` (`CdoubleProjector`). 26 kB and 46 kB.
 
+## GaLore fixtures at main (CM2.0e)
+
+`generate_galore_main.py` (same `--check`) runs main's `TensorGRaDProjector` and `AdamW`
+(`neuralop/training/{tensorgrad,adamw}.py`): the factors recomputed every `update_proj_gap`
+steps, at most 10 sweeps, with and without `warm_restart`. The cases have the shapes and ranks
+of the 2.0.0 fixtures above, on noise: on their structured gradients the HOOI of the
+higher-order cases stops after 3 sweeps from either start, so the cap and the warm start would
+not show. How the seeds are
+chosen is in the generator's docstring.
+
+- `galore_main_{f32,f64}` (`matrix`, `tensor4`, `fraction`) and `galore_main_complex_{f32,f64}`
+  (`tensor4`, `fraction`): the projector at `iter` 3 (a first call off the gap of 5), 4 (factors
+  kept), 5 and 10 (refreshed). Keys `<case>.grad<i>`, `<case>.<warm|fresh>.<i>.{factor<k>, low,
+  back}`. No complex `matrix` (factors defined only up to phase, as above). Main fails on
+  `cdouble`, as 2.0.0, so the complex f64 file is main's projector with its `cfloat` cast lifted
+  (`CdoubleProjector`). 77 kB, 119 kB, 97 kB and 167 kB.
+- `adamw_galore_main_{f32,f64}`: `AdamW` with GaLore, 6 steps at a gap of 2, `warm_restart` on
+  (its default). Keys `<case>.{param0, grads, params}`; `matrix` in f64 only (in f32 main's own
+  run is 6e-5 from its f64 run, as for 2.0.0 above), and `complex_parts` in f32 (a complex
+  weight's parts as two real parameters). 71 kB and 73 kB.
+
 ## AdamW fixtures (CM1.7a)
 
 `generate_adamw.py` (same `--check`) writes `tests/fixtures/parity/adamw_{f32,f64}`: 2.0.0's
