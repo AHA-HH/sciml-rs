@@ -2037,7 +2037,8 @@ template:
   failed, 32 ignored); `cargo test --features datagen` (1041 passed, 0 failed, 34 ignored);
   `generate.py --check`; `fno_bit_identity` against 3e4d50c: the eight dumps identical;
   `--features metal`: `parity_fno_blocks` (13), `parity_fno` (49), `gpu_parity` (9), the fno lib
-  tests (93). Not run: cuda.
+  tests (93). After merging `main` again (a401efc; no file in `src/`): `cargo fmt -- --check`,
+  clippy (`--all-targets`) and `cargo test`, the same counts. Not run: cuda.
 - Decisions: CM2.2's split and its questions 2–7, (a) each, signed off 2026-12-16 (the author).
 - Review: plan review PASS, its four advisories fixed. Code quality APPROVE, grade A−, no blockers
   (`docs/code-quality/thermo-nuclear-review-2026-12-16-operators-cm2-2b.md`, local): F1–F6 fixed.
