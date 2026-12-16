@@ -35,6 +35,10 @@ name = "train_poisson3d"
 path = "examples/train/poisson3d.rs"
 
 [[example]]
+name = "train_navier_stokes"
+path = "examples/train/navier_stokes.rs"
+
+[[example]]
 name = "predict_burgers"
 path = "examples/predict/burgers.rs"
 
@@ -45,6 +49,10 @@ path = "examples/predict/darcy.rs"
 [[example]]
 name = "predict_poisson"
 path = "examples/predict/poisson.rs"
+
+[[example]]
+name = "poisson_parity"
+path = "examples/poisson_parity.rs"
 
 [[example]]
 name = "predict_poisson3d"
@@ -91,9 +99,29 @@ path = "examples/predict/poisson_matrix.rs"
 test = true
 
 [[example]]
+name = "replication_plots"
+path = "examples/predict/replication_plots.rs"
+# its unit tests (the plateau statistic) run under `cargo test` (replication CP0.3)
+test = true
+
+[[example]]
+name = "ntk_study"
+path = "examples/predict/ntk_study/main.rs"
+required-features = ["datagen"]
+# its unit tests run under `cargo test --features datagen`
+test = true
+
+[[example]]
 name = "poisson_pod"
 path = "examples/predict/poisson_pod.rs"
 required-features = ["datagen"]
+
+[[example]]
+name = "fit_study"
+path = "examples/predict/fit_study/main.rs"
+required-features = ["datagen"]
+# its unit tests run under `cargo test --features datagen`
+test = true
 
 [[example]]
 name = "mlflow_export"
@@ -108,6 +136,11 @@ required-features = ["datagen"]
 [[example]]
 name = "generate_poisson3d"
 path = "examples/generate/poisson3d.rs"
+required-features = ["datagen"]
+
+[[example]]
+name = "generate_laplace3d"
+path = "examples/generate/laplace3d.rs"
 required-features = ["datagen"]
 
 # Backends are additive: `Device::default()` picks the highest-priority one
@@ -152,15 +185,15 @@ datagen = [
 mlflow = ["dep:ureq", "dep:serde_json"]
 
 # The crate is the only default member, so root `cargo test` / `clippy` / `doc` build only
-# it. `spikes/fno3d_cost`, `spikes/metal_diag`, `spikes/transfer_floor` and `spikes/linalg`
-# share this lock, target directory and Burn pin; the other spikes are standalone (their own
-# `[workspace]`).
+# it. `spikes/{fno3d_cost,metal_diag,transfer_floor,linalg,half,sht}` share this lock, target
+# directory and Burn pin; the other spikes are standalone (their own `[workspace]`).
 [workspace]
-members = [".", "spikes/fno3d_cost", "spikes/metal_diag", "spikes/transfer_floor", "spikes/linalg"]
+members = [".", "spikes/fno3d_cost", "spikes/metal_diag", "spikes/transfer_floor", "spikes/linalg", "spikes/half", "spikes/sht"]
 default-members = ["."]
 
 [workspace.dependencies]
-# `linalg` (optimisers CO3.1): `qr` and `svd` for SOAP; leaves every existing output unchanged.
+# `linalg` (optimisers CO3.1): Burn's `svd`, for GaLore (`optim/galore.rs`); SOAP's linear
+# algebra is host code since CO3.3. Leaves every existing output unchanged.
 burn = { version = "=0.23.0-pre.2", features = ["autodiff", "linalg", "signal", "store", "train"] }
 
 [dependencies]

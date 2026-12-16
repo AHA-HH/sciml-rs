@@ -2,10 +2,10 @@
 //! within D3 (relative max error ≤ 1e-5).
 
 #[path = "parity_common/embeddings.rs"]
-mod embeddings;
+pub mod embeddings;
 #[path = "parity_common/fno_map.rs"]
-mod fno_map;
-mod parity_common;
+pub mod fno_map;
+pub mod parity_common;
 
 use burn::prelude::*;
 use embeddings::*;

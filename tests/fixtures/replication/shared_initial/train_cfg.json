@@ -1,0 +1,10 @@
+{
+  "solver": "tr-gn",
+  "seed": 42,
+  "initial": {
+    "output_norm_ratio": 0.03,
+    "test_metric": 1.03,
+    "train_loss": 1.06,
+    "train_metric": 1.02
+  }
+}

@@ -8,19 +8,9 @@ See README.md for the format.
     uv run python generate.py --check    # regenerate in memory, compare bit for bit
 """
 
-import argparse
-import json
-import platform
-import sys
-from pathlib import Path
-
-import neuralop
 import numpy as np
-import tensorly
-import tltorch
 import torch
 import torch.nn.functional as F
-import torch_harmonics
 from neuralop.layers.channel_mlp import ChannelMLP
 from neuralop.layers.embeddings import GridEmbeddingND, RotaryEmbedding2D, SinusoidalEmbedding
 from neuralop.layers.fno_block import FNOBlocks
@@ -30,11 +20,12 @@ from neuralop.layers.normalization_layers import AdaIN, InstanceNorm
 from neuralop.layers.skip_connections import skip_connection
 from neuralop.models import FNO
 
-OUT = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "parity"
-MAX_PARAMS = 10_000  # D8 as recommended: P ≲ 10⁴
-MAX_BYTES = 1_000_000  # D8 as recommended: under about 1 MB
+import fixtures
+from fixtures import DTYPES, MAX_PARAMS, PREFIX, platform_name, versions
+
 WEIGHT_SEED = 0
 INPUT_SEED = 1
+DROPOUT_SEED = 3
 
 
 class AdaINWithEmbedding(AdaIN):
@@ -55,12 +46,12 @@ def legacy_conv(in_channels, out_channels, n_modes, **_):
 
 
 class FNOBlocksRun(torch.nn.Module):
-    """2.0.0's `FNOBlocks` over every layer index, as its `FNO.forward` runs them, with the
-    legacy convolution; with AdaIN one seeded embedding, a buffer, set on every norm."""
+    """2.0.0's `FNOBlocks` over every layer index, as its `FNO.forward` runs them, by default with
+    the legacy convolution; with AdaIN one seeded embedding, a buffer, set on every norm."""
 
-    def __init__(self, ada_in_features=None, **kwargs):
+    def __init__(self, ada_in_features=None, conv_module=legacy_conv, **kwargs):
         super().__init__()
-        self.fno_blocks = FNOBlocks(conv_module=legacy_conv, ada_in_features=ada_in_features, **kwargs)
+        self.fno_blocks = FNOBlocks(conv_module=conv_module, ada_in_features=ada_in_features, **kwargs)
         embedding = None if ada_in_features is None else torch.randn(ada_in_features)
         self.register_buffer("embedding", embedding)
 
@@ -108,7 +99,8 @@ def fno_boundaries(in_channels, **kwargs):
 
 
 class FNOOutputShape(FNO):
-    """2.0.0's `FNO` whose forward passes `output_shape` (a tuple: the last layer's shape)."""
+    """2.0.0's `FNO` whose forward passes `output_shape`: a tuple (the last layer's shape), or a
+    list of one shape or `None` per layer (CM1.9b3)."""
 
     def __init__(self, output_shape, **kwargs):
         super().__init__(**kwargs)
@@ -118,10 +110,61 @@ class FNOOutputShape(FNO):
         return super().forward(x, output_shape=self.output_shape)
 
 
+class ChannelMLPTrainStep(ChannelMLP):
+    """2.0.0's `ChannelMLP` with torch's RNG seeded at `DROPOUT_SEED` before the forward, so a
+    training step's output (one draw of the masks; `build` leaves it in train mode, CM1.9b3) is
+    reproducible."""
+
+    def forward(self, x):
+        torch.manual_seed(DROPOUT_SEED)
+        return super().forward(x)
+
+
+class CrateFNO(torch.nn.Module):
+    """This crate's default `FNO` (`FNOConfig::new(modes, in, out)` with no block option; CONVENTIONS
+    §1-§2) from 2.0.0's legacy (corner) convolution and torch layers (library CM1.8a, arm A of
+    CM1.8): the crate's grid (`linspace(0, 1)` per axis, endpoints included, the last axis's
+    channel first) after the data channels, a linear lift `fc0`, per layer
+    `relu(conv(x) + w(x))` (no activation after the last) with a 1×1 skip `w` with bias, then
+    `fc2(relu(fc1(x)))`, `fc1` 128 wide. `modes` are the crate's per corner: the legacy
+    layer's `n_modes` are twice them. Channels first, `(batch, in_channels, *grid)`."""
+
+    def __init__(self, modes, in_channels, out_channels, hidden_channels=32, n_layers=4, projection=128):
+        super().__init__()
+        d = len(modes)
+        self.fc0 = torch.nn.Linear(in_channels + d, hidden_channels)
+        self.convs = torch.nn.ModuleList(
+            LegacySpectralConv(hidden_channels, hidden_channels, tuple(2 * m for m in modes), bias=False)
+            for _ in range(n_layers)
+        )
+        self.ws = torch.nn.ModuleList(torch.nn.Conv1d(hidden_channels, hidden_channels, 1) for _ in range(n_layers))
+        self.fc1 = torch.nn.Linear(hidden_channels, projection)
+        self.fc2 = torch.nn.Linear(projection, out_channels)
+
+    def grid(self, x):
+        batch, _, *extents = x.shape
+        # the crate's `grid_cl`: the last spatial axis's coordinate is channel 0
+        lines = [torch.linspace(0, 1, n, dtype=x.dtype, device=x.device) for n in extents]
+        mesh = torch.meshgrid(*lines, indexing="ij")[::-1]
+        return torch.stack(mesh).expand(batch, -1, *extents)
+
+    def forward(self, x):
+        x = torch.cat([x, self.grid(x)], dim=1)
+        x = self.fc0(x.movedim(1, -1)).movedim(-1, 1)
+        for i, (conv, w) in enumerate(zip(self.convs, self.ws)):
+            x = conv(x) + w(x.flatten(2)).view(x.shape)
+            if i < len(self.convs) - 1:
+                x = F.relu(x)
+        x = F.relu(self.fc1(x.movedim(1, -1)))
+        return self.fc2(x).movedim(-1, 1)
+
+
 def blocks(n_modes, channels=4, n_layers=2, **kwargs):
     """`FNOBlocks(channels, channels, n_modes, n_layers, **kwargs)`, 2.0.0's defaults otherwise."""
     return FNOBlocksRun(in_channels=channels, out_channels=channels, n_modes=n_modes, n_layers=n_layers, **kwargs)
 
+
+FNO3D_SCALING = dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, resolution_scaling_factor=[[2, 1, 1.5], [1, 0.5, 1]])
 
 # name -> (model class, kwargs, input shape (batch, channels, *grid)).
 # 2.0.0's defaults except the sizes.
@@ -139,9 +182,11 @@ CONFIGS = {
     "spectral_conv3d": (SpectralConv, dict(in_channels=2, out_channels=3, n_modes=(6, 5, 4)), (2, 2, 12, 10, 9)),
     "spectral_conv2d_separable": (SpectralConv, dict(in_channels=4, out_channels=4, n_modes=(8, 6), separable=True), (2, 4, 24, 21)),
     "spectral_conv2d_max_modes": (SpectralConv, dict(in_channels=3, out_channels=4, n_modes=(6, 6), max_n_modes=(10, 8)), (2, 3, 24, 21)),
-    # Odd extent on a shifted axis: 2.0.0 applies `fftshift` again (not `ifftshift`) before the
-    # inverse, so its output spectrum moves by one bin there; corners cannot represent this.
+    # CM2.0c: odd extents on the shifted axes. Main undoes its `fftshift` with `ifftshift` (#688);
+    # 2.0.0 applied `fftshift` twice, moving its output spectrum by one bin there.
     "spectral_conv2d_odd_extent": (SpectralConv, dict(in_channels=3, out_channels=4, n_modes=(8, 6)), (2, 3, 23, 21)),
+    "spectral_conv3d_odd_extent": (SpectralConv, dict(in_channels=2, out_channels=3, n_modes=(6, 5, 4)), (2, 2, 13, 11, 9)),
+    "fno2d_odd_extent": (FNO, dict(n_modes=(4, 4), in_channels=1, out_channels=1, hidden_channels=8), (2, 1, 23, 21)),
     # CM1.3a: the block parts of FNOBlocks, 1D to 3D.
     "channel_mlp1d": (ChannelMLP, dict(in_channels=4, hidden_channels=2), (2, 4, 7)),
     "channel_mlp3d": (ChannelMLP, dict(in_channels=3, out_channels=5, hidden_channels=4, n_layers=3, non_linearity=torch.tanh), (2, 3, 5, 4, 3)),
@@ -162,6 +207,11 @@ CONFIGS = {
     "fno_blocks_ada_in_pre2d": (blocks, dict(n_modes=(6, 4), channels=2, n_layers=1, norm="ada_in", ada_in_features=2, preactivation=True), (2, 2, 12, 10)),
     # No channel MLP, no norm: 2.0.0 applies the activation twice per layer (tanh shows it).
     "fno_blocks_plain1d": (blocks, dict(n_modes=(8,), use_channel_mlp=False, fno_skip="soft-gating", non_linearity=torch.tanh), (2, 4, 20)),
+    # CM2.2b: one block (a UNO layer) whose width and resolution change, with main's centred
+    # convolution. Soft gating keeps the width, so the MLP skip is linear.
+    "fno_block_widths_post1d": (FNOBlocksRun, dict(conv_module=SpectralConv, in_channels=3, out_channels=5, n_modes=(8,), resolution_scaling_factor=[[1.5]], channel_mlp_skip="linear"), (2, 3, 20)),
+    "fno_block_widths_pre2d": (FNOBlocksRun, dict(conv_module=SpectralConv, in_channels=3, out_channels=6, n_modes=(6, 4), resolution_scaling_factor=[[0.5, 1.5]], channel_mlp_skip="linear", norm="instance_norm", preactivation=True), (2, 3, 12, 10)),
+    "fno_block_widths_group3d": (FNOBlocksRun, dict(conv_module=SpectralConv, in_channels=4, out_channels=6, n_modes=(4, 4, 4), resolution_scaling_factor=[[2, 1, 1.5]], channel_mlp_skip="linear", norm="group_norm", norm_groups=3, factorization="tucker", rank=0.5), (2, 4, 6, 7, 6)),
     "activations1d": (Activations, dict(), (2, 1, 64)),
     # CM1.4: the embedding, lifting and projection alone (`n_layers=0`: no Fourier layer).
     "fno_lift_project1d": (FNO, dict(n_modes=(8,), in_channels=2, out_channels=1, hidden_channels=6, n_layers=0), (2, 2, 20)),
@@ -184,17 +234,38 @@ CONFIGS = {
     "fno3d_padding": (FNO, dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, domain_padding=0.25), (2, 2, 8, 6, 5)),
     "fno1d_scaling": (FNO, dict(n_modes=(8,), in_channels=1, out_channels=1, hidden_channels=6, resolution_scaling_factor=[1.5, 1, 0.5, 1]), (2, 1, 32)),
     "fno2d_scaling": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2, resolution_scaling_factor=[[2, 1.5], [0.5, 1]]), (2, 1, 12, 10)),
-    "fno3d_scaling": (FNO, dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, resolution_scaling_factor=[[2, 1, 1.5], [1, 0.5, 1]]), (2, 2, 8, 6, 5)),
+    # CM2.0c: main's `enforce_hermitian_symmetry=True` (its default, #702) zeroes the imaginary
+    # part of the last stored bin when the output's last extent is even; here the kept modes fill
+    # that axis and it is resized, so the bin is an ordinary one. The crate keeps 2.0.0's inverse,
+    # main's `False` (CM2.0a question 6 (b)); `_hermitian` is the default, a known difference.
+    "fno3d_scaling": (FNO, dict(FNO3D_SCALING, enforce_hermitian_symmetry=False), (2, 2, 8, 6, 5)),
+    "fno3d_scaling_hermitian": (FNO, FNO3D_SCALING, (2, 2, 8, 6, 5)),
     # Padding with scaling runs in 2.0.0 only when one layer scales (its unpad lookup).
     "fno2d_padding_scaling": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=1, domain_padding=0.25, resolution_scaling_factor=2), (2, 1, 12, 10)),
     "fno2d_output_shape": (FNOOutputShape, dict(output_shape=(20, 15), n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2), (2, 1, 12, 10)),
+    # CM1.9b3: a list, one shape (or `None`: the layer's own) per layer.
+    "fno2d_layer_shapes": (FNOOutputShape, dict(output_shape=[(16, 13), None, (20, 15)], n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=3), (2, 1, 12, 10)),
+    # CM1.9b3: the block channel MLPs' dropout, off in eval; and one training step of a
+    # dropout MLP (one layer, so a kept entry is the eval output times 1 / (1 - p)).
+    "fno2d_dropout": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2, channel_mlp_dropout=0.5), (2, 1, 12, 10)),
+    "channel_mlp_dropout1d": (ChannelMLPTrainStep, dict(in_channels=4, hidden_channels=4, n_layers=1, dropout=0.5), (2, 4, 512)),
     # CM1.5c: 2.0.0's batch norm (eval: the running statistics), and no FNO skip at all.
     "fno2d_batch_norm": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, norm="batch_norm"), (2, 1, 16, 12)),
     "fno1d_pre_no_skip": (FNO, dict(n_modes=(8,), in_channels=1, out_channels=1, hidden_channels=6, norm="batch_norm", fno_skip=None, preactivation=True), (2, 1, 32)),
+    # CM2.0d, main's block options (not in 2.0.0): the linear skip as a "same" convolution of
+    # kernel k (an even k pads its extra cell on the high side), and group norm with G groups.
+    "fno1d_conv_bias_k3": (FNO, dict(n_modes=(8,), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2, conv_bias_kernel=3), (2, 1, 32)),
+    "fno1d_conv_bias_k4": (FNO, dict(n_modes=(8,), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2, conv_bias_kernel=4), (2, 1, 32)),
+    "fno2d_conv_bias_k4": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2, conv_bias_kernel=4), (2, 1, 16, 12)),
+    "fno3d_conv_bias_k2": (FNO, dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, conv_bias_kernel=2), (2, 2, 8, 6, 5)),
+    "fno3d_conv_bias_k3": (FNO, dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, conv_bias_kernel=3), (2, 2, 8, 6, 5)),
+    "fno2d_norm_groups": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2, norm="group_norm", norm_groups=3), (2, 1, 16, 12)),
     "grid_embedding2d": (GridEmbeddingND, dict(in_channels=3, dim=2, grid_boundaries=BOUNDARIES), (2, 3, 6, 5)),
     "sinusoidal_transformer": (SinusoidalEmbedding, dict(in_channels=3, num_frequencies=4), (2, 10, 3)),
     "sinusoidal_nerf": (SinusoidalEmbedding, dict(in_channels=3, num_frequencies=4, embedding_type="nerf"), (2, 10, 3)),
     "rotary2d": (Rotary2d, dict(dim=8), (2, 10, 18)),
+    # CM1.8a: arm A's 2.0.0 side, the crate's default FNO, at a size within D8.
+    "fno2d_crate": (CrateFNO, dict(modes=(4, 4), in_channels=1, out_channels=1, hidden_channels=8, n_layers=2), (2, 1, 32, 32)),
 }
 # Models with parameters whose 2.0.0 init is a constant (ones, zeros): those parameters (and
 # only those) are redrawn from a seeded normal, so the fixture tests the map and not only the
@@ -205,17 +276,28 @@ BATCH_NORM = {"fno2d_batch_norm", "fno1d_pre_no_skip"}
 SWEEPS = {"fno3d", "fno2d_instance_pre", "fno1d_group_skips", "fno2d_separable", "fno2d_odd_stabilizer", "fno1d_pre_no_mlp"} | BATCH_NORM
 # CM1.5b's sweeps: padding, scaling, the output shape.
 SWEEPS |= {n for n in CONFIGS if n.endswith(("_padding", "_scaling", "_output_shape"))}
-REDRAW = {"soft_gating2d", "group_norm3d"} | {n for n in CONFIGS if n.startswith("fno_blocks")} | SWEEPS
-DTYPES = {"f32": torch.float32, "f64": torch.float64}
+# CM1.9b3's: the per-layer shapes, the dropout (the training step's MLP has no constant init).
+SWEEPS |= {"fno2d_layer_shapes", "fno2d_dropout"}
+# CM2.0d's: main's block options.
+SWEEPS |= {n for n in CONFIGS if "_conv_bias_" in n} | {"fno2d_norm_groups"}
+# CM2.0c's: the default FNO on odd extents, and main's Hermitian default on a resized output.
+SWEEPS |= {"fno2d_odd_extent", "fno3d_scaling_hermitian"}
+REDRAW = {"soft_gating2d", "group_norm3d"} | {n for n in CONFIGS if n.startswith("fno_block")} | SWEEPS
 # f32 only: the legacy layer computes its spectrum in `cfloat` and returns f32 (no bias to
 # promote it), so an f64 reference would be f32-accurate, and torch refuses a norm with f64
 # parameters on it.
 F32_ONLY = {n for n in CONFIGS if n.startswith("fno_blocks")}
+# And CM2.2b's blocks, as the sweeps below.
+F32_ONLY |= {n for n in CONFIGS if n.startswith("fno_block_widths")}
 # And the activations: D3 needs f32 parity, and an f64 test would need a binary of its own.
 F32_ONLY.add("activations1d")
 # And the sweeps: f32 parity is D3's test; the f64 defaults (`fno1d`, `fno2d`) record the f64 error.
 F32_ONLY |= SWEEPS
-PREFIX = "param."
+# And the training step: its statistics are the test, not an f64 error.
+TRAIN_STEP = {"channel_mlp_dropout1d"}
+F32_ONLY |= TRAIN_STEP
+# And arm A's model: its f32 parity is CM1.8a's proof, and the training runs in f32.
+F32_ONLY.add("fno2d_crate")
 
 
 def build(name, dtype):
@@ -227,7 +309,7 @@ def build(name, dtype):
     """
     cls, kwargs, shape = CONFIGS[name]
     torch.manual_seed(WEIGHT_SEED)
-    model = cls(**kwargs).eval()
+    model = cls(**kwargs).train(name in TRAIN_STEP)
     if name in REDRAW:
         with torch.no_grad():
             for p in model.parameters():
@@ -294,11 +376,6 @@ def reload_output(path, name, dtype, complex_names):
         return model(x).numpy()
 
 
-def json_text(meta):
-    """The sidecar's text; a function argument (`non_linearity`) is named by `__name__`."""
-    return json.dumps(meta, indent=2, default=lambda f: f.__name__) + "\n"
-
-
 def sidecar(name, dtype_name, model, x, complex_names):
     _, kwargs, _ = CONFIGS[name]
     n_params = sum(p.numel() * (2 if p.is_complex() else 1) for p in model.parameters())
@@ -314,64 +391,35 @@ def sidecar(name, dtype_name, model, x, complex_names):
         "param_prefix": PREFIX,
         "complex_params": complex_names,
         "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
-        "mode": "eval, torch.no_grad, CPU",
-        "versions": {
-            "python": platform.python_version(),
-            "neuraloperator": neuralop.__version__,
-            "torch": torch.__version__,
-            "tensorly": tensorly.__version__,
-            "tensorly-torch": tltorch.__version__,
-            "torch-harmonics": torch_harmonics.__version__,
-            "numpy": np.__version__,
-        },
-        "platform": f"{platform.system()} {platform.machine()}",
+        "mode": "train (one seeded step: dropout on), torch.no_grad, CPU" if name in TRAIN_STEP else "eval, torch.no_grad, CPU",
+        "versions": versions(),
+        "platform": platform_name(),
     }
 
 
-def write(path, name, dtype, data, meta):
-    """Write one fixture and its sidecar; assert D8's bounds and the reload round trip."""
-    np.savez(path, **data)
-    path.with_suffix(".json").write_text(json_text(meta))
-    size = path.stat().st_size
-    assert size <= MAX_BYTES, f"{path.name}: {size} bytes"
-    y = reload_output(path, name, dtype, meta["complex_params"])
-    assert np.array_equal(y, data["output"]), f"{path.name}: reloaded output differs"
-    print(f"{path.name}: P = {meta['n_params_real']}, {size} bytes, round trip bit for bit")
-
-
-def same_as_committed(path, data, meta):
-    """Whether the committed fixture and sidecar equal `data` and `meta`, bit for bit."""
-    with np.load(path) as f:
-        same = set(f.files) == set(data) and all(
-            np.array_equal(f[k], v) and f[k].dtype == v.dtype for k, v in data.items()
-        )
-    same &= path.with_suffix(".json").read_text() == json_text(meta)
-    print(f"{path.name}: {'same' if same else 'DIFFERS'}")
-    return same
-
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true", help="compare with the committed fixtures")
-    check = ap.parse_args().check
-    torch.use_deterministic_algorithms(True)
-    OUT.mkdir(parents=True, exist_ok=True)
-    failed = False
+def fixtures_all():
+    """Every configuration's fixture, in each of its dtypes."""
     for name in CONFIGS:
         for dtype_name, dtype in DTYPES.items():
             if dtype_name == "f64" and name in F32_ONLY:
                 continue
+            if f"{name}_{dtype_name}" in fixtures.FROZEN:
+                print(f"{name}_{dtype_name}.npz: frozen at 2.0.0, skipped")
+                continue
             model, x = build(name, dtype)
             data, complex_names = arrays(model, x, dtype)
-            path = OUT / f"{name}_{dtype_name}.npz"
             meta = sidecar(name, dtype_name, model, x, complex_names)
-            assert meta["n_params_real"] <= MAX_PARAMS, f"{path.name}: P = {meta['n_params_real']}"
-            if check:
-                failed |= not same_as_committed(path, data, meta)
-            else:
-                write(path, name, dtype, data, meta)
-    sys.exit(1 if failed else 0)
+            assert meta["n_params_real"] <= MAX_PARAMS, f"{name}_{dtype_name}: P = {meta['n_params_real']}"
+            yield f"{name}_{dtype_name}", data, meta
+
+
+def round_trip(path, data, meta):
+    """The reloaded output equals the written one, bit for bit."""
+    y = reload_output(path, meta["config"], DTYPES[meta["dtype"]], meta["complex_params"])
+    assert np.array_equal(y, data["output"]), f"{path.name}: reloaded output differs"
+    print(f"{path.name}: P = {meta['n_params_real']}, round trip bit for bit")
 
 
 if __name__ == "__main__":
-    main()
+    torch.use_deterministic_algorithms(True)
+    fixtures.main(fixtures_all(), after_write=round_trip)

@@ -182,7 +182,7 @@ whether Burn 0.23 reproduces Phase 10's arms.
   Stage 2 is complete; D1 proposed (cap 150).
 - **Stage 3 done 2026-11-27** (started 2026-11-26 23:02 UTC, the author's go with D1 =
   cap 150, given through the coordinating session): results file. Every planned run is
-  done and evaluated; the run directories are on the Mac in `~/Code/sciml-rs/runs/co0-1/`.
+  done and evaluated; the run directories are on the Mac in `~/Code/sciml-rs/runs/2d_poisson_optimisers_reference_arms/`.
 
 ## Open questions
 6. **Answered by the reruns (results, "Wild steps"): no NaN in any valid run (inf trial φ on 1, 33 and 24 steps of three runs, all rejected:

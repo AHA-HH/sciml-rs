@@ -1,14 +1,15 @@
 //! Library CM1.2: 2.0.0's centred `SpectralConv` against the crate's corner-layout
 //! `SpectralConv<R>`, the weights converted at load (D5), in f32 (D3 as amended
 //! 2026-11-25): dense in 2D and 3D, `fft_norm` forward and backward, odd mode counts,
-//! separable weights, and modes below `max_n_modes`. The f64 fixtures are
+//! separable weights, modes below `max_n_modes`, and since CM2.0c odd grid extents against
+//! main at `a6648ee`. The f64 fixtures are
 //! `tests/parity_spectral_conv_f64.rs`.
 
 #[path = "parity_common/biased_conv.rs"]
-mod biased_conv;
+pub mod biased_conv;
 #[path = "parity_common/centred_conv.rs"]
-mod centred_conv;
-mod parity_common;
+pub mod centred_conv;
+pub mod parity_common;
 
 use burn::prelude::*;
 use centred_conv::*;
@@ -45,6 +46,16 @@ fn spectral_conv2d_max_modes_f32_matches_2_0_0() {
     check::<4>(&CASE_2D_MAX_MODES, F32, &Device::default());
 }
 
+#[test]
+fn spectral_conv2d_odd_extent_f32_matches_main() {
+    check::<4>(&CASE_2D_ODD_EXTENT, F32, &Device::default());
+}
+
+#[test]
+fn spectral_conv3d_odd_extent_f32_matches_main() {
+    check::<5>(&CASE_3D_ODD_EXTENT, F32, &Device::default());
+}
+
 /// The conversion is needed: the centred weight cut into halves as if it were corners
 /// (first half low, second high) fails D3.
 #[test]
@@ -61,35 +72,6 @@ fn centred_layout_needs_conversion() {
     assert!(
         err > F32.d3(),
         "unconverted weights went unnoticed: {err:.3e}"
-    );
-}
-
-// Here, not in `centred_conv.rs`: the f64 binary would not use it (dead code).
-/// [`CASE_2D`] on a 23-point grid, which corners cannot represent: on an odd-extent axis
-/// 2.0.0 applies `fftshift` (not `ifftshift`) before the inverse, moving its output
-/// spectrum by one bin.
-pub const CASE_2D_ODD_EXTENT: Case = Case {
-    stem: "spectral_conv2d_odd_extent",
-    ..CASE_2D
-};
-
-/// On an odd extent 2.0.0's output is not a spectral convolution in corners: it applies
-/// `fftshift` twice, which for odd n is a shift by one bin, not its inverse. The converted
-/// weights fail D3 there (a numpy evaluation with `ifftshift` agrees with the crate, one
-/// with `fftshift` with 2.0.0; see the plan). Recorded, so the limit is a test, not prose.
-#[test]
-fn odd_extent_is_not_representable() {
-    let (out, mut fixture) = output::<4>(
-        &CASE_2D_ODD_EXTENT,
-        F32,
-        |a| centred_to_corners(a, 2),
-        &Device::default(),
-    );
-    let err = rel_max_error(out, &fixture.output());
-    println!("spectral_conv2d_odd_extent_f32: relative max error {err:.3e}");
-    assert!(
-        err > F32.d3(),
-        "2.0.0's odd-extent shift now matches: {err:.3e}"
     );
 }
 

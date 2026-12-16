@@ -25,3 +25,5 @@ paper/
 **/*.png
 # MSVC Windows builds of rustc generate these, which store debugging information
 *.pdb
+# replication CP0.3: the run-layout fixtures
+!tests/fixtures/replication/**/*.csv

@@ -66,7 +66,11 @@ Reading:
   every size.
 - **svd** is host code on every backend: ≤ 4.7 ms at n = 144, once per tensor.
 
-## Constraint 1 (`src/bin/fingerprint.rs`)
+## Constraint 1 (`src/bin/fingerprint.rs`, deleted in CO3.4)
+
+The binary was deleted by optimisers CO3.4: the crate no longer builds without `linalg`
+(GaLore's `svd`), so the comparison below cannot be repeated, and `tests/fno_bit_identity.rs`
+covers its cases (SOAP's included). The record stands.
 
 FNV-1a of the bits of a seeded `FNO<4>` forward, two Adam epochs of `train_fno` and a
 three-epoch hybrid Gauss–Newton run (CG ≤ 5) on tiny 2D datasets, flex:
@@ -95,3 +99,8 @@ The first basis by `svd` on the host (as recommended); the refreshes by **host**
 every backend, not device `qr` (one code path). Burn's device qr is correct everywhere but
 18–23× slower than a host QR of the downloaded factor on metal (n ≥ 128) and 95–240× on
 cuda, round trip included; on flex the two cost the same.
+
+Amended 2026-12-02 (CO3.3): the first basis by a host f64 cyclic Jacobi eigendecomposition
+in place of Burn's `svd`, which failed to converge on rank-deficient first factors in CO3.3's
+pilot (`optim/soap/tests.rs`); the refreshes stay host QR. SOAP no longer calls Burn's
+`linalg`.

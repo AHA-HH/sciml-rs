@@ -78,6 +78,9 @@ fn full_rank_round_trip_is_scale_times_identity() {
         rank: GaLoreRank::PerMode(vec![4, 3, 5]),
         update_proj_gap: 1,
         scale: 0.5,
+        refresh: false,
+        warm_restart: None,
+        tucker_n_iter_max: None,
     }
     .init::<3, Tensor<3>>();
     let low = p.project(grad.clone(), 7);
@@ -98,7 +101,7 @@ fn exact_tucker_tensor_is_reproduced() {
 }
 
 /// Projects a new gradient `draw(iter)` at every `iter` 0..=4 with a projector of gap 2 and
-/// ranks 2, from `init()` alone (the default) or with `with_refresh(true)` when `refreshes`,
+/// ranks 2, with the config's `refresh` off (the default) or on when `refreshes`,
 /// and checks its factors: those of `tucker_factors` of the gradient of the last refresh, bit
 /// for bit, a refresh being `iter` 0 and, when `refreshes`, every even `iter`; each refresh
 /// changes them (by more than 1e-3) and every other step leaves them bit for bit.
@@ -111,11 +114,11 @@ fn check_refresh_schedule<T: GaLoreTensor<2>>(
         rank: GaLoreRank::Uniform(2),
         update_proj_gap: 2,
         scale: 1.0,
+        refresh: refreshes,
+        warm_restart: None,
+        tucker_n_iter_max: None,
     }
     .init::<2, T>();
-    if refreshes {
-        p = p.with_refresh(true);
-    }
     let mut expected: Option<[T::Factor; 2]> = None;
     for iter in 0..=4 {
         let grad = draw(iter as u64);
@@ -167,6 +170,34 @@ fn first_project_needs_the_gap() {
     TensorGaLoreConfig::new(GaLoreRank::Uniform(1))
         .init::<2, Tensor<2>>()
         .project(draw([3, 3], 9), 1);
+}
+
+/// With the refresh on, as main, the first call computes the factors at any `iter`
+/// (CM2.0e).
+#[test]
+fn first_project_is_at_any_step_with_refresh() {
+    let grad = draw([5, 4], 9);
+    let mut p = TensorGaLoreConfig::new(GaLoreRank::Uniform(2))
+        .with_refresh(true)
+        .init::<2, Tensor<2>>();
+    p.project(grad.clone(), 1);
+    for (f, want) in p
+        .factors()
+        .unwrap()
+        .iter()
+        .zip(tucker_factors(grad, [2, 2]))
+    {
+        assert_eq!(max_abs(f.clone() - want), 0.0);
+    }
+}
+
+/// Without the refresh the warm start would never take effect (CM2.0e).
+#[test]
+#[should_panic(expected = "warm_restart needs refresh")]
+fn warm_restart_needs_refresh() {
+    TensorGaLoreConfig::new(GaLoreRank::Uniform(1))
+        .with_warm_restart(Some(true))
+        .init::<2, Tensor<2>>();
 }
 
 #[test]
@@ -284,6 +315,9 @@ fn complex_full_rank_round_trip_is_scale_times_identity() {
         rank: GaLoreRank::PerMode(vec![4, 3, 5]),
         update_proj_gap: 1,
         scale: 0.5,
+        refresh: false,
+        warm_restart: None,
+        tucker_n_iter_max: None,
     }
     .init::<3, ComplexTensor<3>>();
     let low = p.project(grad.clone(), 7);

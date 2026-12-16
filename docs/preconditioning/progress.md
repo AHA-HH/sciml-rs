@@ -1,0 +1,105 @@
+# NTK preconditioning progress log
+
+Newest entries at the bottom. One entry per task, in that task's pull request, using this
+template:
+
+```
+## YYYY-MM-DD: <ID> <title>
+- Done:
+- Tests:
+- Checks: ran …; pending …
+- Decisions: none, or D… signed off; questions for sign-off …
+- Review: plan review (blocking items fixed); code quality APPROVE or BLOCKED → APPROVE (rounds, blockers fixed, findings left as follow-ups)
+- Existing outputs: unchanged bit for bit (how shown), or not touched
+- Follow-ups:
+```
+
+## 2026-12-14: Proposal and roadmap
+- Done: `docs/design/ntk-preconditioning.md` draft 0.1 (#285, 2026-12-11), now draft 0.2
+  with the sign-offs; this roadmap. D0, D1 and D6 signed off by the author 2026-12-14, as
+  recommended.
+- Tests: none.
+- Checks: none (docs).
+- Decisions: D0, D1, D6 signed off; D2–D5 and D7 open (K1, K2).
+- Existing outputs: not touched.
+- Follow-ups: CK0.1's scope adds the sampling methods of (ii) (the side track's CF0.2,
+  question (ii)); the side track's F0 starts when CK0.2 is merged.
+
+## 2026-12-14: CK0.1 Literature check
+- Done: a reading note per reference of both proposals (18 notes; 11 main line, 7 side
+  track), about 40 further papers, the closest prior work, the answer to the side track's
+  CF0.2 question (ii), and twelve corrections for K0's gate, in
+  `docs/preconditioning/tasks/CK0.1.md`. Closest prior work: D-NGD (Jnini and Vella, TMLR
+  2025) for the main line, a Nyström-preconditioned dual solve on PINNs; Wen, Mishra and
+  Zeinhofer (arXiv 2609.36216) for the side track, a multigrid-preconditioned residual loss,
+  Adam only. No hierarchical preconditioner of a dual system or of a neural operator's NTK,
+  and no hierarchical fit from fixed pairs, was found.
+- Tests: none (docs).
+- Checks: none run (docs only; CI's `changes` job skips the Rust jobs).
+- Decisions: the author, 2026-12-15: yes, CK0.3 also measures κ of K + λI under a Nyström
+  preconditioner (reference D-NGD), beside C1, C2 and C3, as an input to D3 (the question
+  this task put; CK0.3's roadmap line). D3 stays open.
+- Review: plan review PASS, no blocking items (four wording findings fixed); code quality
+  not run (docs only).
+- Existing outputs: not touched.
+- Follow-ups: the corrections into both proposals at K0's gate (roadmap, K0's gate line);
+  the side track's CF0.2 question (ii) points at the answer (its roadmap).
+
+## 2026-12-14: CK0.2 The HODLR core
+- Done: `src/neural_operators/hmatrix/` behind `datagen` (host f64, ndarray, LAPACK
+  `gesvd` and `getrf`/`getrs` through RLST): `ClusterTree` (tensor-grid bisection, uniform
+  depth, tree order), `Hodlr` (`from_dense` with a `Truncation`, `from_parts`, `apply`,
+  `solve` by recursive Woodbury, `to_dense`; `LowRank`, `OffDiagonal`), `peel` (a symmetric
+  matrix from its products, 2(k + p)·levels + leaf size). The API carries the side track's
+  CF0.1 fit (a dense fit then `from_dense`; ALS over factors through `from_parts`) without it.
+- Tests: 16 in `hmatrix/` (tree structure on 64², 127², 1D; planted HODLR `from_dense` →
+  `to_dense` ≤ 1e-12; `apply` ≤ 1e-12 and `solve` ≤ 1e-10 against dense products and LAPACK
+  LU, also on 15²; `peel` ≤ 1e-10 at its counted budget, also on 15²; a smooth kernel within
+  its truncation bound; zero off-diagonal blocks).
+- Checks: ran fmt, clippy (default, examples, all targets, datagen all targets), `cargo
+  test`, `cargo test --features datagen`, `cargo doc` (default and datagen); metal not
+  applicable (host only).
+- Decisions: signed off 2026-12-15 (the author): peel's product count, 2(k + p)·levels + leaf
+  size, symmetric matrices only, in place of (k + p)(levels + 1) (one probe set
+  per level gives only a block's range; Chen et al., SODA 2025, use two per level); proposal
+  §9 and the roadmap's CK0.2 and CK0.3 corrected.
+- Review: plan review FAIL (the smooth-kernel bound looser than the plan) → fixed → PASS;
+  code quality APPROVE (tree methods, stored inverse, `LowRank` helpers, odd-grid tests).
+  Second round 2026-12-15, after the product count's sign-off: code quality APPROVE with one
+  bug, `peel` panicking on a zero off-diagonal block, fixed with a test, and its smaller
+  findings fixed (`leaves`/`nodes` iterators, index arithmetic by ndarray, large-stack LU in
+  the tests). Plan review FAIL on
+  the same bug and on CK0.1's note giving `peel` (k + p) products per level → both fixed.
+  Left: a shared `gesvd` wrapper with `metrics::pod`, deferred until a third
+  caller.
+- Existing outputs: not touched (a new module that nothing imports).
+- Follow-ups: for CK0.3, the plan's two limits (the 500-product budget counts single-sample
+  products, so b samples per probe cost b times `peel`'s count; `peel` is less accurate than
+  `from_dense` off the HODLR class). The shared `gesvd` wrapper is a line in the PR.
+
+## 2026-12-15: CK0.3 The NTK study
+- Done: the example `ntk_study` (`examples/predict/ntk_study/`, `datagen`, resumable): dense
+  Kᵢⱼ = JᵢJⱼᵀ of 4 samples at s = 32 and 64 from three trained runs, and their tables;
+  `docs/preconditioning/results/CK0.3.md`. HC1 holds for the ranks (≤ 5 at 1e-2) and fails for
+  the spread between samples (0.4 to 4.6 times their own size); the gate's κ bar is not met
+  (κ(C1)/κ(C2) ≤ 1.45 in any single case, against 10), nor by the uncompressed mean kernel.
+  The cross-sample blocks are as large as the diagonal ones, so every block-diagonal arm is
+  limited, and C1 saves CG iterations on 4 samples at λ = 1e-8 only. CK0.2's two limits measured: the 500-product budget fits k = 18 at s = 64 at b = 1,
+  k = 4 at b = 3; `peel` is 5–9 times less accurate than `from_dense` at k = p ≥ 8.
+- Tests: 8 in the example (the factored Jacobian's Gram against VJP dot products, κ closed
+  forms, C1 on a sine-diagonal kernel, Nyström at the rank, the truncation error, resuming, a
+  store of other settings refused, the records' round trip). Measured: the sine
+  diagonal of K₀ equals Phase 10 T6's to its four printed digits on all three runs.
+- Checks: ran fmt, clippy (default, examples, all targets, datagen all targets), `cargo
+  test`, `cargo test --features datagen`, `cargo doc`; metal not applicable (Flex and host).
+- Decisions: D3 signed off 2026-12-16 (the author), as recommended, option (a): arms C0p, C0d
+  and C1; C2 and C3 dropped; C4 (Nyström of the whole batch matrix) only if CK0.4 passes. D4
+  signed off 2026-12-16 (the author), as recommended: T ∈ {10, 50}, T = 10 the default; CK1.2
+  logs CG iterations against the preconditioner's age, and D4 is revisited then.
+- Review: plan review FAIL (four claims of the report's text against its own tables; the code
+  and the gate verdict confirmed by an independent recomputation) → fixed → PASS; code quality
+  BLOCKED (measurements stored by position, a store that did not know its settings, each arm
+  defined twice) → fixed, the stored values reproduced → APPROVE.
+- Existing outputs: not touched (`src/` unchanged; one new `[[example]]` in `Cargo.toml`).
+- Follow-ups: CK0.4, C4's columns against B, added to the roadmap under K0; K0's gate stays open
+  until it is done.

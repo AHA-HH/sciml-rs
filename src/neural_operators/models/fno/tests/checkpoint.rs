@@ -35,7 +35,11 @@ fn spectral_init_reaches_every_layer() {
         "default (Li) init must be non-negative in every layer: {default:?}"
     );
 
-    for init in [SpectralInit::Normal, SpectralInit::SymmetricUniform] {
+    for init in [
+        SpectralInit::Normal,
+        SpectralInit::SymmetricUniform,
+        SpectralInit::NeuralopAuto,
+    ] {
         let mins = min_per_layer(Some(init.clone()));
         assert!(
             mins.iter().all(|&m| m < 0.0),
@@ -53,6 +57,7 @@ fn spectral_init_survives_config_round_trip() {
         Some(SpectralInit::LiUniform),
         Some(SpectralInit::Normal),
         Some(SpectralInit::SymmetricUniform),
+        Some(SpectralInit::NeuralopAuto),
     ] {
         let config = FNOConfig::new(vec![16], 1, 1).with_spectral_init(init.clone());
         let json = config_to_json(&config);

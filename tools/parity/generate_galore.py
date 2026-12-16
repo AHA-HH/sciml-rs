@@ -1,5 +1,8 @@
 """Write the Tensor GaLore projector parity fixtures from neuraloperator 2.0.0 (library CM3.6a).
 
+Runs at 2.0.0 only: it imports `neuralop.training.tensor_galore_projector`, which main deleted.
+Its fixtures are frozen at 2.0.0 (`fixtures.FROZEN`; the author's decision B, CM2.0a).
+
 `tests/fixtures/parity/galore_<dtype>.npz` with a `.json` sidecar: for each case of `CASES`,
 a structured gradient (a Tucker tensor of the case's ranks plus noise) and 2.0.0's
 `TensorGaLoreProjector` on it. Keys, each prefixed `<case>.`: `grad`, `grad2`, `ranks` (the
@@ -16,42 +19,23 @@ the `cdouble` gradient with 2.0.0's `transform` / `inverse_transform`. See READM
     uv run python generate_galore.py --check    # regenerate in memory, compare bit for bit
 """
 
-import argparse
-import sys
 import warnings
 
 import numpy as np
 import torch
 from neuralop.training.tensor_galore_projector import TensorGaLoreProjector
-from tensorly import tenalg
 from tensorly.decomposition import tucker
 
-from generate import DTYPES, OUT
-from generate_losses import emit, finish, provenance
+import fixtures
+from fixtures import DTYPES, NOISE, finish, provenance, structured
 
 SEED = 7
-NOISE = 0.05
 # name -> (shape, 2.0.0's rank argument, update_proj_gap, scale, the structure's ranks)
 CASES = {
     "matrix": ((12, 7), 3, 5, 1.0, (3, 3)),
     "tensor4": ((6, 5, 4, 3), [3, 2, 3, 2], 200, 0.25, (3, 2, 3, 2)),
     "fraction": ((8, 6, 5), 0.5, 200, 1.0, (5, 3, 3)),
 }
-
-
-def structured(shape, ranks, gen, field=torch.float32):
-    """A Tucker tensor of `ranks` with decaying core entries, plus noise, drawn in `field`
-    (f32 or cfloat): its leading singular values are separated, so the HOOI stops well inside
-    tolerance."""
-    decay = torch.tensor([2.0 ** -i for i in range(max(ranks))])
-    core = torch.randn(ranks, generator=gen, dtype=field)
-    for k, r in enumerate(ranks):
-        view = [1] * len(ranks)
-        view[k] = r
-        core = core * decay[:r].reshape(view)
-    factors = [torch.randn(s, r, generator=gen, dtype=field) for s, r in zip(shape, ranks)]
-    noise = torch.randn(shape, generator=gen, dtype=field)
-    return tenalg.multi_mode_dot(core, factors) + NOISE * noise
 
 
 class CdoubleProjector(TensorGaLoreProjector):
@@ -106,21 +90,16 @@ def sidecar(dtype_name, complex_=False):
     }
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true", help="compare with the committed fixtures")
-    check = ap.parse_args().check
-    torch.use_deterministic_algorithms(True)
-    warnings.simplefilter("ignore")  # tensorly warns that one int rank is used for every mode
-    OUT.mkdir(parents=True, exist_ok=True)
-    failed = False
+def fixtures_all():
+    """The real and complex projector fixtures, in both dtypes."""
     for dtype_name, dtype in DTYPES.items():
         for complex_, stem in ((False, "galore"), (True, "galore_complex")):
             with torch.no_grad():
                 data = arrays(dtype, complex_)
-            failed |= not emit(f"{stem}_{dtype_name}", data, sidecar(dtype_name, complex_), check)
-    sys.exit(1 if failed else 0)
+            yield f"{stem}_{dtype_name}", data, sidecar(dtype_name, complex_)
 
 
 if __name__ == "__main__":
-    main()
+    torch.use_deterministic_algorithms(True)
+    warnings.simplefilter("ignore")  # tensorly warns that one int rank is used for every mode
+    fixtures.main(fixtures_all())

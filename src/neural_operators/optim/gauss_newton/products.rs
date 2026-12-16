@@ -200,7 +200,7 @@ pub fn adjoint_error<M: Module, P: LeastSquares<M>>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::neural_operators::optim::gauss_newton::with_params;
+    use crate::neural_operators::optim::gauss_newton::deterministic_weights;
     use burn::nn::{Linear, LinearConfig};
 
     /// r(θ) = tanh(W x + b) − y on a fixed batch: nonlinear in θ, so a finite-difference
@@ -240,14 +240,7 @@ mod tests {
     }
 
     fn setup(device: &Device) -> (Linear, Data) {
-        let model = LinearConfig::new(3, 2).init(device);
-        let model = with_params(
-            model.clone(),
-            &params(&model).from_flat_like(Tensor::from_floats(
-                deterministic(8, 0.1).as_slice(),
-                device,
-            )),
-        );
+        let model = deterministic_weights(LinearConfig::new(3, 2).init(device), 1.0, 0.1, device);
         let x = Tensor::<1>::from_floats(deterministic(12, 1.3).as_slice(), device).reshape([4, 3]);
         let y = Tensor::<1>::from_floats(deterministic(8, 2.1).as_slice(), device)
             .reshape([4, 2])

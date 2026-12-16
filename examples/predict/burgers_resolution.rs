@@ -60,8 +60,8 @@ fn main() {
     let model = run
         .load_model::<FNO<3>>(&device)
         .unwrap_or_else(|e| panic!("load the model: {e}"));
-    let model_cfg: FNOConfig = run
-        .model_config()
+    let model_cfg = run
+        .model_config::<FNOConfig>()
         .unwrap_or_else(|e| panic!("load model config: {e}"));
     let trained_cfg: BurgersConfig = run
         .data_config()

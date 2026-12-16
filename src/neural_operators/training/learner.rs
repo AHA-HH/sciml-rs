@@ -39,6 +39,7 @@ impl FNO<3> {
             l2_sum,
             out,
             target,
+            ..
         } = forward_loss(self, batch, None);
         let loss = l2_sum.clone().div_scalar(target.dims()[0] as f64);
 

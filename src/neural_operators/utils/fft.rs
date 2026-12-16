@@ -25,6 +25,44 @@ pub fn icfft_full_spectrum<const D: usize>(
     (out_re, out_im)
 }
 
+/// The complex FFT of `(re, im)` along each of `dims` (with lengths `lens`), each run on the
+/// last axis with its axis swapped there and back, as [`fft_ctensor`] (the fused GPU
+/// backends' Bluestein `cfft` along a non-last axis; library CM2.4b).
+pub(crate) fn cfft_axes<const R: usize>(
+    mut re: Tensor<R>,
+    mut im: Tensor<R>,
+    dims: &[usize],
+    lens: &[usize],
+) -> (Tensor<R>, Tensor<R>) {
+    let last = R - 1;
+    for (&dim, &len) in dims.iter().zip(lens) {
+        let (r, i) = signal::cfft(
+            re.swap_dims(dim, last),
+            im.swap_dims(dim, last),
+            last,
+            Some(len),
+        );
+        (re, im) = (r.swap_dims(dim, last), i.swap_dims(dim, last));
+    }
+    (re, im)
+}
+
+/// The inverse of [`cfft_axes`] ([`icfft_full_spectrum`] along each of `dims`).
+pub(crate) fn icfft_axes<const R: usize>(
+    mut re: Tensor<R>,
+    mut im: Tensor<R>,
+    dims: &[usize],
+    lens: &[usize],
+) -> (Tensor<R>, Tensor<R>) {
+    let last = R - 1;
+    for (&dim, &len) in dims.iter().zip(lens) {
+        let (r, i) =
+            icfft_full_spectrum(re.swap_dims(dim, last), im.swap_dims(dim, last), last, len);
+        (re, im) = (r.swap_dims(dim, last), i.swap_dims(dim, last));
+    }
+    (re, im)
+}
+
 /// Forward N-d transform: real FFT on the last spatial axis, complex FFT on
 /// the rest. Halves the storage and the corner count versus a full complex
 /// transform, since a real signal's spectrum is Hermitian.

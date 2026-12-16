@@ -1,7 +1,8 @@
 //! Run directories: the one owner of what a training run writes and a predict example
 //! reads.
 //!
-//! A run directory `<root>/<name>_<unix_secs>/` holds:
+//! A run directory `<root>/<name>_<unix_secs>/` (`<name>_<k>_<unix_secs>` when runs of one
+//! name collide in a second; [`RunDir::create`]) holds:
 //! - `model_cfg.json`, `train_cfg.json`, `data_cfg.json`: the three configs;
 //! - `metrics.csv` (one row per epoch) and `plots.png` (only if gnuplot is installed);
 //! - `x_normalizer.json`, `y_normalizer.json`: Darcy and Poisson runs only;
@@ -12,13 +13,23 @@
 //! - `gn_steps.csv` ([`GnStepRecord`]): one row per Gauss–Newton step, Gauss–Newton runs
 //!   only (Phase 10 T3);
 //! - `lbfgs_steps.csv` ([`LbfgsStepRecord`]): one row per L-BFGS step (epoch), L-BFGS runs
-//!   only (optimisers CO2.1).
+//!   only (optimisers CO2.1);
+//! - `steps.csv`: one row per optimiser step, in the layout shared with `tools/petscml/`
+//!   (replication CP0.3), which only [`RunDir::curve`] reads;
+//! - `initial.json` ([`InitialPoint`]): the test metric before the first step, runs since
+//!   replication CP0.4 ([`RunDir::save_initial`]), read by [`RunDir::curve`].
 //!
 //! [`RunDir`] writes these and reads them back. File names live only here. Runs written
 //! since Phase 3 open, including Learner runs from before Phase 4s T2, which lack
 //! `data_cfg.json` and `metrics.csv`: [`RunDir::open`] requires only the directory, and
 //! each reader fails when its own file is missing (or returns `None`, for the normalizers
 //! and the costs).
+//!
+//! `RunDir`'s methods sit with the file family they read or write (replication CP2.6): the
+//! configs, weights and normalizers in `model`, `metrics.csv` in `csv`, the step files in
+//! `gn_steps` and `lbfgs_steps`, `costs.json` in `costs`, `checkpoint.bin` in `checkpoint`,
+//! the curve and `initial.json` in `curve`; this file keeps the names, creation, opening
+//! and `artifacts`.
 //!
 //! Errors: writers return [`io::Result`]; readers that parse a file (configs,
 //! normalizers, weights) return `Box<dyn Error>`, since Burn's config, record and store
@@ -27,42 +38,49 @@
 mod checkpoint;
 mod costs;
 mod csv;
+mod curve;
 mod gn_steps;
 mod lbfgs_steps;
+mod model;
 mod plots;
 
-pub use checkpoint::{CheckpointState, OperatorCheckpoint};
+pub(crate) use checkpoint::paired;
+pub use checkpoint::{CheckpointExtras, CheckpointState, OperatorCheckpoint, SecondOrderState};
 pub use costs::RunCosts;
-pub use gn_steps::{GnPasses, GnStepRecord};
+pub use csv::StepFilePasses;
+pub use curve::{CurvePoint, InitialPoint, RunCurve};
+pub use gn_steps::GnStepRecord;
 pub use lbfgs_steps::LbfgsStepRecord;
+
+/// One row of a second-order run's step file (optimisers CO2.5): what the training loop
+/// hands its one step sink.
+#[derive(Clone, Copy, Debug)]
+pub enum StepRow<'a> {
+    /// A Gauss–Newton step's row, for `gn_steps.csv`.
+    GaussNewton(&'a GnStepRecord),
+    /// An L-BFGS epoch's row, for `lbfgs_steps.csv`.
+    Lbfgs(&'a LbfgsStepRecord),
+}
+
+impl StepRow<'_> {
+    /// The row and its file, for messages: `"step 3 to gn_steps.csv"`,
+    /// `"epoch 2 to lbfgs_steps.csv"`.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::GaussNewton(r) => format!("step {} to {GN_STEPS_CSV}", r.step.step),
+            Self::Lbfgs(r) => format!("epoch {} to {LBFGS_STEPS_CSV}", r.epoch),
+        }
+    }
+}
 
 use std::error::Error;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use burn::{
-    config::Config,
-    module::Module,
-    optim::{LBFGS, ModuleOptimizer, lr_scheduler::module_lr_scheduler::ModuleLrScheduler},
-    store::{BurnpackStore, ModuleSnapshot},
-    tensor::Device,
-};
+use burn::config::Config;
 
-use crate::neural_operators::{
-    data::{
-        loaders::common::Normalizers,
-        transforms::normalizers::{NormalizerRecord, UnitGaussianNormalizer},
-    },
-    metrics::poisson::ERRORS_JSON,
-    models::{
-        fno::FNOConfig,
-        operator::Operator,
-        registry::{KindField, ModelConfig, OperatorConfig, Tagged},
-    },
-    optim::gauss_newton::GaussNewtonState,
-    training::config::TrainingConfig,
-};
+use crate::neural_operators::metrics::poisson::ERRORS_JSON;
 
 const MODEL_CFG: &str = "model_cfg.json";
 const TRAIN_CFG: &str = "train_cfg.json";
@@ -70,6 +88,8 @@ const DATA_CFG: &str = "data_cfg.json";
 const METRICS_CSV: &str = "metrics.csv";
 const GN_STEPS_CSV: &str = "gn_steps.csv";
 const LBFGS_STEPS_CSV: &str = "lbfgs_steps.csv";
+const STEPS_CSV: &str = "steps.csv";
+const INITIAL_JSON: &str = "initial.json";
 const PLOTS_PNG: &str = "plots.png";
 const X_NORMALIZER: &str = "x_normalizer.json";
 const Y_NORMALIZER: &str = "y_normalizer.json";
@@ -114,8 +134,9 @@ pub struct RunDir {
 
 impl RunDir {
     /// Creates `root/<name>_<unix_secs>/` (and `root` if needed), a new directory: if
-    /// another run of `name` took that second, `root/<name>_<unix_secs>_<k>/` with the
-    /// first free k = 1, 2, …. `name` is also the title of the metrics plot.
+    /// another run of `name` took that second, `root/<name>_<k>_<unix_secs>/` with the
+    /// first free k = 1, 2, …, so the last `_` segment is always the start second
+    /// ([`start_secs`](Self::start_secs) reads it). `name` is also the title of the metrics plot.
     ///
     /// Examples pass `Path::new(env!("CARGO_MANIFEST_DIR")).join("runs")` as `root`.
     ///
@@ -129,7 +150,7 @@ impl RunDir {
         Self::create_at(root, name, stamp)
     }
 
-    /// [`create`](Self::create) at the second `stamp`.
+    /// [`create`](Self::create) at the second `stamp`; tests fix it.
     fn create_at(root: &Path, name: &str, stamp: u64) -> io::Result<Self> {
         std::fs::create_dir_all(root)?;
         let mut path = root.join(format!("{name}_{stamp}"));
@@ -140,12 +161,25 @@ impl RunDir {
                 return Err(e);
             }
             k += 1;
-            path = root.join(format!("{name}_{stamp}_{k}"));
+            path = root.join(format!("{name}_{k}_{stamp}"));
         }
         Ok(Self {
             path,
             name: name.to_string(),
         })
+    }
+
+    /// The second the run started, the last `_` segment of its directory's name as
+    /// [`create`](Self::create) writes it; `None` if that segment is not a number (a
+    /// directory named otherwise).
+    pub fn start_secs(&self) -> Option<u64> {
+        self.path
+            .file_name()?
+            .to_str()?
+            .rsplit_once('_')?
+            .1
+            .parse()
+            .ok()
     }
 
     /// Opens an existing run directory. Requires only that `dir` is a directory; each
@@ -173,97 +207,27 @@ impl RunDir {
         &self.path
     }
 
-    /// Writes `model_cfg.json` (the model's `kind`, then its config; CM0.4),
-    /// `train_cfg.json` and `data_cfg.json`.
-    ///
-    /// # Errors
-    /// If a file can't be written.
-    pub fn save_configs(
-        &self,
-        model: &impl OperatorConfig,
-        train: &impl Config,
-        data: &impl Config,
-    ) -> io::Result<()> {
-        Tagged::new(model).save(self.path.join(MODEL_CFG))?;
-        train.save(self.path.join(TRAIN_CFG))?;
-        data.save(self.path.join(DATA_CFG))
+    /// Draws `plots.png` (loss curves and learning rate) from `metrics`, titled with the
+    /// run's name: an end-of-run action. A missing gnuplot only skips the plot, with a
+    /// warning on stderr.
+    pub fn save_plot(&self, metrics: &[EpochMetrics]) {
+        if let Err(e) = plots::plot_metrics(self.path.join(PLOTS_PNG), metrics, &self.name) {
+            eprintln!("warning: skipping {PLOTS_PNG} ({e})");
+        }
     }
 
-    /// Appends one epoch's row to `metrics.csv`, writing the header first if the file is
-    /// new: the file's only writer. Training calls this after every epoch (`train`), so
-    /// a run that stops early keeps the rows of its finished epochs.
-    ///
-    /// # Errors
-    /// If the file can't be opened or written.
-    pub fn append_metrics(&self, m: &EpochMetrics) -> io::Result<()> {
-        csv::append_metrics_row(self.path.join(METRICS_CSV), m)
+    fn load_config<C: Config>(&self, file: &str) -> Result<C, Box<dyn Error>> {
+        let path = self.path.join(file);
+        C::load(&path).map_err(|e| format!("{}: {e}", path.display()).into())
     }
 
-    /// Drops the rows of `metrics.csv` for epochs `next_epoch` and later, keeping the
-    /// others byte for byte: a resumed run calls this before training on from its
-    /// checkpoint, so the epochs after it are not listed twice.
-    ///
-    /// # Errors
-    /// If the file can't be read or written, or a row's epoch doesn't parse
-    /// ([`io::ErrorKind::InvalidData`]).
-    pub fn truncate_metrics(&self, next_epoch: usize) -> io::Result<()> {
-        csv::truncate_metrics_csv(self.path.join(METRICS_CSV), next_epoch)
-    }
-
-    /// Appends one Gauss–Newton step's row to `gn_steps.csv`, writing the header first if
-    /// the file is new: the file's only writer.
-    ///
-    /// # Errors
-    /// If the file can't be opened or written.
-    pub fn append_gn_step(&self, record: &GnStepRecord) -> io::Result<()> {
-        gn_steps::append_gn_step_row(self.path.join(GN_STEPS_CSV), record)
-    }
-
-    /// Drops the rows of `gn_steps.csv` for epochs `next_epoch` and later, as
-    /// [`truncate_metrics`](Self::truncate_metrics) does for `metrics.csv`; nothing to do
-    /// for a run without the file (an Adam run).
-    ///
-    /// # Errors
-    /// As [`truncate_metrics`](Self::truncate_metrics).
-    pub fn truncate_gn_steps(&self, next_epoch: usize) -> io::Result<()> {
-        self.truncate_steps(GN_STEPS_CSV, next_epoch)
-    }
-
-    /// The forward and backward passes summed over `gn_steps.csv`, and its row count (the
-    /// steps); `None` for a run without the file (an Adam run).
-    ///
-    /// # Errors
-    /// If the file can't be read, lacks the pass columns or has a field that doesn't
-    /// parse ([`io::ErrorKind::InvalidData`]).
-    pub fn gn_passes(&self) -> io::Result<Option<GnPasses>> {
-        self.step_passes(GN_STEPS_CSV)
-    }
-
-    /// Appends one L-BFGS step's row to `lbfgs_steps.csv`, writing the header first if the
-    /// file is new: the file's only writer.
-    ///
-    /// # Errors
-    /// If the file can't be opened or written.
-    pub fn append_lbfgs_step(&self, record: &LbfgsStepRecord) -> io::Result<()> {
-        lbfgs_steps::append_lbfgs_step_row(self.path.join(LBFGS_STEPS_CSV), record)
-    }
-
-    /// Drops the rows of `lbfgs_steps.csv` for epochs `next_epoch` and later, as
-    /// [`truncate_gn_steps`](Self::truncate_gn_steps); nothing to do without the file.
-    ///
-    /// # Errors
-    /// As [`truncate_metrics`](Self::truncate_metrics).
-    pub fn truncate_lbfgs_steps(&self, next_epoch: usize) -> io::Result<()> {
-        self.truncate_steps(LBFGS_STEPS_CSV, next_epoch)
-    }
-
-    /// The forward and backward passes summed over `lbfgs_steps.csv`, and its row count
-    /// (the steps); `None` for a run without the file (not an L-BFGS run).
-    ///
-    /// # Errors
-    /// As [`gn_passes`](Self::gn_passes).
-    pub fn lbfgs_passes(&self) -> io::Result<Option<GnPasses>> {
-        self.step_passes(LBFGS_STEPS_CSV)
+    /// The config file `name`, or `None` if the run has none.
+    fn optional_config<C: Config>(&self, name: &str) -> Result<Option<C>, Box<dyn Error>> {
+        if self.path.join(name).exists() {
+            self.load_config(name).map(Some)
+        } else {
+            Ok(None)
+        }
     }
 
     /// Drops the rows of the step file `name` for epochs `next_epoch` and later; nothing to
@@ -277,164 +241,30 @@ impl RunDir {
         csv::truncate_metrics_csv(path, next_epoch)
     }
 
+    /// Appends `row` to its step file ([`append_gn_step`](Self::append_gn_step),
+    /// [`append_lbfgs_step`](Self::append_lbfgs_step)).
+    ///
+    /// # Errors
+    /// As those.
+    pub fn append_step(&self, row: StepRow<'_>) -> io::Result<()> {
+        match row {
+            StepRow::GaussNewton(r) => self.append_gn_step(r),
+            StepRow::Lbfgs(r) => self.append_lbfgs_step(r),
+        }
+    }
+
     /// The passes summed over the step file `name`, `None` without the file.
-    fn step_passes(&self, name: &str) -> io::Result<Option<GnPasses>> {
+    fn step_passes(&self, name: &str) -> io::Result<Option<StepFilePasses>> {
         let path = self.path.join(name);
         if !path.exists() {
             return Ok(None);
         }
-        gn_steps::sum_passes(path).map(Some)
-    }
-
-    /// Draws `plots.png` (loss curves and learning rate) from `metrics`, titled with the
-    /// run's name: an end-of-run action. A missing gnuplot only skips the plot, with a
-    /// warning on stderr.
-    pub fn save_plot(&self, metrics: &[EpochMetrics]) {
-        if let Err(e) = plots::plot_metrics(self.path.join(PLOTS_PNG), metrics, &self.name) {
-            eprintln!("warning: skipping {PLOTS_PNG} ({e})");
-        }
-    }
-
-    /// Writes `x_normalizer.json` and `y_normalizer.json`.
-    ///
-    /// # Errors
-    /// If a file can't be written.
-    pub fn save_normalizers(&self, normalizers: &Normalizers) -> io::Result<()> {
-        normalizers
-            .x
-            .to_record()
-            .save(self.path.join(X_NORMALIZER))?;
-        normalizers.y.to_record().save(self.path.join(Y_NORMALIZER))
-    }
-
-    /// Writes the model's weights to `model_weights.bpk`.
-    ///
-    /// # Errors
-    /// If the file can't be written.
-    pub fn save_weights(&self, model: &impl Module) -> Result<(), Box<dyn Error>> {
-        model.save_into(&mut BurnpackStore::from_file(self.path.join(WEIGHTS_STEM)))?;
-        Ok(())
-    }
-
-    /// Loads the run's model, an `M`: the architecture from `model_cfg.json` (as
-    /// `M::Config`), the weights from `model_weights.bpk`, on `device`. Pass a plain
-    /// (non-autodiff) device for inference, so forward passes record no backward graph.
-    ///
-    /// # Errors
-    /// If `model_cfg.json` can't be read, is of another kind than `M`'s, or doesn't parse
-    /// as `M::Config`, or `model_weights.bpk` can't be read or doesn't fit the
-    /// architecture.
-    pub fn load_model<M: Operator>(&self, device: &Device) -> Result<M, Box<dyn Error>> {
-        let mut model = M::init(&self.model_config_of()?, device);
-        model.load_from(&mut BurnpackStore::from_file(self.path.join(WEIGHTS_STEM)))?;
-        Ok(model)
-    }
-
-    /// The model's architecture, from `model_cfg.json`.
-    ///
-    /// # Errors
-    /// If the file can't be read or parsed, or isn't an FNO's.
-    pub fn model_config(&self) -> Result<FNOConfig, Box<dyn Error>> {
-        self.model_config_of()
-    }
-
-    /// The model's architecture, from `model_cfg.json`, of whichever registered kind it
-    /// is (a file without `kind` is the FNO's; CM0.4).
-    ///
-    /// # Errors
-    /// If the file can't be read or parsed, or its kind isn't registered.
-    pub fn any_model_config(&self) -> Result<ModelConfig, Box<dyn Error>> {
-        ModelConfig::load(&self.path.join(MODEL_CFG))
-    }
-
-    /// `model_cfg.json` as `C`, after checking that its kind is `C`'s.
-    fn model_config_of<C: OperatorConfig>(&self) -> Result<C, Box<dyn Error>> {
-        let kind = self.load_config::<KindField>(MODEL_CFG)?.kind();
-        if kind != C::KIND {
-            let path = self.path.join(MODEL_CFG);
-            return Err(format!(
-                "{}: a model of kind `{kind}`, not `{}`",
-                path.display(),
-                C::KIND
-            )
-            .into());
-        }
-        self.load_config(MODEL_CFG)
-    }
-
-    /// The training config, from `train_cfg.json`.
-    ///
-    /// # Errors
-    /// If the file can't be read or parsed.
-    pub fn training_config(&self) -> Result<TrainingConfig, Box<dyn Error>> {
-        self.load_config(TRAIN_CFG)
-    }
-
-    /// The dataset config, from `data_cfg.json`, as the PDE's config type `C` (for example
-    /// `DarcyConfig`).
-    ///
-    /// # Errors
-    /// If the file can't be read or doesn't parse as `C`.
-    pub fn data_config<C: Config>(&self) -> Result<C, Box<dyn Error>> {
-        self.load_config(DATA_CFG)
-    }
-
-    fn load_config<C: Config>(&self, file: &str) -> Result<C, Box<dyn Error>> {
-        let path = self.path.join(file);
-        C::load(&path).map_err(|e| format!("{}: {e}", path.display()).into())
-    }
-
-    /// The run's normalizers, or `None` for a run that has none (Burgers).
-    ///
-    /// # Errors
-    /// If `y_normalizer.json` exists but either normalizer file can't be read or parsed.
-    pub fn normalizers(&self) -> Result<Option<Normalizers>, Box<dyn Error>> {
-        if !self.path.join(Y_NORMALIZER).exists() {
-            return Ok(None);
-        }
-        let load = |name: &str| -> Result<UnitGaussianNormalizer, Box<dyn Error>> {
-            let path = self.path.join(name);
-            let record =
-                NormalizerRecord::load(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            Ok(UnitGaussianNormalizer::from_record(&record))
-        };
-        Ok(Some(Normalizers {
-            x: load(X_NORMALIZER)?,
-            y: load(Y_NORMALIZER)?,
-        }))
-    }
-
-    /// Writes `costs.json`, replacing it if present.
-    ///
-    /// # Errors
-    /// If the file can't be written.
-    pub fn save_costs(&self, costs: &RunCosts) -> io::Result<()> {
-        costs.save(self.path.join(COSTS))
-    }
-
-    /// The run's costs, or `None` for a run without `costs.json` (any run before Phase 5
-    /// T4).
-    ///
-    /// # Errors
-    /// If `costs.json` exists but can't be read or parsed.
-    pub fn costs(&self) -> Result<Option<RunCosts>, Box<dyn Error>> {
-        if !self.path.join(COSTS).exists() {
-            return Ok(None);
-        }
-        self.load_config(COSTS).map(Some)
-    }
-
-    /// Reads `metrics.csv`, one [`EpochMetrics`] per row.
-    ///
-    /// # Errors
-    /// I/O errors from opening or reading the file, and [`io::ErrorKind::InvalidData`]
-    /// naming the line for a row with missing or unparsable fields.
-    pub fn metrics(&self) -> io::Result<Vec<EpochMetrics>> {
-        csv::read_metrics_csv(self.path.join(METRICS_CSV))
+        csv::sum_passes(path).map(Some)
     }
 
     /// The run's files worth viewing beside its metrics, those present, sorted by name:
-    /// the three configs, `costs.json`, `errors.json` ([`ERRORS_JSON`]), `gn_steps.csv`
+    /// the three configs, `costs.json`, `errors.json` ([`ERRORS_JSON`]), `initial.json`
+    /// (replication CP1.5), `gn_steps.csv`
     /// (Gauss–Newton runs), `lbfgs_steps.csv` (L-BFGS runs) and every `.png`
     /// (`plots.png`, `prediction_<k>.png`). Not the weights, checkpoint, normalizers or
     /// `metrics.csv`, and no symbolic link, so nothing outside the directory is picked up.
@@ -449,6 +279,7 @@ impl RunDir {
             DATA_CFG,
             COSTS,
             ERRORS_JSON,
+            INITIAL_JSON,
             GN_STEPS_CSV,
             LBFGS_STEPS_CSV,
         ];
@@ -466,111 +297,24 @@ impl RunDir {
         files.sort();
         Ok(files)
     }
-
-    /// Writes `checkpoint.bin`: `state`, the model's weights and the optimiser's and
-    /// scheduler's records, replacing any earlier checkpoint. Atomic: the file is written
-    /// and synced under a temporary name, then renamed.
-    ///
-    /// # Errors
-    /// If the model or a record can't be serialised, or the file can't be written.
-    pub fn save_checkpoint(
-        &self,
-        state: &CheckpointState,
-        model: &impl Module,
-        optim: &ModuleOptimizer,
-        scheduler: &ModuleLrScheduler,
-    ) -> Result<(), Box<dyn Error>> {
-        self.save_checkpoint_gn(state, model, optim, scheduler, None)
-    }
-
-    /// [`save_checkpoint`](Self::save_checkpoint) with the Gauss–Newton state of a
-    /// Gauss–Newton run, if `gn` is given, as the checkpoint's optional fourth section.
-    ///
-    /// # Errors
-    /// As [`save_checkpoint`](Self::save_checkpoint).
-    pub fn save_checkpoint_gn(
-        &self,
-        state: &CheckpointState,
-        model: &impl Module,
-        optim: &ModuleOptimizer,
-        scheduler: &ModuleLrScheduler,
-        gn: Option<&GaussNewtonState>,
-    ) -> Result<(), Box<dyn Error>> {
-        let bytes = checkpoint::encode(
-            state,
-            model,
-            optim.to_record(),
-            scheduler.to_record(),
-            gn,
-            None,
-        )?;
-        self.write_checkpoint(&bytes)
-    }
-
-    /// [`save_checkpoint`](Self::save_checkpoint) with the L-BFGS state of an L-BFGS run
-    /// (optimisers CO2.1), the checkpoint's fifth section after an empty fourth.
-    ///
-    /// # Errors
-    /// As [`save_checkpoint`](Self::save_checkpoint).
-    pub fn save_checkpoint_lbfgs(
-        &self,
-        state: &CheckpointState,
-        model: &impl Module,
-        optim: &ModuleOptimizer,
-        scheduler: &ModuleLrScheduler,
-        lbfgs: &LBFGS,
-    ) -> Result<(), Box<dyn Error>> {
-        let bytes = checkpoint::encode(
-            state,
-            model,
-            optim.to_record(),
-            scheduler.to_record(),
-            None,
-            Some(lbfgs),
-        )?;
-        self.write_checkpoint(&bytes)
-    }
-
-    /// Writes `checkpoint.bin` atomically: under a temporary name, synced, then renamed.
-    fn write_checkpoint(&self, bytes: &[u8]) -> Result<(), Box<dyn Error>> {
-        let tmp = self.path.join(CHECKPOINT_TMP);
-        let mut file = std::fs::File::create(&tmp)?;
-        io::Write::write_all(&mut file, bytes)?;
-        file.sync_all()?;
-        std::fs::rename(&tmp, self.path.join(CHECKPOINT))?;
-        Ok(())
-    }
-
-    /// The run's checkpoint, with the model, an `M`, built from `model_cfg.json` on
-    /// `device`, or `None` for a run without `checkpoint.bin`. Pass the training
-    /// (autodiff) device to resume.
-    ///
-    /// # Errors
-    /// If `checkpoint.bin` exists but can't be read, is truncated or malformed, or
-    /// doesn't fit the architecture in `model_cfg.json`, or that file is of another kind
-    /// than `M`'s.
-    pub fn checkpoint_of<M: Operator>(
-        &self,
-        device: &Device,
-    ) -> Result<Option<OperatorCheckpoint<M>>, Box<dyn Error>> {
-        let path = self.path.join(CHECKPOINT);
-        if !path.exists() {
-            return Ok(None);
-        }
-        let bytes = std::fs::read(&path)?;
-        checkpoint::decode(&bytes, &self.model_config_of()?, device)
-            .map(Some)
-            .map_err(|e| format!("{}: {e}", path.display()).into())
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::neural_operators::{
-        data::loaders::{base_dataset::DatasetConfig, darcy::DarcyConfig},
-        models::{fno::FNO, predict::predict_host},
+        data::{
+            loaders::{base_dataset::DatasetConfig, common::Normalizers, darcy::DarcyConfig},
+            transforms::normalizers::UnitGaussianNormalizer,
+        },
+        models::{
+            fno::{FNO, FNOConfig},
+            predict::predict_host,
+            registry::ModelConfig,
+        },
+        training::config::TrainingConfig,
     };
+    use burn::{config::Config, optim::ModuleOptimizer, tensor::Device};
     use ndarray::{Array4, ArrayD, IxDyn};
 
     fn model_config() -> FNOConfig {
@@ -629,8 +373,21 @@ mod tests {
             .iter()
             .map(|d| d.file_name().unwrap().to_str().unwrap())
             .collect();
-        assert_eq!(names, ["run_100", "run_100_1", "run_100_2"]);
+        assert_eq!(names, ["run_100", "run_1_100", "run_2_100"]);
         assert!(dirs.iter().all(|d| d.is_dir()));
+        assert!(
+            dirs.iter()
+                .all(|d| RunDir::open(d).unwrap().start_secs() == Some(100))
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn start_secs_is_none_without_a_stamp() {
+        let root = fresh_root("no_stamp");
+        let dir = root.join("learner_run");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(RunDir::open(&dir).unwrap().start_secs(), None);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -657,7 +414,10 @@ mod tests {
 
         let data: DarcyConfig = opened.data_config().unwrap();
         assert_eq!(data.s(), data_config().s());
-        assert_eq!(opened.model_config().unwrap().modes, model_config().modes);
+        assert_eq!(
+            opened.model_config::<FNOConfig>().unwrap().modes,
+            model_config().modes
+        );
         assert_eq!(
             opened.training_config().unwrap().seed,
             TrainingConfig::new().seed
@@ -851,6 +611,19 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    // replication CP1.5: the MLflow export uploads the initial point too
+    #[test]
+    fn artifacts_include_initial_json() {
+        let root = fresh_root("artifacts_initial");
+        let run = RunDir::create(&root, "test_fno").unwrap();
+        run.save_initial(&InitialPoint::new(0.75)).unwrap();
+        assert_eq!(
+            run.artifacts().unwrap(),
+            vec![run.path().join(INITIAL_JSON)]
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// A run directory as written before CM0.4: `model_cfg.json` without `kind`.
     fn pre_registry_run(test: &str) -> (PathBuf, RunDir, FNO<4>) {
         let device = Device::default();
@@ -872,7 +645,7 @@ mod tests {
         assert!(!json.contains("kind"));
 
         let opened = RunDir::open(run.path()).unwrap();
-        assert_eq!(opened.model_config().unwrap().padding, Some(2));
+        assert_eq!(opened.model_config::<FNOConfig>().unwrap().padding, Some(2));
         let ModelConfig::Fno(any) = opened.any_model_config().unwrap();
         assert_eq!(any.modes, model_config().modes);
         let loaded: FNO<4> = opened.load_model(&device).unwrap();
@@ -913,7 +686,7 @@ mod tests {
         let json = std::fs::read_to_string(&path).unwrap();
 
         std::fs::write(&path, json.replacen('{', "{\"kind\": \"pointwise\",", 1)).unwrap();
-        let err = run.model_config().unwrap_err().to_string();
+        let err = run.model_config::<FNOConfig>().unwrap_err().to_string();
         assert!(
             err.ends_with("a model of kind `pointwise`, not `fno`"),
             "{err}"

@@ -31,8 +31,8 @@
 //!
 //! The 3D splits of `generate_poisson3d` (`Poisson3dSet`, stored 'ijk' with node fields
 //! `x`, `y`, `z`; 3D CL3.3) load through the same `PoissonConfig`, validation and rows:
-//! `load_poisson3d_uniform` and `load_poisson3d_uniform_test` (in `uniform3d`) and
-//! `load_poisson3d_cheb_field` (in `cheb`).
+//! `load_poisson_uniform_3d` and `load_poisson_uniform_test_3d` (in `uniform3d`) and
+//! `load_poisson_cheb_field_3d` (in `cheb`).
 //!
 //! Normalization (CONVENTIONS §10, as in `load_darcy_uniform`): both inputs are encoded
 //! with the `x` normalizer fit on `x_train`; both target splits stay in physical units, and
@@ -48,11 +48,16 @@ mod subset;
 mod uniform;
 mod uniform3d;
 
-pub use cheb::{load_poisson_cheb_field, load_poisson3d_cheb_field};
+pub use cheb::{load_poisson_cheb_field, load_poisson_cheb_field_3d};
 pub use subset::{SubsetConfig, indices_hash, subset_indices};
 pub use uniform::{load_poisson_uniform, load_poisson_uniform_test};
-pub use uniform3d::{load_poisson3d_uniform, load_poisson3d_uniform_test};
+pub use uniform3d::{
+    load_laplace_uniform_3d, load_laplace_uniform_test_3d, load_poisson_uniform_3d,
+    load_poisson_uniform_test_3d,
+};
 
+use crate::neural_operators::chebyshev::TRANSFER_DEGREE;
+use crate::neural_operators::data::catalogue::Dataset3d;
 use crate::neural_operators::data::io::{errors::LoadError, readers::npz::NpzFileReader};
 use crate::neural_operators::data::loaders::base_dataset::DatasetConfig;
 use burn::config::Config;
@@ -110,6 +115,58 @@ impl PoissonConfig {
     /// rejects n < 4 and s < 3.
     pub fn s(&self) -> usize {
         self.s.unwrap_or(self.n.saturating_sub(1))
+    }
+
+    /// The config of a run on one generated set (library CM1.9b4): `base` samples of the
+    /// set whose split `split` is the file `file(split)` with the sidecar `train` or `test`,
+    /// on the learning grid `s`. n and K come from the sidecars, d is [`TRANSFER_DEGREE`],
+    /// and each split's commit is its sidecar's; no subset. `train_poisson`,
+    /// `train_poisson3d` and `poisson_parity` build their configs with it, so the parity
+    /// export sees what the trainer sees.
+    ///
+    /// # Panics
+    /// If the two sidecars differ in n or K.
+    pub fn for_stage(
+        base: DatasetConfig,
+        s: usize,
+        file: impl Fn(&str) -> String,
+        train: &SidecarRecord,
+        test: &SidecarRecord,
+    ) -> Self {
+        assert!(
+            (train.n, train.k) == (test.n, test.k),
+            "the sidecars are of different sets: train n = {}, K = {}; test n = {}, K = {}",
+            train.n,
+            train.k,
+            test.n,
+            test.k
+        );
+        let split = |name, sidecar: &SidecarRecord| {
+            SplitSource::new(file(name), sidecar.git_commit.clone())
+        };
+        Self::new(base, train.n)
+            .with_s(Some(s))
+            .with_source(Some(DatasetSource::new(
+                train.k,
+                TRANSFER_DEGREE,
+                split("train", train),
+                split("test", test),
+            )))
+    }
+
+    /// The 3D set of a 3D run's config (3D CL5.1d): the generated set, Poisson or Laplace,
+    /// whose train file the source names.
+    ///
+    /// # Errors
+    /// A message, naming the file, if the config has no source or its train file is no
+    /// generated 3D set's.
+    pub fn set_3d(&self) -> Result<Dataset3d, String> {
+        let source = self
+            .source
+            .as_ref()
+            .ok_or("the data config names no split files (no source)")?;
+        let file = &source.train.file;
+        Dataset3d::of_file(file).ok_or_else(|| format!("{file:?} is no generated 3D set's file"))
     }
 }
 
@@ -196,20 +253,24 @@ pub struct SidecarLabelCheck {
 /// Tolerance on the stored `x`, `y` nodes against the closed-form CGL nodes.
 const NODE_TOL: f64 = 1e-14;
 
-/// A field of a Poisson split file: the forcing `f` or the solution `u`.
+/// A field of a Poisson or Laplace split file: the forcing `f`, D6's input `g` or the
+/// solution `u`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PoissonField {
     /// The forcing f.
     F,
+    /// The Laplace input: the blend of the face data g (3D proposal §3.4, D6).
+    G,
     /// The solution u.
     U,
 }
 
 impl PoissonField {
-    /// The field's `.npz` key (datasets/README.md): `"f"` or `"u"`.
+    /// The field's `.npz` key (datasets/README.md): `"f"`, `"g"` or `"u"`.
     pub fn key(self) -> &'static str {
         match self {
             Self::F => "f",
+            Self::G => "g",
             Self::U => "u",
         }
     }
@@ -388,10 +449,21 @@ mod fixtures {
         f: &ArrayD<f64>,
         axes: &[(&str, &Array1<f64>)],
     ) -> PathBuf {
+        write_npz3_as(dir, name, PoissonField::F, f, axes)
+    }
+
+    /// [`write_npz3`] with the input `values` under `input`'s key, u = −2 · values.
+    fn write_npz3_as(
+        dir: &Path,
+        name: &str,
+        input: PoissonField,
+        values: &ArrayD<f64>,
+        axes: &[(&str, &Array1<f64>)],
+    ) -> PathBuf {
         let path = dir.join(name);
         let mut npz = NpzWriter::new(File::create(&path).unwrap());
-        npz.add_array("f", f).unwrap();
-        npz.add_array("u", &(f * -2.0)).unwrap();
+        npz.add_array(input.key(), values).unwrap();
+        npz.add_array("u", &(values * -2.0)).unwrap();
         for (key, x) in axes {
             npz.add_array(*key, *x).unwrap();
         }
@@ -407,6 +479,16 @@ mod fixtures {
         let test = write_npz3(dir, "test.npz", &poly_field3(N_TEST, 0.5, &x), &axes);
         (train, test)
     }
+
+    /// [`write_valid_pair3`] as a Laplace pair: the same fields, the input under `g`.
+    pub(super) fn write_laplace_pair3(dir: &Path) -> (PathBuf, PathBuf) {
+        let x = nodes(N);
+        let axes = [("x", &x), ("y", &x), ("z", &x)];
+        let g = PoissonField::G;
+        let train = write_npz3_as(dir, "train.npz", g, &poly_field3(N_TRAIN, 0.0, &x), &axes);
+        let test = write_npz3_as(dir, "test.npz", g, &poly_field3(N_TEST, 0.5, &x), &axes);
+        (train, test)
+    }
 }
 
 #[cfg(test)]
@@ -416,6 +498,49 @@ mod tests {
     /// A sidecar `generate_poisson` wrote, copied from `datasets/poisson/`.
     const SIDECAR_FIXTURE: &str =
         include_str!("../../../../../tests/fixtures/poisson_n65_K32_test.json");
+
+    /// The stage config takes n and K from the sidecars, d as `TRANSFER_DEGREE`, and each
+    /// split's commit from its own sidecar (CM1.9b4).
+    #[test]
+    fn for_stage_reads_the_sidecars() {
+        let test = SidecarRecord::load_binary(SIDECAR_FIXTURE.as_bytes()).unwrap();
+        let train = SidecarRecord {
+            git_commit: "train123".to_string(),
+            split: "train".to_string(),
+            ..test.clone()
+        };
+        let base = DatasetConfig {
+            n_train: 10,
+            n_test: 5,
+        };
+        let file = |split: &str| format!("poisson_n65_K32_{split}.npz");
+        let config = PoissonConfig::for_stage(base, 32, file, &train, &test);
+        assert_eq!(
+            (config.base.n_train, config.base.n_test, config.n, config.s),
+            (10, 5, 65, Some(32))
+        );
+        assert!(config.subset.is_none());
+        let source = config.source.expect("a source");
+        assert_eq!((source.k, source.d), (32, TRANSFER_DEGREE));
+        let pair = |s: &SplitSource| (s.file.clone(), s.git_commit.clone());
+        assert_eq!(pair(&source.train), (file("train"), "train123".to_string()));
+        assert_eq!(pair(&source.test), (file("test"), test.git_commit.clone()));
+    }
+
+    #[test]
+    #[should_panic(expected = "the sidecars are of different sets")]
+    fn for_stage_rejects_sidecars_of_two_sets() {
+        let test = SidecarRecord::load_binary(SIDECAR_FIXTURE.as_bytes()).unwrap();
+        let train = SidecarRecord {
+            k: 64,
+            ..test.clone()
+        };
+        let base = DatasetConfig {
+            n_train: 1,
+            n_test: 1,
+        };
+        let _ = PoissonConfig::for_stage(base, 32, |s| s.to_string(), &train, &test);
+    }
 
     #[test]
     fn config_without_s_means_n_minus_1() {
@@ -451,6 +576,28 @@ mod tests {
             (test.file.as_str(), test.git_commit.as_str()),
             ("poisson_n65_K32_test.npz", "abc123")
         );
+    }
+
+    #[test]
+    fn set_3d_follows_the_source() {
+        use crate::neural_operators::data::catalogue::Problem3d;
+        let base = DatasetConfig {
+            n_train: 2,
+            n_test: 1,
+        };
+        let config = PoissonConfig::new(base, 33);
+        assert!(config.set_3d().unwrap_err().contains("no source"));
+        for problem in Problem3d::ALL {
+            let set = Dataset3d::lookup(problem, 33).unwrap();
+            let split = |name| SplitSource::new(set.npz(name), "abc123".to_string());
+            let source = DatasetSource::new(16, 2, split("train"), split("test"));
+            let config = config.clone().with_source(Some(source));
+            assert_eq!(config.set_3d().unwrap(), set);
+        }
+        let split = |file: &str| SplitSource::new(file.to_string(), String::new());
+        let source = DatasetSource::new(32, 2, split("poisson_n65_K32_train.npz"), split("x"));
+        let msg = config.with_source(Some(source)).set_3d().unwrap_err();
+        assert!(msg.contains("poisson_n65_K32_train.npz"), "{msg}");
     }
 
     #[test]

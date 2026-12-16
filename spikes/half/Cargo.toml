@@ -1,0 +1,19 @@
+[package]
+name = "half-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Library CM1.7e: Burn's f16 and bf16 on the FNO's ops, against f32 (spike, not part of sciml-rs)"
+
+# A non-default member of the root workspace: it shares the root's Cargo.lock, target
+# directory and Burn pin, and root `cargo test` / CI never build it.
+
+[features]
+default = ["flex"]
+flex = ["sciml-rs/flex"]
+metal = ["sciml-rs/metal"]
+cuda = ["sciml-rs/cuda"]
+
+[dependencies]
+sciml-rs = { path = "../..", default-features = false }
+burn.workspace = true

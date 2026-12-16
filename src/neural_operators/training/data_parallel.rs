@@ -69,12 +69,16 @@ pub struct Replica<const R: usize, const RM1: usize> {
 ///
 /// # Panics
 ///
-/// If `train_data` is not of rank `R` (inputs) and `RM1` (targets).
+/// If `train_data` is not of rank `R` (inputs) and `RM1` (targets), or for any devices
+/// with an option that trains on one device ([`TrainingConfig::one_device_only`]).
 pub fn replicas<const R: usize, const RM1: usize, T: HostFloat>(
     train_data: &OperatorDataset<T>,
     devices: &[Device],
     train_cfg: &TrainingConfig,
 ) -> Vec<Replica<R, RM1>> {
+    if let Some(why) = train_cfg.one_device_only().filter(|_| !devices.is_empty()) {
+        panic!("{why}");
+    }
     devices
         .iter()
         .map(|device| Replica {
@@ -90,14 +94,14 @@ pub fn replicas<const R: usize, const RM1: usize, T: HostFloat>(
 }
 
 /// The working state of the replicas after the first: model, optimiser, decoder and loader.
-pub(crate) struct Peers<const R: usize, const RM1: usize, M> {
+pub(crate) struct Peers<M, const R: usize, const RM1: usize> {
     models: Vec<M>,
     optims: Vec<ModuleOptimizer>,
     decoders: Vec<Option<FlatDecoder>>,
     loaders: Vec<Arc<dyn DataLoader<Batch<R, RM1>>>>,
 }
 
-impl<const R: usize, const RM1: usize, M: GridOperator<R>> Peers<R, RM1, M> {
+impl<M: GridOperator<R>, const R: usize, const RM1: usize> Peers<M, R, RM1> {
     /// Copies of the first replica's `model`, `optim` and `decoder` on each replica's device.
     pub(crate) fn new(
         model: &M,
@@ -151,6 +155,7 @@ fn shard_grads<const R: usize, const RM1: usize>(
         l2_sum,
         out,
         target,
+        ..
     } = forward_loss(model, shard, decoder);
     let mse = (out.inner() - target.inner())
         .powf_scalar(2.0)
@@ -203,7 +208,7 @@ fn sum_across<const D: usize>(shards: Vec<Tensor<D>>, devices: &[Device]) -> Vec
 /// The shards' gradients for one batch per device (`batches[d]` on device d, all the same
 /// batch), summed over the devices: one [`GradientsParams`] per device, every one the
 /// full-batch gradient, and each device's losses ([`shard_grads`]).
-fn summed_grads<const R: usize, const RM1: usize, M: GridOperator<R>>(
+fn summed_grads<M: GridOperator<R>, const R: usize, const RM1: usize>(
     models: &[&M],
     batches: Vec<Batch<R, RM1>>,
     decoders: &[Option<&FlatDecoder>],
@@ -235,13 +240,13 @@ fn summed_grads<const R: usize, const RM1: usize, M: GridOperator<R>>(
 /// # Panics
 ///
 /// As [`train_epoch`](super::trainer::train_epoch).
-pub(crate) fn train_epoch_parallel<const R: usize, const RM1: usize, M: GridOperator<R>>(
+pub(crate) fn train_epoch_parallel<M: GridOperator<R>, const R: usize, const RM1: usize>(
     mut model: M,
     loader: &Arc<dyn DataLoader<Batch<R, RM1>>>,
     optim: &mut ModuleOptimizer,
     scheduler: &mut ModuleLrScheduler,
     decoder: Option<&FlatDecoder>,
-    peers: &mut Peers<R, RM1, M>,
+    peers: &mut Peers<M, R, RM1>,
 ) -> (M, EpochMeans) {
     let mut iters: Vec<_> = once(loader)
         .chain(&peers.loaders)

@@ -1,4 +1,5 @@
 use super::*;
+use ndarray::{Array3, ArrayView3};
 
 /// f sampled on the tensor grid xs × ys, stored 'ij'.
 fn sample(xs: &Array1<f64>, ys: &Array1<f64>, f: impl Fn(f64, f64) -> f64) -> Array2<f64> {
@@ -312,9 +313,9 @@ fn transfers_round_trip_3d_exact_on_quadratics() {
     let c = nodes(n);
     let f = |x: f64, y: f64, z: f64| (x + 2.0 * y - z).powi(2) + x * y * z - 0.5;
     let u = sample3(&c, &c, &c, f);
-    let on_uniform = t.to_uniform_nd(u.view());
+    let on_uniform = t.to_uniform(u.view());
     assert_eq!(on_uniform.dim(), (n - 1, n - 1, n - 1));
-    let back = t.to_cheb_nd(on_uniform.view());
+    let back = t.to_cheb(on_uniform.view());
     let err = max_abs3(&(&back - &u));
     assert!(err <= 1e-12, "{err:e}");
 }
@@ -329,7 +330,7 @@ fn restriction_exact_on_resolved_mode_3d() {
     for s in [16, 32] {
         let t = Transfers::with_s(n, s);
         let u = uniform_nodes(s);
-        let got = t.to_uniform_nd(sample3(&c, &c, &c, mode).view());
+        let got = t.to_uniform(sample3(&c, &c, &c, mode).view());
         let err = max_abs3(&(&got - &sample3(&u, &u, &u, mode)));
         assert!(err <= 1e-12, "s={s}: {err:e}");
     }
@@ -342,14 +343,41 @@ fn to_uniform_all_nd_matches_per_sample() {
     let f = ndarray::Array4::from_shape_fn((3, n, n, n), |(m, i, j, k)| {
         ((m + 1) as f64 * (i as f64 - 2.0 * j as f64 + 0.5 * k as f64)).sin()
     });
-    let all = t.to_uniform_all_nd(f.view());
+    let all = t.to_uniform_all(f.view());
     assert_eq!(all.dim(), (3, 6, 6, 6));
     for (got, src) in all.outer_iter().zip(f.outer_iter()) {
-        assert_eq!(got, t.to_uniform_nd(src));
+        assert_eq!(got, t.to_uniform(src));
     }
 }
 
-// D2: rank 2 is routed to the 2D code, so every output is bit for bit the old one.
+/// The D2 oracle (3D CL3.6b): the 2D `Transfers` bodies as they were at e7735b6, before the
+/// rank-generic methods took their names. Do not edit.
+fn to_uniform_frozen(t: &Transfers, f: ArrayView2<f64>) -> Array2<f64> {
+    apply(t.t_cu.view(), t.t_cu.view(), f)
+}
+
+/// The D2 oracle's `to_cheb` (e7735b6). Do not edit.
+fn to_cheb_frozen(t: &Transfers, g: ArrayView2<f64>) -> Array2<f64> {
+    apply(t.t_uc.view(), t.t_uc.view(), g)
+}
+
+/// The D2 oracle's `to_uniform_all` (e7735b6). Do not edit.
+fn to_uniform_all_frozen(t: &Transfers, f: ArrayView3<f64>) -> Array3<f64> {
+    let s = t.s();
+    let mut out = Array3::zeros((f.len_of(Axis(0)), s, s));
+    for (mut dst, src) in out.axis_iter_mut(Axis(0)).zip(f.axis_iter(Axis(0))) {
+        dst.assign(&to_uniform_frozen(t, src));
+    }
+    out
+}
+
+/// Whether two arrays are equal bit for bit (−0.0 ≠ +0.0).
+fn bits_eq<D: Dimension>(a: &Array<f64, D>, b: &Array<f64, D>) -> bool {
+    a.shape() == b.shape() && a.iter().zip(b).all(|(p, q)| p.to_bits() == q.to_bits())
+}
+
+// D2: rank 2 reaches the 2D code, so every output is bit for bit the old one (the frozen
+// 2D bodies above), on contiguous and transposed views.
 #[test]
 fn rank_two_is_bit_identical_to_2d() {
     let (n, s) = (17, 12);
@@ -357,24 +385,23 @@ fn rank_two_is_bit_identical_to_2d() {
     let (cx, cy) = (nodes(n), nodes(9));
     let rect = sample(&cx, &cy, bubble_exp);
     let (tx, ty) = (cheb_to_uniform(n, s), cheb_to_uniform(9, 5));
-    assert_eq!(
-        apply_nd(&[tx.view(), ty.view()], rect.view()),
-        apply(tx.view(), ty.view(), rect.view())
-    );
+    assert!(bits_eq(
+        &apply_nd(&[tx.view(), ty.view()], rect.view()),
+        &apply(tx.view(), ty.view(), rect.view())
+    ));
     let square = sample(&cx, &cx, bubble_exp);
-    let on_uniform = t.to_uniform(square.view());
+    let on_uniform = to_uniform_frozen(&t, square.view());
     for f in [square.view(), square.t()] {
-        assert_eq!(t.to_uniform_nd(f), t.to_uniform(f));
+        assert!(bits_eq(&t.to_uniform(f), &to_uniform_frozen(&t, f)));
     }
-    assert_eq!(
-        t.to_cheb_nd(on_uniform.view()),
-        t.to_cheb(on_uniform.view())
-    );
+    for g in [on_uniform.view(), on_uniform.t()] {
+        assert!(bits_eq(&t.to_cheb(g), &to_cheb_frozen(&t, g)));
+    }
     let batch = Array3::from_shape_fn((4, n, n), |(m, i, j)| square[[i, j]] * (m as f64 + 0.5));
-    assert_eq!(
-        t.to_uniform_all_nd(batch.view()),
-        t.to_uniform_all(batch.view())
-    );
+    assert!(bits_eq(
+        &t.to_uniform_all(batch.view()),
+        &to_uniform_all_frozen(&t, batch.view())
+    ));
 }
 
 #[test]
@@ -409,9 +436,9 @@ fn apply_nd_panics_on_axis_mismatch() {
 }
 
 #[test]
-#[should_panic(expected = "Transfers::to_uniform_all_nd: f must be [N, n, ...], got rank 1")]
+#[should_panic(expected = "Transfers::to_uniform_all: f must be [N, n, ...], got rank 1")]
 fn to_uniform_all_nd_panics_below_rank_two() {
-    Transfers::new(5).to_uniform_all_nd(Array1::<f64>::zeros(0).view());
+    Transfers::new(5).to_uniform_all(Array1::<f64>::zeros(0).view());
 }
 
 #[test]
@@ -540,8 +567,7 @@ mod rlst_oracle {
         cc_rel_l2_error_weighted(
             got.view(),
             sample(&c, &c, sin_sin).view(),
-            w.view(),
-            w.view(),
+            &[w.view(), w.view()],
         )
     }
 
@@ -574,7 +600,7 @@ mod rlst_oracle {
             apply(t_cu.view(), t_cu.view(), u.view()).view(),
         );
         let w = clenshaw_curtis(n);
-        let err = cc_rel_l2_error_weighted(back.view(), u.view(), w.view(), w.view());
+        let err = cc_rel_l2_error_weighted(back.view(), u.view(), &[w.view(), w.view()]);
         println!("round trip n={n} d=2 sin sin: {err:.2e}");
         assert!((0.6e-5..=2.4e-5).contains(&err), "{err:e}");
     }

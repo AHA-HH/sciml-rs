@@ -85,7 +85,6 @@ fn check_forward<const R: usize>(
     spatial: &[usize],
 ) {
     let device = Device::default();
-    device.seed(3);
     let model: FNO<R> = test_config(modes, data_channels, hidden).init::<R>(&device);
     let x = random_input::<R>(spatial, data_channels, &device);
 
@@ -134,7 +133,6 @@ fn forward_matches_reference_3d() {
 #[test]
 fn gradients_match_reference() {
     let device = Device::default().autodiff();
-    device.seed(5);
     let model: FNO<4> = FNOConfig::new(vec![3, 2], 1, 1)
         .with_hidden_channels(6)
         .with_n_layers(2)

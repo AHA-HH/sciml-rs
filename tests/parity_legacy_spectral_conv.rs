@@ -3,10 +3,10 @@
 //! `tests/parity_legacy_spectral_conv_f64.rs`.
 
 #[path = "parity_common/biased_conv.rs"]
-mod biased_conv;
+pub mod biased_conv;
 #[path = "parity_common/legacy_conv.rs"]
-mod legacy_conv;
-mod parity_common;
+pub mod legacy_conv;
+pub mod parity_common;
 
 use burn::prelude::*;
 use legacy_conv::*;

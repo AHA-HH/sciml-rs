@@ -8,13 +8,13 @@
 
 #[cfg(feature = "flex")]
 #[path = "parity_common/biased_conv.rs"]
-mod biased_conv;
+pub mod biased_conv;
 #[cfg(feature = "flex")]
-mod flex_f64;
+pub mod flex_f64;
 #[cfg(feature = "flex")]
 #[path = "parity_common/legacy_conv.rs"]
-mod legacy_conv;
-mod parity_common;
+pub mod legacy_conv;
+pub mod parity_common;
 
 #[cfg(feature = "flex")]
 use flex_f64::flex_f64;

@@ -4,6 +4,10 @@
 // impl block outside the struct's attributes (burn-derive `config/analyzer_struct.rs`).
 #![allow(clippy::redundant_field_names)]
 
+use std::error::Error;
+use std::io;
+
+use super::{COSTS, RunDir};
 use burn::config::Config;
 
 /// A run's costs, written by the training example and completed by predict
@@ -60,4 +64,23 @@ pub struct RunCosts {
     /// Backward passes of training (Phase 10 T3): one per step for Adam, the optimiser's
     /// for Gauss–Newton. `None` in files written before Phase 10 T3.
     pub backward_passes: Option<usize>,
+}
+
+impl RunDir {
+    /// Writes `costs.json`, replacing it if present.
+    ///
+    /// # Errors
+    /// If the file can't be written.
+    pub fn save_costs(&self, costs: &RunCosts) -> io::Result<()> {
+        costs.save(self.path.join(COSTS))
+    }
+
+    /// The run's costs, or `None` for a run without `costs.json` (any run before Phase 5
+    /// T4).
+    ///
+    /// # Errors
+    /// If `costs.json` exists but can't be read or parsed.
+    pub fn costs(&self) -> Result<Option<RunCosts>, Box<dyn Error>> {
+        self.optional_config(COSTS)
+    }
 }

@@ -19,12 +19,18 @@ use burn::{
     Tensor,
     config::Config,
     module::{Module, Param},
-    tensor::{Device, Distribution, ops::PadMode},
+    tensor::{DType, Device, Distribution, ops::PadMode},
 };
 
 use std::ops::Range;
 
+use crate::neural_operators::utils::complex::ComplexTensor;
 use crate::neural_operators::utils::fft::{fft_ctensor, ifft_ctensor, ifft_ctensor_to};
+
+mod factorized;
+pub use factorized::{
+    ComplexParam, Factorization, FactorizedWeight, cp_rank, tt_ranks, tucker_ranks,
+};
 
 /// Initialisation of the complex spectral weights of [`SpectralConv`].
 ///
@@ -46,6 +52,11 @@ pub enum SpectralInit {
     /// `U(−1/√I, 1/√I)`: mean 0, variance `1/(3I)`. Depends on `in_channels`
     /// only.
     SymmetricUniform,
+    /// `N(0, σ²)` with variance `σ² = 1/(I+O)`: `neuraloperator` 2.0.0's
+    /// `SpectralConv` with `init_std="auto"` (library CM1.8c). 2.0.0 draws the
+    /// complex weight by torch's `normal_(0, √(2/(I+O)))`, which gives each part
+    /// half that variance. A separable layer uses `I = O = channels`, as 2.0.0.
+    NeuralopAuto,
 }
 
 // Manual: `#[derive(Default)]` needs a `#[default]` variant attribute, which
@@ -74,8 +85,29 @@ impl SpectralInit {
                 let bound = 1.0 / (in_channels as f64).sqrt();
                 Distribution::Uniform(-bound, bound)
             }
+            Self::NeuralopAuto => {
+                let std = (1.0 / (in_channels + out_channels) as f64).sqrt();
+                Distribution::Normal(0.0, std)
+            }
         }
     }
+}
+
+/// The precision of a spectral layer's frequency path ([`SpectralConv::with_precision`]):
+/// `neuraloperator` 2.0.0's `fno_block_precision` other than `"full"` (library CM1.7g), in
+/// f16 only (bf16 is not a 2.0.0 block mode). The weights stay f32 (master weights; the
+/// gradients reach them through the casts) and so does the layer's output.
+///
+/// Burn's GPU FFTs take no half, so the transforms run in f32 around f16 rounding, which
+/// matches 2.0.0's arithmetic rather than cuFFT's half kernels (signed off 2026-12-07).
+#[derive(Config, Debug, PartialEq)]
+pub enum BlockPrecision {
+    /// 2.0.0's `"half"`: the input rounded to f16 before the forward transform, then as
+    /// [`BlockPrecision::Mixed`].
+    Half,
+    /// 2.0.0's `"mixed"`: the forward transform in f32, the spectrum rounded to f16, the
+    /// contraction in f16, the inverse's output rounded to f16.
+    Mixed,
 }
 
 /// `[a, b, rest..]` as a fixed-size array: the batch/channel prefix followed
@@ -88,6 +120,23 @@ fn with_bc<T: Clone, const R: usize>(a: T, b: T, rest: &[T]) -> [T; R] {
     v.extend_from_slice(rest);
     v.try_into()
         .unwrap_or_else(|v: Vec<T>| panic!("with_bc: {} entries for rank {R}", v.len()))
+}
+
+/// A factorised weight's mode extents for `modes` per corner: `2m` on a non-last axis (the
+/// low corner's rows, then the high corner's), `m` on the last (library CM2.1a).
+fn stacked_extents(modes: &[usize]) -> Vec<usize> {
+    let last = modes.len() - 1;
+    (modes.iter().enumerate())
+        .map(|(axis, &m)| if axis == last { m } else { 2 * m })
+        .collect()
+}
+
+/// The inverse of [`stacked_extents`]: one corner's modes.
+fn corner_modes(extents: &[usize]) -> Vec<usize> {
+    let last = extents.len() - 1;
+    (extents.iter().enumerate())
+        .map(|(axis, &n)| if axis == last { n } else { n / 2 })
+        .collect()
 }
 
 /// `x` with `axis` trimmed to its first `len` entries, or zero-padded at its end to `len`:
@@ -114,17 +163,23 @@ fn resize_end<const R: usize>(x: Tensor<R>, axis: usize, len: usize) -> Tensor<R
 /// `max_n_modes`.
 #[derive(Module, Debug)]
 pub struct SpectralConv<const R: usize> {
-    /// One weight per mode corner; `len() == 2^(D-1)`.
+    /// One weight per mode corner; `len() == 2^(D-1)`, or 0 for a factorised layer.
     /// Each is `[in_channels, out_channels, stored[0], .., stored[D-1]]`, or
     /// `[1, channels, stored..]` if `separable`; the stored modes are its extents.
     weights_re: Vec<Param<Tensor<R>>>,
     weights_im: Vec<Param<Tensor<R>>>,
+    /// The factorised weight ([`SpectralConv::new_factorized`], library CM2.1a), whose
+    /// reconstruction holds every corner; `None` for a dense layer.
+    factorized: Option<FactorizedWeight<R>>,
     /// Retained frequency count per spatial axis, at most the stored count;
     /// `len() == R - 2`.
     modes: Vec<usize>,
     /// One weight per channel and mode (a diagonal channel map) instead of a
     /// full `in_channels × out_channels` map.
     separable: bool,
+    /// The frequency path's precision; `None` is f32 throughout. Not a parameter.
+    #[module(skip)]
+    precision: Option<BlockPrecision>,
 }
 
 impl<const R: usize> SpectralConv<R> {
@@ -282,9 +337,99 @@ impl<const R: usize> SpectralConv<R> {
         Self {
             weights_re,
             weights_im,
+            factorized: None,
             modes,
             separable,
+            precision: None,
         }
+    }
+
+    /// A layer whose weight is factorised (2.0.0's `factorization`, library CM2.1a): the
+    /// dense weight `[in, out, 2·modes[0], .., 2·modes[D-2], modes[D-1]]` in corner order,
+    /// held as a [`FactorizedWeight`] of `factorization` with the ranks keeping the
+    /// fraction `rank` of its parameters, and drawn as 2.0.0's `init_std="auto"`: the
+    /// draw of tltorch's `normal_(0, σ)` with `σ = √(2 / (in + out))`, as
+    /// [`SpectralInit::NeuralopAuto`]: the reconstructed weight's standard deviation is `σ`
+    /// for Tucker and CP, `σ / √(Π r_k)` for a tensor train ([`FactorizedWeight::new`]). The forward reconstructs the weight once per call,
+    /// then is the dense layer's; the result equals 2.0.0's `implementation="factorized"`
+    /// and `"reconstructed"` up to rounding.
+    ///
+    /// ```
+    /// use burn::tensor::Device;
+    /// use sciml_rs::neural_operators::layers::spectral_convolution::{Factorization, SpectralConv};
+    ///
+    /// let device = Device::default();
+    /// let _conv = SpectralConv::<4>::new_factorized(&device, 8, 8, &[6, 4], Factorization::Tucker, 0.1);
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// If `modes.len() != R - 2`, or `rank` is not positive, or for CP if the rank rounds to
+    /// 0 ([`cp_rank`]).
+    pub fn new_factorized(
+        device: &Device,
+        in_channels: usize,
+        out_channels: usize,
+        modes: &[usize],
+        factorization: Factorization,
+        rank: f64,
+    ) -> Self {
+        let () = Self::RANK_OK;
+        assert_eq!(
+            modes.len(),
+            R - 2,
+            "modes must have one entry per spatial axis (R - 2)"
+        );
+        let shape: [usize; R] = with_bc(in_channels, out_channels, &stacked_extents(modes));
+        let std = (2.0 / (in_channels + out_channels) as f64).sqrt();
+        Self::from_factorized(FactorizedWeight::new(
+            device,
+            factorization,
+            shape,
+            rank,
+            std,
+        ))
+    }
+
+    /// A layer of the factorised `weight`, `[in, out, 2m_0, .., 2m_{D-2}, m_{D-1}]` in
+    /// corner order, retaining all its modes `m` ([`with_modes`](Self::with_modes) lowers
+    /// them): for weights converted from 2.0.0, or of ranks of one's own choosing.
+    ///
+    /// # Panics
+    ///
+    /// If a non-last mode extent of `weight` is odd, or `weight` is not a valid
+    /// decomposition ([`FactorizedWeight::validate`]).
+    pub fn from_factorized(weight: FactorizedWeight<R>) -> Self {
+        let () = Self::RANK_OK;
+        weight.validate();
+        let shape = weight.shape();
+        assert!(
+            shape[2..R - 1].iter().all(|n| n % 2 == 0),
+            "SpectralConv: factorised weight {shape:?} has an odd non-last mode extent"
+        );
+        Self {
+            weights_re: Vec::new(),
+            weights_im: Vec::new(),
+            factorized: Some(weight),
+            modes: corner_modes(&shape[2..]),
+            separable: false,
+            precision: None,
+        }
+    }
+
+    /// The layer with its frequency path in `precision` (2.0.0's `fno_block_precision`,
+    /// library CM1.7g); `None` is f32 throughout, the layer as built.
+    ///
+    /// ```
+    /// use burn::tensor::Device;
+    /// use sciml_rs::neural_operators::layers::spectral_convolution::{BlockPrecision, SpectralConv};
+    ///
+    /// let device = Device::default();
+    /// let _conv = SpectralConv::<3>::new(&device, 4, 4, &[8]).with_precision(Some(BlockPrecision::Half));
+    /// ```
+    pub fn with_precision(mut self, precision: Option<BlockPrecision>) -> Self {
+        self.precision = precision;
+        self
     }
 
     /// The layer with `modes` retained per spatial axis, at most the stored
@@ -321,9 +466,13 @@ impl<const R: usize> SpectralConv<R> {
         self
     }
 
-    /// The stored mode counts: the weights' spatial extents.
+    /// The stored mode counts: the weights' spatial extents (a factorised weight's
+    /// non-last extents halved: one corner's).
     fn stored_modes(&self) -> Vec<usize> {
-        self.weights_re[0].val().dims()[2..].to_vec()
+        match &self.factorized {
+            Some(w) => corner_modes(&w.shape()[2..]),
+            None => self.weights_re[0].val().dims()[2..].to_vec(),
+        }
     }
 
     /// Spatial-axis slices selecting one mode corner.
@@ -377,12 +526,16 @@ impl<const R: usize> SpectralConv<R> {
     /// plain batched matmul `[M, B, I] @ [M, I, O]`. This keeps every
     /// intermediate at literal rank 3 - the broadcast-and-sum alternative would
     /// need rank `R + 1`, which stable Rust cannot express as a type.
+    ///
+    /// In f16 the four products instead, `re = ac − bd`, `im = ad + bc`: 2.0.0's
+    /// `einsum_complexhalf` (library CM1.7g), where Gauss's `(a + b)(c + d) − ac − bd` cancels.
     fn complex_multiplication(
         x_re: Tensor<R>,
         x_im: Tensor<R>, // [B, I, modes..]
         w_re: Tensor<R>,
         w_im: Tensor<R>, // [I, O, modes..]
     ) -> (Tensor<R>, Tensor<R>) {
+        let direct = x_re.dtype() == DType::F16;
         let (b, i) = (x_re.dims()[0], x_re.dims()[1]);
         let o = w_re.dims()[1];
         let modes = &w_re.dims()[2..];
@@ -396,10 +549,13 @@ impl<const R: usize> SpectralConv<R> {
         let ac = x_re.clone().matmul(w_re.clone());
         let bd = x_im.clone().matmul(w_im.clone());
 
-        let ab_cd = (x_re + x_im).matmul(w_re + w_im);
-
-        let out_re = ac.clone() - bd.clone();
-        let out_im = ab_cd - ac - bd;
+        let (out_re, out_im) = if direct {
+            let ad_bc = x_re.matmul(w_im) + x_im.matmul(w_re);
+            (ac - bd, ad_bc)
+        } else {
+            let ab_cd = (x_re + x_im).matmul(w_re + w_im);
+            (ac.clone() - bd.clone(), ab_cd - ac - bd)
+        };
 
         let out_shape: [usize; R] = with_bc(b, o, modes);
 
@@ -425,7 +581,9 @@ impl<const R: usize> SpectralConv<R> {
 
     /// `[B, in_channels, spatial..] -> [B, out_channels, spatial..]`.
     ///
-    /// Spatial extents are preserved; the channel count changes.
+    /// Spatial extents are preserved; the channel count changes. An f16 input, with the
+    /// weights cast to f16 (mixed-precision training, library CM1.7h), runs the FFTs in f32
+    /// around the f16 spectrum, as a [`BlockPrecision`], and returns f16.
     ///
     /// # Panics
     ///
@@ -460,13 +618,41 @@ impl<const R: usize> SpectralConv<R> {
         );
         Self::check_modes_fit(&self.modes, &orig_dims[2..]);
         let (batch, in_ch) = (orig_dims[0], orig_dims[1]);
-        let out_ch = self.weights_re[0].val().dims()[1];
-        let num_corners = self.weights_re.len();
+        let corners = self.corner_weights();
+        let out_ch = corners[0].0.dims()[1];
         let stored = self.stored_modes();
         // Slice the weights only when truncated, so the default path is unchanged.
         let truncated = stored != self.modes;
 
-        let (x_ft_re, x_ft_im) = fft_ctensor(x);
+        // The frequency path's dtype: f16 under a `BlockPrecision` (2.0.0's half path, the
+        // FFTs in the input's dtype around f16 rounding), else the input's. The FFTs' dtype:
+        // the input's, but f32 for a half input (the whole model in f16, mixed-precision
+        // training, library CM1.7h: Burn's GPU FFTs take f32 and f64 only). A cast to a
+        // tensor's own dtype returns it unchanged, so the default path does no work below.
+        let x_dtype = x.dtype();
+        let fft_dtype = match x_dtype {
+            DType::F16 | DType::BF16 => DType::F32,
+            other => other,
+        };
+        let spec_dtype = match self.precision {
+            Some(_) => DType::F16,
+            None => x_dtype,
+        };
+        let x = match self.precision {
+            Some(BlockPrecision::Half) => x.cast(DType::F16).cast(x_dtype),
+            _ => x,
+        };
+        let (mut x_ft_re, mut x_ft_im) = fft_ctensor(x.cast(fft_dtype));
+        // 2.0.0 rounds its spectrum after `fft_norm="forward"` (÷ N); CONVENTIONS §4's is
+        // unnormalised, N times larger, and its zero bin overflows f16 (max 65,504) from
+        // N = 2^16. So when it is rounded to f16 the spectrum is ÷ N here and × N before
+        // the inverse.
+        let n_in = orig_dims[2..].iter().product::<usize>() as f64;
+        let rounded = spec_dtype != fft_dtype;
+        if rounded {
+            (x_ft_re, x_ft_im) = (x_ft_re.div_scalar(n_in), x_ft_im.div_scalar(n_in));
+        }
+        let (x_ft_re, x_ft_im) = (x_ft_re.cast(spec_dtype), x_ft_im.cast(spec_dtype));
         // Post-transform extents - the last axis is now n/2 + 1.
         let spec_dims: Vec<usize> = x_ft_re.dims()[2..].to_vec();
 
@@ -474,10 +660,12 @@ impl<const R: usize> SpectralConv<R> {
 
         // Frequencies outside the retained modes stay zero - this is the
         // low-pass truncation that makes the operator resolution-independent.
-        let mut out_ft_re = Tensor::<R>::zeros(out_shape, &x_ft_re.device());
-        let mut out_ft_im = Tensor::<R>::zeros(out_shape, &x_ft_im.device());
+        // In the spectrum's dtype, not the device's default (f32: the same zeros).
+        let spec = (&x_ft_re.device(), spec_dtype);
+        let mut out_ft_re = Tensor::<R>::zeros(out_shape, spec);
+        let mut out_ft_im = Tensor::<R>::zeros(out_shape, spec);
 
-        for corner in 0..num_corners {
+        for (corner, (mut w_re, mut w_im)) in corners.into_iter().enumerate() {
             let ranges = Self::corner_ranges(corner, &self.modes, &spec_dims);
 
             let in_ranges: [Range<usize>; R] = with_bc(0..batch, 0..in_ch, &ranges);
@@ -485,8 +673,6 @@ impl<const R: usize> SpectralConv<R> {
             let x_re = x_ft_re.clone().slice(in_ranges.clone());
             let x_im = x_ft_im.clone().slice(in_ranges);
 
-            let (mut w_re, mut w_im) =
-                (self.weights_re[corner].val(), self.weights_im[corner].val());
             if truncated {
                 let lead = w_re.dims();
                 let w_ranges: [Range<usize>; R] = with_bc(
@@ -497,6 +683,7 @@ impl<const R: usize> SpectralConv<R> {
                 w_re = w_re.slice(w_ranges.clone());
                 w_im = w_im.slice(w_ranges);
             }
+            let (w_re, w_im) = (w_re.cast(spec_dtype), w_im.cast(spec_dtype));
             let (o_re, o_im) = if self.separable {
                 Self::separable_multiplication(x_re, x_im, w_re, w_im)
             } else {
@@ -509,26 +696,56 @@ impl<const R: usize> SpectralConv<R> {
             out_ft_im = out_ft_im.slice_assign(out_ranges, o_im);
         }
 
-        if out == &orig_dims[2..] {
-            return ifft_ctensor(out_ft_re, out_ft_im, &orig_dims);
+        let (mut out_ft_re, mut out_ft_im) = (out_ft_re.cast(fft_dtype), out_ft_im.cast(fft_dtype));
+        if rounded {
+            (out_ft_re, out_ft_im) = (out_ft_re.mul_scalar(n_in), out_ft_im.mul_scalar(n_in));
         }
-        let out_dims: [usize; R] = with_bc(batch, out_ch, out);
-        for (axis, &n) in out_dims.iter().enumerate().skip(2) {
-            let len = if axis == R - 1 { n / 2 + 1 } else { n };
-            out_ft_re = resize_end(out_ft_re, axis, len);
-            out_ft_im = resize_end(out_ft_im, axis, len);
-        }
-        ifft_ctensor_to(out_ft_re, out_ft_im, &orig_dims, &out_dims)
+        let y = if out == &orig_dims[2..] {
+            ifft_ctensor(out_ft_re, out_ft_im, &orig_dims)
+        } else {
+            let out_dims: [usize; R] = with_bc(batch, out_ch, out);
+            for (axis, &n) in out_dims.iter().enumerate().skip(2) {
+                let len = if axis == R - 1 { n / 2 + 1 } else { n };
+                out_ft_re = resize_end(out_ft_re, axis, len);
+                out_ft_im = resize_end(out_ft_im, axis, len);
+            }
+            ifft_ctensor_to(out_ft_re, out_ft_im, &orig_dims, &out_dims)
+        };
+        // 2.0.0's half inverse: its output in f16, promoted by the f32 bias after.
+        y.cast(spec_dtype).cast(x_dtype)
     }
 
-    /// `(re, im)` weight values per mode corner, for tests outside this module.
-    #[cfg(test)]
+    /// `(re, im)` weight values per mode corner, each `[lead.., stored..]`: the forward's,
+    /// for tests outside this module, and for the incremental mode schedule (library
+    /// CM1.7c). A factorised layer's are sliced from its reconstruction: on a non-last axis
+    /// the low corner its first half, the high corner its second.
     pub(crate) fn corner_weights(&self) -> Vec<(Tensor<R>, Tensor<R>)> {
-        self.weights_re
-            .iter()
-            .zip(&self.weights_im)
-            .map(|(re, im)| (re.val(), im.val()))
+        let Some(w) = &self.factorized else {
+            return self
+                .weights_re
+                .iter()
+                .zip(&self.weights_im)
+                .map(|(re, im)| (re.val(), im.val()))
+                .collect();
+        };
+        let ComplexTensor { re, im } = w.reconstruct();
+        let shape = re.dims();
+        let stored = self.stored_modes();
+        (0..1usize << (R - 3))
+            .map(|mask| {
+                let ranges: [Range<usize>; R] = with_bc(
+                    0..shape[0],
+                    0..shape[1],
+                    &Self::corner_ranges(mask, &stored, &shape[2..]),
+                );
+                (re.clone().slice(ranges.clone()), im.clone().slice(ranges))
+            })
             .collect()
+    }
+
+    /// Whether the weights are separable ([`SpectralConv::new_separable`]).
+    pub(crate) fn is_separable(&self) -> bool {
+        self.separable
     }
 }
 

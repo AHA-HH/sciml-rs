@@ -4,15 +4,26 @@
 //! [`FNO`].
 //!
 //! D4 (signed off 2026-11-24): a generic trait with associated config and input types,
-//! static dispatch, no trait objects. Saving and loading need nothing here: every Burn
-//! [`Module`] saves to Burnpack, and every [`Config`](burn::config::Config) to JSON.
+//! static dispatch, no trait objects. The one exception, since CM0.8: an optional
+//! capability (the spectral layers) is returned as `&mut dyn`, so the trait need not grow a
+//! type per capability. Saving and loading need nothing here: every Burn [`Module`] saves to
+//! Burnpack, and every [`Config`] to JSON.
 
-use burn::{module::Module, tensor::Device, tensor::Tensor};
+use burn::{config::Config, module::Module, tensor::Device, tensor::Tensor};
 
-use crate::neural_operators::models::{
-    fno::{FNO, FNOConfig},
-    registry::OperatorConfig,
-};
+use crate::neural_operators::models::fno::{FNO, FNOConfig, SpectralLayers};
+
+/// The config of an [`Operator`]: its [`KIND`](OperatorConfig::KIND) is the name the
+/// registry (`models::registry`, CM0.4) knows it by and the `kind` written to
+/// `model_cfg.json`. Here beside the trait since CM0.8.
+pub trait OperatorConfig: Config + Clone {
+    /// The registry name, one of `registry::KINDS`.
+    const KIND: &'static str;
+}
+
+impl OperatorConfig for FNOConfig {
+    const KIND: &'static str = "fno";
+}
 
 /// A neural operator: a Burn [`Module`] built from its [`Config`](Operator::Config) and
 /// run on its [`Input`](Operator::Input).
@@ -30,6 +41,12 @@ pub trait Operator: Module {
 
     /// The operator applied to `x`.
     fn forward(&self, x: Self::Input) -> Self::Output;
+
+    /// The operator's spectral layers, for the incremental mode schedule (library CM1.7f;
+    /// CM0.8). `None`, the default, for an operator without them.
+    fn spectral_layers_mut(&mut self) -> Option<&mut dyn SpectralLayers> {
+        None
+    }
 }
 
 /// An operator on a grid, as the current training stack takes them: channels-last
@@ -59,6 +76,11 @@ impl<const R: usize> Operator for FNO<R> {
     fn forward(&self, x: Tensor<R>) -> Tensor<R> {
         FNO::forward(self, x)
     }
+
+    /// The FNO itself.
+    fn spectral_layers_mut(&mut self) -> Option<&mut dyn SpectralLayers> {
+        Some(self)
+    }
 }
 
 /// A second operator for the tests of the generic stack: one pointwise `Linear` from the
@@ -75,8 +97,7 @@ pub(crate) mod pointwise {
         tensor::{Device, Tensor},
     };
 
-    use super::Operator;
-    use crate::neural_operators::models::registry::OperatorConfig;
+    use super::{Operator, OperatorConfig};
 
     /// [`Pointwise`]'s hyperparameters.
     #[derive(Config, Debug)]
@@ -142,6 +163,46 @@ mod tests {
     /// here: Flex's RNG is process-wide, so another test drawing in parallel changes the
     /// weights. `tests/fno_bit_identity.rs` shows it: its runs build through `M::init`
     /// and match `main`.)
+    /// Library CM1.7f, CM0.8: no spectral layers on an operator without them; on the FNO,
+    /// `set_layer_modes` is `with_layer_modes` and the weights are the corners, re then im.
+    #[test]
+    fn spectral_layers_default_to_none_and_reach_the_fno() {
+        let device = Device::default();
+        let mut pointwise = <Pointwise<3> as Operator>::init(&PointwiseConfig::new(1), &device);
+        assert!(pointwise.spectral_layers_mut().is_none());
+
+        let cfg = tiny_model_cfg().with_max_modes(Some(vec![3]));
+        let fno = <FNO<3> as Operator>::init(&cfg, &device);
+        let mut hooked = fno.clone();
+        let layers = hooked
+            .spectral_layers_mut()
+            .expect("an FNO's spectral layers");
+        let parts = layers.layer_spectral_weights(0).expect("an FNO's layer 0");
+        let corners = fno.layer(0).corner_weights();
+        assert_eq!(parts.len(), 2 * corners.len());
+        let host = |t: &Tensor<3>| values(t.clone());
+        assert_eq!(
+            parts[0].iter().copied().collect::<Vec<_>>(),
+            host(&corners[0].0)
+        );
+        assert_eq!(
+            parts[1].iter().copied().collect::<Vec<_>>(),
+            host(&corners[0].1)
+        );
+        layers.set_layer_modes(0, &[3]);
+        let x = Tensor::<3>::from_data(
+            TensorData::new((0..16).map(|i| (i as f32 * 0.3).sin()).collect(), [2, 8, 1]),
+            &device,
+        );
+        assert_eq!(
+            values(hooked.forward(x.clone())),
+            values(fno.with_layer_modes(0, &[3]).forward(x))
+        );
+        let mut separable = <FNO<3> as Operator>::init(&cfg.with_separable(Some(true)), &device);
+        let layers = separable.spectral_layers_mut().unwrap();
+        assert!(layers.layer_spectral_weights(0).is_none());
+    }
+
     #[test]
     fn fno_through_the_trait_is_the_fno() {
         let device = Device::default();
@@ -189,16 +250,8 @@ mod tests {
             1,
         );
         run.save_configs(&model_cfg, &train_cfg, &data_cfg).unwrap();
-        let (model, metrics) = train_components(
-            components,
-            None,
-            &train_cfg,
-            &device,
-            &run,
-            Some(1),
-            None,
-            None,
-        );
+        let (model, metrics) =
+            train_components(components, None, &device, &run, Some(1), None, None);
         assert_eq!(metrics.len(), 2);
         assert!(metrics.iter().all(|m| m.test_l2.is_finite()));
         run.save_weights(&model).unwrap();

@@ -1,6 +1,8 @@
 # A neural operator library in Rust: design proposal
 
-Draft 0.1, 2026-11-11. A proposal for review, not a plan: nothing here is signed off, and no
+Draft 0.3, 2026-12-16: the reference is `neuraloperator` main (D1, amended 2026-12-11).
+Draft 0.2, 2026-12-09, made the M0 gate's corrections; draft 0.1, 2026-11-11, is the plan of
+record since D0, 2026-11-24 (Appendix A). Draft 0.1 was a proposal for review, not a plan: no
 convention changes. It turns the discussion of 2026-11-11 (parity with the PyTorch
 `neuraloperator` toolbox, release 2.0.0, and operators from the author's reading) into an
 architecture, a development wireframe, a validation rule and a phased plan with gates.
@@ -16,9 +18,9 @@ neural operators, in tiers. First make the training stack model-agnostic: today
 observer are typed on `FNO<R>`, so every new model would otherwise copy them. Then break
 the FNO into the parts `neuraloperator` builds every model from (spectral convolution,
 channel MLP, skip, normalisation, embedding, resampling), reach output parity with
-`neuraloperator` 2.0.0 on the full FNO family, and add the other 2.0.0 operators on those
+`neuraloperator` main on the full FNO family, and add its other operators on those
 parts, cheapest first. Every operator is checked against a reference: fixtures written by
-a pinned Python environment for the 2.0.0 operators, published code or the paper's
+a pinned Python environment for `neuraloperator`'s operators, published code or the paper's
 numbers for the others. Operators from the author's reading list follow under the same
 recipe.
 
@@ -26,25 +28,26 @@ recipe.
 
 ### 1.1 Purpose
 
-A Rust-native neural operator library with the model range of `neuraloperator` 2.0.0
-(`github.com/neuraloperator/neuraloperator`, tag `2.0.0`, commit `b307030`, released
-2025-10-22), each model checked against it, plus operators beyond it. It serves the
-umbrella aim (Rust-native viability and HPC) and the other objectives: the 3D objective
-needs factorised spectral weights (its D4 and R1), the spectral-accuracy question needs
-Fourier continuation and Sobolev losses.
+A Rust-native neural operator library with the model range of `neuraloperator` main
+(`github.com/neuraloperator/neuraloperator`, commit `a6648ee`, 2026-10-17; no release since
+2.0.0, tag `2.0.0`, commit `b307030`, 2025-10-22, the earlier pin), each model checked against
+it, plus operators beyond it. It serves the umbrella aim (Rust-native viability and HPC) and
+the other objectives: the 3D objective needs factorised spectral weights (its D4 and R1), the
+spectral-accuracy question needs Fourier continuation and Sobolev losses.
 
 ### 1.2 In scope
 
-- The 2.0.0 models: FNO, TFNO, UNO, LocalNO, UQNO, SFNO, GINO, FNOGNO, CODANO.
+- The models at main: 2.0.0's nine (FNO, TFNO, UNO, LocalNO, UQNO, SFNO, GINO, FNOGNO, CODANO),
+  and ConditionalFNO (CM2.9), RNO (CM2.10) and OTNO (CM3.7).
 - Their building blocks: spectral convolutions (dense, separable, factorised), channel
   MLPs, skips, normalisations, embeddings, resampling, Fourier continuation, differential
   and DISCO convolutions, GNO blocks, attention.
 - Losses (Lp, H1, Hdiv, quantile, MSE, weighted and adaptive aggregators, equation losses),
-  training features (incremental, patching, AdamW, GaLore, mixed precision), building a
+  training features (incremental, patching, AdamW, GaLore, TensorGRaD (CM3.8), mixed precision), building a
   model by name from a config (`get_model`).
 - Training and performance parity: the same data and hardware, both libraries scored by
   this crate's evaluators.
-- Operators from the literature not in 2.0.0 (M4).
+- Operators from the literature not in `neuraloperator` (M4).
 
 ### 1.3 Non-goals
 
@@ -75,26 +78,30 @@ Fourier continuation and Sobolev losses.
   run-file writers other than the weights.
 - **Burn fork:** reverse-mode autodiff only; `rfft`, `irfft`, forward `cfft`, and the
   crate's `icfft_full_spectrum`; complex numbers are pairs of real tensors. Complex-valued
-  data (2.0.0's `complex_data`) needs complex arithmetic written on that pairing.
+  data (`neuraloperator`'s `complex_data`) needs complex arithmetic written on that pairing.
 - **Grid-bound inputs:** `Tensor<R>` on a grid fits FNO, TFNO, UNO, LocalNO, UQNO and SFNO
   (on a lat-lon grid). GINO and FNOGNO take point clouds and need a second input type.
 
-## 3. The 2.0.0 reference (read from the tag)
+## 3. The reference (main at `a6648ee`)
 
-| Area | 2.0.0 (files under `neuralop/`) | sciml-rs today |
+| Area | Main (files under `neuralop/`) | sciml-rs today |
 | --- | --- | --- |
-| Models | `models/`: `fno` (FNO, TFNO), `uno`, `local_no`, `uqno`, `sfno`, `gino`, `fnogno`, `codano`, `base_model` (`get_model`) | FNO |
-| Spectral layers | `spectral_convolution` (centred weights after `fftshift`, `fft_norm="forward"`, dense or Tucker / CP / TT, separable, `max_n_modes`), `legacy_spectral_convolution` (corner weights, `fft_norm="backward"`), `spherical_convolution` | `SpectralConv` (corner weights, `backward`) |
-| Block parts | `fno_block`, `channel_mlp`, `skip_connections`, `normalization_layers`, `embeddings` (`GridEmbedding2D`, `GridEmbeddingND`, `SinusoidalEmbedding`, `RotaryEmbedding2D`), `padding`, `resample`, `complex` | grid channels, domain padding |
-| Other layers | `fourier_continuation` (`FCLegendre`, `FCGram`), `differential_conv`, `discrete_continuous_convolution`, `local_no_block`, `gno_block`, `neighbor_search`, `segment_csr`, `integral_transform`, `attention_kernel_integral`, `coda_layer`, `spectral_projection` | – |
+| Models | `models/`: `fno` (FNO, TFNO, ConditionalFNO), `uno`, `local_no`, `uqno`, `sfno`, `gino`, `fnogno`, `codano`, `rno`, `otno`, `base_model` (`get_model`) | FNO |
+| Spectral layers | `spectral_convolution` (centred weights after `fftshift`, `fft_norm="forward"`, dense or Tucker / CP / TT, separable, `max_n_modes`, `enforce_hermitian_symmetry`; the conditional layer), `legacy_spectral_convolution` (corner weights, `fft_norm="backward"`), `spherical_convolution` | `SpectralConv` (corner weights, `backward`) |
+| Block parts | `fno_block`, `channel_mlp`, `skip_connections`, `normalization_layers` (instance, group, batch, AdaIN), `embeddings` (`GridEmbedding2D`, `GridEmbeddingND`, `SinusoidalEmbedding`, `RotaryEmbedding2D`), `padding`, `resample`, `complex` | grid channels, domain padding |
+| Other layers | `fourier_continuation` (`FCLegendre`, `FCGram`), `differential_conv`, `discrete_continuous_convolution`, `local_no_block`, `gno_block`, `neighbor_search`, `segment_csr`, `integral_transform`, `attention_kernel_integral`, `coda_layer`, `rno_block`, `spectral_projection` | – |
 | Losses | `data_losses` (LpLoss, H1Loss, HdivLoss, PointwiseQuantileLoss, MSELoss), `meta_losses` (FieldwiseAggregatorLoss, WeightedSumLoss, SoftAdapt, Relobralo), `equation_losses`, `differentiation` | LpLoss |
-| Training | `trainer`, `training_state`, `incremental`, `patching`, `adamw`, `tensor_galore_projector` | trainer, checkpoint and resume, multi-GPU, MLflow, Gauss–Newton |
-| Data | `datasets/`: Burgers, Darcy, Navier–Stokes, nonlinear Poisson, spherical SWE, car CFD, The Well; HDF5, Zarr, `.pt` readers | Burgers, Darcy, Chebyshev Poisson (`.mat`, `.npz`) |
+| Training | `trainer`, `training_state`, `incremental`, `patching`, `adamw`, `tensorgrad`; `torch_setup` | trainer, checkpoint and resume, multi-GPU, MLflow, Gauss–Newton |
+| Data transforms | `data/transforms/`: normalisers, data processors (`DefaultDataProcessor`, `MGPatchingDataProcessor`), base transforms | normalisers at load (CONVENTIONS §10) |
+| Model parallelism | `mpu/` | – (not planned, §1.3) |
+| Utilities | `utils.py`: parameter counts, `spectrum_2d`, rank utilities, W&B helpers | – |
+| Data | `datasets/`: Burgers (`Burgers1dTimeDataset`, space-time: not the crate's Burgers task), Darcy, Navier–Stokes, nonlinear Poisson, spherical SWE, car CFD and its optimal-transport form, The Well; HDF5, Zarr, `.pt` readers | Burgers, Darcy, Chebyshev Poisson (`.mat`, `.npz`) |
 
 The FNO defaults differ from this crate's (Li et al.'s) architecture: lifting and
 projection are channel MLPs of ratio 2; each block has a channel MLP (expansion 0.5,
 soft-gating skip) beside the linear skip; weights are complex normal, std
-√(2 / (in + out)). SFNO and LocalNO import only when `torch_harmonics` is installed.
+√(2 / (in + out)). SFNO and LocalNO import only when `torch_harmonics` is installed. `get_model` builds only
+`BaseModel`'s subclasses: `UNO` and `CODANO` are not in it.
 Every row is to be verified and completed by CM0.1 (`docs/operators/feature-matrix.md`).
 
 ## 4. Development wireframe
@@ -150,7 +157,7 @@ flowchart TB
   end
 
   subgraph Py["tools/parity/ (outside CI)"]
-    PY["neuraloperator 2.0.0<br/>pinned environment"]
+    PY["neuraloperator main<br/>pinned environment"]
     FX["fixture generator → .npz<br/>weights · inputs · outputs"]
     PY --> FX
   end
@@ -165,7 +172,7 @@ flowchart LR
   M1 --> M2["M2 new blocks<br/>TFNO · UNO · LocalNO · FC · PINO · UQNO"]
   M1 --> M3["M3 costly<br/>SFNO · GINO/FNOGNO · CODANO · GaLore"]
   M2 -.->|"order decided at the M1 gate (D6)"| M3
-  M1 --> M4["M4 beyond 2.0.0<br/>the author's reading list"]
+  M1 --> M4["M4 beyond neuraloperator<br/>the author's reading list"]
   M1 --> TP["training parity per model<br/>(after each model lands)"]
 
   P5["2D Phase 5 baseline"] -->|"constraint 1; TP's first benchmark"| M1
@@ -179,7 +186,7 @@ flowchart LR
 flowchart LR
   B["brief<br/>tasks/CMm.n.md"] --> P["reuse or add parts<br/>(layers/)"]
   P --> R{"reference?"}
-  R -->|"in 2.0.0"| F["fixtures from tools/parity/"]
+  R -->|"in neuraloperator"| F["fixtures from tools/parity/"]
   R -->|"published code"| F2["fixtures from the authors' code"]
   R -->|"paper only"| F3["the paper's numbers on its benchmark"]
   F --> T["output parity test"]
@@ -208,7 +215,7 @@ tests/fixtures/parity/   small .npz fixtures, one per operator and configuration
 
 ## 5. Validation
 
-- **Output parity:** for a fixture (weights, input, output written by 2.0.0 on the CPU in
+- **Output parity:** for a fixture (weights, input, output written by main on the CPU in
   f32 and f64), the Rust operator loaded with the same weights gives the same output,
   within a tolerance relative to the reference (D3; CONVENTIONS §7's rule for fast paths).
 - **Gradient parity** for the parts with custom backward work (factorised contractions,
@@ -217,7 +224,9 @@ tests/fixtures/parity/   small .npz fixtures, one per operator and configuration
 - **Training parity** (after each model, on its benchmark): the same data, architecture,
   optimiser, schedule, epochs and seeds, on the A100; both libraries' predictions scored
   by this crate's evaluator (for Poisson, `poisson_errors`); compared: error, seconds per
-  epoch, peak memory, time to a target error, spread over seeds.
+  epoch, peak memory, time to a target error, spread over seeds. (CM1.8b, the first such
+  run, is a result against 2.0.0 and has no comparable peak-memory figure: another user's job
+  shared the GPU; M1 gate.)
 - **Constraint 1:** every existing FNO test, plus bit-identity tests on a fixed FNO
   forward and on one Phase 5 training epoch with the default options.
 
@@ -226,7 +235,9 @@ tests/fixtures/parity/   small .npz fixtures, one per operator and configuration
 ### 6.1 The operator trait (M0)
 
 A trait over Burn modules with an associated config type: build from config, forward on
-the input type, a name for the registry, and the run directory's save and load. The
+the input type. The registry name is the config's (`OperatorConfig::KIND`, CM0.7), and the
+run directory saves and loads any operator through Burn's `Module` record, so the trait
+carries neither. The
 trainer, `evaluate`, `predict_host`, checkpoints, the epoch observer and the Gauss–Newton
 residual become generic over it. `FNO<R>` implements it first, unchanged.
 
@@ -234,11 +245,11 @@ residual become generic over it. `FNO<R>` implements it first, unchanged.
 
 `model_cfg.json` gains a `kind` field; a missing `kind` reads as the FNO, so every existing
 run directory loads unchanged. The registry maps a kind to its config and constructor,
-the analogue of 2.0.0's `get_model`. Rank stays a compile-time parameter.
+the analogue of `neuraloperator`'s `get_model`. Rank stays a compile-time parameter.
 
 ### 6.3 Weight conversion (M1)
 
-A fixture loader maps 2.0.0's parameter names and shapes onto this crate's modules: the
+A fixture loader maps main's parameter names and shapes onto this crate's modules: the
 centred spectral tensor to the 2^(D−1) corners (and `n_modes` counted over both signs to
 modes per corner), complex tensors to real and imaginary pairs. The legacy layer maps
 corner to corner, so it is the first test (CM1.1).
@@ -246,27 +257,35 @@ corner to corner, so it is the first test (CM1.1).
 ### 6.4 Adding an operator
 
 The recipe of Section 4.3: a brief; parts reused or added in `layers/`; a reference
-(fixtures from 2.0.0 or the authors' code, else the paper's numbers); an output parity
+(fixtures from main or the authors' code, else the paper's numbers); an output parity
 test or a reproduction run; a registry entry; one benchmark run; its feature-matrix row.
 A dataset loader is added with the first operator that needs it.
 
 ## 7. Cost and size (initial)
 
-The 2.0.0 tree has 9 model files, 30 layer files, 4 loss files and 7 training files. M0
+The 2.0.0 tree has 9 model files, 30 layer files, 4 loss files and 7 training files (main
+adds two model files and one layer file). M0
 and M1 are of the order of 2D Phases 9 and 10 together; each M2 operator about one task to
 three; SFNO and GINO each a milestone's worth of their own. Estimates only, revised at
-each gate.
+each gate. Measured at the M0 gate: M0 took 7 tasks in 4 days (2026-11-24 to 11-27), about
+5,000 lines added, 2,300 of them the feature matrix and `tools/parity/`. Measured at the
+M1 gate: M1 took 25 tasks (8 roadmap lines, 5 of them split) in 15 days (2026-11-25 to
+12-09), about 27,800 lines added (`src/` 9,600, `tests/` 8,600, `tools/parity/` 3,000,
+`docs/` 4,900); M0 and M1 together 32 tasks against 2D Phases 9 and 10's 10, so the
+estimate was low by about the splits. M2 is estimated in tasks after splitting.
 
 ## 8. Risks
 
 - **R1:** generalising the trainer changes an FNO output (constraint 1); caught by the
   bit-identity tests.
-- **R2:** Burn's reverse-mode-only autodiff and its FFT set make some 2.0.0 parts costly
+- **R2:** Burn's reverse-mode-only autodiff and its FFT set make some `neuraloperator` parts costly
   (complex data, spherical transforms); each such part gets a spike first.
-- **R3:** 2.0.0's defaults or code move after 2.0.0; the pin is the tag, and a later
-  release is a new decision.
+- **R3:** main moves; the pin is the commit `a6648ee`, and a later commit or release is a new
+  decision.
 - **R4:** GINO's point-cloud inputs strain the grid-typed trait; CM3.3 may extend the trait
-  with an input type parameter.
+  with an input type parameter. Met by D4 (M0 gate): `Input` and `Output` are associated
+  types and only `GridOperator<R>` is grid-typed; GINO needs a stack path for non-grid
+  inputs, not a trait change.
 - **R5:** Python environment drift (torch, tensorly, tltorch, torch_harmonics versions);
   pinned in `tools/parity/` with a lock file.
 
@@ -275,7 +294,7 @@ each gate.
 - **2D:** the FNO and its Phase 5 baseline are the fixed point (constraint 1) and the first
   training-parity benchmark.
 - **3D:** CM2.1's factorised weights answer its D4 and R1 if modes 12³ do not fit.
-- **Spectral accuracy:** CM2.4 (Fourier continuation) and CM1.6 (H1 loss) are the 2.0.0
+- **Spectral accuracy:** CM2.4 (Fourier continuation) and CM1.6 (H1 loss) are the `neuraloperator`
   parts most relevant to it; M4's Spectral Neural Operator (Chebyshev basis) is the
   closest operator.
 
@@ -287,19 +306,19 @@ at the M1 gate (D6); M4 entries are added as the author names them.
 
 ## 11. Alternatives considered
 
-- **Adopt 2.0.0's centred weight layout internally:** one layout fewer to convert, but it
+- **Adopt `neuraloperator`'s centred weight layout internally:** one layout fewer to convert, but it
   changes CONVENTIONS §5 and every FNO weight file; rejected (Section 1.4).
 - **Feature parity only, as a matrix:** cheaper, but names without checked outputs are not
   parity; rejected for the fixture rule.
 - **Parity limited to the FNO family plus TFNO and UNO:** the first recommendation of
-  2026-11-11; widened by the author the same day to every 2.0.0 operator and beyond.
+  2026-11-11; widened by the author the same day to every `neuraloperator` operator and beyond.
 
 ## 12. Decisions needed
 
 | ID | Decision | Recommendation |
 | --- | --- | --- |
 | D0 | This proposal as the plan of record | after review |
-| D1 | Reference version | `neuraloperator` 2.0.0, tag `2.0.0` (the author, 2026-11-11) |
+| D1 | Reference version | `neuraloperator` main at `a6648ee` (the author, 2026-12-11); 2.0.0 the earlier pin (2026-11-11) |
 | D2 | Where the Python side lives | `tools/parity/` in this repository, outside CI, with a lock file; fixtures in `tests/fixtures/parity/` |
 | D3 | Output parity tolerance | relative max error ≤ 1e-5 in f32 and ≤ 1e-12 in f64 on the CPU, against the fixture |
 | D4 | Shape of the operator trait | a trait with an associated config and input type, generic, no trait objects |
@@ -310,7 +329,7 @@ at the M1 gate (D6); M4 entries are added as the author names them.
 
 ## 13. References
 
-`neuraloperator` 2.0.0 (tag `2.0.0`); Li et al. (2021), FNO; the 2D design and
+`neuraloperator` main at `a6648ee`, and 2.0.0 (tag `2.0.0`); Li et al. (2021), FNO; the 2D design and
 `docs/CONVENTIONS.md`. Further operators for M4, verified 2026-11-11 against arXiv:
 Fanaskov and Oseledets, Spectral Neural Operators, arXiv:2205.10573; Raonić et al.,
 Convolutional Neural Operators, arXiv:2302.01178; Tripura and Chakraborty, Wavelet Neural
@@ -323,3 +342,16 @@ arXiv:2312.05225.
 - **Draft 0.1 (2026-11-11).** First draft: scope (every 2.0.0 operator and operators
   beyond it, the author's choice of 2026-11-11), the wireframes of Section 4, milestones
   M0–M4, decisions D0–D8.
+- **Draft 0.2 (2026-12-09).** The M0 gate's corrections, signed off by the author
+  2026-12-09 (`docs/operators/gates/M0.md`, Q3): §3's table (batch norm; `data/transforms`,
+  `mpu`, `utils.py`; 2.0.0's Burgers is space-time; `UNO` and `CODANO` not in `get_model`);
+  §6.1 (no name and no save or load on the trait); §7 (M0 measured); §8 R4 (met by D4).
+  The plan is unchanged.
+- **Draft 0.2, amended 2026-12-09.** The M1 gate's corrections, signed off by the author
+  2026-12-09 (`docs/operators/gates/M1.md`, Q3): §5 (CM1.8b without a comparable peak-memory
+  figure); §7 (M1 measured). D6 signed off: M2 before M3. The plan is unchanged.
+- **Draft 0.3 (2026-12-16).** The reference is `neuraloperator` main at `a6648ee` in place of 2.0.0
+  (D1, amended by the author 2026-12-11); the correction signed off by the author 2026-12-16
+  (`docs/operators/tasks/CM2.0g.md`, question 2): the recommendation, §1.1, §1.2 (main's new
+  models and TensorGRaD), §2, §3 (the table at main), §4's diagram labels, §5 (CM1.8 a result
+  against 2.0.0), §6.2–6.4, §7, §8 R2 and R3, §9, §11, D1 and §13. The milestones are unchanged.

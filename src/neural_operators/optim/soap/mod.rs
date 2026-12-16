@@ -17,8 +17,9 @@
 //! and back in every step makes four). Its options `merge_dims`, `precondition_1d`, `normalize_grads`
 //! and `correct_bias` are at their defaults (off, off, off, on) and not offered.
 //!
-//! Linear algebra on the host for every backend (decision D9): the first basis by Burn's
-//! `linalg::svd` (host code), the refreshes by a Householder QR in f64 here
+//! Linear algebra on the host for every backend (decision D9): the first basis by a cyclic
+//! Jacobi eigendecomposition in f64 here (CO3.3: Burn's `linalg::svd` failed to converge on
+//! rank-deficient first factors), the refreshes by a Householder QR in f64 here
 //! (`spikes/linalg/REPORT.md`: Burn's device `qr` is 18–240× slower than a host round trip
 //! on metal and cuda at these sizes).
 
@@ -30,13 +31,15 @@ use burn::{
     tensor::{Int, TensorData},
 };
 
-use super::SVD_SWEEPS;
+use super::{bias_corrections, ema};
 
 #[cfg(test)]
 mod tests;
 
 /// SOAP's hyperparameters; the defaults are the reference implementation's. The learning
-/// rate is not here: Burn passes it to every step (the trainer's schedule).
+/// rate is not here: Burn passes it to every step (the trainer's schedule). β₁, β₂, ε and
+/// the decay are `f32`, widened with `f64::from` (0.95 enters as 0.949999988): frozen, as
+/// changing them to `f64` would change SOAP's outputs (constraint 1).
 #[derive(Config, Debug)]
 pub struct SoapConfig {
     /// Adam's β₁ (first moment).
@@ -125,9 +128,6 @@ impl Optimizer for Soap {
     /// `tensor` unchanged, as the reference does, so a gradient never enters its own
     /// projection. Later calls take Adam's step in the bases, then decay the weights, then
     /// update the factors, and every `precondition_frequency`-th step refresh the bases.
-    ///
-    /// # Panics
-    /// If Burn's `svd` does not converge on a first factor.
     fn step<const D: usize>(
         &self,
         lr: LearningRate,
@@ -143,17 +143,12 @@ impl Optimizer for Soap {
 
         let grad_rot = project(grad.clone(), &state.factors, false);
         state.step += 1;
-        state.moment_1 = state
-            .moment_1
-            .mul_scalar(b1)
-            .add(grad.clone().mul_scalar(1.0 - b1));
-        state.moment_2 = state
-            .moment_2
-            .mul_scalar(b2)
-            .add(grad_rot.square().mul_scalar(1.0 - b2));
+        state.moment_1 = ema(state.moment_1, grad.clone(), b1);
+        state.moment_2 = ema(state.moment_2, grad_rot.square(), b2);
 
-        let t = state.step as i32;
-        let step_size = lr * (1.0 - b2.powi(t)).sqrt() / (1.0 - b1.powi(t));
+        // the reference's order: lr · √(1 − β₂ᵗ), then / (1 − β₁ᵗ)
+        let (c1, c2) = bias_corrections(b1, b2, state.step);
+        let step_size = lr * c2 / c1;
         let moment_1_rot = project(state.moment_1.clone(), &state.factors, false);
         let normalised = moment_1_rot.div(state.moment_2.clone().sqrt().add_scalar(c.epsilon));
         let direction = project(normalised, &state.factors, true);
@@ -204,9 +199,8 @@ impl Soap {
     }
 
     /// The state after the first call: zero moments, and for each dimension that gets one,
-    /// the factor (1 − β_s) Gₖ Gₖᵀ with its eigenbasis from Burn's host `svd` (decision D9;
-    /// for a symmetric positive semidefinite matrix the left singular vectors are
-    /// eigenvectors, in descending order).
+    /// the factor (1 − β_s) Gₖ Gₖᵀ with its eigenbasis, eigenvalues descending, by a host f64
+    /// Jacobi eigendecomposition (decision D9; the reference's `eigh`).
     fn first_state<const D: usize>(&self, grad: Tensor<D>) -> SoapState<D> {
         let c = &self.config;
         let beta_s = self.shampoo_beta();
@@ -215,7 +209,8 @@ impl Soap {
             .map(|k| {
                 (D >= 2 && dims[k] <= c.max_precond_dim).then(|| {
                     let gram = mode_gram(grad.clone(), k).mul_scalar(1.0 - beta_s);
-                    let (basis, _, _) = burn::linalg::svd::<2, 1>(gram.clone(), SVD_SWEEPS);
+                    let basis = host::eigenbasis(host::read(&gram));
+                    let basis = host::write(basis, &gram);
                     Factor { gram, basis }
                 })
             })
@@ -267,18 +262,22 @@ fn refresh<const D: usize>(state: &mut SoapState<D>) {
         let Some(f) = f else { continue };
         let (order, basis) = host::sorted_power_qr(&host::read(&f.gram), &host::read(&f.basis));
         let n = order.len();
-        let basis = TensorData::new(basis.into_raw_vec_and_offset().0, [n, n]);
-        f.basis = Tensor::from_data(basis.convert_dtype(f.gram.dtype()), &device);
+        f.basis = host::write(basis, &f.gram);
         let order: Vec<i64> = order.into_iter().map(|i| i as i64).collect();
         let order = Tensor::<1, Int>::from_data(TensorData::new(order, [n]), &device);
         state.moment_2 = state.moment_2.clone().select(k, order);
     }
 }
 
-/// The refresh's host arithmetic, in f64.
+/// SOAP's host arithmetic, in f64: the first basis and the refreshes.
 mod host {
-    use burn::prelude::*;
+    use burn::{prelude::*, tensor::TensorData};
     use ndarray::{Array1, Array2, ArrayViewMut2, Axis, s};
+
+    /// Jacobi sweeps [`symmetric_eigen`] makes at most. At the limit it returns without a
+    /// panic, unlike GaLore's `JACOBI_SWEEPS`, which panics at its limit: SOAP's basis stays
+    /// orthogonal, and the next refresh improves it.
+    const EIGEN_SWEEPS: usize = 100;
 
     /// A matrix to the host, in f64.
     pub(super) fn read(t: &Tensor<2>) -> Array2<f64> {
@@ -292,6 +291,28 @@ mod host {
         Array2::from_shape_vec((rows, cols), values).expect("the tensor's shape")
     }
 
+    /// A matrix to the device and dtype of `like`, row-major whatever `a`'s memory layout
+    /// (`select` along columns can return a column-major array).
+    pub(super) fn write(a: Array2<f64>, like: &Tensor<2>) -> Tensor<2> {
+        let shape = [a.nrows(), a.ncols()];
+        let data = TensorData::new(a.iter().copied().collect(), shape);
+        Tensor::from_data(data.convert_dtype(like.dtype()), &like.device())
+    }
+
+    /// The eigenvectors of symmetric `a` as the columns of an orthogonal matrix, ordered by
+    /// descending eigenvalue.
+    pub(super) fn eigenbasis(a: Array2<f64>) -> Array2<f64> {
+        let (values, vectors) = symmetric_eigen(a);
+        vectors.select(Axis(1), &descending(&values))
+    }
+
+    /// The indices of `keys` in descending order of their values.
+    fn descending(keys: &[f64]) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..keys.len()).collect();
+        order.sort_by(|&i, &j| keys[j].total_cmp(&keys[i]));
+        order
+    }
+
     /// For square `gram` (L) and `basis` (Q): the column order by descending diag(QᵀLQ), and
     /// the Q of a Householder QR of L Q[:, order] (standard layout).
     pub(super) fn sorted_power_qr(
@@ -299,10 +320,55 @@ mod host {
         basis: &Array2<f64>,
     ) -> (Vec<usize>, Array2<f64>) {
         let estimate = (basis * &gram.dot(basis)).sum_axis(Axis(0));
-        let mut order: Vec<usize> = (0..estimate.len()).collect();
-        order.sort_by(|&a, &b| estimate[b].total_cmp(&estimate[a]));
+        let order = descending(estimate.as_slice().expect("a contiguous sum"));
         let sorted = basis.select(Axis(1), &order);
         (order, householder_q(gram.dot(&sorted)))
+    }
+
+    /// The eigenvalues of symmetric `a`, unordered, and their eigenvectors as the columns of
+    /// V (A = V diag(λ) Vᵀ), by cyclic Jacobi rotations until the off-diagonal is negligible
+    /// against the diagonal. After [`EIGEN_SWEEPS`] sweeps it stops where it is: V is then
+    /// still orthogonal (a product of rotations) but may not diagonalise A fully. A zero row
+    /// and column are left alone, so any rank works.
+    pub(super) fn symmetric_eigen(mut a: Array2<f64>) -> (Vec<f64>, Array2<f64>) {
+        let n = a.nrows();
+        let mut v = Array2::<f64>::eye(n);
+        for _ in 0..EIGEN_SWEEPS {
+            let off: f64 = (0..n)
+                .flat_map(|p| (p + 1..n).map(move |q| (p, q)))
+                .map(|(p, q)| a[[p, q]] * a[[p, q]])
+                .sum();
+            let diag: f64 = (0..n).map(|i| a[[i, i]] * a[[i, i]]).sum();
+            if off <= 1e-30 * diag || off == 0.0 {
+                break;
+            }
+            for p in 0..n {
+                for q in p + 1..n {
+                    if a[[p, q]] == 0.0 {
+                        continue;
+                    }
+                    // the rotation that zeroes a[p, q] (Golub and Van Loan, Algorithm 8.5.1)
+                    let theta = (a[[q, q]] - a[[p, p]]) / (2.0 * a[[p, q]]);
+                    let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
+                    let c = 1.0 / (t * t + 1.0).sqrt();
+                    let s = t * c;
+                    for k in 0..n {
+                        let (akp, akq) = (a[[k, p]], a[[k, q]]);
+                        a[[k, p]] = c * akp - s * akq;
+                        a[[k, q]] = s * akp + c * akq;
+                    }
+                    for k in 0..n {
+                        let (apk, aqk) = (a[[p, k]], a[[q, k]]);
+                        a[[p, k]] = c * apk - s * aqk;
+                        a[[q, k]] = s * apk + c * aqk;
+                        let (vkp, vkq) = (v[[k, p]], v[[k, q]]);
+                        v[[k, p]] = c * vkp - s * vkq;
+                        v[[k, q]] = s * vkp + c * vkq;
+                    }
+                }
+            }
+        }
+        ((0..n).map(|i| a[[i, i]]).collect(), v)
     }
 
     /// Q of the Householder QR of a square matrix: orthogonal even when the matrix is

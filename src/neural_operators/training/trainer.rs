@@ -6,7 +6,7 @@ use burn::{
     data::dataloader::DataLoader,
     lr_scheduler::{cosine::CosineAnnealingLrSchedulerConfig, step::StepLrSchedulerConfig},
     optim::{
-        AdamConfig, AdamWConfig, GradientsParams, LBFGS, ModuleOptimizer,
+        AdamConfig, AdamWConfig, LBFGS, ModuleOptimizer,
         decay::WeightDecayConfig,
         lr_scheduler::module_lr_scheduler::{ModuleLearningRate, ModuleLrScheduler},
     },
@@ -24,17 +24,20 @@ use crate::neural_operators::{
         host_float::HostFloat,
         transforms::normalizers::{FlatDecoder, UnitGaussianNormalizer},
     },
-    models::{fno::FNO, operator::GridOperator},
+    models::operator::GridOperator,
     optim::gauss_newton::GaussNewton,
     runs::{
-        CheckpointState, EpochMetrics, GnStepRecord, LbfgsStepRecord, OperatorCheckpoint, RunDir,
+        CheckpointExtras, CheckpointState, EpochMetrics, InitialPoint, OperatorCheckpoint, RunDir,
+        SecondOrderState, StepRow,
     },
+    training::incremental::IncrementalState,
     training::{
-        config::{LrSchedule, OptimizerConfig, TrainingConfig},
+        config::{LbfgsArm, LrSchedule, OptimizerConfig, TrainLoss, TrainingConfig},
         data_parallel::{Peers, Replica, train_epoch_parallel},
         gn::train_epoch_gn,
         lbfgs::train_epoch_lbfgs,
-        step::{StepLoss, evaluate, forward_loss, squared_rel_l2},
+        mixed_precision::{self, MixedPrecisionConfig},
+        step::evaluate,
     },
 };
 
@@ -68,26 +71,40 @@ pub(crate) fn accumulate(sum: Option<Tensor<1>>, x: Tensor<1>) -> Option<Tensor<
 ///
 /// If the loader yields no batches or a failed one, or if the model has more than one
 /// output channel ([`flatten_pair`](crate::neural_operators::training::step::flatten_pair)).
-pub fn train_epoch<const R: usize, const RM1: usize, M: GridOperator<R>>(
+pub fn train_epoch<M: GridOperator<R>, const R: usize, const RM1: usize>(
     model: M,
     loader: &Arc<dyn DataLoader<Batch<R, RM1>>>,
     optim: &mut ModuleOptimizer,
     scheduler: &mut ModuleLrScheduler,
     decoder: Option<&FlatDecoder>,
 ) -> (M, EpochMeans) {
-    train_epoch_with_loss(model, loader, optim, scheduler, decoder, false)
+    let objective = BatchObjective {
+        loss: &TrainLoss::RelL2,
+        mixed_precision: None,
+    };
+    train_epoch_with_loss(model, loader, optim, scheduler, decoder, objective, &|b| b)
 }
 
-/// [`train_epoch`], back-propagating the batch mean of the squared relative L² (PETScML's
-/// eq. 6, optimisers CO1.1) instead of the summed relative L² when `squared_loss`; the
-/// means it reports are the same either way.
-fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
+/// What [`train_epoch_with_loss`] back-propagates, and in which precision.
+struct BatchObjective<'a> {
+    /// The loss back-propagated ([`TrainLoss::objective`], optimisers CO1.8).
+    loss: &'a TrainLoss,
+    /// Each forward in f16 on the f32 master weights (library CM1.7h); `None` in f32.
+    mixed_precision: Option<&'a MixedPrecisionConfig>,
+}
+
+/// [`train_epoch`] with `objective`'s loss and precision
+/// ([`mixed_precision::forward_loss`], [`mixed_precision::gradients`]); the means it
+/// reports are the same either way. Each batch goes through `prepare` first (an
+/// incremental run's resolution, [`IncrementalState::prepare`], library CM1.7f).
+fn train_epoch_with_loss<M: GridOperator<R>, const R: usize, const RM1: usize>(
     mut model: M,
     loader: &Arc<dyn DataLoader<Batch<R, RM1>>>,
     optim: &mut ModuleOptimizer,
     scheduler: &mut ModuleLrScheduler,
     decoder: Option<&FlatDecoder>,
-    squared_loss: bool,
+    objective: BatchObjective<'_>,
+    prepare: &dyn Fn(Batch<R, RM1>) -> Batch<R, RM1>,
 ) -> (M, EpochMeans) {
     let mut mse_sum_tensor = None;
     let mut l2_sum_tensor = None;
@@ -102,29 +119,23 @@ fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
             break;
         };
 
-        let batch = batch.expect("dataset error during training");
+        let batch = prepare(batch.expect("dataset error during training"));
 
-        let StepLoss {
-            l2_sum: l2,
-            out,
-            target,
-        } = forward_loss(&model, batch, decoder);
+        let step = mixed_precision::forward_loss(&model, batch, decoder, objective.mixed_precision);
 
-        let objective = if squared_loss {
-            squared_rel_l2(out.clone(), target.clone())
-        } else {
-            l2.clone()
-        };
+        let loss = objective.loss.objective(&step);
 
-        let mse = (out.inner() - target.inner()).powf_scalar(2.0).mean();
+        let mse = (step.out.inner() - step.target.inner())
+            .powf_scalar(2.0)
+            .mean();
 
-        let l2_metric = l2.clone().inner();
+        let l2_metric = step.l2_sum.inner();
 
         mse_sum_tensor = accumulate(mse_sum_tensor, mse);
         l2_sum_tensor = accumulate(l2_sum_tensor, l2_metric);
         n_batches += 1;
 
-        let grads = GradientsParams::from_grads(objective.backward(), &model);
+        let grads = mixed_precision::gradients(loss, &model, objective.mixed_precision);
 
         last_lr = scheduler.step();
 
@@ -149,12 +160,84 @@ fn train_epoch_with_loss<const R: usize, const RM1: usize, M: GridOperator<R>>(
     )
 }
 
-/// Everything [`training_loop`] needs, built by [`build_components`]; `M` is the model,
-/// the FNO by default.
-pub struct TrainingComponents<const R: usize, const RM1: usize, M = FNO<R>> {
+/// A second-order run's optimiser (optimisers CO2.5): a run trains with at most one, in
+/// place of `optim` and `scheduler` (but for a hybrid run's Adam epochs).
+pub enum SecondOrder {
+    /// Gauss–Newton (Phase 10 T3), when `TrainingConfig::optimizer` asks for it.
+    GaussNewton(GaussNewton),
+    /// Burn's L-BFGS (boxed: its state is several times Gauss–Newton's) and its arm's
+    /// settings (optimisers CO2.1).
+    Lbfgs(Box<LBFGS>, LbfgsArm),
+}
+
+impl SecondOrder {
+    /// The optimiser `train_cfg` asks for, at its start; `None` for a first-order run.
+    fn of(train_cfg: &TrainingConfig) -> Option<Self> {
+        match &train_cfg.optimizer {
+            Some(OptimizerConfig::GaussNewton(gn)) => {
+                Some(Self::GaussNewton(GaussNewton::new(gn.clone())))
+            }
+            Some(OptimizerConfig::Lbfgs(arm)) => {
+                Some(Self::Lbfgs(Box::new(arm.lbfgs.init()), arm.clone()))
+            }
+            Some(
+                OptimizerConfig::Adam
+                | OptimizerConfig::AdamW
+                | OptimizerConfig::Soap(_)
+                | OptimizerConfig::NeuralopAdamW(_),
+            )
+            | None => None,
+        }
+    }
+
+    /// Its state, for the checkpoint.
+    fn state(&self) -> SecondOrderState {
+        match self {
+            Self::GaussNewton(gn) => SecondOrderState::GaussNewton(gn.state().clone()),
+            Self::Lbfgs(lbfgs, _) => SecondOrderState::Lbfgs(lbfgs.to_record()),
+        }
+    }
+
+    /// The optimiser's name, for messages, as [`SecondOrderState::name`].
+    fn name(&self) -> &'static str {
+        match self {
+            Self::GaussNewton(_) => "Gauss-Newton",
+            Self::Lbfgs(..) => "L-BFGS",
+        }
+    }
+}
+
+/// `run`'s optimiser with the state of its checkpoint, `saved`: both of one kind, or
+/// neither.
+///
+/// # Panics
+/// If only one is present, or they are of different kinds.
+fn resume_second_order(
+    run: Option<SecondOrder>,
+    saved: Option<SecondOrderState>,
+) -> Option<SecondOrder> {
+    match (run, saved) {
+        (None, None) => None,
+        (Some(SecondOrder::GaussNewton(gn)), Some(SecondOrderState::GaussNewton(state))) => Some(
+            SecondOrder::GaussNewton(GaussNewton::from_state(gn.config().clone(), state)),
+        ),
+        (Some(SecondOrder::Lbfgs(lbfgs, arm)), Some(SecondOrderState::Lbfgs(record))) => {
+            Some(SecondOrder::Lbfgs(Box::new(lbfgs.load_record(record)), arm))
+        }
+        (run, saved) => panic!(
+            "the run has {} state but its checkpoint has {}",
+            run.as_ref().map_or("no second-order", SecondOrder::name),
+            saved.as_ref().map_or("none", SecondOrderState::name),
+        ),
+    }
+}
+
+/// Everything [`training_loop`] needs, built by [`build_components`]; `M` is the model.
+pub struct TrainingComponents<M, const R: usize, const RM1: usize> {
     /// The freshly initialised model, on the autodiff device.
     pub model: M,
-    /// Adam with coupled weight decay, or AdamW when `TrainingConfig::optimizer` asks for it.
+    /// Adam with coupled weight decay, or AdamW, SOAP or 2.0.0's AdamW when
+    /// `TrainingConfig::optimizer` asks for it.
     pub optim: ModuleOptimizer,
     /// Cosine annealing over [`TrainingConfig::schedule_steps`] steps, or the step schedule
     /// of [`TrainingConfig::lr_schedule`]; stepped once per batch.
@@ -167,13 +250,17 @@ pub struct TrainingComponents<const R: usize, const RM1: usize, M = FNO<R>> {
     /// training split ([`replicas`](crate::neural_operators::training::data_parallel::replicas));
     /// empty, the default, for one device.
     pub replicas: Vec<Replica<R, RM1>>,
-    /// The Gauss–Newton optimiser when `TrainingConfig::optimizer` asks for it (Phase 10
-    /// T3); `None` trains with `optim` and `scheduler`, which a Gauss–Newton run leaves
-    /// unused.
-    pub gn: Option<GaussNewton>,
-    /// Burn's L-BFGS when `TrainingConfig::optimizer` asks for it (optimisers CO2.1); like
-    /// `gn`, it leaves `optim` and `scheduler` unused.
-    pub lbfgs: Option<LBFGS>,
+    /// The Gauss–Newton or L-BFGS optimiser when `TrainingConfig::optimizer` asks for one;
+    /// `None` trains with `optim` and `scheduler`, which a second-order run leaves unused
+    /// (but for a hybrid run's Adam epochs).
+    pub second_order: Option<SecondOrder>,
+    /// The incremental schedules `TrainingConfig::incremental` asks for, at their start
+    /// (library CM1.7f); empty, the default, for today's training.
+    pub incremental: IncrementalState,
+    /// The config these were built from, accepted by [`TrainingConfig::validate`]: the
+    /// loop trains by it (library CM1.9b4). Private, so it cannot drift from what was
+    /// built.
+    cfg: TrainingConfig,
 }
 
 /// Builds the model (`M::init` from `model_cfg`, after seeding `device` with
@@ -185,29 +272,38 @@ pub struct TrainingComponents<const R: usize, const RM1: usize, M = FNO<R>> {
 /// The schedule length comes from the training set's size, and the metric divisors from
 /// the loaders ([`train_epoch`], [`evaluate`]), so both match the data actually trained on.
 ///
+/// With `train_cfg.incremental` (library CM1.7f) it also starts the schedules
+/// ([`IncrementalState::start`]), the model's spectral layer 0 at the starting modes.
+///
 /// # Panics
 ///
-/// If either dataset is empty, as `M::init`, if `train_cfg.adam_epochs` is set without
-/// Gauss–Newton or outside 1..`epochs`, or if a step schedule's `every_epochs` is 0.
+/// If either dataset is empty, as `M::init`, or for a config [`TrainingConfig::validate`]
+/// rejects; for L-BFGS, if the batch size does not cover the training set (D4: one full
+/// batch per epoch), checked here, before [`train_components`] writes `initial.json` or
+/// any epoch's row. For incremental training: a mode schedule on a model without spectral
+/// layers (only the FNO has them), the gradient criterion on a separable layer 0, or as
+/// [`IncrementalState::start`].
 pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>(
     model_cfg: &M::Config,
     train_cfg: &TrainingConfig,
     train_data: OperatorDataset<T>,
     test_data: OperatorDataset<T>,
     device: &Device,
-) -> TrainingComponents<R, RM1, M> {
+) -> TrainingComponents<M, R, RM1> {
     let (n_train, n_test) = (train_data.len(), test_data.len());
     assert!(
         n_train > 0 && n_test > 0,
         "training needs non-empty datasets, got {n_train} train / {n_test} test samples"
     );
 
-    // a hybrid run trains both optimisers; 0 would also leave the cosine with no steps
+    if let Err(e) = train_cfg.validate() {
+        panic!("{e}");
+    }
     assert!(
-        train_cfg.adam_epochs.is_none_or(|a| {
-            train_cfg.gauss_newton().is_some() && 0 < a && a < train_cfg.epochs
-        }),
-        "adam_epochs needs Gauss-Newton and 0 < adam_epochs < epochs"
+        train_cfg.lbfgs().is_none() || train_cfg.batch_size >= n_train,
+        "L-BFGS trains on the full batch (D4): the batch size must cover the training set, \
+         got {} for {n_train} samples",
+        train_cfg.batch_size
     );
 
     device.seed(train_cfg.seed);
@@ -219,7 +315,11 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
     // because model.valid() returns an FNO on Metal rather than Autodiff<Metal>.
     let eval_device = device.clone().inner();
 
-    let model = M::init(model_cfg, device);
+    let (model, incremental) = IncrementalState::start(
+        train_cfg,
+        M::init(model_cfg, device),
+        &train_data.targets().shape()[1..],
+    );
 
     let optim: ModuleOptimizer = match train_cfg.optimizer {
         // ε as Optax's and our Adam's (Burn's default is 1e-5); the decay is lr-scaled
@@ -227,6 +327,8 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
             .with_epsilon(1e-8)
             .with_weight_decay(train_cfg.weight_decay)
             .init(),
+        Some(OptimizerConfig::Soap(ref soap)) => soap.init(),
+        Some(OptimizerConfig::NeuralopAdamW(ref adamw)) => adamw.init(),
         // a Gauss-Newton or L-BFGS run builds Adam too: a hybrid run's epochs, or unused
         Some(
             OptimizerConfig::Adam | OptimizerConfig::GaussNewton(_) | OptimizerConfig::Lbfgs(_),
@@ -275,10 +377,9 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
         train_loader,
         test_loader,
         replicas: Vec::new(),
-        gn: train_cfg
-            .gauss_newton()
-            .map(|cfg| GaussNewton::new(cfg.clone())),
-        lbfgs: train_cfg.lbfgs().map(|arm| arm.lbfgs.init()),
+        second_order: SecondOrder::of(train_cfg),
+        incremental,
+        cfg: train_cfg.clone(),
     }
 }
 
@@ -300,7 +401,8 @@ fn epoch_line(m: &EpochMetrics) -> String {
     format!("{m:?}")
 }
 
-/// Runs epochs of [`train_epoch`] then [`evaluate`] up to `train_cfg.epochs`, calling
+/// Runs epochs of [`train_epoch`] then [`evaluate`] up to `epochs` of the components'
+/// config (the one [`build_components`] was given, written `train_cfg` below), calling
 /// `on_epoch` after each, and returns the trained model and the metrics of the epochs it
 /// ran. With `train_cfg.time_budget_s`, it stops early after the first epoch that ends
 /// with the training time (this call's, plus the checkpoint's carried time) at or over the
@@ -325,18 +427,19 @@ fn epoch_line(m: &EpochMetrics) -> String {
 /// checkpointed run. On flex the resumed run then matches the uninterrupted one bit for
 /// bit.
 ///
-/// With `components.gn`, each epoch is [`train_epoch_gn`] instead (Phase 10 T3), and the
-/// checkpoints carry the Gauss–Newton state; `resume` must then hold one. A hybrid run's
-/// first `train_cfg.adam_epochs` epochs are [`train_epoch`] (Phase 10 T5), its checkpoints
-/// carrying both optimisers' states.
+/// With `components.second_order`, each epoch is that optimiser's instead: Gauss–Newton's
+/// [`train_epoch_gn`] (Phase 10 T3) or L-BFGS's [`train_epoch_lbfgs`] (optimisers CO2.1,
+/// one device), and the checkpoints carry its state, which `resume` must then hold. A
+/// hybrid run's first `train_cfg.adam_epochs` epochs are [`train_epoch`] (Phase 10 T5), its
+/// checkpoints carrying both optimisers' states.
 ///
 /// With `components.replicas`, each epoch is data-parallel
 /// ([`data_parallel`](crate::neural_operators::training::data_parallel)): the replicas
 /// start as copies of the (possibly resumed) model and optimiser, their loaders replay the
 /// same shuffle, and evaluation, the observer and checkpoints see the first replica.
 ///
-/// `training_loop` drops each Gauss–Newton step's row; [`train_components`] writes them to
-/// `gn_steps.csv`.
+/// `training_loop` drops the second-order step rows ([`StepRow`]: Gauss–Newton's and
+/// L-BFGS's); [`train_components`] writes them to `gn_steps.csv` and `lbfgs_steps.csv`.
 ///
 /// Prints nothing itself: pass [`print_epoch`] (or a closure calling it) for the console
 /// line.
@@ -344,11 +447,12 @@ fn epoch_line(m: &EpochMetrics) -> String {
 /// # Panics
 ///
 /// As [`train_epoch`] and [`evaluate`]; if `k` is 0; if a checkpoint cannot be written;
-/// for Gauss–Newton with replicas (data-parallel Gauss–Newton is out of scope), or a
-/// `resume` whose optimiser state does not match the components'.
-pub fn training_loop<const R: usize, const RM1: usize, M: GridOperator<R>>(
-    components: TrainingComponents<R, RM1, M>,
-    train_cfg: &TrainingConfig,
+/// for replicas with an option that trains on one device
+/// ([`TrainingConfig::one_device_only`]), a mixed-precision model it cannot cast, or a
+/// `resume` whose optimiser state does not match the components'. The config itself was
+/// checked when the components were built ([`build_components`]).
+pub fn training_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
+    components: TrainingComponents<M, R, RM1>,
     decoder: Option<&FlatDecoder>,
     on_epoch: &mut EpochObserver<'_, M>,
     checkpoints: Option<(&RunDir, usize)>,
@@ -356,7 +460,6 @@ pub fn training_loop<const R: usize, const RM1: usize, M: GridOperator<R>>(
 ) -> (M, Vec<EpochMetrics>) {
     run_loop(
         components,
-        train_cfg,
         decoder,
         on_epoch,
         &mut |_| {},
@@ -365,88 +468,38 @@ pub fn training_loop<const R: usize, const RM1: usize, M: GridOperator<R>>(
     )
 }
 
-/// [`training_loop`] with `on_gn_step`, called after each Gauss–Newton step with its row
-/// (never for Adam).
-fn run_loop<const R: usize, const RM1: usize, M: GridOperator<R>>(
-    components: TrainingComponents<R, RM1, M>,
-    train_cfg: &TrainingConfig,
+/// [`training_loop`] with the step rows passed to `on_step` (optimisers CO2.5: one sink for
+/// both second-order arms, `train_components`' writer).
+fn run_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
+    mut components: TrainingComponents<M, R, RM1>,
     decoder: Option<&FlatDecoder>,
     on_epoch: &mut EpochObserver<'_, M>,
-    on_gn_step: &mut dyn FnMut(&GnStepRecord),
+    on_step: &mut dyn FnMut(StepRow<'_>),
     checkpoints: Option<(&RunDir, usize)>,
     resume: Option<OperatorCheckpoint<M>>,
 ) -> (M, Vec<EpochMetrics>) {
-    let sinks = StepSinks {
-        gn: on_gn_step,
-        lbfgs: &mut |_| {},
-    };
-    run_loop_with(
-        components,
-        train_cfg,
-        decoder,
-        on_epoch,
-        sinks,
-        checkpoints,
-        resume,
-    )
-}
-
-/// Where a run's per-step rows go: Gauss–Newton's (`gn_steps.csv`) and L-BFGS's
-/// (`lbfgs_steps.csv`, optimisers CO2.1).
-struct StepSinks<'a> {
-    gn: &'a mut dyn FnMut(&GnStepRecord),
-    lbfgs: &'a mut dyn FnMut(&LbfgsStepRecord),
-}
-
-/// [`run_loop`] with both step sinks: with `components.lbfgs` each epoch is
-/// [`train_epoch_lbfgs`] (one device, no hybrid), its checkpoints carrying the L-BFGS
-/// record, which `resume` must then hold.
-fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
-    mut components: TrainingComponents<R, RM1, M>,
-    train_cfg: &TrainingConfig,
-    decoder: Option<&FlatDecoder>,
-    on_epoch: &mut EpochObserver<'_, M>,
-    sinks: StepSinks<'_>,
-    checkpoints: Option<(&RunDir, usize)>,
-    resume: Option<OperatorCheckpoint<M>>,
-) -> (M, Vec<EpochMetrics>) {
-    let StepSinks {
-        gn: on_gn_step,
-        lbfgs: on_lbfgs_step,
-    } = sinks;
-    assert!(
-        components.gn.is_none() || components.replicas.is_empty(),
-        "Gauss-Newton trains on one device: data-parallel Gauss-Newton is out of scope"
-    );
-    assert!(
-        components.lbfgs.is_none() || components.replicas.is_empty(),
-        "L-BFGS trains on one device: data-parallel L-BFGS is out of scope"
-    );
-    assert!(
-        !train_cfg.squared_loss() || components.replicas.is_empty(),
-        "the squared loss trains on one device (optimisers CO1.1)"
-    );
+    // validated by build_components; the replicas are a public field, so checked here
+    let train_cfg = &components.cfg;
+    if let Some(why) = train_cfg
+        .one_device_only()
+        .filter(|_| !components.replicas.is_empty())
+    {
+        panic!("{why}");
+    }
+    if train_cfg.mixed_precision.is_some() {
+        // rejects a model it cannot cast (batch norm's buffers) before the first epoch
+        let _ = mixed_precision::half_forward_model(&components.model);
+    }
     // evaluation tensors live on the inner device (model.valid())
     let eval_decoder = decoder.map(FlatDecoder::inner);
     let mut model = components.model;
     let mut metrics = Vec::with_capacity(train_cfg.epochs);
     let mut state = CheckpointState::default();
     if let Some(ck) = resume {
-        model = ck.model;
+        model = components.incremental.resume(ck.incremental, ck.model);
         components.optim = components.optim.load_record(ck.optim);
         components.scheduler = components.scheduler.load_record(ck.scheduler);
-        components.gn = match (components.gn, ck.gn) {
-            (None, None) => None,
-            (Some(gn), Some(state)) => Some(GaussNewton::from_state(gn.config().clone(), state)),
-            (Some(_), None) => panic!("a Gauss-Newton run's checkpoint has no Gauss-Newton state"),
-            (None, Some(_)) => panic!("an Adam run's checkpoint has a Gauss-Newton state"),
-        };
-        components.lbfgs = match (components.lbfgs, ck.lbfgs) {
-            (None, None) => None,
-            (Some(lbfgs), Some(record)) => Some(lbfgs.load_record(record)),
-            (Some(_), None) => panic!("an L-BFGS run's checkpoint has no L-BFGS state"),
-            (None, Some(_)) => panic!("the checkpoint has an L-BFGS state the run does not"),
-        };
+        components.second_order = resume_second_order(components.second_order, ck.second_order);
         let loaders = std::iter::once(&components.train_loader)
             .chain(components.replicas.iter().map(|r| &r.train_loader));
         for loader in loaders {
@@ -470,54 +523,58 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
     for epoch in first_epoch..train_cfg.epochs {
         let epoch_start = Instant::now();
 
-        let gn = components
-            .gn
-            .as_mut()
-            .filter(|_| !train_cfg.adam_epoch(epoch));
-        let (m, means) = if let Some(lbfgs) = components.lbfgs.as_mut() {
-            // an L-BFGS run has neither Gauss-Newton nor replicas
-            let arm = train_cfg
-                .lbfgs()
-                .expect("L-BFGS components come from an L-BFGS config");
-            train_epoch_lbfgs(
+        let (m, means) = match (components.second_order.as_mut(), peers.as_mut()) {
+            (Some(SecondOrder::Lbfgs(lbfgs, arm)), None) => train_epoch_lbfgs(
                 model,
                 &components.train_loader,
                 lbfgs,
                 arm,
                 decoder,
                 epoch,
-                on_lbfgs_step,
-            )
-        } else {
-            match (gn, peers.as_mut()) {
-                (Some(gn), None) => train_epoch_gn(
+                &mut |r| on_step(StepRow::Lbfgs(r)),
+            ),
+            (Some(SecondOrder::GaussNewton(gn)), None) if !train_cfg.adam_epoch(epoch) => {
+                train_epoch_gn(
                     model,
                     &components.train_loader,
                     gn,
                     decoder,
                     epoch,
-                    on_gn_step,
-                ),
-                (None, None) => train_epoch_with_loss(
-                    model,
-                    &components.train_loader,
-                    &mut components.optim,
-                    &mut components.scheduler,
-                    decoder,
-                    train_cfg.squared_loss(),
-                ),
-                (Some(_), Some(_)) => unreachable!("Gauss-Newton with replicas is rejected above"),
-                (None, Some(peers)) => train_epoch_parallel(
-                    model,
-                    &components.train_loader,
-                    &mut components.optim,
-                    &mut components.scheduler,
-                    decoder,
-                    peers,
-                ),
+                    &mut |r| on_step(StepRow::GaussNewton(r)),
+                )
             }
+            // the first-order path, a hybrid run's Adam epochs included
+            (None | Some(SecondOrder::GaussNewton(_)), None) => {
+                let decoder = components.incremental.begin_epoch(epoch, decoder);
+                let incremental = &components.incremental;
+                train_epoch_with_loss(
+                    model,
+                    &components.train_loader,
+                    &mut components.optim,
+                    &mut components.scheduler,
+                    decoder.as_ref(),
+                    BatchObjective {
+                        loss: train_cfg.loss.as_ref().unwrap_or(&TrainLoss::RelL2),
+                        mixed_precision: train_cfg.mixed_precision.as_ref(),
+                    },
+                    &|b| incremental.prepare(b),
+                )
+            }
+            (None, Some(peers)) => train_epoch_parallel(
+                model,
+                &components.train_loader,
+                &mut components.optim,
+                &mut components.scheduler,
+                decoder,
+                peers,
+            ),
+            (Some(_), Some(_)) => unreachable!("second-order with replicas is rejected above"),
         };
         model = m;
+        // 2.0.0's incremental_update(avg_loss), after the epoch and before its evaluation
+        model = components
+            .incremental
+            .end_epoch(model, f64::from(means.train_l2));
 
         let test_l2 = evaluate(
             &model.valid(),
@@ -548,22 +605,17 @@ fn run_loop_with<const R: usize, const RM1: usize, M: GridOperator<R>>(
         {
             state.next_epoch = next_epoch;
             state.training_time_s = trained_s;
-            let saved = match &components.lbfgs {
-                Some(lbfgs) => run.save_checkpoint_lbfgs(
-                    &state,
-                    &model,
-                    &components.optim,
-                    &components.scheduler,
-                    lbfgs,
-                ),
-                None => run.save_checkpoint_gn(
-                    &state,
-                    &model,
-                    &components.optim,
-                    &components.scheduler,
-                    components.gn.as_ref().map(GaussNewton::state),
-                ),
+            let extras = CheckpointExtras {
+                second_order: components.second_order.as_ref().map(SecondOrder::state),
+                incremental: Some(&components.incremental).filter(|i| !i.is_empty()),
             };
+            let saved = run.save_checkpoint_with(
+                &state,
+                &model,
+                &components.optim,
+                &components.scheduler,
+                extras,
+            );
             if let Err(e) = saved {
                 panic!("could not save the checkpoint after epoch {epoch}: {e}");
             }
@@ -610,7 +662,7 @@ pub fn train<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>
 ) -> (M, Vec<EpochMetrics>) {
     let components =
         build_components::<M, R, RM1, T>(model_cfg, train_cfg, train_data, test_data, device);
-    train_components(components, y_norm, train_cfg, device, run, None, None, None)
+    train_components(components, y_norm, device, run, None, None, None)
 }
 
 /// [`train`] after [`build_components`], with checkpoints and resume: prints
@@ -619,30 +671,30 @@ pub fn train<M: GridOperator<R>, const R: usize, const RM1: usize, T: HostFloat>
 /// `checkpoint_every`, if `Some(k)`, writes `run`'s checkpoint after every k-th epoch and
 /// after the last; `resume` continues from a checkpoint read with [`RunDir::checkpoint_of`]
 /// (see [`training_loop`]). The caller truncates `metrics.csv` to the checkpoint first
-/// ([`RunDir::truncate_metrics`], and [`RunDir::truncate_gn_steps`] for Gauss–Newton).
-/// A Gauss–Newton run appends each step's row to `gn_steps.csv`
-/// ([`RunDir::append_gn_step`]); a failed append warns, as for `metrics.csv`. `also`, if
-/// given, is called after each epoch's line
-/// and row (live MLflow logging in `train_poisson`, Phase 8 T1). Returns the metrics of
-/// the epochs this call ran.
+/// ([`RunDir::truncate_metrics`], and [`RunDir::truncate_gn_steps`] or
+/// [`RunDir::truncate_lbfgs_steps`] for a second-order run).
+/// A fresh run (no `resume`) first writes `initial.json` ([`RunDir::save_initial`]): the
+/// initial model's test metric, before the first step (replication CP0.4b), from the test
+/// loader only (each `iter()` of the training loader draws an epoch's shuffle), with
+/// the seconds it took, outside the printed total; a failed write warns. A second-order run
+/// appends each step's row ([`StepRow`]) to its step file, `gn_steps.csv` or
+/// `lbfgs_steps.csv` ([`RunDir::append_step`]); a failed append warns, as for
+/// `metrics.csv`. `also`, if given, is called after each epoch's line and row (live MLflow
+/// logging in `train_poisson`, Phase 8 T1). Returns the metrics of the epochs this call
+/// ran.
 ///
 /// # Panics
 ///
 /// As [`training_loop`]; at the first step, if the model has more than one output channel.
-// one more than clippy's 7: the optional observer (Phase 8 T1) joins the run's own
-// arguments; a struct for them would change every caller for one optional hook
-#[allow(clippy::too_many_arguments)]
-pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
-    components: TrainingComponents<R, RM1, M>,
+pub fn train_components<M: GridOperator<R>, const R: usize, const RM1: usize>(
+    components: TrainingComponents<M, R, RM1>,
     y_norm: Option<&UnitGaussianNormalizer>,
-    train_cfg: &TrainingConfig,
     device: &Device,
     run: &RunDir,
     checkpoint_every: Option<usize>,
     resume: Option<OperatorCheckpoint<M>>,
     mut also: Option<&mut EpochObserver<'_, M>>,
 ) -> (M, Vec<EpochMetrics>) {
-    let start = Instant::now();
     let mut on_epoch = |m: &EpochMetrics, model: &M| {
         print_epoch(m, model);
         if let Err(e) = run.append_metrics(m) {
@@ -655,59 +707,37 @@ pub fn train_components<const R: usize, const RM1: usize, M: GridOperator<R>>(
             also(m, model);
         }
     };
-    let mut on_gn_step = |r: &GnStepRecord| {
-        if let Err(e) = run.append_gn_step(r) {
-            eprintln!(
-                "warning: could not append step {} to gn_steps.csv ({e})",
-                r.step.step
-            );
-        }
-    };
-    let mut on_lbfgs_step = |r: &LbfgsStepRecord| {
-        if let Err(e) = run.append_lbfgs_step(r) {
-            eprintln!(
-                "warning: could not append epoch {} to lbfgs_steps.csv ({e})",
-                r.epoch
-            );
+    let mut on_step = |row: StepRow<'_>| {
+        if let Err(e) = run.append_step(row) {
+            eprintln!("warning: could not append {} ({e})", row.describe());
         }
     };
     let decoder = y_norm.map(|y| FlatDecoder::new(y, device));
-    let sinks = StepSinks {
-        gn: &mut on_gn_step,
-        lbfgs: &mut on_lbfgs_step,
-    };
-    let trained = run_loop_with(
+    if resume.is_none() {
+        let eval_start = Instant::now();
+        let eval_decoder = decoder.as_ref().map(FlatDecoder::inner);
+        let test_metric = evaluate(
+            &components.model.valid(),
+            &components.test_loader,
+            eval_decoder.as_ref(),
+        );
+        let initial = InitialPoint::new(f64::from(test_metric))
+            .with_eval_time_s(Some(eval_start.elapsed().as_secs_f64()));
+        if let Err(e) = run.save_initial(&initial) {
+            eprintln!("warning: could not write initial.json ({e})");
+        }
+    }
+    let start = Instant::now();
+    let trained = run_loop(
         components,
-        train_cfg,
         decoder.as_ref(),
         &mut on_epoch,
-        sinks,
+        &mut on_step,
         checkpoint_every.map(|k| (run, k)),
         resume,
     );
     println!("total training time: {:.2?}", start.elapsed());
     trained
-}
-
-/// [`train`] after the build, for the FNO: builds the decoder for `y_norm` and runs the loop. Split
-/// out so tests can give two runs the same initial model.
-#[cfg(test)]
-fn train_built<const R: usize, const RM1: usize>(
-    components: TrainingComponents<R, RM1>,
-    y_norm: Option<&UnitGaussianNormalizer>,
-    train_cfg: &TrainingConfig,
-    device: &Device,
-    on_epoch: &mut EpochObserver<'_, FNO<R>>,
-) -> (FNO<R>, Vec<EpochMetrics>) {
-    let decoder = y_norm.map(|y| FlatDecoder::new(y, device));
-    training_loop(
-        components,
-        train_cfg,
-        decoder.as_ref(),
-        on_epoch,
-        None,
-        None,
-    )
 }
 
 #[cfg(test)]

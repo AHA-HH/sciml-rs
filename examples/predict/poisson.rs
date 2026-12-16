@@ -25,18 +25,16 @@
 use std::path::Path;
 use std::time::Instant;
 
-use burn::{config::Config, tensor::Device};
+#[path = "poisson_score.rs"]
+mod poisson_score;
+
+use burn::tensor::Device;
 use ndarray::Axis;
 use sciml_rs::neural_operators::{
-    chebyshev::Transfers,
     data::{
         catalogue::stage,
-        loaders::poisson::{
-            PoissonConfig, PoissonField, SidecarRecord, load_poisson_cheb_field,
-            load_poisson_uniform_test,
-        },
+        loaders::poisson::{PoissonConfig, load_poisson_uniform_test},
     },
-    metrics::poisson::{ERRORS_JSON, evaluate, poisson_errors},
     models::{fno::FNO, predict::predict_host},
     runs::RunDir,
     utils::backend::backend_features,
@@ -78,8 +76,6 @@ fn main() {
         &normalizers,
     )
     .unwrap_or_else(|e| panic!("could not load Poisson data: {e}"));
-    let u = load_poisson_cheb_field(datasets.join(set.npz("test")), PoissonField::U, n, n_test)
-        .unwrap_or_else(|e| panic!("could not load the CGL solutions: {e}"));
 
     // Forward pass in batches, in sample order; outputs are normalized [N, s, s]. The
     // first pass warms the backend up; the second is timed
@@ -95,25 +91,13 @@ fn main() {
         .expect("decoded predictions are [N, s, s]");
     assert_eq!(pred.len_of(Axis(0)), n_test);
 
-    let transfers = Transfers::with_s(n, dataset_cfg.s());
-    let errors = poisson_errors(pred.view(), u.view(), &transfers);
-    let sidecar =
-        SidecarRecord::load(datasets.join(set.json("test"))).expect("load the test sidecar");
-    let metrics = run.metrics().expect("read metrics.csv");
-    let eval = evaluate(
-        &errors,
-        &transfers,
-        &sidecar,
-        metrics.last().expect("metrics.csv has epochs"),
+    let passed = poisson_score::score(
+        &run,
+        pred.view(),
+        n,
         format!("{device:?}"),
         backend_features().into_iter().map(String::from).collect(),
-        dir,
     );
-    println!("\n{eval}");
-
-    let out = dir.join(ERRORS_JSON);
-    eval.record.save(&out).expect("write errors.json");
-    println!("wrote {}", out.display());
 
     match run.costs() {
         Ok(Some(mut costs)) => {
@@ -127,7 +111,7 @@ fn main() {
         Err(e) => panic!("read costs.json: {e}"),
     }
 
-    if !eval.record.cross_checks_passed {
+    if !passed {
         eprintln!("a cross-check failed; see above");
         std::process::exit(1);
     }

@@ -3435,6 +3435,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "half-spike"
+version = "0.0.0"
+dependencies = [
+ "burn",
+ "sciml-rs",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4171,7 +4179,6 @@ name = "linalg-spike"
 version = "0.0.0"
 dependencies = [
  "burn",
- "ndarray",
  "num-traits",
  "sciml-rs",
 ]
@@ -6383,6 +6390,15 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "sht-spike"
+version = "0.0.0"
+dependencies = [
+ "burn",
+ "ndarray",
+ "sciml-rs",
+]
 
 [[package]]
 name = "shuttle"

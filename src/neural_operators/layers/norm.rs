@@ -93,7 +93,8 @@ impl AdaIn {
 pub enum NormKind {
     /// `"instance_norm"`: 2.0.0's `InstanceNorm()`, without affine.
     Instance,
-    /// `"group_norm"`: `nn.GroupNorm(1, C)`, one group, affine.
+    /// `"group_norm"`: `nn.GroupNorm(1, C)`, one group, affine; more
+    /// groups by [`NormKind::init_grouped`].
     Group,
     /// `"ada_in"`: [`AdaIn`] conditioned on an embedding of length `embed_dim` (2.0.0's
     /// `ada_in_features`).
@@ -107,12 +108,12 @@ pub enum NormKind {
 }
 
 /// A norm on channels-first `[B, C, s_1..s_D]` tensors of any rank, built by
-/// [`NormKind::init`].
+/// [`NormKind::init`] or [`NormKind::init_grouped`].
 #[derive(Module, Debug)]
 pub enum Norm {
     /// Burn's `InstanceNorm` without affine, eps 1e-5.
     Instance(InstanceNorm),
-    /// Burn's `GroupNorm` with one group, eps 1e-5.
+    /// Burn's `GroupNorm`, eps 1e-5.
     Group(GroupNorm),
     /// The crate's [`AdaIn`], boxed: its MLP makes it far larger than the other variants.
     AdaIn(Box<AdaIn>),
@@ -131,13 +132,29 @@ pub enum Norm {
 impl NormKind {
     /// Builds the norm of `channels` channels on `device`, as 2.0.0 initialises it.
     pub fn init(&self, channels: usize, device: &Device) -> Norm {
+        self.init_grouped(channels, None, device)
+    }
+
+    /// [`NormKind::init`] with the group norm's `groups` (main's `norm_groups`, library
+    /// CM2.0d); `None` is one.
+    ///
+    /// # Panics
+    /// If `groups` is given for another norm (main ignores it), is 0, or does not divide
+    /// `channels`.
+    pub fn init_grouped(&self, channels: usize, groups: Option<usize>, device: &Device) -> Norm {
+        assert!(
+            groups.is_none() || matches!(self, NormKind::Group),
+            "norm_groups needs a group norm, not {self:?}"
+        );
         match self {
             NormKind::Instance => Norm::Instance(
                 InstanceNormConfig::new(channels)
                     .with_affine(false)
                     .init(device),
             ),
-            NormKind::Group => Norm::Group(GroupNormConfig::new(1, channels).init(device)),
+            NormKind::Group => {
+                Norm::Group(GroupNormConfig::new(groups.unwrap_or(1), channels).init(device))
+            }
             NormKind::AdaIn { embed_dim } => Norm::AdaIn(Box::new(
                 AdaInConfig::new(*embed_dim, channels).init(device),
             )),

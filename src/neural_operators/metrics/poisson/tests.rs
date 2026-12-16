@@ -452,7 +452,7 @@ fn nd_errors_match_direct_computation() {
     let w = clencurt(n);
     for s in [n - 1, 5] {
         let transfers = Transfers::with_s(n, s);
-        let pred = transfers.to_uniform_all_nd(u.view())
+        let pred = transfers.to_uniform_all(u.view())
             + Array4::from_shape_fn((count, s, s, s), |(k, i, j, l)| {
                 0.05 * noise3(k + 7, i, j, l)
             });
@@ -526,7 +526,7 @@ fn nd_exact_prediction_has_only_transfer_error() {
     let u = vanishing_u3(3, n);
     for s in [n - 1, 6] {
         let transfers = Transfers::with_s(n, s);
-        let pred = transfers.to_uniform_all_nd(u.view());
+        let pred = transfers.to_uniform_all(u.view());
         let e = poisson_errors_nd(pred.view(), u.view(), &transfers);
         assert_exact_prediction(&e, s);
     }
@@ -544,7 +544,7 @@ fn nd_boundary_offset_is_measured() {
         (1.0 + k as f64) * (1.0 - x[i] * x[i]) * (1.0 - x[j] * x[j]) * (1.0 - x[l] * x[l])
     });
     let transfers = Transfers::new(n);
-    let pred = transfers.to_uniform_all_nd(u.view()) + c;
+    let pred = transfers.to_uniform_all(u.view()) + c;
     let e = poisson_errors_nd(pred.view(), u.view(), &transfers);
     for k in 0..2 {
         let scale = 1.0 + k as f64;
@@ -567,13 +567,13 @@ fn nd_u_norm_is_the_cc_norm() {
         (1.0 - x[i] * x[i]) * (1.0 - x[j] * x[j]) * (1.0 - x[l] * x[l])
     });
     let transfers = Transfers::with_s(n, 4);
-    let pred = transfers.to_uniform_all_nd(u.view());
+    let pred = transfers.to_uniform_all(u.view());
     let e = poisson_errors_nd(pred.view(), u.view(), &transfers);
     assert_rel(e.u_norm[0], (16.0_f64 / 15.0).powf(1.5), 1e-14, "||u||");
 }
 
 // the general face formula at rank 2 against the frozen 2D one (four edges, 8 against 4),
-// to round-off; nd_rank_two_is_bit_identical_to_2d checks the whole errors bit for bit
+// bit for bit: the edges in the old order, a rank-1 face's weight kron(&[]) = 1 exact
 #[test]
 fn nd_boundary_at_rank_two_matches_2d() {
     let n = 17;
@@ -586,11 +586,11 @@ fn nd_boundary_at_rank_two_matches_2d() {
         let (ratio_nd, rms_nd) = boundary_errors_nd(
             u_hat.view().into_dyn(),
             &w,
-            cc_norm_sq(ui, w.view(), w.view()),
+            cc_norm_sq(ui, &[w.view(), w.view()]),
             ui.iter().fold(0.0_f64, |m, v| m.max(v.abs())),
         );
-        assert_rel(ratio_nd, ratio, 1e-14, "ratio");
-        assert_rel(rms_nd, rms, 1e-14, "rms");
+        assert_eq!(ratio_nd.to_bits(), ratio.to_bits(), "ratio");
+        assert_eq!(rms_nd.to_bits(), rms.to_bits(), "rms");
     }
 }
 
@@ -630,7 +630,7 @@ fn boundary_errors_frozen(u_hat: &Array2<f64>, u: ArrayView2<f64>, w: &Array1<f6
         .iter()
         .map(|e| e.iter().zip(w).map(|(v, wi)| wi * v * v).sum::<f64>())
         .sum();
-    let area = cc_norm_sq(u, w.view(), w.view());
+    let area = cc_norm_sq(u, &[w.view(), w.view()]);
     (max_edge / max_u, (line / 8.0).sqrt() / (area / 4.0).sqrt())
 }
 
@@ -660,19 +660,17 @@ fn poisson_errors_frozen(
         errors.transfer.push(cc_rel_l2_error_weighted(
             round_trip.view(),
             ui,
-            w.view(),
-            w.view(),
+            &[w.view(), w.view()],
         ));
         errors.model.push(rel_l2_equal_weights(p, u_uni.view()));
         errors.total.push(cc_rel_l2_error_weighted(
             u_hat.view(),
             ui,
-            w.view(),
-            w.view(),
+            &[w.view(), w.view()],
         ));
         errors
             .u_norm
-            .push(cc_norm_sq(ui, w.view(), w.view()).sqrt());
+            .push(cc_norm_sq(ui, &[w.view(), w.view()]).sqrt());
         let (ratio, rms) = boundary_errors_frozen(&u_hat, ui, &w);
         errors.boundary_max_ratio.push(ratio);
         errors.boundary_rel_rms.push(rms);
@@ -786,4 +784,68 @@ fn nd_four_spatial_axes_panics() {
     let u = ndarray::Array5::<f64>::zeros((1, 9, 9, 9, 9));
     let pred = ndarray::Array5::<f64>::zeros((1, 8, 8, 8, 8));
     poisson_errors_nd(pred.view(), u.view(), &Transfers::new(9));
+}
+
+// ---- Laplace (3D CL5.1d) ----
+
+#[test]
+fn laplace_boundary_offset_is_measured() {
+    // u_k = c_k (1 + xyz) on the CGL cube, g = u on ∂Ω: on each face g = c_k (1 ± pq) with
+    // ∬ (1 ± pq)² = 4 + 4/9 = 40/9, so ∯ g² dS = c_k² · 240/9 and max_∂Ω |g| = 2 c_k, both
+    // exact in Clenshaw–Curtis (degree 2 per axis ≤ n − 1)
+    let n = 9;
+    let c = 0.037;
+    let x = nodes(n);
+    let u = Array4::from_shape_fn((2, n, n, n), |(k, i, j, l)| {
+        (1.0 + k as f64) * (1.0 + x[i] * x[j] * x[l])
+    });
+    let transfers = Transfers::new(n);
+    let pred = transfers.to_uniform_all(u.view()) + c;
+    let e = laplace_errors_nd(pred.view(), u.view(), &transfers);
+    for k in 0..2 {
+        let scale = 1.0 + k as f64;
+        // T_uc reproduces degree 1 per axis, so û − g = c on ∂Ω: ∯ (û − g)² dS = 24 c²
+        assert_rel(e.boundary_max_ratio[k], c / (2.0 * scale), 1e-12, "ratio");
+        let rms = c / scale * (24.0_f64 * 9.0 / 240.0).sqrt();
+        assert_rel(e.boundary_rel_rms[k], rms, 1e-12, "rms");
+    }
+}
+
+#[test]
+fn laplace_errors_2_to_4_are_poissons() {
+    let n = 9;
+    let u = vanishing_u3(2, n) + 0.5;
+    let transfers = Transfers::with_s(n, 6);
+    let pred = transfers.to_uniform_all(u.view()) * 1.01;
+    let (p, l) = (
+        poisson_errors_nd(pred.view(), u.view(), &transfers),
+        laplace_errors_nd(pred.view(), u.view(), &transfers),
+    );
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    for (a, b) in [
+        (&p.transfer, &l.transfer),
+        (&p.model, &l.model),
+        (&p.total, &l.total),
+        (&p.u_norm, &l.u_norm),
+    ] {
+        assert_eq!(bits(a), bits(b));
+    }
+    assert_ne!(bits(&p.boundary_rel_rms), bits(&l.boundary_rel_rms));
+}
+
+// a Laplace run's evaluation is the 3D one but for the quoted error 1
+#[test]
+fn evaluate_laplace_3d_differs_only_in_error1() {
+    let e = synthetic(&[0.1, 0.3, 0.2, 0.3], 1e-5, 0.01);
+    let sidecar = sidecar(4, 1e-5);
+    let args = (&Transfers::with_s(65, 64), &last_epoch());
+    let three = evaluate_3d(&e, args.0, &sidecar, args.1, "Cpu".into(), vec![]);
+    let laplace = evaluate_laplace_3d(&e, args.0, &sidecar, args.1, "Cpu".into(), vec![]);
+    assert_eq!(laplace.record.error1, ERROR1_QUOTE_LAPLACE_3D);
+    let mut record = laplace.record.clone();
+    record.error1 = ERROR1_QUOTE_3D.to_string();
+    assert_eq!(format!("{record:?}"), format!("{:?}", three.record));
+    let report = laplace.to_string();
+    assert!(report.contains(ERROR1_QUOTE_LAPLACE_3D), "{report}");
+    assert!(!report.contains("poisson_plot"), "{report}");
 }

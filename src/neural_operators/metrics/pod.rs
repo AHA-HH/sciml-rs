@@ -309,7 +309,7 @@ mod tests {
         let mean = snapshots.mean_axis(Axis(0)).unwrap();
         let norm_sq: Vec<f64> = snapshots
             .outer_iter()
-            .map(|v| cc_norm_sq((&v - &mean).view(), w_x.view(), w_y.view()))
+            .map(|v| cc_norm_sq((&v - &mean).view(), &[w_x.view(), w_y.view()]))
             .collect();
         let errs = pod.reconstruction_errors(snapshots.view(), &[0, 1, 2, 3]);
         for (r, err) in errs.iter().enumerate() {
@@ -361,7 +361,7 @@ mod tests {
         let mean = snapshots.mean_axis(Axis(0)).unwrap();
         let var: f64 = snapshots
             .outer_iter()
-            .map(|v| cc_norm_sq((&v - &mean).view(), w.view(), w.view()))
+            .map(|v| cc_norm_sq((&v - &mean).view(), &[w.view(), w.view()]))
             .sum::<f64>()
             / 3.0;
         assert!(

@@ -1,6 +1,6 @@
 # Conventions
 
-`CONVENTION_VERSION = 3`.
+`CONVENTION_VERSION = 4`.
 
 This file is the single source of truth for tensor layouts, coordinate grids, padding,
 Fourier transforms, mode truncation and weight initialisation in `sciml-rs`, and records
@@ -210,7 +210,7 @@ a published PyTorch/NumPy value), with its tolerance stated relative to that ref
 
 ## 9. Versioning
 
-`CONVENTION_VERSION = 3`. Any change to §1–§6 bumps it: those sections fix parameter
+`CONVENTION_VERSION = 4`. Any change to §1–§6 bumps it: those sections fix parameter
 names and shapes, the grid-channel order, the spectral layout and the initialisation draw
 order, which saved checkpoints depend on. A design document that needs a new convention
 proposes it as a diff to this file, and the change lands here before any code that
@@ -229,6 +229,10 @@ three-dimensional statements, records the 2D boundary norm the code already used
 changes meaning. Every version 1 and 2 dataset
 file is still valid at version 3; a 2D sidecar's `convention_version` is metadata, outside
 the 3D objective's bit identity of 2D outputs (its decision D2).
+Version 4 (3D CL5.1c, signed off by the author 2026-12-09) adds §12's Laplace statements
+(face order, draw order, the input field `g`, the boundary norm relative to g) in place of
+version 3's one Laplace sentence, which no code implemented. Every version 1–3 dataset file
+is still valid at version 4.
 
 ## 10. Data normalisation
 
@@ -390,7 +394,28 @@ over i, j, the four edges) at rank 3 and apply to rank 3 only. §1 and §2 are a
              {\sqrt{\tfrac{1}{8} \sum_{i, j, k} w_i\, w_j\, w_k\, u^2}}
   ```
 
-  For Laplace, û² becomes (û − g)², with g the boundary data, in the same norm.
+- Laplace (Δu = 0, u = g on ∂Ω; proposal §3.4, D6, D7). Faces are numbered f = 0, …, 5:
+  x = −1, x = +1, y = −1, y = +1, z = −1, z = +1 (normal axis ⌊f / 2⌋, at −1 for even
+  f). A face's two coordinates are the other two axes in ascending order, the first
+  indexed by k. g on face f is the 2D sine series Σ_{k,l=1}^{K} c_kl φ_k φ_l of design §3.3's
+  2D GRF, so it vanishes on every edge.
+- Draw order: a sample's standard normals fill a block [6, K_MAX, K_MAX] from one
+  ChaCha8 stream (stream 4, seeded by the sample's seed) in row-major order, face-major:
+  ξ_kl of face f is draw number (f · K_MAX + k − 1) · K_MAX + l − 1, and a truncation K
+  uses each face's leading K × K block.
+- Input (D6): one channel, the blend b = Σ_f g_f(p, q) (1 ± r)/2 of the six faces' data
+  along their normals r, (1 − r)/2 on a face at −1 and (1 + r)/2 at +1. It equals g on
+  ∂Ω because the face data vanish on the edges. A Laplace dataset file stores b as `g`
+  and the solution as `u`, both [N, n, n, n] 'ijk', with `x`, `y`, `z`.
+- Boundary norm (error 5 for Laplace): relative to g on ∂Ω, in the face quadrature
+  above (the face area cancels):
+
+  ```math
+  e_5 = \frac{\sqrt{\sum_{\text{faces}} \sum_{a, b} w_a\, w_b\, (\hat u - g)^2}}
+             {\sqrt{\sum_{\text{faces}} \sum_{a, b} w_a\, w_b\, g^2}}
+  ```
+
+  The max ratio max_∂Ω |û − g| / max_∂Ω |g| is reported beside it.
 
 ### Verification
 Tests marked † need the `datagen` feature (named `chebyshev` before Phase 4s T16).
@@ -422,3 +447,9 @@ Tests marked † need the `datagen` feature (named `chebyshev` before Phase 4s T
   `nd_boundary_offset_is_measured`, `nd_u_norm_is_the_cc_norm`,
   `nd_boundary_at_rank_two_matches_2d`; `nd_rank_two_is_bit_identical_to_2d` keeps the 2D
   errors bit for bit.
+- Laplace faces, draws and input (3D CL5.1a, CL5.1c, `pde::poisson::laplace3d`,
+  `laplace_dataset3d`, `data::loaders::poisson`): `draw_order_is_face_major`†,
+  `face_coeffs_are_the_2d_draws`†, `stream_differs_from_2d_and_3d`†,
+  `extension_equals_g_on_boundary`†, `blend_equals_g_on_the_faces`†,
+  `blend_is_linear_along_the_normal`†, `write_and_load_round_trip`†,
+  `laplace_loader_reads_g`. The Laplace boundary norm's tests land with its code (CL5.1d).

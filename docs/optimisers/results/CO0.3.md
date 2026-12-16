@@ -14,7 +14,7 @@ Three runs, one after another (driver `~/sciml-rs/logs/co0-3/driver.sh`):
 
 Each run: 3 warm-up epochs, then 3 epochs of each kind; the numbers are means. No library
 code changed. The reports and logs are kept outside git
-(`~/Code/sciml-rs/runs/co0-3/{burn023,fork,burn023-tf32}.{md,log}` on the Mac).
+(`~/Code/sciml-rs/runs/2d_poisson_adam_step_profile/{burn023,fork,burn023-tf32}.{md,log}` on the Mac).
 
 ## Summary
 
