@@ -12,12 +12,21 @@
 //!   One VJP per grid point and sample. Needs stage 3 in `datasets/poisson/`.
 //! - `cargo run … --example ntk_study -- tables <out.md> <kernel_dir> ...`: the tables.
 //!
+//! and for CK0.4 (docs/preconditioning/tasks/CK0.4.md), C4, Nyström of the whole B-sample
+//! matrix, against its columns as B grows to 16, at s = 32:
+//! - `cargo run … --example ntk_study -- batch-kernels <out_dir> <run_dir> ...`: the blocks
+//!   between 16 samples (a rerun, or CK0.3's blocks put there, are kept) and the residuals.
+//! - `cargo run … --example ntk_study -- nystrom <out.md> <kernel_dir> ...`: the tables and the
+//!   verdict. Needs 2.6 GB at B = 16.
+//!
 //! K is the f64 Gram of the f32 gradients, not a sequence of products J(Jᵀv): the
 //! finite-difference J v's error, times the largest eigenvalue, would hide the small ones.
 
+mod columns;
 mod kernels;
 mod linalg;
 mod measure;
+mod system;
 mod tables;
 
 use std::path::{Path, PathBuf};
@@ -95,6 +104,10 @@ fn main() {
         ["tables", out, ref dirs @ ..] if !dirs.is_empty() => {
             let dirs: Vec<PathBuf> = dirs.iter().map(PathBuf::from).collect();
             tables::tables(Path::new(out), &dirs);
+        }
+        ["nystrom", out, ref dirs @ ..] if !dirs.is_empty() => {
+            let dirs: Vec<PathBuf> = dirs.iter().map(PathBuf::from).collect();
+            columns::nystrom(Path::new(out), &dirs);
         }
         _ => panic!("{usage}"),
     }

@@ -53,8 +53,8 @@ pub fn eigh(a: ArrayView2<f64>, vectors: bool) -> (Array1<f64>, Array2<f64>) {
 
 /// A preconditioner P = V (diag(w) + c) Vᵀ for any shift c, V orthogonal, w ≥ 0.
 pub struct Precond {
-    v: Array2<f64>,
-    w: Array1<f64>,
+    pub v: Array2<f64>,
+    pub w: Array1<f64>,
 }
 
 impl Precond {
