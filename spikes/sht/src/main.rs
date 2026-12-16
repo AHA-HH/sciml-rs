@@ -8,7 +8,7 @@ use std::{path::Path, process::ExitCode, time::Instant};
 
 use burn::{
     prelude::*,
-    tensor::{DType, Distribution},
+    tensor::{DType, Distribution, signal},
 };
 use ndarray::{ArrayD, Axis, Ix1};
 use sciml_rs::neural_operators::{
@@ -63,8 +63,9 @@ fn accuracy(path: &Path, device: &Device) -> bool {
     let modes = (lmax, mmax);
 
     let (x, w) = grid(gl).rule(nlat);
-    let weighted = legendre_table(mmax, lmax, &x) * &ndarray::Array1::from(w);
-    let pct = legendre_table(mmax, lmax, &grid(out_gl).rule(out_lat).0);
+    let rule = d3(&x, &read("cost")).max(d3(&w, &read("w")));
+    let weighted = legendre_table(modes, &x) * &ndarray::Array1::from(w);
+    let pct = legendre_table(modes, &grid(out_gl).rule(out_lat).0);
     let table = d3(&weighted, &read("weighted")).max(d3(&pct, &read("pct")));
 
     let names = ["x", "c_re", "c_im", "coef_re", "coef_im", "y", "grad"];
@@ -91,7 +92,7 @@ fn accuracy(path: &Path, device: &Device) -> bool {
         format!("{:.1e}", errors(DType::F64).into_iter().fold(0.0, f64::max))
     };
     println!(
-        "| {} | {table:.1e} | {:.1e} ({:.1e}) | {:.1e} ({:.1e}) | {:.1e} ({:.1e}) | {f64_col} |",
+        "| {} | {rule:.1e} | {table:.1e} | {:.1e} ({:.1e}) | {:.1e} ({:.1e}) | {:.1e} ({:.1e}) | {f64_col} |",
         path.file_stem().unwrap().to_string_lossy(),
         ours[0],
         torch[0],
@@ -100,7 +101,7 @@ fn accuracy(path: &Path, device: &Device) -> bool {
         ours[2],
         torch[2],
     );
-    table <= TOL_F64 && ours.iter().all(|&e| e <= TOL_F32)
+    rule.max(table) <= TOL_F64 && ours.iter().all(|&e| e <= TOL_F32)
 }
 
 /// The fastest of 20 calls after 3, in ms, the device synced around each.
@@ -122,9 +123,9 @@ fn best_ms<T>(device: &Device, mut f: impl FnMut() -> T) -> f64 {
 
 fn timings(device: &Device) {
     println!(
-        "| grid | l × m | tables MB | set-up ms | sht ms | isht ms | one Legendre matmul ms | both, forward + backward ms | FFT layer forward ms |"
+        "| grid | l × m | tables MB | set-up ms | sht ms | isht ms | rfft ms | axes in ms | matmul ms | irfft ms | both, forward + backward ms | FFT layer forward ms |"
     );
-    println!("|---|---|---|---|---|---|---|---|---|");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|---|");
     for (size, modes) in TIMINGS {
         let dev = device.clone().autodiff();
         let build = |d: &Device| {
@@ -142,11 +143,21 @@ fn timings(device: &Device) {
         let (re, im) = sht.forward(x.clone());
         let forward = best_ms(device, || sht.forward(x.clone()));
         let inverse = best_ms(device, || isht.forward(re.clone(), im.clone()));
-        // the batched matmul inside either transform, on the same shapes
+        // the parts of the transforms, each alone on contiguous inputs of its shapes
         let (l, m) = modes;
         let table = Tensor::<3>::random([m, l, size.0], normal, device);
         let orders = Tensor::<3>::random([m, size.0, 2 * 4 * 32], normal, device);
         let matmul = best_ms(device, || table.clone().matmul(orders.clone()));
+        let rfft = best_ms(device, || signal::rfft(x.clone(), 3, None));
+        let parts = Tensor::<4>::random([4, 64, size.0, m], normal, device);
+        let axes = best_ms(device, || {
+            let t = parts.clone().permute([3, 2, 0, 1]);
+            t.reshape([m, size.0, 2 * 4 * 32])
+        });
+        let half = parts.clone().narrow(1, 0, 32) + 0.0;
+        let irfft = best_ms(device, || {
+            signal::irfft(half.clone(), half.clone(), 3, Some(size.1))
+        });
         let (sht, isht) = build(&dev);
         let leaf = Tensor::<4>::from_inner(x.clone()).require_grad();
         let backward = best_ms(device, || {
@@ -164,7 +175,7 @@ fn timings(device: &Device) {
         let fft = best_ms(device, || conv.forward(x.clone()));
         let mb = 2.0 * 4.0 * (modes.0 * modes.1 * size.0) as f64 / 1e6;
         println!(
-            "| {}×{} | {}×{} | {mb:.1} | {setup:.0} | {forward:.2} | {inverse:.2} | {matmul:.2} | {backward:.2} | {fft:.2} |",
+            "| {}×{} | {}×{} | {mb:.1} | {setup:.0} | {forward:.2} | {inverse:.2} | {rfft:.2} | {axes:.2} | {matmul:.2} | {irfft:.2} | {backward:.2} | {fft:.2} |",
             size.0, size.1, modes.0, modes.1
         );
     }
@@ -224,9 +235,9 @@ fn main() -> ExitCode {
             files.sort();
             assert!(!files.is_empty(), "no .npz in {dir}");
             println!(
-                "| case | tables, f64 | sht, f32 (torch's) | isht, f32 (torch's) | gradient, f32 (torch's) | worst of the three, f64 |"
+                "| case | nodes and weights, f64 | tables, f64 | sht, f32 (torch's) | isht, f32 (torch's) | gradient, f32 (torch's) | worst of the three, f64 |"
             );
-            println!("|---|---|---|---|---|---|");
+            println!("|---|---|---|---|---|---|---|");
             // every case runs, so the table is whole before the verdict
             let failed = files.iter().filter(|f| !accuracy(f, &device)).count();
             if failed > 0 {

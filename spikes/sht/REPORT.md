@@ -11,9 +11,9 @@ and Metal on an M2 Pro Mac (10 cores). Reference: `torch_harmonics` 0.7.4, the v
 `InverseRealSHT` are one `rfft` or `irfft` in longitude and one batched matmul
 `[m, l, latitude] × [m, latitude, batch]`. Against torch_harmonics in f64 the f32 error is at most
 6.4e-7 on Flex and 1.9e-6 on Metal, gradient included (D3: 1e-5), and the tables agree to 4.3e-14
-(D3: 1e-12). On Metal the pair costs 0.4 to 0.8 of the crate's 2D FFT pair at the same grid and
-number of coefficients. On Flex it is 1.5 to 3.6 times slower than torch on the CPU, and at high
-degree most of that time is spent reordering the axes, not on the Legendre sums. CM3.2 (SFNO) can start from
+(D3: 1e-12). On Metal the pair costs about 0.4 to 0.7 of the crate's 2D FFT pair at the same grid
+and number of coefficients. On Flex it is 1.3 to 3.4 times slower than torch on the CPU, and at
+high degree reordering the axes costs far more than the Legendre sums. CM3.2 (SFNO) can start from
 `src/lib.rs`.
 
 ## What is measured
@@ -21,7 +21,7 @@ degree most of that time is spent reordering the axes, not on the Legendre sums.
 - `src/lib.rs`: the two grids `SphericalConv` offers (equiangular with Clenshaw–Curtis weights,
   Gauss–Legendre by Newton's method), the Legendre table by torch_harmonics' recurrence in f64,
   rounded once to f32, and the two transforms. Norm `ortho`, Condon–Shortley phase, as main uses
-  them. Its six tests use closed forms only.
+  them. Its eight tests use closed forms only.
 - `tools/parity/probe_sht.py`: the references, in f64 from random fields and random coefficients.
   The coefficients are random everywhere, also where they must not count (the imaginary part of
   m = 0, and l < m).
@@ -33,7 +33,7 @@ the `schmidt` and `four-pi` norms.
 ## Accuracy
 
 D3's error, max |a − e| / max |e|, against f64 torch_harmonics; torch's own f32 error in
-parentheses. The gradient is that of ½‖isht(sht(x))‖². `eq` is equiangular, `gl` Gauss–Legendre.
+parentheses. The nodes and weights agree to 7.8e-15. The gradient is that of ½‖isht(sht(x))‖². `eq` is equiangular, `gl` Gauss–Legendre.
 
 | case | l × m | tables, f64 | sht, Flex | isht, Flex | gradient, Flex | sht, Metal | isht, Metal | gradient, Metal |
 |---|---|---|---|---|---|---|---|---|
@@ -47,7 +47,6 @@ parentheses. The gradient is that of ½‖isht(sht(x))‖². `eq` is equiangular
 - Within 2× of torch's f32 on Flex and 4.4× on Metal.
 - Run in f64 on Flex, the worst transform error is still 4.1e-7: Flex's f64 `rfft` uses f32 twiddles
   (D3's amendment of 2026-11-25). An f64 parity test of SFNO will be `#[ignore]`d, as the FNO's are.
-- On Metal the round-off can change between checkouts, with the kernels its autotuner picks.
 
 ## Quadrature and degree
 
@@ -55,17 +54,17 @@ How far analysis is from inverting synthesis: max |2π Σ w P̄ P̄ᵀ − I| ov
 
 | nlat | lmax | equiangular | Gauss–Legendre |
 |---|---|---|---|
-| 64 | 32 | 2.4e-15 | 3.3e-15 |
+| 64 | 32 | 2.8e-15 | 3.3e-15 |
 | 64 | 33 | 2.1e-5 | 3.3e-15 |
 | 64 | 48 | 7.4e-3 | 8.1e-15 |
 | 64 | 64 | 8.5e-1 | 8.4e-15 |
-| 65 | 33 | 2.9e-15 | 4.1e-15 |
+| 65 | 33 | 3.0e-15 | 4.1e-15 |
 | 65 | 34 | 3.9e-5 | 4.1e-15 |
 | 65 | 65 | 8.5e-1 | 5.9e-15 |
 
 - **Equiangular, main's default, is exact only for lmax ≤ (nlat + 1) / 2.** Above it
   Clenshaw–Curtis no longer integrates the products of two harmonics, and at lmax = nlat the
-  highest degrees come back wrong by up to 85 %. Main accepts such modes, so parity needs the same; it is
+  largest single error is 0.85, on a coefficient of 1. Main accepts such modes, so parity needs the same; it is
   a property of the method, not an error of the port.
 - **The recurrence fails above degree about 1,900, in torch_harmonics too.** Gauss–Legendre with
   nlat = lmax, orders 0, l/4, l/e, l/2 and l − 1:
@@ -83,45 +82,57 @@ How far analysis is from inverting synthesis: max |2π Σ w P̄ P̄ᵀ − I| ov
 
 ## Cost
 
-f32, batch 4, 32 channels, equiangular grid; ms; torch on 6 threads. Each figure is the fastest of 4 rounds of 20
-calls. Other work kept the load average at 17 to 21 on 10 cores, so these are upper bounds, and
-small ratios between the CPU columns mean little. "FFT pair" is the forward of the crate's separable
+f32, batch 4, 32 channels, equiangular grid; ms; torch on 6 threads. Each figure is the fastest of
+4 rounds of 20 calls. Other work kept the load average at 11 to 68 on 10 cores, so these are upper
+bounds and small ratios mean little, on Metal too. "FFT pair" is the forward of the crate's separable
 `SpectralConv` with as many coefficients: `rfft2`, one multiply each, `irfft2`.
 
-Forward transforms:
+Forward transforms, sht + isht:
 
-| grid | l × m | torch CPU (sht + isht) | Flex | Metal | Flex, FFT pair | Metal, FFT pair |
+| grid | l × m | torch CPU | Flex | Metal | Flex, FFT pair | Metal, FFT pair |
 |---|---|---|---|---|---|---|
-| 32×64 | 32×16 | 0.66 + 0.72 | 1.06 + 2.05 | 0.55 + 0.59 | 5.5 | 2.4 |
-| 64×128 | 64×32 | 2.1 + 2.2 | 3.6 + 7.2 | 0.82 + 0.87 | 16.3 | 2.1 |
-| 128×256 | 128×64 | 10.5 + 10.0 | 15.7 + 30.8 | 1.9 + 2.2 | 50.8 | 7.5 |
-| 256×512 | 64×32 | 22.9 + 23.8 | 32.2 + 37.1 | 4.8 + 5.2 | 172 | 27.8 |
-| 256×512 | 256×128 | 47.7 + 57.3 | 114 + 266 | 7.4 + 8.4 | 188 | 29.9 |
+| 32×64 | 32×16 | 0.65 + 0.70 | 1.25 + 2.06 | 0.54 + 0.57 | 5.8 | 1.8 |
+| 64×128 | 64×32 | 2.1 + 2.2 | 3.8 + 6.6 | 0.82 + 0.95 | 15.6 | 3.6 |
+| 128×256 | 128×64 | 9.7 + 9.5 | 15.9 + 28.9 | 3.1 + 2.4 | 50.5 | 7.7 |
+| 256×512 | 64×32 | 22.6 + 26.0 | 28.1 + 35.4 | 4.9 + 5.2 | 177 | 27.8 |
+| 256×512 | 256×128 | 47.9 + 54.4 | 121 + 230 | 7.4 + 8.4 | 189 | 29.1 |
 
-Both transforms forward and backward, the matmul alone, and the tables:
+Both transforms forward and backward, the two tables, and their set-up:
 
-| grid | l × m | torch CPU | Flex | Metal | one matmul, Flex | one matmul, Metal | two tables, MB | set-up, torch | set-up, Rust |
+| grid | l × m | torch CPU | Flex | Metal | tables, MB | set-up, torch | set-up, Flex |
+|---|---|---|---|---|---|---|---|
+| 32×64 | 32×16 | 3.1 | 8.9 | 2.6 | 0.1 | 20 | 2 |
+| 64×128 | 64×32 | 10.4 | 27.9 | 3.7 | 1.0 | 13 | 2 |
+| 128×256 | 128×64 | 43.2 | 117 | 10.4 | 8.4 | 58 | 16 |
+| 256×512 | 64×32 | 113 | 240 | 32.2 | 4.2 | 14 | 7 |
+| 256×512 | 256×128 | 243 | 764 | 46.3 | 67.1 | 229 | 136 |
+
+The parts, each timed alone on contiguous inputs of the same shapes ("axes" brings the orders first,
+before the matmul):
+
+| grid | l × m | Flex: rfft | axes | matmul | irfft | Metal: rfft | axes | matmul | irfft |
 |---|---|---|---|---|---|---|---|---|---|
-| 32×64 | 32×16 | 3.7 | 9.0 | 1.7 | 0.07 | 0.19 | 0.1 | 13 | < 1 |
-| 64×128 | 64×32 | 11.0 | 29.3 | 3.0 | 0.27 | 0.22 | 1.0 | 13 | 2 |
-| 128×256 | 128×64 | 48.3 | 142 | 10.2 | 1.4 | 0.32 | 8.4 | 52 | 15 |
-| 256×512 | 64×32 | 119 | 241 | 33.2 | 0.78 | 0.23 | 4.2 | 14 | 8 |
-| 256×512 | 256×128 | 251 | 854 | 47.7 | 8.3 | 1.3 | 67.1 | 230 | 138 |
+| 128×256 | 128×64 | 6.2 | 6.2 | 1.4 | 6.6 | 1.4 | 0.39 | 0.35 | 1.6 |
+| 256×512 | 64×32 | 19.0 | 5.5 | 0.89 | 24.3 | 4.2 | 0.31 | 0.23 | 4.7 |
+| 256×512 | 256×128 | 20.0 | 59.8 | 7.6 | 20.4 | 4.2 | 0.98 | 1.3 | 5.1 |
 
-- **The Legendre sums are not the cost.** They grow as m·l·nlat, but at 256×128 one is 8 ms of
-  Flex's 114 ms `sht`. The `rfft` does not depend on the modes, so it is within the 32 ms of the
-  64×32 row; the remaining 70 ms or more are the copies that bring the orders first and back. Using
-  the tables' parity or their zeros at l < m would save little.
-- **On Metal** the pair is cheaper than the 2D FFT pair at every size, because only one axis is
-  transformed by FFT.
+- **The Legendre sums are not the cost.** They grow as m·l·nlat, but at 256×128 one is 8 ms on
+  Flex, against 20 ms for an FFT and 60 ms for one reordering of the axes. Using the tables' parity
+  or their zeros at l < m would save little.
+- **Flex's remainder is not isolated.** The parts sum to 88 ms, of `sht`'s 121 and `isht`'s 230. What
+  is left includes joining the real and imaginary parts and, in `isht`, an `irfft` that reads the
+  matmul's result through a permuted view.
+- **On Metal** the pair is cheaper than the 2D FFT pair in these figures, though not in every
+  single round; one axis is transformed by FFT instead of two, and the FFT is most of the time.
 - **Tables** take 4·m·l·nlat bytes each in f32. At 721 × 1440 they would be 24 MB each at
-  128×64 modes and 1.5 GB each at 720×721. Main keeps a pair per layer.
+  l × m = 128×64 and 1.5 GB each at 720×721. Main keeps a pair per layer.
 - Set-up is host work, once per model.
+- The backward of `SpectralConv` was not timed beside the transforms'.
 
 ## For CM3.2 (SFNO)
 
-1. Take `RealSht` and `InverseRealSht` as they are, with `chebyshev::clencurt` for the weights
-   (private to the crate, so the spike writes its own). One pair of tables can serve every layer on
+1. Take `RealSht` and `InverseRealSht` without their `dtype` argument, which is there for the f64
+   column (a model's device carries it). One pair of tables can serve every layer on
    the same grid and modes; they are not parameters and are rebuilt from the config.
 2. Main's modes: lmax = `n_modes[0]`, mmax = `n_modes[1] // 2`. The weight has one complex entry per
    (input channel, output channel, l), shared by every m, so D5's corner layout does not arise.
@@ -140,5 +151,6 @@ uv run --locked --project tools/parity python -I tools/parity/probe_sht.py --tim
 cargo test -p sht-spike
 cargo run -p sht-spike --release [--features metal] -- target/sht      # exits 1 above D3
 cargo run -p sht-spike --release [--features metal] -- --time
+# the cost tables: both --time commands four times in turn, the minimum of each cell
 cargo run -p sht-spike --release -- --quadrature
 ```

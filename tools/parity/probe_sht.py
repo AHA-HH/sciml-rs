@@ -1,7 +1,7 @@
 """Library CM3.1: torch_harmonics' scalar transforms, the reference of spikes/sht.
 
-Writes one .npz per case into the directory given (uncommitted, e.g. target/sht): the grids,
-the f64 tables, and inputs with their f64 outputs; `torch_f32` holds torch's own f32 errors
+Writes one .npz per case into the directory given (uncommitted, e.g. target/sht): the input
+grid's nodes and weights and the tables in f64, and inputs with their f64 outputs; `torch_f32` holds torch's own f32 errors
 (D3's max|a - e| / max|e|) for the forward and inverse transforms and the gradient. With
 `--time` it prints CPU timings instead.
 
@@ -15,6 +15,7 @@ import time
 import numpy as np
 import torch
 from torch_harmonics import InverseRealSHT, RealSHT
+from torch_harmonics.quadrature import clenshaw_curtiss_weights, legendre_gauss_weights
 
 EQ, GL = "equiangular", "legendre-gauss"
 # name: input (nlat, nlon), its grid, (lmax, mmax), output (nlat, nlon), its grid
@@ -53,10 +54,12 @@ def write(out, name, case, rng):
     coef, y, grad = run(sht, isht, x, c)
     f32 = run(sht, isht, x.float(), c.to(torch.complex64))
     errs = [d3(torch.view_as_real(f32[0]), torch.view_as_real(coef)), d3(f32[1], y), d3(f32[2], grad)]
+    # RealSHT's own nodes and weights, north first as its tables are
+    cost, w = (legendre_gauss_weights if grid == GL else clenshaw_curtiss_weights)(size[0], -1, 1)
     np.savez(
         os.path.join(out, name + ".npz"),
         sizes=np.array([*size, grid == GL, *modes, *out_size, out_grid == GL], dtype=np.float64),
-        weighted=sht.weights.numpy(), pct=isht.pct.numpy(),
+        cost=cost[::-1].copy(), w=w[::-1].copy(), weighted=sht.weights.numpy(), pct=isht.pct.numpy(),
         x=x.numpy(), coef_re=coef.real.numpy(), coef_im=coef.imag.numpy(),
         c_re=c.real.numpy(), c_im=c.imag.numpy(), y=y.numpy(), grad=grad.numpy(),
         torch_f32=np.array(errs),
