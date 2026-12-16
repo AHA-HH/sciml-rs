@@ -1,10 +1,11 @@
 # Parity fixtures from `neuraloperator`
 
-Since library CM2.0b (2026-12-14) the reference is `neuraloperator` main at `a6648ee` (D1,
-amended 2026-12-11); the text below that says 2.0.0 is rewritten in CM2.0g.
+The reference is `neuraloperator` main at `a6648ee` (D1, amended 2026-12-11; since library
+CM2.0b, 2026-12-14). "Main" below is that commit; 2.0.0 is named where a fixture or a run is
+2.0.0's, or where main differs from it.
 
 The Python side of the library objective (`docs/design/neural-operator-library.md`,
-decision D2): a locked environment with `neuraloperator` 2.0.0 and a generator that writes
+decision D2): a locked environment with `neuraloperator` and the generators that write
 output-parity fixtures to `tests/fixtures/parity/`. It stays outside CI; the Rust tests read
 the committed fixtures and need no Python.
 
@@ -23,16 +24,15 @@ uv run python generate.py --check    # regenerate in memory, compare bit for bit
 ## Pins
 
 `pyproject.toml` pins `neuraloperator` to main at `a6648eeeb60fe0837f2d7d021517a945a159a0c8`
-as a git dependency (no release since 2.0.0; main's `__version__` still reads 2.0.0, so every
+as a git dependency (no release since 2.0.0; main's `__version__` still reads 2.0.0, so a
 sidecar's `versions.neuraloperator` names the commit, read from the install's
-`direct_url.json`) and `setuptools<80` (main's `doc` extra). Before CM2.0b it pinned
+`direct_url.json`; `generate_factorized.py`'s sidecars record no versions) and `setuptools<80` (main's `doc` extra). Before CM2.0b it pinned
 `neuraloperator==2.0.0`. It pins `torch==2.9.0`, `tensorly==0.9.0`,
 `tensorly-torch==0.5.0`, `torch-harmonics==0.7.4` and `numpy==2.3.4`; `uv.lock` pins
-everything else, with hashes. The rule: the tag's own pin where it gives one
-(`torch_harmonics==0.7.4`, its `doc` extra; 2.0.0 does not declare torch at all),
-otherwise the last release before the tag's commit date (`b307030d`, 2025-10-22). The
-PyPI wheel's Python code is the tag's (`diff -r` against a clone of tag `2.0.0`; only data
-files, absent from the wheel, differ).
+everything else, with hashes. The rule: the reference's own pin where it gives one
+(`torch_harmonics==0.7.4`, the `doc` extra; `neuraloperator` does not declare torch at all),
+otherwise the last release before 2.0.0's commit date (`b307030d`, 2025-10-22), unchanged by
+the move to main, so that a fixture can change only through `neuraloperator`.
 
 ## Frozen at 2.0.0
 
@@ -51,12 +51,12 @@ main's `enforce_hermitian_symmetry`): the last commit whose `generate.py` reprod
 `generate.py` and dtype (`f32`, `f64`), with a `.json` sidecar.
 
 - `.npz` keys: `input` and `output` (`(batch, channels, *grid)`), and every tensor of the
-  model's `state_dict` as `param.<2.0.0 name>`. Every array is `f32` or `f64`, as
+  model's `state_dict` as `param.<neuraloperator's name>`. Every array is `f32` or `f64`, as
   `NpzFileReader` reads. A complex tensor is stored as `torch.view_as_real`: a trailing
   axis of 2, (real, imaginary); the sidecar's `complex_params` lists them. The non-tensor
   `_metadata` entry is left out.
 - The model is built and the input drawn in f32 (seeds in the sidecar); the f64 fixture
-  casts both, because 2.0.0 creates spectral weights as `cfloat` whatever the default
+  casts both, because main creates spectral weights as `cfloat` whatever the default
   dtype. So the f32 and f64 fixtures of a configuration share weights and input.
 - The output is the forward on the CPU in eval mode under `torch.no_grad`, with
   `torch.use_deterministic_algorithms(True)`.
@@ -66,8 +66,8 @@ main's `enforce_hermitian_symmetry`): the last commit whose `generate.py` reprod
 
 | Fixture | Model | P (real) | Size |
 | --- | --- | --- | --- |
-| `fno1d_{f32,f64}` | `FNO(n_modes=(8,), in=1, out=1, hidden=8)`, 2.0.0's defaults otherwise; input (2, 1, 64) | 3,529 | 28 kB, 43 kB |
-| `fno2d_{f32,f64}` | `FNO(n_modes=(4, 4), in=1, out=1, hidden=8)`, 2.0.0's defaults otherwise; input (2, 1, 32, 32) | 7,129 | 58 kB, 103 kB |
+| `fno1d_{f32,f64}` | `FNO(n_modes=(8,), in=1, out=1, hidden=8)`, main's defaults otherwise; input (2, 1, 64) | 3,529 | 28 kB, 43 kB |
+| `fno2d_{f32,f64}` | `FNO(n_modes=(4, 4), in=1, out=1, hidden=8)`, main's defaults otherwise; input (2, 1, 32, 32) | 7,129 | 58 kB, 103 kB |
 | `legacy_spectral_conv1d_{f32,f64}` | legacy `SpectralConv(3, 4, n_modes=(12,))` (`layers/legacy_spectral_convolution.py`), defaults otherwise (bias on); input (2, 3, 50) | 148 | 4 kB, 8 kB |
 | `legacy_spectral_conv2d_{f32,f64}` | legacy `SpectralConv(3, 4, n_modes=(8, 6))`; input (2, 3, 24, 21) | 580 | 32 kB, 62 kB |
 | `legacy_spectral_conv3d_{f32,f64}` | legacy `SpectralConv(2, 3, n_modes=(6, 4, 4))`; input (2, 2, 12, 10, 9) | 579 | 47 kB, 93 kB |
@@ -94,12 +94,12 @@ main's `enforce_hermitian_symmetry`): the last commit whose `generate.py` reprod
 | `fno_blocks_plain1d_f32` | `use_channel_mlp=False`, `fno_skip="soft-gating"`, `non_linearity=torch.tanh`; input (2, 4, 20) | 264 | 4 kB |
 | `activations1d_f32` | `Activations`: `ACTIVATIONS` (relu, gelu, tanh, sigmoid, silu, leaky_relu, selu, mish, hardswish, softsign) each on the input, stacked as channels; input (2, 1, 64) | 0 | 6 kB |
 | `fno_lift_project1d_{f32,f64}` | `FNO(n_modes=(8,), in_channels=2, out_channels=1, hidden_channels=6, n_layers=0)`: the grid, lifting and projection alone (CM1.4); input (2, 2, 20) | 223 | 6 kB |
-| `fno_lift_project2d_linear_{f32,f64}` | `n_modes=(4, 4)`, 2 → 3 channels, hidden 5, `lifting_channel_ratio=0`, `projection_channel_ratio=1.5`, tanh; input (2, 2, 6, 5) | 91 | 5 kB |
+| `fno_lift_project2d_linear_{f32,f64}` | `n_modes=(4, 4)`, 2 → 3 channels, hidden 5, `lifting_channel_ratio=0`, `projection_channel_ratio=1.5`, tanh (2.0.0's, frozen); input (2, 2, 6, 5) | 91 | 5 kB |
 | `fno_lift_project3d_no_grid_{f32,f64}` | `n_modes=(4, 4, 4)`, 3 → 2 channels, hidden 4, `positional_embedding=None`; input (2, 3, 5, 4, 3) | 126 | 9 kB |
 | `fno_lift_project2d_boundaries_{f32,f64}` | `fno_boundaries`: a `GridEmbeddingND` on `BOUNDARIES` = [[0, 2], [−1, 1]], 2 → 1 channels, hidden 4; input (2, 2, 6, 5) | 125 | 5 kB |
 | `fno3d_f32` | `FNO(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2)`, defaults otherwise (CM1.5a, as every row below: the whole FNO, centred convolutions with bias; f32 only; constant inits redrawn); input (2, 2, 8, 6, 5) | 3,297 | 27 kB |
 | `fno2d_instance_pre_f32` | `n_modes=(6, 4)`, hidden 6, `norm="instance_norm"`, `preactivation=True`, tanh; input (2, 1, 16, 12) | 5,779 | 39 kB |
-| `fno1d_group_skips_f32` | `n_modes=(10,)`, 2 → 1, hidden 6, `norm="group_norm"`, `fno_skip="soft-gating"`, `channel_mlp_skip="linear"`, `channel_mlp_expansion=1.0`, `lifting_channel_ratio=0`, `projection_channel_ratio=1.5`, `positional_embedding=None`, SiLU; input (2, 2, 40) | 2,443 | 28 kB |
+| `fno1d_group_skips_f32` | `n_modes=(10,)`, 2 → 1, hidden 6, `norm="group_norm"`, `fno_skip="soft-gating"`, `channel_mlp_skip="linear"`, `channel_mlp_expansion=1.0`, `lifting_channel_ratio=0`, `projection_channel_ratio=1.5`, `positional_embedding=None`, SiLU (2.0.0's, frozen); input (2, 2, 40) | 2,443 | 28 kB |
 | `fno2d_separable_f32` | `n_modes=(6, 6)`, `max_n_modes=(8, 8)`, `separable=True`, hidden 6; input (2, 1, 16, 16) | 3,667 | 32 kB |
 | `fno2d_odd_stabilizer_f32` | `n_modes=(7, 6)` (odd centred count), hidden 6, `fno_skip="identity"`, `channel_mlp_skip=None`, `stabilizer="tanh"`; input (2, 1, 16, 14) | 8,491 | 48 kB |
 | `fno1d_pre_no_mlp_f32` | `n_modes=(8,)`, hidden 6, `use_channel_mlp=False`, `preactivation=True`, `stabilizer="tanh"`, ReLU; input (2, 1, 32) | 1,819 | 14 kB |
@@ -125,19 +125,19 @@ The legacy layer's `forward` builds its spectrum as `cfloat`, so its f64 fixture
 f32-accurate (library CM1.1). tltorch stores its weights as real tensors with the trailing
 (re, im) axis, so their sidecars list no `complex_params`.
 
-2.0.0 builds its grid (`regular_grid_nd`) and the embeddings' frequencies in f32, torch's
+Main builds its grid (`regular_grid_nd`) and the embeddings' frequencies in f32, torch's
 default dtype, whatever the input's, so those f64 fixtures are only f32-accurate too
 (library CM1.4); `fno_lift_project3d_no_grid_f64` has no such constant.
 
-Library CM1.3a: parts whose 2.0.0 initialisation is a constant (soft gating's ones, group
+Library CM1.3a: parts whose initialisation in main is a constant (soft gating's ones, group
 norm's ones and zeros; `REDRAW`) have their parameters redrawn from the weight seed's normal,
 so their fixtures test the map. A function argument (`non_linearity`) is named in the sidecar
 by its `__name__`.
 
-Library CM1.3b: `FNOBlocks` runs as `FNOBlocksRun`, every layer index in turn as 2.0.0's
+Library CM1.3b: `FNOBlocks` runs as `FNOBlocksRun`, every layer index in turn as main's
 `FNO.forward` does, with the legacy convolution (`legacy_conv`: `bias=False`, as the crate's
 `SpectralConv` has no bias; the new layer's keywords `FNOBlocks` passes are dropped at their
-defaults) and, for AdaIN, one embedding set on every norm. Only parameters whose 2.0.0 init
+defaults) and, for AdaIN, one embedding set on every norm. Only parameters whose init in main
 is a constant are redrawn (soft gating, group norm), and the block fixtures are f32 only
 (`F32_ONLY`): the legacy layer computes in `cfloat` and returns f32, so an f64 reference
 would be f32-accurate. AdaIN's 512-wide MLP keeps its fixtures to one layer and 2 channels
@@ -161,7 +161,7 @@ its output spectrum by one bin; main fixed it (#688), so the `*_odd_extent` fixt
 
 `generate_losses.py` (same `--check`) writes `tests/fixtures/parity/losses{1,2,3}d_{f32,f64}`:
 a seeded pair `x`, `y` (2, 2, *grid) and a vector field `v` (2, D, *grid) on the grids 32,
-16 × 12 and 8 × 6 × 5, drawn in f32 and cast for f64, and 2.0.0's outputs on them:
+16 × 12 and 8 × 6 × 5, drawn in f32 and cast for f64, and main's outputs on them:
 `FiniteDiff` (h = 0.1, 0.2, 0.3) as `fd.d<axis><order>.<bc>` and
 `fd.{laplacian,gradient,divergence,curl}.<bc>`; `H1Loss` and `HdivLoss` (measure 1, 2, 0.5) as
 `{h1,hdiv}.{rel,abs}.<bc>.sum` and `h1.rel.per.mean`; `PointwiseQuantileLoss(alpha=0.1)` as
@@ -176,14 +176,14 @@ MSELoss()])` on a pair (2, 2, 32) with default and (0.3, 0.7) weights (`wsum.*`)
 seeded losses (`table`), with and without weights and Relobralo also at α = 0.9, β = 0.5,
 τ = 2: per step the aggregate, the weights and the gradient with respect to each loss
 (`<name>.{loss,weights,grad}`), and Relobralo's recorded Bernoulli draws (`<name>.rho`). The
-f64 fixture runs with torch's default dtype f64, so 2.0.0's buffers are f64 too.
+f64 fixture runs with torch's default dtype f64, so main's buffers are f64 too.
 
 `equation_losses_{f32,f64}` (CM2.5), from the same script: `BurgersEqnLoss` at its defaults
 and at `visc=0.05, domain_length=[2, 3]` on a seeded `u` (2, 1, 10, 12) (`burgers.*`);
 `ICLoss()(u, x)` (`ic`); and on a point cloud `poisson.q` (1, 26, 2) of 6 boundary and 20
 interior points with u = sin(πx) cos(2y) + x²y of the query points, `PoissonInteriorLoss`,
 `PoissonBoundaryLoss` (seeded `poisson.y`) and `PoissonEqnLoss(boundary_weight=2,
-interior_weight=0.5)` (`poisson.{interior,boundary,eqn}`), with the source `poisson.f`. 2.0.0
+interior_weight=0.5)` (`poisson.{interior,boundary,eqn}`), with the source `poisson.f`. Main
 differentiates u by autograd; the fixture also stores u at every point and its autograd
 derivatives at the interior points (`poisson.{u,u_x,u_y,lap}`), from which the Rust side
 forms the left-hand side. Inputs drawn in f32 and cast for f64.
@@ -202,9 +202,10 @@ the defaults (`nu2`), with `radius=0.2` (`nu2_radius`) and with `regularize_lsts
 Inputs drawn in f32 and cast for f64. Every array is written C-contiguous (einsum's outputs
 are strided views, which `np.savez` would store in Fortran order).
 
-## GaLore fixtures (CM3.6a, CM3.6b)
+## GaLore fixtures at 2.0.0 (CM3.6a, CM3.6b)
 
-`generate_galore.py` (same `--check`) writes `tests/fixtures/parity/galore_{f32,f64}`: 2.0.0's
+Frozen (above): the crate's default schedule is 2.0.0's. `generate_galore.py` (same `--check`,
+with 2.0.0 installed) writes `tests/fixtures/parity/galore_{f32,f64}`: 2.0.0's
 `TensorGaLoreProjector` on three structured gradients (a Tucker tensor with a decaying core
 plus 0.05 noise, so the leading singular values are separated): `matrix` (12 × 7, rank 3,
 `update_proj_gap=5`), `tensor4` (6 × 5 × 4 × 3, ranks [3, 2, 3, 2], `scale=0.25`) and
@@ -237,16 +238,16 @@ chosen is in the generator's docstring.
   (`CdoubleProjector`). 77 kB, 119 kB, 97 kB and 167 kB.
 - `adamw_galore_main_{f32,f64}`: `AdamW` with GaLore, 6 steps at a gap of 2, `warm_restart` on
   (its default). Keys `<case>.{param0, grads, params}`; `matrix` in f64 only (in f32 main's own
-  run is 6e-5 from its f64 run, as for 2.0.0 above), and `complex_parts` in f32 (a complex
+  run is 6e-5 from its f64 run, as for `adamw_galore` below), and `complex_parts` in f32 (a complex
   weight's parts as two real parameters). 71 kB and 73 kB.
 
 ## AdamW fixtures (CM1.7a)
 
-`generate_adamw.py` (same `--check`) writes `tests/fixtures/parity/adamw_{f32,f64}`: 2.0.0's
+`generate_adamw.py` (same `--check`) writes `tests/fixtures/parity/adamw_{f32,f64}`: main's
 `AdamW` (`neuralop/training/adamw.py`, no GaLore; lr 1e-2, `weight_decay=0.1`, defaults
 otherwise) for 5 steps on a fixed parameter and fixed gradients, with `correct_bias` on and
 off. Cases: `matrix` (6 × 5), `bias` (5), `small` (7, gradients of scale 1e-6, near ε),
-`weight4` (3 × 4 × 5 × 3), `complex` (a `cfloat` 3 × 4 × 5 × 3 weight: 2.0.0 shares |g|²
+`weight4` (3 × 4 × 5 × 3), `complex` (a `cfloat` 3 × 4 × 5 × 3 weight: main shares |g|²
 between its parts) and `complex_split` (the same values as `torch.view_as_real`, a real
 parameter). Keys `<case>.{param0, grads, bias_on.params, bias_off.params}`, the last three
 with the step first. Drawn in f32 and cast for f64. 67 kB and 127 kB.
@@ -256,20 +257,20 @@ with the step first. Drawn in f32 and cast for f64. 67 kB and 127 kB.
 parameter without a gradient stands in for torch's required first group). Cases: `matrix`
 (12 × 7, rank 2, scale 0.25), `tensor4` (6 × 5 × 4 × 3, ranks [3, 2, 3, 2]), `fraction`
 (8 × 6 × 5, 0.5); the first gradient structured as the GaLore fixtures' (a Tucker tensor
-plus noise). The f32 file adds `complex` (a `cfloat` 4 × 4 × 6 × 4 weight, ranks 3, 2.0.0's
+plus noise). The f32 file adds `complex` (a `cfloat` 4 × 4 × 6 × 4 weight, ranks 3, main's
 complex projector) and `complex_parts.params` (its parts as two real GaLore parameters,
-stacked on a trailing axis of 2); 2.0.0's projector fails on `cdouble`, so f64 has the real
+stacked on a trailing axis of 2); main's projector fails on `cdouble`, so f64 has the real
 cases. Keys `<case>.{param0, grads, params}`. 83 kB and 63 kB. For a matrix the first step's
 projected gradient is diagonal up to round-off, which Adam's normalisation amplifies near ε:
-2.0.0's own f32 run is 1.4e-5 from its f64 run (the parity test compares that case with the
-f64 run).
+main's own f32 run is 1.4e-5 from its f64 run (the parity test compares that case with the
+f64 run). Five steps under a gap of 50 reach no refresh, so these files are the same at 2.0.0.
 
 `generate_patching.py` (same `--check`) writes `tests/fixtures/parity/patching_{f32,f64}`
-(CM1.7d): 2.0.0's `MGPatchingDataProcessor` (`neuralop/data/transforms/data_processors.py`,
+(CM1.7d): main's `MGPatchingDataProcessor` (`neuralop/data/transforms/data_processors.py`,
 wrapping `MultigridPatching2D` of `neuralop/training/patching.py`) with `nn.Identity()` as
 the model and no normalisers, on x and y `(2, 1, 32, 40)`, channels-first. Cases: `l1_pad`
 (levels 1, padding fraction 0.1, stitching), `l2` (levels 2, 0, no stitching), `l2_wrap`
-(levels 2, 0.2, stitching: the level-2 pad exceeds the subsampled extent, 2.0.0's two-step
+(levels 2, 0.2, stitching: the level-2 pad exceeds the subsampled extent, main's two-step
 circular pad). Keys `x`, `y`; `<case>.x` after `preprocess`; `<case>.eval.{out, y}`, the
 `postprocess` of the patched x in evaluation mode; without stitching also `<case>.y` and
 `<case>.train.{out, y}` (with stitching they equal `y` and `<case>.eval.*`, which the
@@ -278,7 +279,7 @@ n=(2, 4), p=(1, 3))`. Drawn in f32 and cast for f64. 476 kB and 949 kB.
 
 ## Arm A's model (CM1.8a)
 
-`fno2d_crate_f32`: `CrateFNO` (in `generate.py`), this crate's default FNO built from 2.0.0's
+`fno2d_crate_f32`: `CrateFNO` (in `generate.py`), this crate's default FNO built from main's
 legacy (corner) `SpectralConv` and torch layers: the crate's grid (`linspace(0, 1)` per axis,
 the last axis's channel first), a linear lift, `relu(conv(x) + w(x))` per layer with a biased
 1×1 skip, a 128-wide projection. Modes (4, 4) per corner, hidden 8, 2 layers, input
@@ -295,7 +296,7 @@ docstring; `train/`'s cuda environment is 2.0.0's). Since CM2.0b2 the files are 
 ones equal 2.0.0's bit for bit; the 2D outputs differ by ≤ 2.8e-5, because of #702's inverse
 (`docs/operators/results/cm2-0b.md`, "The cuda fixtures").
 `spectral_conv1d` is the centred `SpectralConv(4, 4, n_modes=(16,))` on (2, 4, 64);
-`fno2d` is `generate.py`'s (main's defaults, (2, 1, 32, 32)). Built and drawn on the CPU
+`fno2d` is `generate.py`'s (`FNO`'s defaults, (2, 1, 32, 32)). Built and drawn on the CPU
 with `generate.py`'s seeds (f32 weights), run on cuda in eval under `no_grad`; `output` is
 cast to f32, and `output_full` is the same model in `"full"` on the same device (main's own
 half error, for the record). A rerun on cuda must reproduce the output bit for bit
@@ -306,7 +307,7 @@ fixtures come from.
 ## Factorised spectral weights (CM2.1a)
 
 `generate_factorized.py` (`uv run python generate_factorized.py`, on the Mac's CPU) writes
-`factorized_*_{f32,f64}`: 2.0.0's centred `SpectralConv` with `factorization` Tucker, CP or
+`factorized_*_{f32,f64}`: main's centred `SpectralConv` with `factorization` Tucker, CP or
 TT (tltorch's factorised tensors), defaults otherwise (bias on), with `generate.py`'s seeds:
 `SpectralConv(3, 4, n_modes=(8, 6))` at rank 0.5 on (2, 3, 24, 21) under
 `implementation="factorized"` and `"reconstructed"` (the same weights), Tucker with
@@ -320,7 +321,7 @@ tensorly's Tucker, CP and TT ranks for a table of 36 shapes and fractions (`<i>.
 `<i>.rank`, `<i>.tucker`, `<i>.cp`, `<i>.tt`). `--check` as `generate.py` (CM0.9). `tests/parity_factorized.rs` holds the crate to D3 against them (f32; the f64
 binary `#[ignore]`d as `parity_spectral_conv_f64`).
 
-Since CM2.1b it also writes `tfno2d_{f32,f64}`: 2.0.0's whole `TFNO` (its `FNO` with
+Since CM2.1b it also writes `tfno2d_{f32,f64}`: main's whole `TFNO` (its `FNO` with
 `factorization="Tucker"`, `rank=0.1`) at its defaults, `TFNO(n_modes=(8, 8), in=1, out=1,
 hidden=8, n_layers=2)` on (2, 1, 32, 32), with the same arrays (every parameter's gradient;
 each layer's Tucker ranks `[4, 4, 4, 2]` in the sidecar's `ranks`), P = 1,609, files ≤ 96 kB.
@@ -330,7 +331,8 @@ on 2026-12-09 rewrote every CM2.1a `.npz` byte for byte.
 
 ## Training parity (CM1.8)
 
-`train/` is a separate uv project for training on the GPU VM (CM1.8 decision 4): the pins
+A result against 2.0.0, not rerun at main (the author, 2026-12-14). `train/` is a separate uv
+project for training on the GPU VM (CM1.8 decision 4): `neuraloperator==2.0.0`, the other pins
 above, every other package at this directory's `uv.lock` version (`constraint-dependencies`),
 and torch 2.9.0 from PyPI on macOS but from PyTorch's `cu128` index on Linux aarch64 (PyPI's
 aarch64 wheel is a CPU build).

@@ -41,7 +41,8 @@ two stages: a change in f16's last digits is expected in 2D.
 - After #301 merges (`origin/main` merged in, never rebased), everything it says of these files
   as 2.0.0's: `feature-matrix.md`'s header list and rows, `tools/parity/README.md`'s
   introduction, root `CLAUDE.md`, the roadmap's status.
-- No Rust code, no test edited, no convention, dependency or pin. `tools/parity/train` and its
+- `tests/parity_precision.rs`: the comments and the printed text only (question 1).
+- No file in `src/`, no assertion, bound or test name, no convention, dependency or pin. `tools/parity/train` and its
   lock untouched (CM1.8's result is 2.0.0's).
 
 ## The environment at main
@@ -96,8 +97,6 @@ No run. The fixtures and `parity_precision` on cuda finished 2026-12-16 (logs
 The VM worktree, its two environments and the build cache were scratch and are removed; the two
 logs are kept.
 
-The feature matrix's rows wait for #301 (CM2.0g) to merge.
-
 ## Results
 
 `results/cm2-0b.md`, "The cuda fixtures (CM2.0b2)". The environment at main as installed
@@ -129,4 +128,5 @@ tzdata==2026.6, urllib3==2.8.0, wandb==0.31.2, xxhash==4.1.0, zencfg==1.0.0
 1. **The wording of `tests/parity_precision.rs`.** Its header, comments and printed line still
    call the fixtures 2.0.0's; the acceptance has the test pass unedited, as it did. (a,
    recommended) Correct the comments and the printed text here, no assertion or name touched;
-   (b) leave it.
+   (b) leave it. *Signed off 2026-12-16 (the author): "yes to the wording", (a).* Done after the
+   runs, which were on the unedited file; cuda is not rerun for comments and a printed label.
