@@ -93,7 +93,10 @@ template:
 - Checks: ran fmt, clippy (default, examples, all targets, datagen all targets), `cargo
   test`, `cargo test --features datagen`, `cargo doc`; metal not applicable (Flex and host).
 - Decisions: none taken. D3 and D4 proposed in the report, waiting for the author.
-- Review: REVIEW_PENDING
+- Review: plan review FAIL (four claims of the report's text against its own tables; the code
+  and the gate verdict confirmed by an independent recomputation) → fixed → PASS; code quality
+  BLOCKED (measurements stored by position, a store that did not know its settings, each arm
+  defined twice) → fixed, the stored values reproduced → APPROVE.
 - Existing outputs: not touched (`src/` unchanged; one new `[[example]]` in `Cargo.toml`).
 - Follow-ups: CK0.4, a Nyström preconditioner's columns against B, proposed in K0's gate line
   for the author's decision there.

@@ -10,7 +10,7 @@ rest, release build. Plan and definitions: `docs/preconditioning/tasks/CK0.3.md`
 | Question | Answer |
 | --- | --- |
 | HC1, first half: HODLR-compressible to 1e-1 – 1e-2 at ranks k ≤ 32 | **holds**, by a wide margin: ranks ≤ 2 at 1e-1 and ≤ 5 at 1e-2 |
-| HC1, second half: the samples' kernels differ little, so one mean kernel can serve the batch | **fails**: they differ by 0.4 to 4.6 times their own size, and on average a mean kernel is a worse preconditioner than C1 at λ ≤ 1e-5 |
+| HC1, second half: the samples' kernels differ little, so one mean kernel can serve the batch | **fails**: they differ by 0.4 to 4.6 times their own size, and on average a mean kernel is a worse preconditioner than C1 at λ ≤ 1e-5, with either shift rule measured |
 | The gate's κ bar: C2 lowers κ at least 10× below C1 within 500 products | **not met**: κ(C1)/κ(C2) is at most 1.45 in any single case, and on average 0.66–0.73, 0.020–0.18 and 1e-5 – 9e-4 at λ = 1e-2, 1e-5 and 1e-8 with P's shift Bλ, 0.62–0.89 at every λ with δ |
 
 **K0's gate, as written, is not met.** The cause is the spread between samples, not the
@@ -49,16 +49,17 @@ The top eigenvalue of the 4-sample matrix over 4 is 36.7, 3.73e3 and 1.99e3 at s
    GN runs the cosine is 0.995–0.9996, yet λ₁ varies more than 20-fold between samples.
    Rescaling the mean kernel to the sample's norm hardly helps at λ ≤ 1e-5, so the difference is
    not only a scale. Flooring P's shift at δ does not rescue C2: κ is then only 1.6 to 2.7
-   times below that of no preconditioner on average (5 to 45 for the rescaled mean).
+   times below that of no preconditioner on average (4 to 45 for the rescaled mean).
 3. **A kernel per sample (C3) does beat C1 on its own block at λ ≥ 1e-5**, with the floored
    shift: κ(C1)/κ(C3 by `peel`) is on average 8–24 and 7–29 at λ = 1e-2 and 1e-5 (single samples
    4.7–33 and 2.2–67). At 1e-8 it is 0.8–2.5, no clear gain. C3 costs B times C2.
 4. **The cross-sample blocks are as large as the diagonal ones** (0.67–0.99 of their size), so
    a block-diagonal preconditioner of any quality is limited (risk 4 of the proposal's §8). On
    the 4-sample matrix at s = 32, even the exact Kᵢ in every block needs 157–209 iterations at
-   λ = 1e-5 on the GN runs. At λ = 1e-2 every block-diagonal arm takes more iterations than no
-   preconditioner, and **C1 does so at λ = 1e-5 too, on all three runs**; it saves iterations
-   only at 1e-8. With shift Bλ:
+   λ = 1e-5 on the GN runs. With shift Bλ, every block-diagonal arm takes more iterations than
+   no preconditioner at λ = 1e-2, and **C1 does so at λ = 1e-5 too, on all three runs**; it saves
+   iterations only at 1e-8. (With shift δ they all stay within 10 % of no preconditioner,
+   since δ is then close to λ₁.)
 
    | CG iterations, 4-sample matrix, shift Bλ | Adam | GN200-D | GN-D |
    | --- | --- | --- | --- |
@@ -85,15 +86,16 @@ Two checks outside `ntk_study`, at s = 32, test choices the tables depend on.
   1e4, chosen in hindsight per sample, C2's limit at b = 3 improves by up to 22× on average at
   λ = 1e-5, to κ(C1)/κ(C2) = 1.0–1.8 on average over λ = 1e-2 and 1e-5. The best single case is
   7.4, still below 10; with C1's shift tuned too it is 1.4, and C1 leads on average.
-  The verdict therefore does not depend on the rule, but "C2 is far worse than C1" does.
+  The verdict therefore does not depend on the rule, but "C2 is worse than C1" does.
 - **CG's right-hand side.** The counts above are for one with equal parts in every eigenvector
-  of each preconditioned matrix. With one white right-hand side shared by the arms, C1 at
-  λ = 1e-5 is a draw on the Adam run (99 iterations against 110) and still costs more on the GN
-  runs (1251 against 477, 847 against 450). With a smooth one (K times white noise),
-  **no preconditioner is needed**: plain CG takes 2–6 iterations at every λ, C1 5–24, and the
-  200-column Nyström 5–10 at λ = 1e-5 and 64–140 at 1e-8. Training's residual is not that smooth: CG ended at its cap of
-  50 with a relative residual of 0.10 and 0.22 in GN200-D's last two steps (the primal system,
-  Hutchinson diagonal). Where it lies between the two was not measured.
+  of each preconditioned matrix. With one white right-hand side shared by the arms, C1 at λ =
+  1e-5 is a draw on the Adam run (99 iterations against 110) and still costs more on the GN
+  runs (1251 against 477, 847 against 450). With a smooth one (K times white noise), **no
+  preconditioner is needed**: plain CG takes 2–6 iterations at every λ, C1 5–24, and the
+  200-column Nyström 5–10 at λ = 1e-5 and 64–140 at 1e-8. Training's residual is probably not
+  that smooth: over the last ten steps CG always ended at its cap of 50, with a relative
+  residual of 0.02–0.36 (GN200-D) and 0.009–0.11 (GN-D), though on the primal system with the
+  Hutchinson diagonal. Where it lies between the two was not measured.
 
 ## The two limits CK0.2 found
 
@@ -173,7 +175,7 @@ $R tables <tables.md> <out_dir>/<run>_s32 ... <out_dir>/<run>_s64 ...
 ```
 
 The tables below are that output, unedited but for blank lines. The scans of "How far the two rules
-carry" were one-off scripts and are not kept.
+carry" were one-off scripts and are not kept; CK0.4 should produce them in code.
 
 ## Tables
 

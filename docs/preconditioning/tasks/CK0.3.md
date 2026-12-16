@@ -116,5 +116,6 @@ diagonal agree with Phase 10 T6's.
 ## Open questions
 
 1. **D3** (the arms): the report recommends C0p, C0d, C1 and a new arm C4, Nyström on the whole
-   batch matrix, after a short Mac check of its columns against B; C2 and C3 dropped.
+   batch matrix, after a short Mac check of its columns against B on the runs' own
+   residuals; C2 and C3 dropped.
 2. **D4** (the refresh): the report recommends T ∈ {10, 50}, T = 10 the default.

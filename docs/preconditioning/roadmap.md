@@ -78,8 +78,8 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 products (proposal §10); D3 and D4 put to the author. CK0.1's corrections (its
 "Corrections for K0's gate") go into both proposals' next drafts at the gate. CK0.3 found the κ
 bar not met and proposes, for the author's decision here, a Mac task CK0.4 before K1: the
-columns a Nyström preconditioner of the whole batch matrix needs as B grows (D3's proposed arm
-C4; `docs/preconditioning/results/CK0.3.md`, "Proposals for the author").
+columns a Nyström preconditioner of the whole batch matrix needs as B grows, and its CG counts
+on the runs' own residuals (D3's proposed arm C4; `docs/preconditioning/results/CK0.3.md`, "Proposals for the author").
 
 - [x] **CK0.1 Literature check.** (`docs/preconditioning/tasks/CK0.1.md`.) No code.
   Proposal §2.3, and any preconditioned dual Gauss–Newton method or NTK analysis for neural operators; the side track's §2.2 (its
