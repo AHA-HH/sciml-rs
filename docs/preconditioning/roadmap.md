@@ -10,8 +10,8 @@ This is the main line; the side track, a hierarchical inverse fitted from labels
 `docs/fitted-residual/roadmap.md`, and it reuses this objective's `hmatrix/` (CK0.2).
 
 Status: **K0 runnable.** Draft 0.1 written 2026-12-11 (#285); D0, D1 and D6 signed off
-2026-12-14 (the author), as recommended; the proposal at draft 0.2. D2–D5 and D7 open, each
-needed in K1 or K2. The side track's F0 runs right after CK0.2 (its D9, changed 2026-12-14), and
+2026-12-14 (the author), as recommended; the proposal at draft 0.2. D3 signed off 2026-12-16;
+D2, D4, D5 and D7 open, each needed in K1 or K2. The side track's F0 runs right after CK0.2 (its D9, changed 2026-12-14), and
 its F1 waits on an author decision taken after F0's gate and this objective's CK0.3.
 
 CK0.1 done 2026-12-14 (the literature check, `docs/preconditioning/tasks/CK0.1.md`): the
@@ -26,8 +26,8 @@ CK0.3 (the NTK study) done 2026-12-15 (`docs/preconditioning/results/CK0.3.md`):
 HODLR of rank ≤ 5 at 1e-2, but differ between samples by as much as their own size, so HC1
 holds in part and C2 misses the gate's κ bar (κ(C1)/κ(C2) ≤ 1.45, against 10).
 
-Next: the author's answers on D3 and D4, then K0's gate, whose κ bar is not met: whether K1
-starts, and with which arms, is decided there.
+Next: CK0.4 (D3, 2026-12-16), which decides whether arm C4 joins and whether K1 starts; K0's
+gate stays open until it is done. D4 waits for the author's answer.
 
 ## How to read this file
 
@@ -66,7 +66,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D0 | The proposal as the plan of record; the objective's name, folder and IDs | draft 0.1; "NTK preconditioning", `docs/preconditioning/`, milestones K0–K3, tasks `CK<m>.<n>` | – | every task | signed off 2026-12-14: as recommended (draft 0.1 as the plan of record; "NTK preconditioning", `docs/preconditioning/`, milestones K0–K3, tasks `CK<m>.<n>`) |
 | D1 | Testbed | stage 3 (n = 129, K = 64), s = 64, as Phases 5–10 and O0 | – | CK0.3 | signed off 2026-12-14: as recommended (testbed 2D Poisson stage 3 (n = 129, K = 64), s = 64) |
 | D2 | Formulation | the output-space step, opt-in (`GaussNewtonConfig::solve`), primal by default | – | CK1.1 | open |
-| D3 | Arms | C0p, C0d, C1, C2; C3 if K0 asks | CK0.3 | CK1.2 | open |
+| D3 | Arms | C0p, C0d, C1, C2; C3 if K0 asks | CK0.3 | CK1.2 | signed off 2026-12-16: as recommended by CK0.3, option (a) (arms C0p, C0d and C1; C2 and C3 dropped; C4, Nyström of the whole batch matrix, added only if CK0.4 passes) |
 | D4 | Refresh | T ∈ {10, 50} | CK0.3 | CK1.2 | open |
 | D5 | Settings | full batch on N = 100 subset 0, and GN200 on N = 1,000; μ = 0 | – | CK2.1 | open |
 | D6 | Format and code | HODLR, own code, host f64, ndarray and LAPACK behind `datagen`; dense device apply in 2D | – | CK0.2 | signed off 2026-12-14: as recommended (HODLR, own code, host f64, ndarray and LAPACK behind `datagen`; dense device apply in 2D) |
@@ -77,9 +77,9 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 **Gate:** go on if HC1 holds and C2 lowers κ at least 10× below C1 with at most 500
 products (proposal §10); D3 and D4 put to the author. CK0.1's corrections (its
 "Corrections for K0's gate") go into both proposals' next drafts at the gate. CK0.3 found the κ
-bar not met and proposes, for the author's decision here, a Mac task CK0.4 before K1: the
-columns a Nyström preconditioner of the whole batch matrix needs as B grows, and its CG counts
-on the runs' own residuals (D3's proposed arm C4; `docs/preconditioning/results/CK0.3.md`, "Proposals for the author").
+bar not met, and D3 dropped C2 (2026-12-16). The gate therefore stays open until CK0.4, and K1
+starts only if C4 still serves there with ℓ ≤ 200 columns. D3's arms go into the proposal's
+next draft (§5.1, §12) at the gate too.
 
 - [x] **CK0.1 Literature check.** (`docs/preconditioning/tasks/CK0.1.md`.) No code.
   Proposal §2.3, and any preconditioned dual Gauss–Newton method or NTK analysis for neural operators; the side track's §2.2 (its
@@ -111,8 +111,19 @@ on the runs' own residuals (D3's proposed arm C4; `docs/preconditioning/results/
   input to D3); the products C2's peeling needs, 2(k + p)·levels + leaf size (corrected
   2026-12-15, the author, CK0.2). *Done when:* the tables in
   `docs/preconditioning/results/CK0.3.md`, with HC1 and the gate's κ bar judged; D3 (whether
-  K0 asks for C3) and D4 proposed. *Needs:* CK0.2, D1. *Machines:* the Mac. *Sign-off:* D3,
-  D4.
+  K0 asks for C3) and D4 proposed. *Needs:* CK0.2, D1. *Machines:* the Mac. *Sign-off:* D3
+  (signed off 2026-12-16), D4.
+- [ ] **CK0.4 Nyström columns against the batch.** Added 2026-12-16 (D3). In the example
+  `ntk_study` (Mac, `datagen`), at s = 32 on CK0.3's three runs: κ and CG counts of C4,
+  Nyström of the whole B-sample matrix, against its columns ℓ at B = 4 and 8, and 16 if memory
+  allows, beside no preconditioner and C1; the right-hand sides are the runs' own residuals. The
+  scans of P's shift and of the right-hand side, one-off scripts in CK0.3, in code. Its plan
+  reuses CK0.3's s = 32 kernels of 4 samples (`runs/ntk_study/` of CK0.3's worktree, to be kept
+  as `runs/2d_poisson_ntk_study/`; git-ignored), so only the new samples' blocks are built, and
+  states before measuring what "serves" means. *Done when:* the tables in
+  `docs/preconditioning/results/CK0.4.md`, with a verdict on whether ℓ ≤ 200 still serves as B
+  grows: if so C4 joins D3's arms and K1 can start, if not K1 does not start. *Needs:* CK0.3, D3.
+  *Machines:* the Mac.
 
 ## K1: The output-space solve
 
@@ -125,11 +136,11 @@ each preconditioner symmetric positive definite; the construction's products cou
   default, `Dual`), an `OutputPreconditioner` trait on flattened output tensors, so the
   module still imports no model. *Done when:* on a small FNO the dual step equals the primal
   step at full CG convergence, at μ = 0 and at μ > 0; constraint 1 shown by the
-  `fno_bit_identity` dumps and every existing test passing unedited. *Needs:* CK0.3 (and
+  `fno_bit_identity` dumps and every existing test passing unedited. *Needs:* CK0.4 (and
   K0's gate), D2. *Machines:* the Mac.
-- [ ] **CK1.2 The preconditioners.** C1, C2 (and C3 if K0 asks), refresh every T steps and
+- [ ] **CK1.2 The preconditioners.** C1, and C4 if CK0.4 passes (D3), refresh every T steps and
   cost counting (proposal §5); `train_poisson`'s `GN_SOLVE=dual`,
-  `GN_OUTPUT_PRECONDITIONER=c1|c2|c3`, `GN_PRECOND_REFRESH`, run names `_dual_<arm>`.
+  `GN_OUTPUT_PRECONDITIONER=c1|c4`, `GN_PRECOND_REFRESH`, run names `_dual_<arm>`.
   *Done when:* each preconditioner symmetric positive definite on random vectors; the
   construction's products in `costs.json` with the step's; a short Mac run per arm.
   *Needs:* CK1.1, D3, D4. *Machines:* the Mac.

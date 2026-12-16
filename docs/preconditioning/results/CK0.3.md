@@ -115,7 +115,8 @@ Two checks outside `ntk_study`, at s = 32, test choices the tables depend on.
 
 ## Proposals for the author
 
-**D3, the arms.** The proposal's rule is "C3 only if K0 finds the samples' kernels differ".
+**D3, the arms.** (Signed off 2026-12-16, the author: as recommended here; CK0.4 is in the
+roadmap.) The proposal's rule is "C3 only if K0 finds the samples' kernels differ".
 They do, so K0 asks for C3 by the letter; I recommend against it, because of finding 4 and its
 cost. In batch products (B single-sample ones) at B = 100, against 50–150 CG iterations per step:
 
