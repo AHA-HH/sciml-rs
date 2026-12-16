@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Replication CP2.3: the curvature near the initialisation (docs/replication/tasks/CP2.3.md).
-# curvature.py with ~/petscml's interpreter (CP0.1), f64, k = 100 unless said, seed 42. Run
-# from a fresh login shell (env -i), in a worktree, one GPU (CUDA_VISIBLE_DEVICES):
+# curvature.py through vm_env.sh, f64, k = 100 unless said, seed 42. Run from a fresh login
+# shell (env -i), in a worktree, one GPU (CUDA_VISIBLE_DEVICES):
 #   bash tools/petscml/vm_cp2_3.sh smoke|a|b|ref <burgers_data_R10.mat> <out dir> \
 #     [<REF run dir>] 2>&1 | tee <log>
 # smoke: solver mode, TR-GN 2 steps, k = 20, from init:42; a few minutes. It fails if
@@ -16,28 +16,17 @@ set -uo pipefail
 usage='usage: vm_cp2_3.sh smoke|a|b|ref <burgers_data_R10.mat> <out dir> [<REF run dir>]'
 [ $# -ge 3 ] || { echo "$usage" >&2; exit 2; }
 QUEUE=$1 DATA=$2 OUT=$3
-if [ -n "${SPACK_ENV:-}" ]; then
-  echo "error: Spack environment $SPACK_ENV is active (~/sciml-gpu.sh); use a fresh shell" >&2
-  exit 1
-fi
-unset LD_LIBRARY_PATH PYTHONPATH
-[ -f "$DATA" ] || { echo "error: no $DATA" >&2; exit 1; }
-HERE=$(cd "$(dirname "$0")" && pwd)
-PY=${PETSCML_ROOT:-$HOME/petscml}/.pixi/envs/default/bin/python
-export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}
+source "$(dirname "$0")/vm_env.sh"
+need "$DATA"
 mkdir -p "$OUT"
-git -C "$HERE" rev-parse HEAD
-status=0
+header
 
 # measure <jsonl name> <curvature.py arguments...>
 measure() {
   local name=$1
   shift
   echo "== $name: $*"
-  "$PY" "$HERE/curvature.py" --data "$DATA" --out "$OUT/$name.jsonl" "$@" || {
-    echo "FAILED $name"
-    status=1
-  }
+  drive curvature.py --data "$DATA" --out "$OUT/$name.jsonl" "$@"
 }
 
 # steps <solver>: solver mode from both starts, 8 steps
