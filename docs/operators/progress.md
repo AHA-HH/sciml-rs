@@ -1911,3 +1911,22 @@ template:
 - FNO: unchanged bit for bit (`fno_bit_identity`).
 - Matrix: the `FNO`, `FNOBlocks`, `skip_connection` and norm rows; the main appendix's option rows.
 - Follow-ups: `FNOConfig::init`'s option checks into one `validate` (CM2.2).
+
+## 2026-12-16: CM3.1 Spike: spherical harmonic transforms
+- Done: `spikes/sht/` (a non-default workspace member): the equiangular and Gauss–Legendre grids,
+  the Legendre tables, `RealSht` and `InverseRealSht` on Burn's `rfft`, `irfft` and batched matmul;
+  `tools/parity/probe_sht.py` writes the references from `torch_harmonics` 0.7.4 (main's `doc`
+  extra) in the existing locked environment. Report `spikes/sht/REPORT.md`.
+- Tests: six in the spike, against closed forms (Flex and Metal). Against torch_harmonics in f64,
+  six cases: tables ≤ 4.3e-14; f32 transforms and gradient ≤ 6.4e-7 on Flex, ≤ 1.9e-6 on Metal.
+  Cost: on Metal 0.4 to 0.8 of the 2D FFT pair; on Flex 1.5 to 3.6 times torch's CPU time. Found:
+  the equiangular grid is exact only for lmax ≤ (nlat + 1) / 2; the recurrence, torch_harmonics'
+  too, fails above degree about 1,900.
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`; the spike on Flex and
+  Metal); `cargo doc --no-deps`; `cargo test` (889 passed); `cargo test -p sht-spike` on Flex and
+  Metal (6 each). Not run: cuda; `datagen` (no file in `src/` changed).
+- Decisions: none.
+- Review: REVIEW
+- FNO: not touched.
+- Matrix: the `SphericalConv` row.
+- Follow-ups: cuda timings, the CONVENTIONS section and the degree limit, all in CM3.2's entry.

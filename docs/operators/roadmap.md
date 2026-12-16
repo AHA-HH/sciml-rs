@@ -114,6 +114,8 @@ CM2.0e done 2026-12-15 (main's GaLore refresh, warm start and sweep cap as optio
 2.0.0's; FNO outputs unchanged bit for bit).
 CM2.0d done 2026-12-15 (main's `conv_bias_kernel` and `norm_groups` on `FNOConfig`, within D3
 of main; FNO outputs unchanged bit for bit).
+CM3.1 done 2026-12-16, beside M2 (the spherical harmonic transform spike, `spikes/sht/REPORT.md`:
+f32 within D3 of torch_harmonics on Flex and Metal; no file in `src/`).
 Next: CM2.0g.
 
 ## How to read this file
@@ -889,10 +891,15 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
 
 ## M3: The costly operators
 
-- [ ] **CM3.1 Spike: spherical harmonic transforms.** Legendre quadrature and the
+- [x] **CM3.1 Spike: spherical harmonic transforms.** Legendre quadrature and the
   transform in Rust against torch_harmonics. *Done when:* a spike report with accuracy
-  and cost. *Needs:* M1.
-- [ ] **CM3.2 SFNO.** *Needs:* CM3.1.
+  and cost. *Needs:* M1. Done 2026-12-16: plan `docs/operators/tasks/CM3.1.md`, report
+  `spikes/sht/REPORT.md` (on Burn's `rfft`, `irfft` and matmul; f32 within D3 of
+  torch_harmonics 0.7.4 on Flex and Metal, gradient included).
+- [ ] **CM3.2 SFNO.** *Needs:* CM3.1. From CM3.1's report ("For CM3.2"): start from
+  `spikes/sht/src/lib.rs`, one pair of tables shared by the layers; propose a CONVENTIONS section
+  for spherical grids; a guard or the scaled recurrence above degree 1,900; cuda timings of the
+  transform (*Machines:* the VM).
 - [ ] **CM3.3 Point-cloud inputs.** Neighbour search, segment reductions, the GNO block,
   the trait's input type (R4). *Needs:* M1.
 - [ ] **CM3.4 GINO and FNOGNO.** *Needs:* CM3.3. With them 2.0.0's
