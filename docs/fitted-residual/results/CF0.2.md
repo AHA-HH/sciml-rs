@@ -102,8 +102,9 @@ has the lower useful κ in one place only, the labels'-span variant at 250 label
 - One label subset (seed 0); no spread over subsets.
 - Ranks and the Euclidean norm at n = 65 only; sweeps at n = 129 for 250 labels only.
 - κ measures the residual term in the model's output, not training: no network was trained.
-- A P whose smallest LU pivot is below Nε of its largest is printed "singular". A finite κ
-  above about 1e15 carries no digits: read it as singular too.
+- A P whose smallest LU pivot is below Nε of its largest is printed "singular". The pivots
+  miss some singular P: since κ(P) ≤ κ(P L) κ(L), only a κ below 1e16 / κ(L) (3e10 at n = 65,
+  2e9 at n = 129) is sure to carry digits. The best values quoted above are below it.
 
 # Tables
 

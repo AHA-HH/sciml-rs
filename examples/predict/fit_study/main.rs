@@ -8,8 +8,8 @@
 //!
 //! Everything is on the interior CGL nodes in the Clenshaw–Curtis norm: vectors are scaled by
 //! w^½ and matrices by W^½ · W^−½, so norms are Euclidean and G is nearly symmetric. Writes
-//! the tables as Markdown to `<out.md>`; the judgement on them is
-//! `docs/fitted-residual/results/CF0.2.md`. Needs the Poisson datasets: see
+//! the tables as Markdown to `<out.md>`, overwriting it: give a scratch path such as
+//! `target/fit/CF0.2.md`. The judgement on them is `docs/fitted-residual/results/CF0.2.md`. Needs the Poisson datasets: see
 //! datasets/README.md.
 
 mod dense;
@@ -430,11 +430,11 @@ fn study(r: &mut Report, n: usize) {
     s.references(r);
     s.symmetry(r);
 
-    let most = LABELS.len() - 1;
+    let largest = LABELS.len() - 1;
     r.line(&format!(
         "\n### {n}.2 Sweeps of the in-structure fit (ρ = {SWEEPS_RIDGE:.0e})\n"
     ));
-    let first = if n == FULL_STUDY { 0 } else { most };
+    let first = if n == FULL_STUDY { 0 } else { largest };
     s.sweeps(r, &s.labels[first..]);
     r.line(&format!(
         "\n### {n}.3 The fits (rank {RANK}, {SWEEPS} sweeps)\n"
@@ -445,8 +445,8 @@ fn study(r: &mut Report, n: usize) {
     ));
     s.per_level(r, &best);
 
-    let last = &best[Route::ALL.len() * most..];
-    let most = LABELS[most];
+    let last = &best[Route::ALL.len() * largest..];
+    let most = LABELS[largest];
     r.line(&format!(
         "\n### {n}.5 What the undetermined levels cost (n_ℓ = {most})\n"
     ));
@@ -540,6 +540,9 @@ mod tests {
         let diagonal = l.diag().mapv(f64::recip);
         let e = (&diagonal - &p.jacobi).mapv(f64::abs);
         assert!(e.iter().all(|&e| e < 1e-13));
+        // nearly symmetric, so the weights are w^½ on the left, not w^−½
+        let skew = norm((&p.g - &p.g.t()).view()) / norm(p.g.view());
+        assert!(skew < 0.05);
     }
 
     #[test]
@@ -631,7 +634,7 @@ mod tests {
         };
         let reference = Hodlr::from_dense(p.g.view(), p.tree.clone(), truncation);
         let exact = p.exact_hodlr(5);
-        assert_close(exact.to_dense().view(), reference.to_dense().view(), 1e-6);
+        assert_close(exact.to_dense().view(), reference.to_dense().view(), 1e-8);
 
         let full = p.exact_hodlr(usize::MAX / 4);
         assert!(p.level_errors(&full).iter().all(|&e| e < 1e-12));

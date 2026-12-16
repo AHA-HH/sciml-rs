@@ -92,12 +92,14 @@ leave undetermined, G (I − Q Qᵀ) (Q a basis of F), symmetry would supply.
 ## Tests that prove it
 
 Unit tests in the example, on n = 9 (N = 49), each against a dense reference:
-- L applied and the dense G are inverses, and the transposed product is the transpose.
+- L applied and the dense G are inverses, and the transposed product is the transpose;
+  G is symmetric to 0.05, which the inverse weights would break.
 - κ by Lanczos against the dense SVD's σ_max/σ_min, for P = I, J and a nonsymmetric P; and
   P = G gives 1.
 - Π is the orthogonal projector: symmetric, idempotent, fixes sampled sine modes; the on-span
   and off-span errors equal the dense ones.
-- The compressed exact blocks equal `Hodlr::from_dense` to rounding.
+- The compressed exact blocks equal `Hodlr::from_dense`'s to 1e-8 (measured 2e-9: the large
+  blocks' range finder is randomised).
 - The per-level error of a perturbed form equals the dense one; a fit equal to G's own form
   gives zero error at every level.
 - U F⁺ with the tail fits the labels and is Jacobi off them; the held-out error is the mean

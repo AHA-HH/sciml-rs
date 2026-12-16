@@ -187,7 +187,8 @@ impl Problem {
     }
 
     /// κ(P L) = σ_max / σ_min for a dense P; infinite when P is singular to working
-    /// precision (a pivot of its LU below N ε of the largest).
+    /// precision (a pivot of its LU below N ε of the largest). The pivots miss some singular P:
+    /// κ(P) ≤ κ(P L) κ(L), so only a κ below 1e16 / κ(L) is sure to carry digits.
     pub fn kappa(&self, mut p: Array2<f64>) -> f64 {
         let n = self.len();
         let top = sigma_max(
