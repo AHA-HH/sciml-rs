@@ -1,0 +1,117 @@
+# CF0.2 The fitting study
+
+Started 2026-12-16 on `fitted-residual/cf0-2`. Roadmap: "CF0.2 The fitting study. The example
+`fit_study` (Mac, `datagen`): fit G from n_ℓ ∈ {25, 100, 250} labels at n = 65 and 129 (D1),
+both routes (D4); accuracy on and off the forcings' span against L_h⁻¹; κ(P L_h) for P0, P3a,
+P3b, P4 (host Lanczos)." Proposal (`docs/design/fitted-residual-preconditioner.md`, draft
+0.2): §10; §1.1 (HB1), §5, §9, D1, D4.
+
+## Goal
+
+Measure whether a HODLR matrix fitted to at most 250 labels preconditions the residual (HB1),
+and which fitting route does it better.
+
+## Acceptance (roadmap *Done when*, verbatim, and the proposal's matching text)
+
+Roadmap: "the tables in `docs/fitted-residual/results/CF0.2.md`, with HB1 judged and a route
+proposed."
+
+Proposal §10: "accuracy on and off the forcings' span against L_h⁻¹; κ(P L_h) for P0, P3a, P3b,
+P4 (host Lanczos). **Gate:** go on if HB1 holds for P3a or P3b at n_ℓ ≤ 250." HB1 (§1.1): the
+fit "completed off the forcings' span by a cheap diagonal (Jacobi) tail, makes κ(P L) at least
+100× smaller than the raw residual's κ(L), at n = 129."
+
+## Read first
+
+- `docs/fitted-residual/tasks/CF0.1.md` ("What the pairs determine", Open question 1).
+- `hmatrix/{fit,hodlr,tree}.rs`; `pde/poisson/collocation.rs`; `data/loaders/poisson/`
+  (`load_poisson_cheb_field`, `subset_indices`).
+
+## Changes
+
+- `examples/predict/fit_study.rs` (new, `datagen`, registered in `Cargo.toml` with
+  `test = true` so its unit tests run with the datagen suite):
+  `cargo run --release --features datagen --example fit_study -- <out.md> [<n> ...]`.
+- `docs/fitted-residual/results/CF0.2.md`: the generated tables and the judgement.
+- Root `CLAUDE.md` (Commands), the roadmap and the progress log. `hmatrix/`: not touched.
+- Conventions: none changed. Dependencies: none added.
+
+### Definitions
+
+- **Grid and norm.** The interior CGL nodes, N = (n − 2)². Everything is in the
+  Clenshaw–Curtis norm (D2's recommendation): with w the product weights, vectors are scaled by
+  w^½ and L_h, G = L_h⁻¹ by W^½ · W^−½, so the norm is Euclidean and G is symmetric up to
+  discretisation. The fits take the scaled pairs, so they minimise the CC misfit. D2 is open,
+  so the main table is repeated at n = 65 with w = 1.
+- **κ(P L)** = σ_max/σ_min of P L in that norm: the residual term's Hessian in the model's
+  output is (P L)ᵀ(P L), of condition κ². σ_max by Lanczos on (P L)ᵀ(P L), σ_min by Lanczos on
+  the inverse, G P⁻¹, with a dense LU of P.
+- **The span** of the forcings: the K² sine modes on the interior nodes, Π its orthogonal
+  projector (a tensor product of 1D ones). K = 32 at n = 65, 64 at n = 129.
+- **Labels:** D6's nested subsets of the train split, subset seed 0; held-out: the 200
+  test forcings.
+- **Fits:** leaves of at most 64 points, rank 20 (proposal §5.2), ridge λ = ρ ‖F‖_F² over
+  a grid of ρ. HB1 is judged at the ρ with the best κ: a choice made against the exact
+  inverse, in the hypothesis's favour.
+
+### Arms
+
+| Row | P |
+| --- | --- |
+| P0, P4 | I; Jacobi J = diag(L)⁻¹ |
+| P3a | the fit Ĝ |
+| P3b | Ĝ Π + J (I − Π) |
+| control: P3b's ceiling | G Π + J (I − Π): a perfect fit on the span |
+| control: format | G's own HODLR form at rank 20, as P3a and P3b |
+| control: no structure | U F⁺ on the labels' own span, J off it: labels and Jacobi with no hierarchical matrix (proposal §8, risk 1) |
+
+### Tables, per n
+
+1. References and controls: κ.
+2. Both routes over n_ℓ and ρ: the misfit on the labels, the mean relative error on the
+   held-out forcings, the relative Frobenius error of Ĝ on the span (Ĝ Π against G Π) and off
+   it (I − Π), κ of P3a and P3b, the fit's time.
+3. Error per level (leaves, then each level's off-diagonal blocks) at each route's best ρ.
+4. Sweeps: the in-structure fit against the number of sweeps, which fixes the number for
+   table 2.
+5. What the undetermined coarse blocks cost: at n_ℓ = 250, the levels with blocks of more than
+   n_ℓ columns replaced by G's own rank-20 blocks, and the reverse.
+6. Rank, at n = 65 and n_ℓ = 250: k ∈ {5, 10, 20, 40}.
+
+For D10, at no extra fit: how far G is from symmetric, and how much of the part the labels
+leave undetermined, G (I − Q Qᵀ) (Q a basis of F), symmetry would supply.
+
+## Tests that prove it
+
+Unit tests in the example, on n = 9 (N = 49), each against a dense reference:
+- L applied and the dense G are inverses, and the transposed product is the transpose.
+- κ by Lanczos against the dense SVD's σ_max/σ_min, for P = I, J and a nonsymmetric P; and
+  P = G gives 1.
+- Π is the orthogonal projector: symmetric, idempotent, fixes sampled sine modes; the on-span
+  and off-span errors equal the dense ones.
+- The compressed exact blocks equal `Hodlr::from_dense` to rounding.
+- A fit equal to G's own form gives zero error at every level.
+
+## Checks
+
+`/verify`: fmt, clippy (default, examples, all targets, `datagen` all targets), `cargo test`,
+`cargo test --features datagen`, `cargo doc`. `CARGO_BUILD_JOBS=4`. The study itself under
+`nice -n 10`.
+
+## VM runs
+
+None. The Mac run is estimated at one to two hours (n = 129: one LU of a 16,129² matrix per
+κ, and about 4 minutes per in-structure fit at 250 labels and 50 sweeps).
+
+## Constraints and risks
+
+Constraint 1 (proposal §1.4): a new example and docs; no library code changes. Risk: a fit that
+is singular to working precision has no meaningful κ: above 1e14 it is reported as such.
+
+## Pending runs
+
+None.
+
+## Open questions
+
+None yet.
