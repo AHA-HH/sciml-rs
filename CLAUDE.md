@@ -182,7 +182,7 @@ issues):
   `SpectralInit::NeuralopAuto`, main's `init_std="auto"`, set by `with_neuralop_defaults`;
   since CM1.7g `BlockPrecision` (`Half`, `Mixed`, f16), `with_precision`, set by `FNOConfig`'s
   `fno_block_precision`: `neuraloperator`'s half blocks, the FFTs in f32 around f16 rounding, parity
-  `tests/parity_precision.rs` on cuda fixtures (2.0.0's until library CM2.0b2) from `tools/parity/generate_precision.py`; since
+  `tests/parity_precision.rs` on cuda fixtures (main's since library CM2.0b2) from `tools/parity/generate_precision.py`; since
   CM2.1a `factorized.rs`: `Factorization` (Tucker, CP, TT), `FactorizedWeight` (an enum
   `Module`, mode rows in corner order, `reconstruct`), tensorly's `tucker_ranks`, `cp_rank`,
   `tt_ranks`, and `SpectralConv::new_factorized` / `from_factorized`, the forward reconstructing

@@ -1990,3 +1990,30 @@ template:
 - FNO: not touched (no file in `src/` or `examples/`).
 - Matrix: every row.
 - Follow-ups: CM2.0b2 updates the half-precision rows (its roadmap line).
+
+## 2026-12-16: CM2.0b2 The cuda fixtures at main
+- Done: `generate_precision.py`'s four files regenerated on the VM at main (`a6648ee`), in a
+  cuda environment from `tools/parity/uv.lock` with torch's cu128 build (the docstring's recipe;
+  pins in `tasks/CM2.0b2.md`); `tools/parity/train` stays at 2.0.0. Against 2.0.0's files:
+  `spectral_conv1d_{half,mixed}` bit for bit; `fno2d_{half,mixed}` within D3, `output` alone,
+  2.7e-5 and 2.2e-5. With `enforce_hermitian_symmetry=False` all four are 2.0.0's bit for bit:
+  #702's split inverse is the whole difference, likely f16 rounding between its stages
+  (`results/cm2-0b.md`, "The cuda fixtures"). `vm_cm1_7h.sh`'s fixture step removed: it would
+  write 2.0.0's files over main's.
+- Tests: the 2.0.0 environment's `--check` on the same GPU: the four committed files the same;
+  main's `--check` after writing: the same. The first is also CM0.9's open `--check` on cuda.
+  `tests/parity_precision.rs`, unedited: 4 passed on Flex (layer ≤ 9.6e-4, FNO ≤ 5.3e-5), Metal (7.2e-4, 5.4e-5) and cuda (7.9e-4, 5.4e-5).
+- Checks: after merging `main` (9d376c7) and the test's wording: `cargo fmt -- --check`; clippy (lib,
+  `--examples`, `--all-targets`); `cargo doc --no-deps`; `cargo test` (889 passed, 0 failed, 32
+  ignored); `parity_precision` on Flex and Metal, the same errors; links. Not run: datagen
+  locally (CI runs it); cuda after the wording edit (comments and a printed label).
+- Decisions: the VM run, the author's go of 2026-12-16. Question 1 (`tasks/CM2.0b2.md`), the
+  author 2026-12-16: "yes to the wording", (a): the test's comments and printed text name main; no
+  assertion, bound or test name changed.
+- Review: plan review PASS, its advisories fixed. Code quality APPROVE with findings, grade A−, no
+  blockers (`docs/code-quality/thermo-nuclear-review-2026-12-16-operators-cm2-0b2.md`, local): F1,
+  F2, F5–F7 fixed; F4 (what CM2.0g's text says of these files) with the merge of #301; F3 (the
+  2.0.0 wording in `tests/parity_precision.rs`) on the author's answer.
+- FNO: not touched (no file in `src/`).
+- Matrix: the five half-precision rows and the header's list of evidence from 2.0.0.
+- Follow-ups: none.
