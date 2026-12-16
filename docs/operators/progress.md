@@ -1990,3 +1990,30 @@ template:
 - FNO: not touched (no file in `src/` or `examples/`).
 - Matrix: every row.
 - Follow-ups: CM2.0b2 updates the half-precision rows (its roadmap line).
+
+## 2026-12-16: CM2.2b One block for both models
+- Done: the FNO's block forward moved to `models/fno/block.rs`, on a borrowed view of one layer's
+  parts (`BlockRef`); the FNO keeps its flat lists, so its parameter paths. `FNOBlock`, one block
+  that owns its parts, with its own widths in and out, built by `FNOConfig::init_block` (main's
+  `FNOBlocks(in, out, n_layers=1)`), run onto given extents by `forward_to`. `init` and
+  `init_block` share one builder per part and run `validate` first. An AdaIN block is rejected:
+  `forward_to` takes no embedding, as main's `UNO` gives none. Three f32 fixtures at main.
+- Finding: in a pre-activation block main builds the first norm on the output's width and runs it on
+  the input, so its group and batch norms fail when the widths differ (run at `a6648ee`); here that
+  norm has the input's width.
+- Tests: `tests/parity_fno_blocks.rs` against main, relative max error on Flex:
+  `fno_block_widths_post1d` 5.4e-7, `_pre2d` 5.6e-7, `_group3d` 3.2e-7. In
+  `models/fno/tests/blocks.rs`: the original block with different widths, the first norm's width,
+  and the rejected options. No existing test's assertion edited.
+- Checks: after merging `main` (9d376c7): `cargo fmt -- --check`; clippy (lib, `--examples`,
+  `--all-targets`, `datagen --all-targets`); `cargo doc --no-deps`; `cargo test` (897 passed, 0
+  failed, 32 ignored); `cargo test --features datagen` (1041 passed, 0 failed, 34 ignored);
+  `generate.py --check`; `fno_bit_identity` against 3e4d50c: the eight dumps identical;
+  `--features metal`: `parity_fno_blocks` (13), `parity_fno` (49), `gpu_parity` (9), the fno lib
+  tests (93). Not run: cuda.
+- Decisions: CM2.2's split and its questions 2–7, (a) each, signed off 2026-12-16 (the author).
+- Review: plan review PASS, its four advisories fixed. Code quality APPROVE, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-16-operators-cm2-2b.md`, local): F1–F6 fixed.
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: the `FNOBlocks` and `resample` rows.
+- Follow-ups: CM2.2c–e (roadmap).

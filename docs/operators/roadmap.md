@@ -121,7 +121,9 @@ f32 within D3 of torch_harmonics on Flex and Metal; no file in `src/`).
 CM2.0g done 2026-12-16 (the matrix, the parity README, `CLAUDE.md` and the proposal, draft 0.3, at
 main; not waiting for CM2.0b2, the author, 2026-12-16). Of CM2.0 only CM2.0b2 is open (the VM, on
 the author's go).
-Next: CM2.2b.
+CM2.2b done 2026-12-16 (one block forward on borrowed parts, and `FNOBlock`, a block with its own
+widths, within D3 of main; FNO outputs unchanged bit for bit).
+Next: CM2.2c.
 
 ## How to read this file
 
@@ -843,12 +845,15 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     `validate` holding every option check it made itself, the messages unchanged; the existing panic
     tests pass unedited; FNO outputs unchanged bit for bit. *Needs:* M1.
     Done 2026-12-16: plan `docs/operators/tasks/CM2.2a.md`; `models/fno/config.rs`.
-  - [ ] **CM2.2b One block for both models.** The FNO's block forward and the builders of its parts
+  - [x] **CM2.2b One block for both models.** The FNO's block forward and the builders of its parts
     (convolution, skips, channel MLP, norms) take an input and an output width and no longer
     need an `FNO`; a caller of the convolution's builder runs `validate` first, as the builder no
     longer rejects a factorised separable weight (CM2.2a's plan review). *Done when:* a block with different widths in and out, at a changed resolution,
     within D3 of main's `FNOBlocks`; the FNO's parameter paths and outputs unchanged (bit for
     bit). *Needs:* CM2.2a.
+    Done 2026-12-16: plan `docs/operators/tasks/CM2.2b.md`; `models/fno/block.rs`,
+    `FNOConfig::init_block`. Main's Hermitian default differs where a layer's output is resized and
+    its kept modes fill the last axis (CM2.0c): CM2.2c's fixtures and docs take it into account.
   - [ ] **CM2.2c The `UNO` model.** `models/uno/`: the config, the horizontal skips, the domain
     padding cropped by the end-to-end scaling. *Done when:* 1D, 2D and 3D fixtures at main within
     D3 in f32, with a custom skip map, domain padding, a group norm and a factorised weight among
