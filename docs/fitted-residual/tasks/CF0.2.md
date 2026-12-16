@@ -29,7 +29,7 @@ fit "completed off the forcings' span by a cheap diagonal (Jacobi) tail, makes �
 
 ## Changes
 
-- `examples/predict/fit_study.rs` (new, `datagen`, registered in `Cargo.toml` with
+- `examples/predict/fit_study/{main,problem,dense}.rs` (new, `datagen`, registered in `Cargo.toml` with
   `test = true` so its unit tests run with the datagen suite):
   `cargo run --release --features datagen --example fit_study -- <out.md> [<n> ...]`.
 - `docs/fitted-residual/results/CF0.2.md`: the generated tables and the judgement.
@@ -52,7 +52,8 @@ fit "completed off the forcings' span by a cheap diagonal (Jacobi) tail, makes �
   test forcings.
 - **Fits:** leaves of at most 64 points, rank 20 (proposal §5.2), ridge λ = ρ ‖F‖_F² over
   a grid of ρ. HB1 is judged at the ρ with the best κ: a choice made against the exact
-  inverse, in the hypothesis's favour.
+  inverse, in the hypothesis's favour. The tables that need one fit per route take the ρ of
+  least held-out error.
 
 ### Arms
 
@@ -61,6 +62,7 @@ fit "completed off the forcings' span by a cheap diagonal (Jacobi) tail, makes �
 | P0, P4 | I; Jacobi J = diag(L)⁻¹ |
 | P3a | the fit Ĝ |
 | P3b | Ĝ Π + J (I − Π) |
+| variant: labels' span | Ĝ Q Qᵀ + J (I − Q Qᵀ), Q a basis of the labels' own forcings: P3b with the tail wherever the labels say nothing |
 | control: P3b's ceiling | G Π + J (I − Π): a perfect fit on the span |
 | control: format | G's own HODLR form at rank 20, as P3a and P3b |
 | control: no structure | U F⁺ on the labels' own span, J off it: labels and Jacobi with no hierarchical matrix (proposal §8, risk 1) |
@@ -71,12 +73,18 @@ fit "completed off the forcings' span by a cheap diagonal (Jacobi) tail, makes �
 2. Both routes over n_ℓ and ρ: the misfit on the labels, the mean relative error on the
    held-out forcings, the relative Frobenius error of Ĝ on the span (Ĝ Π against G Π) and off
    it (I − Π), κ of P3a and P3b, the fit's time.
-3. Error per level (leaves, then each level's off-diagonal blocks) at each route's best ρ.
-4. Sweeps: the in-structure fit against the number of sweeps, which fixes the number for
-   table 2.
+3. Sweeps: the in-structure fit against the number of sweeps (at n = 129 for 250 labels only).
+4. Error per level (each level's off-diagonal blocks, then the leaves), and how many
+   directions the labels excite on a block's columns: CF0.1's condition (as many pairs as
+   columns) is necessary, and smooth forcings may not meet it in effect even where the count
+   does.
 5. What the undetermined coarse blocks cost: at n_ℓ = 250, the levels with blocks of more than
    n_ℓ columns replaced by G's own rank-20 blocks, and the reverse.
 6. Rank, at n = 65 and n_ℓ = 250: k ∈ {5, 10, 20, 40}.
+
+Changed after a first run at n = 65 (2026-12-16), before any at n = 129: the labels' span
+variant and the excited directions added; the ridge grid moved from ρ ∈ {1e-10, …, 1e-4} to
+{1e-8, 1e-6, 1e-4, 1e-2, 1}, as the in-structure fit was still improving at 1e-4.
 
 For D10, at no extra fit: how far G is from symmetric, and how much of the part the labels
 leave undetermined, G (I − Q Qᵀ) (Q a basis of F), symmetry would supply.
