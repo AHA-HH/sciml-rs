@@ -242,7 +242,7 @@ pub fn affordable(s: usize, b: usize) -> (usize, usize) {
 /// How an arm approximates the kernel its preconditioner is built from.
 #[derive(Clone, Copy)]
 pub enum Approx {
-    /// Not at all: the limit of every other.
+    /// Not at all.
     Exact,
     Peel,
     /// `from_dense` at [`Approx::Peel`]'s rank.
@@ -253,14 +253,16 @@ pub enum Approx {
 impl Approx {
     pub const ALL: [Self; 4] = [Self::Exact, Self::Peel, Self::Truncated, Self::Nystrom];
 
-    /// Its name in the stored measurements' keys.
-    pub fn key(self) -> &'static str {
-        match self {
+    /// Its stored measurements' key, `from` naming the kernel approximated ("own", "one" or
+    /// "mean").
+    pub fn key(self, from: &str) -> String {
+        let name = match self {
             Self::Exact => "exact",
             Self::Peel => "peel",
             Self::Truncated => "truncated",
             Self::Nystrom => "nystrom",
-        }
+        };
+        format!("{from} {name}")
     }
 
     /// The preconditioner from `k`, a mean of `b` samples' kernels on the s × s grid, within

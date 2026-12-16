@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 use ndarray::{Array2, ArrayView2, s};
 use ndarray_npy::read_npy;
 
-use super::linalg::*;
+use super::linalg::{
+    Approx, Arm, PerShift, Precond, above, cut_error, eigh, frobenius, full_hodlr, nystrom, peeled,
+    rel_error, sine_diagonal, singular_values, unpreconditioned,
+};
 use super::{
     B, BUDGET, CG_CAP, CG_TOL, LAMBDAS, LEAF, SAMPLES, SEED, SWEEP, SWEEP_OVERSAMPLING, TOLERANCES,
     cross_pairs, shifts,
@@ -16,6 +19,9 @@ use super::{
 /// The columns of the batch's matrix within [`BUDGET`]: one is a VJP on its sample and a J v on
 /// all of them, (1 + [`SAMPLES`])/2 single-sample products K v.
 pub const BATCH_COLUMNS: usize = 2 * BUDGET / (1 + SAMPLES);
+
+/// The samples in the mean kernel for a held-out one.
+pub const OTHERS: usize = SAMPLES - 1;
 
 /// A measurement as a line of numbers in the [`Store`].
 pub trait Record {
@@ -332,7 +338,7 @@ impl Kernels {
 
     /// Every measurement not yet in the directory's [`Store`]. The arms' keys: "own" from the
     /// sample's kernel (C3), "one" from another sample's and "mean" from the mean of the other
-    /// samples' (C2 at b = 1 and [`SAMPLES`] − 1), "batch" on the whole matrix.
+    /// samples' (C2 at b = 1 and [`OTHERS`]), "batch" on the whole matrix.
     pub fn measure(&self) -> Store {
         let mut store = Store::open(&self.dir);
         let s = self.s;
@@ -360,26 +366,26 @@ impl Kernels {
             let held_out = (j + 1) % SAMPLES;
             for approx in Approx::ALL {
                 let mut targets = vec![(
-                    format!("one {} {held_out}", approx.key()),
+                    format!("{} {held_out}", approx.key("one")),
                     own[held_out].view(),
                 )];
                 // The sample's own kernel, exact, has κ = 1.
                 if !matches!(approx, Approx::Exact) {
-                    targets.push((format!("own {} {j}", approx.key()), k.view()));
+                    targets.push((format!("{} {j}", approx.key("own")), k.view()));
                 }
                 store.arm(targets, || approx.build(k.view(), s, 1));
             }
         }
         for i in 0..SAMPLES {
-            let target = |arm: &str| [(format!("mean {arm} {i}"), own[i].view())];
+            let target = |arm: &str| [(format!("{arm} {i}"), own[i].view())];
             let mean = mean_of(own.iter().enumerate().filter(|(j, _)| *j != i).map(|x| x.1));
-            store.arm(target("sine"), || sine_diagonal(mean.view(), s));
-            store.arm(target("scaled"), || {
+            store.arm(target("mean sine"), || sine_diagonal(mean.view(), s));
+            store.arm(target("mean scaled"), || {
                 Precond::new((&mean * (norm[i] / frobenius(mean.view()))).view())
             });
             for approx in Approx::ALL {
-                store.arm(target(approx.key()), || {
-                    approx.build(mean.view(), s, SAMPLES - 1)
+                store.arm(target(&approx.key("mean")), || {
+                    approx.build(mean.view(), s, OTHERS)
                 });
             }
         }

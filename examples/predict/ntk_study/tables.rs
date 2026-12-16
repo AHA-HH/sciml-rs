@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use super::linalg::{Approx, Arm, PerShift, affordable, tree};
-use super::measure::{BATCH_COLUMNS, Kernels, Ranks, Spectrum, Store};
+use super::measure::{BATCH_COLUMNS, Kernels, OTHERS, Ranks, Spectrum, Store};
 use super::{BUDGET, LAMBDAS, LEAF, SAMPLES, SWEEP, SWEEP_OVERSAMPLING, TOLERANCES};
 
 /// Every kernel directory with its measurements.
@@ -252,47 +252,46 @@ type AtShift = fn(&Arm) -> &PerShift;
 const SHIFTS: [(&str, AtShift); 2] = [("Bλ", |arm| &arm.plain), ("δ", |arm| &arm.floored)];
 
 fn sample_arms(k: &Kernels, store: &Store) -> String {
-    let ((k1, p1), (k3, p3)) = (affordable(k.s, 1), affordable(k.s, SAMPLES - 1));
-    let third = BUDGET / (SAMPLES - 1);
-    let key = |from: &str, approx: Approx| format!("{from} {}", approx.key());
+    let ((k1, p1), (k3, p3)) = (affordable(k.s, 1), affordable(k.s, OTHERS));
+    let columns = BUDGET / OTHERS;
     use Approx::{Exact, Nystrom, Peel, Truncated};
     let arms = [
         ("C1, sine diagonal".into(), "mean sine".into()),
         (
             format!("**C2**, `peel`, b = 1, k = {k1}, p = {p1}"),
-            key("one", Peel),
+            Peel.key("one"),
         ),
         (
             format!("C2, `from_dense`, b = 1, k = {k1}"),
-            key("one", Truncated),
+            Truncated.key("one"),
         ),
-        ("C2's limit, b = 1".into(), key("one", Exact)),
+        ("C2's limit, b = 1".into(), Exact.key("one")),
         (
-            format!("C2, `peel`, b = 3, k = {k3}, p = {p3}"),
-            key("mean", Peel),
+            format!("C2, `peel`, b = {OTHERS}, k = {k3}, p = {p3}"),
+            Peel.key("mean"),
         ),
         (
-            format!("C2, `from_dense`, b = 3, k = {k3}"),
-            key("mean", Truncated),
+            format!("C2, `from_dense`, b = {OTHERS}, k = {k3}"),
+            Truncated.key("mean"),
         ),
-        ("C2's limit, b = 3".into(), key("mean", Exact)),
+        (format!("C2's limit, b = {OTHERS}"), Exact.key("mean")),
         (
-            "C2's limit, b = 3, scaled to ‖Kᵢ‖".into(),
+            format!("C2's limit, b = {OTHERS}, scaled to ‖Kᵢ‖"),
             "mean scaled".into(),
         ),
-        (format!("C3, `peel`, k = {k1}, p = {p1}"), key("own", Peel)),
-        (format!("C3, `from_dense`, k = {k1}"), key("own", Truncated)),
+        (format!("C3, `peel`, k = {k1}, p = {p1}"), Peel.key("own")),
+        (format!("C3, `from_dense`, k = {k1}"), Truncated.key("own")),
         (
             format!("Nyström, b = 1, {BUDGET} columns"),
-            key("one", Nystrom),
+            Nystrom.key("one"),
         ),
         (
-            format!("Nyström, b = 3, {third} columns"),
-            key("mean", Nystrom),
+            format!("Nyström, b = {OTHERS}, {columns} columns"),
+            Nystrom.key("mean"),
         ),
         (
             format!("Nyström of Kᵢ, {BUDGET} columns"),
-            key("own", Nystrom),
+            Nystrom.key("own"),
         ),
     ];
     let spectra: Vec<Spectrum> = store.all("spectrum");
@@ -319,7 +318,10 @@ fn kappa_ratio(store: &Store, key: &str, c1: AtShift, arm: AtShift) -> String {
 fn gate(measured: &Measured) -> String {
     let rows = SHIFTS.iter().flat_map(|&(shift, of)| {
         each(measured, |_, store| {
-            format!("{shift} | {}", kappa_ratio(store, "one peel", of, of))
+            format!(
+                "{shift} | {}",
+                kappa_ratio(store, &Approx::Peel.key("one"), of, of)
+            )
         })
     });
     let text = "C2 by `peel` at b = 1, within the budget, both arms with the same rule for P's \
@@ -330,25 +332,34 @@ fn gate(measured: &Measured) -> String {
 
 /// The other arms against C1, with the approximations' errors.
 fn against_c1(measured: &Measured) -> String {
+    use Approx::{Exact, Nystrom, Peel, Truncated};
     let [plain, floored] = SHIFTS;
     let arms = [
-        ("C2, `peel`, b = 1", "one peel", plain),
-        ("C2's limit, b = 1", "one exact", plain),
-        ("C2's limit, b = 3", "mean exact", plain),
-        ("C2's limit, b = 3, scaled", "mean scaled", plain),
-        ("C3, `peel`", "own peel", plain),
-        ("C3, `peel`", "own peel", floored),
-        ("C3, `from_dense`", "own truncated", floored),
-        ("Nyström of Kᵢ", "own nystrom", plain),
+        ("C2, `peel`, b = 1".to_owned(), Peel.key("one"), plain),
+        ("C2's limit, b = 1".into(), Exact.key("one"), plain),
+        (
+            format!("C2's limit, b = {OTHERS}"),
+            Exact.key("mean"),
+            plain,
+        ),
+        (
+            format!("C2's limit, b = {OTHERS}, scaled"),
+            "mean scaled".into(),
+            plain,
+        ),
+        ("C3, `peel`".into(), Peel.key("own"), plain),
+        ("C3, `peel`".into(), Peel.key("own"), floored),
+        ("C3, `from_dense`".into(), Truncated.key("own"), floored),
+        ("Nyström of Kᵢ".into(), Nystrom.key("own"), plain),
     ];
-    let rows = arms.iter().flat_map(|&(label, key, (shift, of))| {
+    let rows = arms.iter().flat_map(|(label, key, (shift, of))| {
         each(measured, |_, store| {
             let delta = (0..SAMPLES).map(|i| {
                 let arm: Arm = store.get(&format!("{key} {i}"));
                 let spectrum: Spectrum = store.get(&format!("spectrum {i}"));
                 arm.delta / spectrum.top[0]
             });
-            let ratio = kappa_ratio(store, key, plain.1, of);
+            let ratio = kappa_ratio(store, key, plain.1, *of);
             format!("{label} | {shift} | {} | {ratio}", summary(delta, sci))
         })
     });
