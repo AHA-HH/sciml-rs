@@ -98,7 +98,12 @@ Unit tests in the example, on n = 9 (N = 49), each against a dense reference:
 - Π is the orthogonal projector: symmetric, idempotent, fixes sampled sine modes; the on-span
   and off-span errors equal the dense ones.
 - The compressed exact blocks equal `Hodlr::from_dense` to rounding.
-- A fit equal to G's own form gives zero error at every level.
+- The per-level error of a perturbed form equals the dense one; a fit equal to G's own form
+  gives zero error at every level.
+- U F⁺ with the tail fits the labels and is Jacobi off them; the held-out error is the mean
+  relative error; the excited directions count the inputs' rank on each cluster.
+- A singular P has infinite κ.
+The study itself asserts G F ≈ U to 1e-6 on the held-out pairs before it fits anything.
 
 ## Checks
 
@@ -114,7 +119,8 @@ None. The Mac run is estimated at one to two hours (n = 129: one LU of a 16,129�
 ## Constraints and risks
 
 Constraint 1 (proposal §1.4): a new example and docs; no library code changes. Risk: a fit that
-is singular to working precision has no meaningful κ: above 1e14 it is reported as such.
+is singular to working precision has no meaningful κ: it is reported as such when the least
+pivot of P's LU is below N ε times the largest.
 
 ## Pending runs
 
@@ -122,4 +128,19 @@ None.
 
 ## Open questions
 
-None yet.
+For the author's sign-off; the evidence is in `docs/fitted-residual/results/CF0.2.md`.
+
+1. *The route (D4).* Proposed: `fit_then_compress`, if a fit from fixed labels is used at all.
+2. *HB1's verdict and F0's gate.* HB1 fails for P3a and P3b. It would pass only with the tail
+   taken off the labels' own span, a variant that U F⁺ matches without a hierarchical matrix,
+   at 2.7× Jacobi. Recommendation: the gate is not met, and F1 does not start as drafted.
+3. *D10 (i), where a fitted map enters training.* A metric on the data loss needs the inverse of
+   the fitted map, and every map fitted here is singular to working precision, so it would
+   need a damping or a tail as well, and that would set the metric off the labels' span. Not
+   tested: whether such a metric helps training.
+4. *D10 (ii), the sampling method.* Fixed smooth labels do not stand in for designed probes
+   here: they leave 0.11 of G undetermined at 250 and excite few directions on the small
+   clusters. Using G's symmetry lowers 0.11 to 0.095 only.
+5. *Proposal §5.2* (CF0.1's Open question 1, still open). The data support both corrections.
+   They add a third: for smooth forcings the count of pairs overstates what is determined on
+   the fine blocks too (17 of 64 directions above 1e-2 with 250 labels, n = 129).

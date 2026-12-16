@@ -649,3 +649,7 @@ than trusting prose when checking how an API behaves.
 - Plot one Poisson test sample (f, u, û, û − u on the CGL nodes, on the run's stage; writes
   `prediction_<sample>.png`):
   `cargo run --release --example poisson_plot [--features metal] -- runs/<run_dir> [<sample>]`
+- Fitting study of the fitted residual preconditioner (fitted-residual CF0.2: HODLR fits of
+  the Poisson inverse from 25–250 labels, κ(P L); about 2 h and 9 GB for both n; modules in
+  `examples/predict/fit_study/`):
+  `cargo run --release --features datagen --example fit_study -- <out.md> [<n> ...]`

@@ -9,7 +9,7 @@ milestone's gate report is `docs/fitted-residual/gates/<milestone>.md`; results 
 This is the side track to the NTK preconditioning objective (`docs/preconditioning/roadmap.md`,
 the main line), whose `hmatrix/` (its CK0.2) it extends.
 
-Status: **F0 under way: CF0.1 done 2026-12-15, CF0.2 next.** Draft 0.1 written 2026-12-11 (#285); D0, D1,
+Status: **F0's tasks done: CF0.1 2026-12-15, CF0.2 2026-12-16 (HB1 fails); F0's gate next.** Draft 0.1 written 2026-12-11 (#285); D0, D1,
 D4 and D7 signed off 2026-12-14 (the author), as recommended, and D9 changed from the draft:
 F0 (CF0.1, CF0.2) runs right after the main line's CK0.2 (the HODLR core), not after all of
 K0; the proposal at draft 0.2. The side track pauses after F0: F1 needs a new decision of
@@ -17,7 +17,8 @@ the author (D10), taken after F0's gate and the main line's CK0.3, on where a da
 is used (the residual loss as drafted, or as a metric on the data loss). D2, D3, D5, D6 and
 D8 open, each needed in F1 or F2.
 
-Next: CF0.2, then F0's gate; then the pause for D10.
+Next: F0's gate, with CF0.2's questions (`docs/fitted-residual/tasks/CF0.2.md`, "Open
+questions"): the route (D4), HB1's verdict and D10. The track is paused until D10 is signed off.
 
 ## How to read this file
 
@@ -75,7 +76,9 @@ D10 is signed off.
   ridge term. *Done when:* proposal §9's test: `fit` recovers a planted HODLR G from enough
   synthetic pairs, and its error grows as pairs are removed, for both routes. *Needs:* CK0.2,
   D4, D7. *Machines:* the Mac. *Plan and measurements:* `docs/fitted-residual/tasks/CF0.1.md`.
-- [ ] **CF0.2 The fitting study.** The example `fit_study` (Mac, `datagen`): fit G from
+- [x] **CF0.2 The fitting study.** Done 2026-12-16: `docs/fitted-residual/results/CF0.2.md`,
+  plan `docs/fitted-residual/tasks/CF0.2.md`. HB1 fails; route proposed: `fit_then_compress`.
+  The example `fit_study` (Mac, `datagen`): fit G from
   n_ℓ ∈ {25, 100, 250} labels at n = 65 and 129 (D1), both routes (D4); accuracy on and off
   the forcings' span against L_h⁻¹; κ(P L_h) for P0, P3a, P3b, P4 (host Lanczos). *Done
   when:* the tables in `docs/fitted-residual/results/CF0.2.md`, with HB1 judged and a route
