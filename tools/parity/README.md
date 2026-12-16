@@ -286,15 +286,18 @@ the last axis's channel first), a linear lift, `relu(conv(x) + w(x))` per layer 
 `FNOConfig::new(vec![4, 4], 1, 1)` and checks D3, so CM1.8's arm A trains the crate's model in
 both libraries.
 
-## Half-precision blocks (CM1.7g)
+## Half-precision blocks (CM1.7g, CM2.0b2)
 
-`generate_precision.py` writes `{spectral_conv1d,fno2d}_{half,mixed}_f32`: 2.0.0's
+`generate_precision.py` writes `{spectral_conv1d,fno2d}_{half,mixed}_f32`: main's
 `fno_block_precision` `"half"` and `"mixed"`, which torch runs only on cuda, so it runs on the
-GPU VM in `train/`'s environment (the command in `docs/operators/tasks/CM1.7g.md`).
+GPU VM, since CM2.0b2 at main's `a6648ee` in this directory's locked environment with torch's
+cu128 build (the commands in its docstring; `train/`'s cuda environment is 2.0.0's). Against
+2.0.0 the 1D files are bit for bit, the 2D outputs differ by ≤ 2.8e-5, #702's inverse
+(`docs/operators/results/cm2-0b.md`, "The cuda fixtures").
 `spectral_conv1d` is the centred `SpectralConv(4, 4, n_modes=(16,))` on (2, 4, 64);
-`fno2d` is `generate.py`'s (2.0.0's defaults, (2, 1, 32, 32)). Built and drawn on the CPU
+`fno2d` is `generate.py`'s (main's defaults, (2, 1, 32, 32)). Built and drawn on the CPU
 with `generate.py`'s seeds (f32 weights), run on cuda in eval under `no_grad`; `output` is
-cast to f32, and `output_full` is the same model in `"full"` on the same device (2.0.0's own
+cast to f32, and `output_full` is the same model in `"full"` on the same device (main's own
 half error, for the record). A rerun on cuda must reproduce the output bit for bit
 (asserted). Its `--check` (CM0.9) runs on cuda only: cuda is not the machine the other
 fixtures come from.
