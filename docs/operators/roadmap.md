@@ -1,6 +1,6 @@
 # Neural operator library roadmap
 
-The tasks of `docs/design/neural-operator-library.md` (draft 0.2), Section 10, in the order
+The tasks of `docs/design/neural-operator-library.md` (draft 0.3), Section 10, in the order
 they are taken. The proposal is the full record: where a task's *Done when* and the
 proposal differ, the proposal wins. Progress is logged in `docs/operators/progress.md`;
 each task's plan is `docs/operators/tasks/<ID>.md`, written when it starts; each
@@ -967,7 +967,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   random indices from the fixture); FNO outputs unchanged bit for bit. *Needs:* CM2.0e.
   Added by CM2.0a.
 
-## M4: Beyond 2.0.0
+## M4: Beyond `neuraloperator`
 
 Operators from the author's reading, one task each, under the recipe of proposal §6.4.
 Candidates (not yet chosen): Spectral Neural Operator (Chebyshev basis), Convolutional

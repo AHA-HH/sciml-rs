@@ -34,7 +34,9 @@ four cuda precision fixtures are still 2.0.0's the matrix says so and points to 
 - `tools/parity/README.md`: main's, with 2.0.0 where a fixture or a run is 2.0.0's.
 - Root `CLAUDE.md`: the 2.0.0 lines.
 - `roadmap.md`: the decision of 2026-12-16, the tick, the status line. `progress.md`: the entry.
-- Not changed: the proposal (its correction is question 2), code, tests, tolerances, fixtures.
+- After the author's answers of 2026-12-16 (below): `tests/parity_adamw_galore.rs`'s Metal bound;
+  the proposal, draft 0.3, with `docs/README.md`'s row.
+- Not changed: `src/`, `examples/`, fixtures, every other test and tolerance.
 - Conventions: none.
 
 ## Tests that prove it
@@ -64,7 +66,7 @@ None (the author, 2026-12-16).
 
 ## Constraints and risks
 
-Constraint 1: no file in `src/`, `tests/` or `examples/` changes. Risk: a claim measured against
+Constraint 1: no file in `src/` or `examples/` changes; in `tests/` one GPU bound. Risk: a claim measured against
 2.0.0 restated as main's where main was not checked; check 5 and the plan review guard it.
 
 ## Pending runs
@@ -73,7 +75,8 @@ None.
 
 ## Open questions
 
-For the author, in the PR.
+None: both answered by the author 2026-12-16, "yes go with (a) for both", and applied. Kept as
+asked.
 
 1. **`matrix_galore_f32_matches_2_0_0_f64` on Metal** (`tests/parity_adamw_galore.rs`; CI runs
    Flex only, where it passes at 8.3e-6). Measured 2026-12-16 on the Mac (M2 Pro), the code of
@@ -95,7 +98,7 @@ For the author, in the PR.
    (a) and (b) edit one test, which this task does not do without the answer.
 
 2. **The proposal's 2.0.0 references** (`docs/design/neural-operator-library.md`, 27 lines; D1
-   was amended 2026-12-11, the proposal was not). Not edited here. The correction, as draft 0.3:
+   was amended 2026-12-11, the proposal was not). The correction, as draft 0.3:
 
    | Where | Correction |
    | --- | --- |
@@ -114,6 +117,6 @@ For the author, in the PR.
    | Appendix A | A draft 0.3 entry; the entries of drafts 0.1 and 0.2 unchanged |
 
    With it, `docs/README.md`'s row for this objective ("2.0.0 and beyond", "draft 0.1", "M0
-   runnable"), the roadmap's heading "M4: Beyond 2.0.0" and root `CLAUDE.md`'s draft number. (a, recommended) apply it on this branch before
-   the merge; (b) only R3, D1 and an Appendix A entry that says to read "2.0.0" as main elsewhere;
+   runnable"), the roadmap's heading "M4: Beyond 2.0.0" and root `CLAUDE.md`'s draft number.
+   (a, recommended) apply it on this branch before the merge; (b) only R3, D1 and an Appendix A entry that says to read "2.0.0" as main elsewhere;
    (c) leave the proposal, the roadmap's D1 being the record.

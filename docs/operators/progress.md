@@ -1951,10 +1951,13 @@ template:
 - Finding: on Metal `matrix_galore_f32_matches_2_0_0_f64` is at 1.316e-5 or 1.604e-5 (bound
   1.395e-5), by the kernels CubeCL's autotuner picks and keeps in `target/environment/`: CM2.0e's
   failure and CM1.7b's pass are both right.
-- Decisions: the author, 2026-12-16: CM2.0g does not wait for CM2.0b2. Questions for sign-off
-  (`tasks/CM2.0g.md`): 1, the metal bound; 2, the proposal's 2.0.0 references as draft 0.3.
+- Decisions: the author, 2026-12-16: CM2.0g does not wait for CM2.0b2. The two questions
+  (`tasks/CM2.0g.md`), the author 2026-12-16: "yes go with (a) for both". 1: on a GPU backend the
+  case is bounded by twice the reference's own f32 error (2.79e-5), Flex's bound unchanged
+  (`tests/parity_adamw_galore.rs`, the only test edited). 2: the proposal's draft 0.3, with
+  `docs/README.md`'s row and the roadmap's M4 heading.
 - Review: plan review PASS, no blocking items; its five advisories fixed. No code-quality review
   (docs-only task).
-- FNO: not touched (no file in `src/`, `tests/` or `examples/`).
+- FNO: not touched (no file in `src/` or `examples/`).
 - Matrix: every row.
 - Follow-ups: CM2.0b2 updates the half-precision rows (its roadmap line).

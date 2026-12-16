@@ -20,7 +20,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   every 2D output stays bit for bit identical.
 - Objective library (neural operators: `neuraloperator` and beyond; the reference is its main at
   `a6648ee` since 2026-12-11, D1 amended, 2.0.0 the earlier pin): proposal
-  docs/design/neural-operator-library.md (draft 0.2, 2026-12-09, the M0 gate's corrections; D0, draft 0.1 as the
+  docs/design/neural-operator-library.md (draft 0.3, 2026-12-16, the reference at main; D0, draft 0.1 as the
   plan, signed off 2026-11-24), development wireframes in its §4;
   milestones M0–M4, tasks `CM<m>.<n>`, decisions D0–D8 in docs/operators/roadmap.md; feature matrix docs/operators/feature-matrix.md; log
   docs/operators/progress.md. Constraint 1: every existing FNO output stays bit for bit
