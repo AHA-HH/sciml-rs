@@ -1,8 +1,9 @@
 //! The HODLR format: dense diagonal leaves and low-rank off-diagonal blocks at every level.
 
-use super::linalg::{kept_rank, lu_solve, svd};
+use super::linalg::{full_rank_svd, lu_solve, truncated_svd};
 use super::tree::ClusterTree;
 use ndarray::{Array2, ArrayView2, Axis, concatenate, s};
+use std::ops::Range;
 
 /// A low-rank block U Vᵀ: `u: [m, k]`, `v: [n, k]` for an m × n block of rank at most k.
 /// The two factors have the same k ([`Hodlr::from_parts`] checks it).
@@ -47,12 +48,20 @@ impl LowRank {
     /// # Panics
     /// If LAPACK's SVD fails.
     pub fn truncated(a: ArrayView2<f64>, truncation: Truncation) -> Self {
-        let (u, sv, vt) = svd(a);
-        let r = kept_rank(&sv, truncation.rel_tol, truncation.max_rank);
-        Self {
-            u: &u.slice(s![.., ..r]) * &sv.slice(s![..r]),
-            v: vt.slice(s![..r, ..]).t().to_owned(),
-        }
+        let (u, sv, v) = truncated_svd(a, truncation.rel_tol, truncation.max_rank);
+        Self { u: u * sv, v }
+    }
+
+    /// The truncated SVD of this block under `truncation`, from its factors: the dense block
+    /// is not formed.
+    ///
+    /// # Panics
+    /// If LAPACK's SVD fails.
+    pub fn recompress(&self, truncation: Truncation) -> Self {
+        // With V = P S Wᵀ the block is (U W S) Pᵀ, P orthonormal.
+        let (p, sv, w) = full_rank_svd(self.v.view());
+        let Self { u, v } = Self::truncated((self.u.dot(&w) * sv).view(), truncation);
+        Self { u, v: p.dot(&v) }
     }
 }
 
@@ -84,11 +93,11 @@ pub struct OffDiagonal {
 /// [`blocks`](Self::blocks)) are in tree order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hodlr {
-    tree: ClusterTree,
+    pub(super) tree: ClusterTree,
     /// Leaf i's diagonal block, `[|leaf|, |leaf|]`, i < 2^L.
-    leaves: Vec<Array2<f64>>,
+    pub(super) leaves: Vec<Array2<f64>>,
     /// `blocks[ℓ][i]`: node i of level ℓ < L.
-    blocks: Vec<Vec<OffDiagonal>>,
+    pub(super) blocks: Vec<Vec<OffDiagonal>>,
 }
 
 impl Hodlr {
@@ -101,16 +110,27 @@ impl Hodlr {
         let n = tree.len();
         assert_eq!(a.dim(), (n, n), "Hodlr::from_dense: a must be {n} × {n}");
         let a = a.select(Axis(0), tree.perm()).select(Axis(1), tree.perm());
-        let leaves = tree
-            .leaves()
-            .map(|r| a.slice(s![r.clone(), r]).to_owned())
-            .collect();
+        Self::from_blocks(
+            tree,
+            |r| a.slice(s![r.clone(), r]).to_owned(),
+            |rows, cols| LowRank::truncated(a.slice(s![rows, cols]), truncation),
+        )
+    }
+
+    /// The HODLR matrix whose diagonal block on each leaf is `leaf(range)` and whose
+    /// off-diagonal blocks are `block(rows, columns)`, ranges of tree positions.
+    pub(super) fn from_blocks(
+        tree: ClusterTree,
+        leaf: impl Fn(Range<usize>) -> Array2<f64>,
+        block: impl Fn(Range<usize>, Range<usize>) -> LowRank,
+    ) -> Self {
+        let leaves = tree.leaves().map(leaf).collect();
         let blocks = (0..tree.levels())
             .map(|l| {
                 tree.nodes(l)
                     .map(|(c1, c2)| OffDiagonal {
-                        upper: LowRank::truncated(a.slice(s![c1.clone(), c2.clone()]), truncation),
-                        lower: LowRank::truncated(a.slice(s![c2, c1]), truncation),
+                        upper: block(c1.clone(), c2.clone()),
+                        lower: block(c2, c1),
                     })
                     .collect()
             })
