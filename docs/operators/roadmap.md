@@ -123,8 +123,11 @@ main; not waiting for CM2.0b2, the author, 2026-12-16).
 CM2.0b2 done 2026-12-16 (the cuda fixtures at main: 1D bit for bit 2.0.0's, 2D within D3, the
 difference #702's inverse; no file in `src/`); with it CM2.0.
 CM2.2b done 2026-12-16 (one block forward on borrowed parts, and `FNOBlock`, a block with its own
-widths, within D3 of main; FNO outputs unchanged bit for bit).
-Next: CM2.2c.
+widths, within D3 of main; FNO outputs unchanged bit for bit). CM2.3 split 2026-12-18 into CM2.3a–d
+(the author's answers to its five questions, (a) each); CM2.3a done 2026-12-18 (main's
+finite-difference and equidistant DISCO convolutions within D3 in f32 and f64; FNO outputs unchanged
+bit for bit).
+Next: CM2.2c, then CM2.3b.
 
 ## How to read this file
 
@@ -869,8 +872,38 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
   - [ ] **CM2.2e The UNO's benchmark run** (proposal §6.4). 2D Poisson at the Phase 5 baseline's
     data, epochs and seed, beside the FNO. *Done when:* the report gives both models' five errors,
     parameters and seconds per epoch. *Needs:* CM2.2d. *Machines:* the A100 VM, on the author's go.
-- [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
-  At main (CM2.0a) `norm_groups` and `enforce_hermitian_symmetry` are new.
+- **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
+  At main (CM2.0a) `norm_groups` and `enforce_hermitian_symmetry` are new. Split 2026-12-18 into
+  CM2.3a–d (CM2.3d from question 5). Signed off 2026-12-18 (the author), `tasks/CM2.3a.md`'s
+  questions: "(a) for all five":
+  1 the split; 2 `BlockRef` gains an optional local term, the FNO, `FNOBlock` and the UNO passing
+  `None`; 3 a `LocalNO<R>` of its own, a flat `LocalNOConfig` with main's names and defaults
+  deriving an `FNOConfig`; 4 pre-activation with a differential layer rejected (main fails on it);
+  5 only the equidistant 2D DISCO convolution with the piecewise-linear basis.
+  - [x] **CM2.3a The two convolutions.** `FiniteDifferenceConvolution` and
+    `EquidistantDiscreteContinuousConv2d` (piecewise-linear basis). *Done when:* the finite-difference
+    convolution in 1D, 2D and 3D (each padding mode, grouped and mixed) and the DISCO convolution
+    (isotropic and anisotropic kernels, odd and even radial counts, groups, a stride) within D3 of
+    main in f32 and f64. *Needs:* M1.
+    Done 2026-12-18: plan `docs/operators/tasks/CM2.3a.md`; `layers/differential_conv.rs`,
+    `layers/disco.rs`, the shared `pointwise::{conv_nd, torch_conv_weight}`; parity
+    `tests/parity_local_conv{,_f64}.rs` (f32 ≤ 2.3e-7, f64 ≤ 3.5e-16). Main computes the DISCO
+    filter in f32, and at its default cutoff the support's edge lies on grid points, where f32
+    rounding (and torch's vectorised `arctan2`) decides the values: the crate follows torch's
+    arithmetic there. Left for later: `num_traits::Float` in place of the filter's own `Real`
+    trait (code-quality F4; it would add a direct dependency).
+  - [ ] **CM2.3b The LocalNO.** `models/local_no/`: the config, the block forward through
+    `BlockRef`'s local term, the model. *Done when:* main's `LocalNO` in 2D (DISCO and differential
+    layers, a layer of each off, a group norm, a channel MLP, a factorised weight) and in 1D and 3D
+    (differential layers only) within D3 in f32, and the gradients of one; its feature-matrix rows
+    set; FNO outputs unchanged bit for bit. *Needs:* CM2.3a, CM2.2c.
+  - [ ] **CM2.3c The LocalNO in the stack.** Kind `"localno"` in the registry, `train_poisson` and
+    `predict_poisson` on a LocalNO, as CM2.2d for the UNO. *Done when:* a LocalNO run trains,
+    resumes, reloads and is scored from its run directory; FNO outputs unchanged bit for bit.
+    *Needs:* CM2.3b. Not taken until the author asks.
+  - [ ] **CM2.3d The other DISCO convolutions.** Main's unstructured `DiscreteContinuousConv2d`,
+    the two transposes and the Morlet and Zernike bases. *Done when:* each within D3 of main.
+    *Needs:* CM2.3a. Not taken until the author asks.
 - **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1, waived by the
   author 2026-12-02 (no code dependency on CM1.7 or CM1.8; D6's order of M2 and M3 is
   otherwise kept for the M1 gate). With it, `FourierDiff`'s `use_fc`, and the two
