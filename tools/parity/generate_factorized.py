@@ -17,6 +17,8 @@ the oracle of the crate's rank rule: per entry `i`, `<i>.shape`, `<i>.rank` (one
     uv run python generate_factorized.py --check    # regenerate in memory, compare bit for bit
 """
 
+import copy
+
 import numpy as np
 import tensorly as tl
 import torch
@@ -74,6 +76,12 @@ CASES = {
     ),
 }
 MODELS = {"tfno2d": TFNO, "tfno2d_max_modes": TFNO, "tfno2d_odd": TFNO, "uno2d_tucker": UNO, "localno2d_tucker": LocalNO}
+# Gradients from main's f64 evaluation of the f32 model (`model.double()` after init: the f32
+# weights and DISCO filters kept), stored in f32; the output stays the f32 one. The author's answer
+# (a), 2026-12-18 (CM2.3b2): an f32 gradient can be ill-conditioned (a bias summed over every
+# point), so two correct f32 implementations differ by twice main's own f32 error; the crate's f32
+# gradients are held within D3 of the exact values instead. New gradient fixtures from CM2.3b2 on.
+F64_GRADIENTS = {"localno2d_tucker"}
 # f32 only: their tests read the f32 fixture alone.
 F32_ONLY = {"tfno2d_odd", "factorized_tucker2d_odd_extent", "uno2d_tucker", "localno2d_tucker"}
 
@@ -97,17 +105,26 @@ def real(t):
     return torch.view_as_real(t) if t.is_complex() else t
 
 
-def arrays(model, x):
+def arrays(model, x, f64_gradients=False):
+    """The fixture's arrays; with `f64_gradients` the gradients of an f64 copy of `model` (its
+    parameters and buffers cast after init) on `x` and the probe, cast back to `model`'s dtype."""
     y = model(x)
     g = torch.randn(y.shape, generator=torch.Generator().manual_seed(PROBE_SEED)).to(y.dtype)
     (g * y).sum().backward()
     data = {"input": x.numpy(), "output": y.detach().numpy(), "probe": g.numpy()}
+    graded = model
+    if f64_gradients:
+        graded = copy.deepcopy(model).double()  # the real buffers (the DISCO filters) too
+        for t in graded.parameters():
+            t.data = t.data.to(torch.complex128 if t.is_complex() else torch.float64)
+        graded.zero_grad()
+        (g.double() * graded(x.double())).sum().backward()
     complex_names = []
-    for k, p in model.named_parameters():
+    for (k, p), (_, q) in zip(model.named_parameters(), graded.named_parameters()):
         if p.is_complex():
             complex_names.append(k)
         data[PREFIX + k] = real(p.detach()).numpy()
-        data["grad." + k] = real(p.grad).numpy()
+        data["grad." + k] = real(q.grad).to(real(p).dtype).numpy()
     return data, complex_names
 
 
@@ -136,7 +153,7 @@ def fixtures_all():
             if dname == "f64" and name in F32_ONLY:
                 continue
             model, x = build(name, kwargs, shape, dtype)
-            data, complex_names = arrays(model, x)
+            data, complex_names = arrays(model, x, f64_gradients=name in F64_GRADIENTS)
             want = np.dtype(np.float32 if dtype == torch.float32 else np.float64)
             bad = {k: a.dtype for k, a in data.items() if a.dtype != want}
             assert not bad, f"arrays not in {want}: {bad}"
@@ -155,7 +172,8 @@ def fixtures_all():
                 "n_params_real": n_params,
                 "param_prefix": PREFIX,
                 "grad_prefix": "grad.",
-                "gradient": "d sum(probe * output) / d parameter, per real part (view_as_real)",
+                "gradient": "d sum(probe * output) / d parameter, per real part (view_as_real)"
+                + (", from the model cast to f64 after init, stored in f32" if name in F64_GRADIENTS else ""),
                 "complex_params": complex_names,
                 "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
                 "mode": "train mode (no dropout or norm in the layer), CPU, deterministic algorithms",

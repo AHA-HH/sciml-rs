@@ -40,7 +40,7 @@
   "n_params_real": 709,
   "param_prefix": "param.",
   "grad_prefix": "grad.",
-  "gradient": "d sum(probe * output) / d parameter, per real part (view_as_real)",
+  "gradient": "d sum(probe * output) / d parameter, per real part (view_as_real), from the model cast to f64 after init, stored in f32",
   "complex_params": [
     "local_no_blocks.convs.0.weight.core",
     "local_no_blocks.convs.0.weight.factors.factor_0",
