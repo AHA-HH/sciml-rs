@@ -125,3 +125,36 @@ None.
    kept), in f32; the crate's f32 gradients must be within D3 of those; outputs stay compared with
    main's f32 output; existing fixtures unchanged. `generate_factorized.py`'s `F64_GRADIENTS`, the
    sidecar's `gradient` note; no Rust tolerance changed. Result: every gradient within 6.1e-6.
+
+## Paused 2026-12-18 (the author's request, 18:10)
+
+Head at the pause: `47c7a6b`, the merge of `origin/main` (CM2.2d, CM2.2f) with the round-1
+code-review fixes (`FNOBlock::block_ref`, the LocalNO's domain padding unfiltered as the UNO's,
+`BlockRef::stabilised`, the local terms inside the skip's closure, `ratio_width(ratio, w)`,
+`activations` and its test, the AdaIN rejection test, the roadmap sentence). The local terms go
+through CM2.2f's `resize`, `resample_separable` in a LocalNO block.
+
+Reviews so far:
+- Plan review PASS, advisories: batch norm (not applicable: `NormKind` has no batch variant);
+  the activation and AdaIN tests (added); the CM2.3b1 follow-ups moved to CM2.3c without a
+  recorded sign-off (a question for the PR text); the generator `--check`s (both run before the
+  merge, every fixture `same`; the parity venv of the `cm2-2` worktree is gone since).
+- Code quality round 1 BLOCKED, grade B− (`thermo-nuclear-review-2026-12-18-operators-cm2-3b2.md`,
+  local): blockers 1 (the `BlockRef` copied) and 2 (a third "no domain padding" contract) fixed
+  at `47c7a6b`, with F5, F6, F7, F10, F11; F2 (the local terms' code in the FNO's block), F3 (a
+  model shell shared with the UNO) and F4 (one home for a block's norms) left as follow-ups.
+  Round 2 was started and stopped by the pause, no report.
+
+Checks at `47c7a6b`: `cargo fmt -- --check`, clippy (lib, `--examples`, `--all-targets`) clean;
+`parity_local_no` 6/6 (scaled 5.1e-7, the rest unchanged); the LocalNO unit tests 8/8. Before the
+merge, at `5903aaa`: `cargo test` all passed but the old Tucker gradient fixture (since
+regenerated, answer (a)), `cargo doc` clean, `fno_bit_identity` the eight dumps identical against
+`origin/main` 09659b4.
+
+Next, on resume:
+1. `cargo test` and `cargo doc --no-deps` at the head.
+2. `fno_bit_identity` on the branch and on an `origin/main` worktree, each its own target dir.
+3. Metal: `cargo test --features metal --test parity_local_no` and `--test gpu_parity`.
+4. The code-quality review round 2 (`-r2`).
+5. The progress entry, then the PR (`target/pr-cm2-3b2.md`): the merge commit carries the review
+   fixes; question: the CM2.3b1 follow-ups F4, F5, F8 and R1's rest moved to CM2.3c.
