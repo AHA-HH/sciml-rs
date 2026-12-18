@@ -2117,3 +2117,34 @@ template:
 - FNO: unchanged bit for bit (`fno_bit_identity`).
 - Matrix: the `UNO`, `FNO`, `DomainPadding` and `resample` rows.
 - Follow-ups: CM2.2d; CM2.2f, then CM2.2e; CM2.3b's first step (roadmap).
+
+## 2026-12-18: CM2.2d The UNO in the stack
+- Done: kind `"uno"` (`OperatorConfig for UNOConfig`, `ModelConfig::Uno`, `KINDS`), `Operator for
+  UNO<R>` with no spectral layers, the `SpectralLayers` trait moved to `models/operator.rs` (the
+  FNO's impl stays), the MLflow export's UNO arm (padding 0, group `uno_s{s}`). `train_poisson`'s
+  `MODEL=uno`: main's `plot_UNO_darcy.py` at `a6648ee` (hidden 64, projection 64, widths 32, 64, 64,
+  64, 32, scalings 1, 0.5, 1, 2, 1, modes [4, 5], [4, 5], [2, 3], [4, 5], [4, 5]: 1,405,761
+  parameters, main's count); no cell padding, `FNO_PRESET` or incremental schedule; `--resume`
+  reads the kind. `predict_poisson` dispatches on the kind. No model enum (question 4).
+- Tests: `models/operator.rs::a_uno_trains_resumes_and_reloads` (a 1D UNO with a resolution change,
+  killed in epoch 1 and resumed: within a relative 1e-5 of the uninterrupted run, the reloaded and
+  checkpointed weights the trained ones); the registry's round trip and kind list with the UNO;
+  `tracking::builder::a_uno_run_has_its_group_and_params`. One assertion's expected text changed:
+  the unknown-kind message now lists `fno, uno`.
+- Run (Mac, Flex, release): `MODEL=uno EPOCHS=27 train_poisson -- 0 65 64 42 50 0`, killed after
+  26 epochs, resumed from epoch 25 (epoch 25's metrics the same), `predict_poisson`: error 3 mean
+  2.716e-1, error 2 2.03e-5, both cross-checks ok, `errors.json` written; 1,405,761 parameters.
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`, `--all-targets
+  --features mlflow`); `cargo doc --no-deps`; `cargo test` (922 passed, 0 failed, 32 ignored);
+  `cargo test --features mlflow` tracking (14); `fno_bit_identity` against `main` (ddacb06, its own
+  worktree and target folder): the eight dumps identical. Not run: datagen, metal (no
+  backend-specific change), cuda.
+- Decisions: `tasks/CM2.2a.md`'s questions 4 and 5, (a) each, signed off 2026-12-16 (the author).
+- Review: plan review FAIL (the UNO preset's modes wrong on the last axis, 1,127,233 parameters
+  against main's 1,405,761), fixed and the run redone; second review PASS. Code quality APPROVE,
+  grade B, no blockers (`docs/code-quality/thermo-nuclear-review-2026-12-18-operators-cm2-2d.md`,
+  local): F1, F2, F4, F5, F7 fixed; F3 (the model hook's unnamed tuple) and F6 (a `kind` tag in the
+  MLflow export) left, in the PR text.
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: the `UNO` and `get_model` rows.
+- Follow-ups: the resume of a finished run (roadmap, CM2.2d's line); CM2.2f, then CM2.2e.

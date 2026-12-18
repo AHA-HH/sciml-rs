@@ -131,7 +131,10 @@ CM2.2c done 2026-12-18 (main's `UNO` of `FNOBlock`s, 1D–3D within D3 of main; 
 Flex only, Burn's GPU backends having no bicubic backward; FNO outputs unchanged bit for bit). The
 author's answers 2026-12-18 (`tasks/CM2.2c.md`): CM2.2f, a resize with a GPU backward for the UNO's
 skips, before CM2.2e; CM2.3b starts with the shared-code step.
-Next: CM2.2d, CM2.3b, CM2.2f.
+CM2.2d done 2026-12-18 (kind `"uno"` in the registry and the trainer, `train_poisson`'s `MODEL=uno`,
+main's UNO Darcy example, and `predict_poisson`; a UNO run trains, resumes and is scored from its
+run directory; FNO outputs unchanged bit for bit).
+Next: CM2.3b, CM2.2f.
 
 ## How to read this file
 
@@ -870,10 +873,13 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     D3 in f32, with a custom skip map, domain padding, a group norm and a factorised weight among
     them, and the gradients of one; its feature-matrix row set. *Needs:* CM2.2b.
     Done 2026-12-18: plan `docs/operators/tasks/CM2.2c.md`; `models/uno/`.
-  - [ ] **CM2.2d The UNO in the stack.** Kind `"uno"` in the registry, the MLflow export's arm,
+  - [x] **CM2.2d The UNO in the stack.** Kind `"uno"` in the registry, the MLflow export's arm,
     `SpectralLayers`' place, `train_poisson` and `predict_poisson` on a UNO. *Done when:* a
     UNO run trains, resumes, reloads and is scored from its run directory, and an FNO run directory
     still loads; FNO outputs unchanged bit for bit. *Needs:* CM2.2c.
+    Done 2026-12-18: plan `docs/operators/tasks/CM2.2d.md`. Follow-up, from its Mac run: a
+    `--resume` of a run that already finished panics in `train_and_save`'s `save_weights` (the
+    weights file exists); `examples/train/common/run.rs`, every training example and model.
   - [ ] **CM2.2e The UNO's benchmark run** (proposal §6.4). 2D Poisson at the Phase 5 baseline's
     data, epochs and seed, beside the FNO. *Done when:* the report gives both models' five errors,
     parameters and seconds per epoch. *Needs:* CM2.2d, CM2.2f. *Machines:* the A100 VM, on the
