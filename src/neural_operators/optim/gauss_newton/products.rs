@@ -129,6 +129,8 @@ pub(super) fn vjp_chunks<M: Module, P: LeastSquares<M>>(
 ///
 /// # Panics
 /// As [`vjp`].
+// the tests' oracle since the step takes chunks (replication CP4.4a)
+#[cfg(test)]
 pub(super) fn residual_and_gradient<M: Module, P: LeastSquares<M>>(
     problem: &P,
     model: &M,
