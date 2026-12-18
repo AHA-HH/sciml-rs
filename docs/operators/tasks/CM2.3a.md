@@ -1,6 +1,6 @@
-# CM2.3 LocalNO
+# CM2.3a The two convolutions (CM2.3 LocalNO, split)
 
-Started 2026-12-18 on `operators/cm2-3`. Roadmap: "CM2.3 LocalNO. Differential and DISCO
+Started 2026-12-18 on `operators/cm2-3a`. Roadmap: "CM2.3 LocalNO. Differential and DISCO
 convolutions, `local_no_block`. *Needs:* M1. At main (CM2.0a) `norm_groups` and
 `enforce_hermitian_symmetry` are new." Proposal: §10; §1.4, §2; §3 (the layer and model table).
 The author's go, 2026-12-18.
@@ -53,8 +53,8 @@ CM2.3a:
   `[out]`), the local filter `[kernel_size, h, w]` precomputed on the host in f64 and kept as a
   non-parameter; forward = `conv2d(q · x, einsum(ψ, W))` with main's stride and zero padding.
   Only the piecewise-linear basis (question 5).
-- `layers/skip.rs`: `conv_same` gains a `groups` argument and the padding as an argument, so the
-  differential layer reuses it (the skip's calls unchanged).
+- `layers/skip.rs`: `at_rank` visible to the layers (`pub(super)`), nothing else; the differential
+  layer pads by itself and runs its own unpadded grouped convolution.
 - Fixtures: `tools/parity/generate_local_no.py` (or entries in `generate.py`), `.npz` + sidecar
   per case, f32 and f64; tests `tests/parity_local_conv{,_f64}.rs`.
 
@@ -111,6 +111,14 @@ None.
 None.
 
 ## Open questions
+
+Answered 2026-12-18 (the author): "(a) for all five", as recommended. 1: the split CM2.3a–c, CM2.3c
+a roadmap line only. 2: `BlockRef` gains an optional local term (CM2.3b, from `origin/main` after
+CM2.2c merges). 3: `LocalNO<R>` of its own with a flat `LocalNOConfig`. 4: pre-activation with a
+differential layer rejected with a panic, documented as a known difference. 5: only the equidistant
+2D DISCO convolution with the piecewise-linear basis; the rest a follow-up line.
+
+The questions as asked:
 
 1. The split into CM2.3a–c above. (a) as proposed, CM2.3c a roadmap line only; (b) no CM2.3c;
    (c) a and b in one PR.
