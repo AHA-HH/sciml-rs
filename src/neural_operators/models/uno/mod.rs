@@ -10,7 +10,7 @@ use crate::neural_operators::layers::{
     domain_padding::{crop_ranges, domain_pads, total_scaling},
     embedding::{PositionalEmbedding, append_coordinates},
     layout::{to_channels_first, to_channels_last},
-    resample::{resample, scaled_extents},
+    resample::{resample_separable, scaled_extents},
     skip::Skip,
 };
 
@@ -99,7 +99,7 @@ impl<const R: usize> UNO<R> {
             };
             if let Some(a) = self.sources[i] {
                 let skip = skipped[a].clone().expect("a source has a horizontal skip");
-                let skip = resample(skip, &x.dims()[2..]);
+                let skip = resample_separable(skip, &x.dims()[2..]);
                 x = Tensor::cat(vec![x, skip], 1);
             }
             x = block.forward_to(x, &out);
