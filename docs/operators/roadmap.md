@@ -134,9 +134,12 @@ skips, before CM2.2e; CM2.3b starts with the shared-code step.
 CM2.3b split 2026-12-18 into CM2.3b1 (the shared code) and CM2.3b2 (the LocalNO); CM2.3b1 done
 2026-12-18 (the domain padding, the coordinate channels and the layout permutes in `layers/`; FNO
 outputs unchanged bit for bit).
+CM2.2d done 2026-12-18 (kind `"uno"` in the registry and the trainer, `train_poisson`'s `MODEL=uno`,
+main's UNO Darcy example, and `predict_poisson`; a UNO run trains, resumes and is scored from its
+run directory; FNO outputs unchanged bit for bit).
 CM2.2f done 2026-12-18 (the UNO's 2D resizes as matrix products, so a 2D UNO trains on every
 backend; FNO outputs unchanged bit for bit).
-Next: CM2.2d, CM2.3b2, then CM2.2e (VM).
+Next: CM2.3b2, then CM2.2e (VM).
 
 ## How to read this file
 
@@ -875,10 +878,13 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     D3 in f32, with a custom skip map, domain padding, a group norm and a factorised weight among
     them, and the gradients of one; its feature-matrix row set. *Needs:* CM2.2b.
     Done 2026-12-18: plan `docs/operators/tasks/CM2.2c.md`; `models/uno/`.
-  - [ ] **CM2.2d The UNO in the stack.** Kind `"uno"` in the registry, the MLflow export's arm,
+  - [x] **CM2.2d The UNO in the stack.** Kind `"uno"` in the registry, the MLflow export's arm,
     `SpectralLayers`' place, `train_poisson` and `predict_poisson` on a UNO. *Done when:* a
     UNO run trains, resumes, reloads and is scored from its run directory, and an FNO run directory
     still loads; FNO outputs unchanged bit for bit. *Needs:* CM2.2c.
+    Done 2026-12-18: plan `docs/operators/tasks/CM2.2d.md`. Follow-up, from its Mac run: a
+    `--resume` of a run that already finished panics in `train_and_save`'s `save_weights` (the
+    weights file exists); `examples/train/common/run.rs`, every training example and model.
   - [ ] **CM2.2e The UNO's benchmark run** (proposal §6.4). 2D Poisson at the Phase 5 baseline's
     data, epochs and seed, beside the FNO. *Done when:* the report gives both models' five errors,
     parameters and seconds per epoch. *Needs:* CM2.2d, CM2.2f. *Machines:* the A100 VM, on the

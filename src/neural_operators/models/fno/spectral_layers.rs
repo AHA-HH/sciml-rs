@@ -1,6 +1,6 @@
 //! The FNO's spectral layers as the incremental mode schedule reaches them (library CM1.7f;
-//! moved off the generic [`Operator`] in CM0.8, the M0 gate's F5): a model with such layers
-//! returns itself from [`Operator::spectral_layers_mut`].
+//! moved off the generic [`Operator`] in CM0.8, the M0 gate's F5): the FNO's [`SpectralLayers`]
+//! (the trait in `models/operator.rs` since CM2.2d), returned by [`Operator::spectral_layers_mut`].
 
 use burn::tensor::Tensor;
 use ndarray::{ArrayD, IxDyn};
@@ -8,29 +8,11 @@ use ndarray::{ArrayD, IxDyn};
 use super::FNO;
 #[cfg(doc)]
 use super::FNOConfig;
+use crate::neural_operators::models::operator::SpectralLayers;
 #[cfg(doc)]
 use crate::neural_operators::{
     layers::spectral_convolution::SpectralConv, models::operator::Operator,
 };
-
-/// Spectral layers whose retained modes can change and whose weights can be read, the hooks
-/// of 2.0.0's incremental training (`training::incremental`).
-pub trait SpectralLayers {
-    /// Sets spectral layer `layer` to keep `modes` per spatial axis (counted as
-    /// [`FNOConfig::modes`]), the weights unchanged.
-    ///
-    /// # Panics
-    /// As the implementation, e.g. [`FNO::with_layer_modes`].
-    fn set_layer_modes(&mut self, layer: usize, modes: &[usize]);
-
-    /// Spectral layer `layer`'s weight on the host, for the incremental gradient criterion:
-    /// each corner's real part, then each imaginary part, `[in, out, stored..]` in f32.
-    /// `None` for a layer without that layout (the FNO's separable one).
-    ///
-    /// # Panics
-    /// As the implementation, e.g. if there is no layer `layer`.
-    fn layer_spectral_weights(&self, layer: usize) -> Option<Vec<ArrayD<f32>>>;
-}
 
 impl<const R: usize> FNO<R> {
     /// The model with Fourier layer `layer`'s retained modes set to `modes`
