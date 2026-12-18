@@ -48,7 +48,7 @@ name lower-cased: `fno`, `tfno`, `sfno`, `localno`, `uqno`, `fnogno`, `gino`,
 | `ConditionalFNO` (exported; not in 2.0.0), `ConditionalFNOBlocks`, `ConditionalSpectralConv` (FiLM after each norm, per-mode spectral modulation; #739) | `models/fno.py`, `layers/fno_block.py`, `layers/spectral_convolution.py` | – | missing | CM2.9 |
 | `SFNO` (exported, only with torch_harmonics; `FNO` with `factorization="dense"`, `conv_module=SphericalConv`) | `models/sfno.py` | – | missing | CM3.2 |
 | `UNO` (exported; its `integral_operator` reaches the blocks, which 2.0.0 ignored; `norm_groups` and `enforce_hermitian_symmetry` not in 2.0.0) | `models/uno.py` | – | missing | CM2.2 |
-| `LocalNO` (exported, only with torch_harmonics, which it needs through `EquidistantDiscreteContinuousConv2d`; `norm_groups` and `enforce_hermitian_symmetry` not in 2.0.0) | `models/local_no.py` | – | missing | CM2.3 |
+| `LocalNO` (exported, only with torch_harmonics, which it needs through `EquidistantDiscreteContinuousConv2d`; `norm_groups` and `enforce_hermitian_symmetry` not in 2.0.0) | `models/local_no.py` | – | missing | CM2.3b |
 | `UQNO` (exported; wraps a base and a residual model; returns solution and quantile) | `models/uqno.py` | – | missing | CM2.6 |
 | `GINO` (exported; `fno_norm_groups` and `fno_enforce_hermitian_symmetry` not in 2.0.0) | `models/gino.py` | – | missing | CM3.4 |
 | `FNOGNO` (exported; `fno_norm_groups` and `fno_enforce_hermitian_symmetry` not in 2.0.0) | `models/fnogno.py` | – | missing | CM3.4 |
@@ -87,9 +87,10 @@ name lower-cased: `fno`, `tfno`, `sfno`, `localno`, `uqno`, `fnogno`, `gino`,
 | Item | Source | sciml-rs | Status | Task |
 | --- | --- | --- | --- | --- |
 | `FourierContinuation` (base), `FCLegendre`, `FCGram` (precomputed matrices in `layers/fcgram_matrices/`) | `layers/fourier_continuation.py` | `layers::fourier_continuation::FourierContinuation` (CM2.4a): `legendre(d, n)`, `gram(d, n)` (main's matrices for d = 2–8, 50 points, vendored), `gram_from_matrices` (main's `matrices_path`), `extension_matrix`, `extend` along listed axes, `restrict`; parity f32 ≤ 3.3e-7, f64 Gram ≤ 1.5e-16, Legendre f64 3.2e-12 against main (its `pinv`; ours within 5.9e-16 of exact arithmetic). Missing: `rcond` (no effect while cond(X) < 1e15; 8.2e6 at d = 8), main's integer `dim` (list the axes) | have | CM2.4a |
-| `FiniteDifferenceConvolution` | `layers/differential_conv.py` | – | missing | CM2.3 |
-| `DiscreteContinuousConv` (base), `DiscreteContinuousConv2d`, `DiscreteContinuousConvTranspose2d`, `EquidistantDiscreteContinuousConv2d`, `EquidistantDiscreteContinuousConvTranspose2d` | `layers/discrete_continuous_convolution.py` | – | missing | CM2.3 |
-| `LocalNOBlocks` (`norm_groups` and `enforce_hermitian_symmetry` not in 2.0.0) | `layers/local_no_block.py` | – | missing | CM2.3 |
+| `FiniteDifferenceConvolution` | `layers/differential_conv.py` | `layers::differential_conv::FiniteDiffConv` (CM2.3a), 1D–3D, `ConvPadding` (periodic, replicate, reflect, zeros), groups; parity f32 ≤ 2.3e-7, f64 ≤ 2.8e-16 | have | CM2.3a |
+| `EquidistantDiscreteContinuousConv2d` (`basis_type="piecewise_linear"`, torch_harmonics 0.7.4's basis) | `layers/discrete_continuous_convolution.py` | `layers::disco::EquidistantDiscoConv2d` (CM2.3a): isotropic and anisotropic kernels, groups, bias, stride, `filter` (main's `get_local_filter_matrix`, computed in the layer's precision as torch's); parity f32 ≤ 1.9e-7 (filters ≤ 3.1e-8), f64 ≤ 3.5e-16. As main: `periodic` unused by the forward, the weight's extra kernel slots, `conv2d`'s output extents. Missing: the Morlet and Zernike bases | partial | CM2.3a; CM2.3d |
+| `DiscreteContinuousConv` (base), `DiscreteContinuousConv2d`, `DiscreteContinuousConvTranspose2d`, `EquidistantDiscreteContinuousConvTranspose2d` | `layers/discrete_continuous_convolution.py` | – | missing | CM2.3d |
+| `LocalNOBlocks` (`norm_groups` and `enforce_hermitian_symmetry` not in 2.0.0) | `layers/local_no_block.py` | – | missing | CM2.3b |
 | `spectral_projection_divergence_free` | `layers/spectral_projection.py` | – | missing | CM2.7 |
 | `GNOBlock` | `layers/gno_block.py` | – | missing | CM3.3 |
 | `bump_cutoff`, `half_cos_cutoff`, `quadr_cutoff`, `quartic_cutoff`, `octic_cutoff`, `dispatch_weighting_fn` | `layers/gno_weighting_functions.py` | – | missing | CM3.3 |

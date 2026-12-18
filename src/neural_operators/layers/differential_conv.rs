@@ -85,7 +85,7 @@ impl FiniteDiffConvConfig {
         assert!(self.kernel_size % 2 == 1, "Kernel size should be odd");
         let (c_in, c_out, groups) = (self.in_channels, self.out_channels, self.groups);
         assert!(
-            groups > 0 && c_in % groups == 0 && c_out % groups == 0,
+            groups > 0 && c_in.is_multiple_of(groups) && c_out.is_multiple_of(groups),
             "groups {groups} must divide {c_in} and {c_out}"
         );
         let mut shape = [self.kernel_size; R];

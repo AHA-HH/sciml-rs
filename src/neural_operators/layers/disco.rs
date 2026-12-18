@@ -57,7 +57,7 @@ impl EquidistantDiscoConv2dConfig {
         let (c_in, c_out, groups) = (self.in_channels, self.out_channels, self.groups);
         let (in_shape, out_shape, length) = (self.in_shape, self.out_shape, self.domain_length);
         assert!(
-            groups > 0 && c_in % groups == 0 && c_out % groups == 0,
+            groups > 0 && c_in.is_multiple_of(groups) && c_out.is_multiple_of(groups),
             "groups {groups} must divide {c_in} and {c_out}"
         );
         let rc = self.radius_cutoff.unwrap_or_else(|| {
@@ -66,7 +66,7 @@ impl EquidistantDiscoConv2dConfig {
         assert!(rc > 0.0, "Error, radius_cutoff has to be positive.");
         for i in 0..2 {
             assert!(
-                in_shape[i] >= out_shape[i] && in_shape[i] % out_shape[i] == 0,
+                in_shape[i] >= out_shape[i] && in_shape[i].is_multiple_of(out_shape[i]),
                 "out_shape {out_shape:?} must divide in_shape {in_shape:?}"
             );
         }
@@ -152,7 +152,7 @@ impl EquidistantDiscoConv2d {
         let [psi_h, psi_w] = self.filter.psi;
         let options = ConvOptions::new(
             self.stride,
-            [(psi_h + 1) / 2 - 1, (psi_w + 1) / 2 - 1],
+            [psi_h.div_ceil(2) - 1, psi_w.div_ceil(2) - 1],
             [1, 1],
             self.groups,
         );

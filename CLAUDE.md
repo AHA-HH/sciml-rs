@@ -207,7 +207,13 @@ issues):
   `domain_padding`, `resolution_scaling_factor`, `FNO::forward_with_output_shape`,
   `SpectralConv::forward_to` and `layers/resample.rs`, main's `resample`; since CM2.4a
   `layers/fourier_continuation.rs`: `FourierContinuation` (main's `FCLegendre`, `FCGram`;
-  the Gram matrices vendored in `layers/fcgram_matrices/`), parity in `tests/parity_losses*.rs`), `losses/` (LpLoss; since library CM1.6a main's
+  the Gram matrices vendored in `layers/fcgram_matrices/`), parity in `tests/parity_losses*.rs`;
+  since CM2.3a `layers/differential_conv.rs` (`FiniteDiffConvConfig`, `FiniteDiffConv`, main's
+  `FiniteDifferenceConvolution`, 1D–3D, `ConvPadding`) and `layers/disco.rs`
+  (`EquidistantDiscoConv2dConfig`, `EquidistantDiscoConv2d`, main's equidistant DISCO convolution,
+  piecewise-linear basis, its filter computed in the layer's precision as torch's), the shared
+  `pointwise::{conv_nd, torch_conv_weight}`, parity `tests/parity_local_conv*.rs` from
+  `tools/parity/generate_local_conv.py`), `losses/` (LpLoss; since library CM1.6a main's
   `differentiation::FiniteDiff`, `sobolev::SobolevLoss` (H1, Hdiv) and
   `pointwise::{PointwiseQuantileLoss, mse_loss}`; since CM1.6b `meta_losses`:
   `WeightedSumLoss`, `FieldwiseAggregatorLoss`, `SoftAdapt`, `Relobralo`; since CM2.5
