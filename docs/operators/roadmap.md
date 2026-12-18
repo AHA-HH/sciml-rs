@@ -131,7 +131,10 @@ CM2.2c done 2026-12-18 (main's `UNO` of `FNOBlock`s, 1D–3D within D3 of main; 
 Flex only, Burn's GPU backends having no bicubic backward; FNO outputs unchanged bit for bit). The
 author's answers 2026-12-18 (`tasks/CM2.2c.md`): CM2.2f, a resize with a GPU backward for the UNO's
 skips, before CM2.2e; CM2.3b starts with the shared-code step.
-Next: CM2.2d, CM2.3b, CM2.2f.
+CM2.3b split 2026-12-18 into CM2.3b1 (the shared code) and CM2.3b2 (the LocalNO); CM2.3b1 done
+2026-12-18 (the domain padding, the coordinate channels and the layout permutes in `layers/`; FNO
+outputs unchanged bit for bit).
+Next: CM2.2d, CM2.3b2, CM2.2f.
 
 ## How to read this file
 
@@ -909,19 +912,23 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     rounding (and torch's vectorised `arctan2`) decides the values: the crate follows torch's
     arithmetic there. Left for later: `num_traits::Float` in place of the filter's own `Real`
     trait (code-quality F4; it would add a direct dependency).
-  - [ ] **CM2.3b The LocalNO.** First, from CM2.2c's code review (`tasks/CM2.2c.md`, question 2,
+  - [x] **CM2.3b1 The shared code.** From CM2.2c's code review (`tasks/CM2.2c.md`, question 2,
     signed off 2026-12-18, the author: (a)): the domain padding's pad and crop as functions of
     `layers/` that the FNO, the UNO and the LocalNO share, and the coordinate channels
     (`PositionalEmbedding`, `append_coordinates`) and the layout permutes moved out of
-    `models/fno/` to `layers/`, FNO outputs unchanged bit for bit. Then `models/local_no/`: the
-    config, the block forward through `BlockRef`'s local term, the model. *Done when:* main's `LocalNO` in 2D (DISCO and differential
+    `models/fno/` to `layers/`. *Done when:* the FNO and the UNO use them, no test's assertion
+    edited; FNO outputs unchanged bit for bit. *Needs:* CM2.3a, CM2.2c. Split from CM2.3b
+    2026-12-18 (the author's go for the step as its own PR). Done 2026-12-18
+    (`tasks/CM2.3b1.md`).
+  - [ ] **CM2.3b2 The LocalNO.** `models/local_no/`: the config, the block forward through
+    `BlockRef`'s local term, the model. *Done when:* main's `LocalNO` in 2D (DISCO and differential
     layers, a layer of each off, a group norm, a channel MLP, a factorised weight) and in 1D and 3D
     (differential layers only) within D3 in f32, and the gradients of one; its feature-matrix rows
-    set; FNO outputs unchanged bit for bit. *Needs:* CM2.3a, CM2.2c.
+    set; FNO outputs unchanged bit for bit. *Needs:* CM2.3b1.
   - [ ] **CM2.3c The LocalNO in the stack.** Kind `"localno"` in the registry, `train_poisson` and
     `predict_poisson` on a LocalNO, as CM2.2d for the UNO. *Done when:* a LocalNO run trains,
     resumes, reloads and is scored from its run directory; FNO outputs unchanged bit for bit.
-    *Needs:* CM2.3b. Not taken until the author asks.
+    *Needs:* CM2.3b2. Not taken until the author asks.
   - [ ] **CM2.3d The other DISCO convolutions.** Main's unstructured `DiscreteContinuousConv2d`,
     the two transposes and the Morlet and Zernike bases. *Done when:* each within D3 of main.
     *Needs:* CM2.3a. Not taken until the author asks.
