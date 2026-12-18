@@ -79,7 +79,13 @@ model's boundary error asks for the hard-constraint ablation.
   (it panics saving the weights again, CL5.1d's follow-up).
 
 ## Pending runs
-Seeds 42, 43, 44 at s = 64 (above), not started.
+Started 2026-12-18 13:53 by the orchestrator at the author's go, worktree
+`~/sciml-rs-wt/cl5-1f` at `e496078`, scripts `cl5-1f-setup.sh` and `cl5-1f-run.sh` (from this
+checkout's `target/vm/`): tmux `cl5-g0`, setup then `cl5-1f-run.sh 0 42 44` (logs
+`~/sciml-rs/logs/cl5-1f-{setup,g0}.log`); tmux `cl5-g1`, `cl5-1f-run.sh 1 43` once CP4.4's and
+CO1.4's probes have left GPU 1 (log `cl5-1f-g1.log`). Rerunning a script resumes it. Runs and
+logs come back to the Mac's `runs/3d_laplace_baseline/`. They decide the results table and
+the boundary verdict (`results/cl5-1f.md`).
 
 ## Open questions
 None.

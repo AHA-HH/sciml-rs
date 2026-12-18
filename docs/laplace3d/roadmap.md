@@ -36,8 +36,7 @@ relative to g on ∂Ω; a 2-epoch n = 33 Mac run evaluated, test L² 0.40, error
 2026-12-09, `results/cl5-1d.md`). CL5.1e (the n = 65 baseline at s = 32, p = 0, seeds 42–44 on
 the VM: error 4 1.92e-2 [1.84e-2–1.99e-2], error 2 1.38e-2 and error 5 3.29e-2, both the
 transfer's; 2026-12-11, `results/cl5-1e.md`). Next: CL5.1f (s = 64, by L5's rule;
-proposed, its go deferred to after the supervisors' meeting of 2026-12-14, the author,
-2026-12-11).
+the author's go 2026-12-16; runs on the VM from 2026-12-18, PR draft until they end).
 
 ## How to read this file
 
@@ -322,8 +321,8 @@ CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning 
   above applies (CL5.1f), and `predict_poisson3d`'s "ablation warranted" at s = 32 is the
   transfer's.
 - [ ] **CL5.1f Laplace baseline at s = 64.** (Proposed 2026-12-11 by CL5.1e, under L5's rule
-  "s = 64 only if error 2 or error 5 dominates error 4"; CL5.1e Q2: its go deferred to after
-  the supervisors' meeting of 2026-12-14, the author, 2026-12-11.)
+  "s = 64 only if error 2 or error 5 dominates error 4"; CL5.1e Q2: the author's go
+  2026-12-16; plan `tasks/CL5.1f.md`.)
   n = 65, s = 64, p = 0, seeds 42–44, on the VM (about 8.9 h a run from CL4.2's s = 64
   Poisson runs, about 27 GPU-h). The transfer floor there: error 2 1.84e-3, error 5 1.07e-3
   (CL5.1e). Also `predict_poisson3d` reports a perfect learner's error 5 (R u through P)
