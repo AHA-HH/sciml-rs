@@ -176,7 +176,9 @@ fn a_tfno_config_round_trips_as_an_fno() {
     assert!(saved.starts_with("{\n  \"kind\": \"fno\",\n"), "{saved}");
     let loaded = ModelConfig::from_json(&saved).expect("loads");
     assert_eq!(loaded.kind(), "fno");
-    let ModelConfig::Fno(loaded) = loaded;
+    let ModelConfig::Fno(loaded) = loaded else {
+        panic!("not the FNO")
+    };
     assert_eq!(
         (loaded.factorization, loaded.rank),
         (Some(Factorization::Tucker), Some(0.1))

@@ -328,7 +328,6 @@ impl<const R: usize> FNO<R> {
 }
 
 mod spectral_layers;
-pub use spectral_layers::SpectralLayers;
 
 #[cfg(test)]
 mod tests;

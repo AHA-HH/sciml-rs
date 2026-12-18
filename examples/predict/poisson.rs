@@ -6,6 +6,8 @@
 //! Run with: cargo run --release --example predict_poisson -- runs/poisson_fno_p<p>_<timestamp>
 //! (add `--features metal` for the GPU).
 //!
+//! The run's model kind picks the model: an FNO or, since library CM2.2d, a UNO.
+//!
 //! Loads the model, both normalizers and the dataset config from the run directory
 //! (`RunDir`), as `predict_darcy` does; the config's n picks the stage
 //! (`catalogue::stage`). The test inputs come from `load_poisson_uniform_test`,
@@ -35,7 +37,12 @@ use sciml_rs::neural_operators::{
         catalogue::stage,
         loaders::poisson::{PoissonConfig, load_poisson_uniform_test},
     },
-    models::{fno::FNO, predict::predict_host},
+    models::{
+        fno::{FNO, FNOConfig},
+        operator::{GridOperator, OperatorConfig},
+        predict::predict_host,
+        uno::{UNO, UNOConfig},
+    },
     runs::RunDir,
     utils::backend::backend_features,
 };
@@ -49,12 +56,27 @@ fn main() {
             .expect("usage: predict_poisson <run_dir>"),
     )
     .unwrap_or_else(|e| panic!("open the run: {e}"));
+    // the run's kind picks the model (library CM2.2d)
+    let kind = run
+        .any_model_config()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .kind();
+    match kind {
+        FNOConfig::KIND => predict::<FNO<4>>(&run),
+        UNOConfig::KIND => predict::<UNO<4>>(&run),
+        other => panic!("predict_poisson takes an FNO or a UNO run, not a {other}"),
+    }
+}
+
+/// Scores the run's `M` on its test split, records the inference time, and exits non-zero if
+/// a cross-check failed.
+fn predict<M: GridOperator<4>>(run: &RunDir) {
     let dir = run.path();
     // Inference only: no autodiff, so forward passes record no backward graph.
     let device = Device::default();
 
     let model = run
-        .load_model::<FNO<4>>(&device)
+        .load_model::<M>(&device)
         .unwrap_or_else(|e| panic!("load the model: {e}"));
 
     let dataset_cfg = run
@@ -92,7 +114,7 @@ fn main() {
     assert_eq!(pred.len_of(Axis(0)), n_test);
 
     let passed = poisson_score::score(
-        &run,
+        run,
         pred.view(),
         n,
         format!("{device:?}"),

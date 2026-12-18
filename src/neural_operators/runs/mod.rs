@@ -646,7 +646,9 @@ mod tests {
 
         let opened = RunDir::open(run.path()).unwrap();
         assert_eq!(opened.model_config::<FNOConfig>().unwrap().padding, Some(2));
-        let ModelConfig::Fno(any) = opened.any_model_config().unwrap();
+        let Ok(ModelConfig::Fno(any)) = opened.any_model_config() else {
+            panic!("not the FNO")
+        };
         assert_eq!(any.modes, model_config().modes);
         let loaded: FNO<4> = opened.load_model(&device).unwrap();
         let x = Array4::from_shape_fn((2, 8, 8, 1), |(k, i, j, _)| {
@@ -698,7 +700,7 @@ mod tests {
         );
         let err = run.any_model_config().unwrap_err().to_string();
         assert!(
-            err.ends_with("unknown model kind `pointwise`; registered: fno"),
+            err.ends_with("unknown model kind `pointwise`; registered: fno, uno"),
             "{err}"
         );
 
