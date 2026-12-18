@@ -124,7 +124,10 @@ CM2.0b2 done 2026-12-16 (the cuda fixtures at main: 1D bit for bit 2.0.0's, 2D w
 difference #702's inverse; no file in `src/`); with it CM2.0.
 CM2.2b done 2026-12-16 (one block forward on borrowed parts, and `FNOBlock`, a block with its own
 widths, within D3 of main; FNO outputs unchanged bit for bit).
-Next: CM2.2c.
+CM2.2c done 2026-12-18 (main's `UNO` of `FNOBlock`s, 1D–3D within D3 of main; a 2D UNO trains on
+Flex only, Burn's GPU backends having no bicubic backward: a question for CM2.2e; FNO outputs
+unchanged bit for bit).
+Next: CM2.2d; CM2.2e after the answer to `tasks/CM2.2c.md`'s question 1.
 
 ## How to read this file
 
@@ -858,10 +861,11 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     Done 2026-12-16: plan `docs/operators/tasks/CM2.2b.md`; `models/fno/block.rs`,
     `FNOConfig::init_block`. Main's Hermitian default differs where a layer's output is resized and
     its kept modes fill the last axis (CM2.0c): CM2.2c's fixtures and docs take it into account.
-  - [ ] **CM2.2c The `UNO` model.** `models/uno/`: the config, the horizontal skips, the domain
+  - [x] **CM2.2c The `UNO` model.** `models/uno/`: the config, the horizontal skips, the domain
     padding cropped by the end-to-end scaling. *Done when:* 1D, 2D and 3D fixtures at main within
     D3 in f32, with a custom skip map, domain padding, a group norm and a factorised weight among
     them, and the gradients of one; its feature-matrix row set. *Needs:* CM2.2b.
+    Done 2026-12-18: plan `docs/operators/tasks/CM2.2c.md`; `models/uno/`.
   - [ ] **CM2.2d The UNO in the stack.** Kind `"uno"` in the registry, the MLflow export's arm,
     `SpectralLayers`' place, `train_poisson` and `predict_poisson` on a UNO. *Done when:* a
     UNO run trains, resumes, reloads and is scored from its run directory, and an FNO run directory
@@ -872,7 +876,8 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     (Burn's GPU backends have none for bicubic interpolation: `tasks/CM2.2c.md`, question 1).
     *Machines:* the A100 VM, on the author's go.
 - [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
-  First, from CM2.2c's code review: the domain padding's pad and crop as functions of
+  Proposed for the author's sign-off (CM2.2c's code review; `tasks/CM2.2c.md`, question 2),
+  first: the domain padding's pad and crop as functions of
   `layers/` that the FNO, the UNO and LocalNO share, and the coordinate channels
   (`PositionalEmbedding`, `append_coordinates`) and the layout permutes moved out of `models/fno/`
   to `layers/`; FNO outputs unchanged bit for bit.

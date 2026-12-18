@@ -33,8 +33,9 @@ Main's `UNO` in 1D, 2D and 3D, built of `FNOBlock`s.
   `ChannelMlp`, domain padding, the blocks with the horizontal skips, the crop, projection
   `ChannelMlp`.
 - `models/fno/mod.rs`: the coordinate channels' `match` as a function both models call
-  (`append_coordinates`); `layers/resample.rs`: `scaled`, Python's `round(n · r)`, written out four
-  times in the FNO. The same operations in the same order.
+  (`append_coordinates`); `layers/resample.rs`: `scaled`, Python's `round(n · r)`, and
+  `scaled_extents`, each extent scaled, both written out in the FNO before. The same operations in
+  the same order.
 - `tools/parity/{generate,generate_factorized}.py`: the UNO's fixtures; README, feature matrix,
   CLAUDE.md's Layout.
 
@@ -84,7 +85,7 @@ None.
 
 ## Constraints and risks
 
-- Constraint 1: the FNO's forward calls two extracted functions; nothing else of it changes.
+- Constraint 1: the FNO's forward calls three extracted functions; nothing else of it changes.
 - D8: at most 10,000 real parameters per fixture, so narrow lifting and projection but in `uno1d`.
 
 ## Finding: no 2D resample backward on the GPU
@@ -92,7 +93,8 @@ None.
 Burn's GPU backends (cubecl: Metal, cuda, wgpu) have no backward for bicubic interpolation
 (`cubek-interpolate` 0.4.0-pre.2: nearest and bilinear only). A 2D UNO's horizontal skip and a
 resized layer's skips pass through it, so a 2D UNO with scaled layers trains on Flex only; so does
-a 2D `FNO` with `resolution_scaling_factor` (since CM1.5b). The forward runs on every backend.
+a 2D `FNO` whose layers change the resolution, by `resolution_scaling_factor` (since CM1.5b)
+or an output shape (`forward_with_output_shape`, `forward_with_layer_output_shapes`). The forward runs on every backend.
 `uno2d_tucker`'s gradient test is ignored under a GPU feature. CM2.2e trains a 2D UNO on the
 A100, so it needs a 2D resample with a GPU backward first (open question 1).
 
@@ -109,3 +111,7 @@ None.
    (b) The same, used only for the UNO's skips: the FNO's bits stay, two code paths. (c) A Burn
    change upstream, and CM2.2e waits for a release. (d) CM2.2e at scaling factors of 1 (no
    resample), which is not main's U shape. Recommended: (a).
+2. **CM2.3's first step (proposed in CM2.3's line, from the code review).** (a) Before LocalNO, the
+   domain padding's pad and crop as shared functions of `layers/`, and the coordinate channels and
+   the layout permutes moved out of `models/fno/`, FNO outputs unchanged bit for bit. (b) Leave
+   both where they are. Recommended: (a).
