@@ -7,15 +7,10 @@ use burn::{
     Tensor,
     config::Config,
     module::{Module, Param},
-    nn::Initializer,
-    tensor::{
-        Device,
-        module::{conv1d, conv2d, conv3d},
-        ops::{ConvOptions, PadMode},
-    },
+    tensor::{Device, ops::PadMode},
 };
 
-use super::skip::at_rank;
+use super::pointwise::{conv_nd, torch_conv_weight};
 
 /// How the input is padded to keep its extents, main's `conv_padding_mode`.
 #[derive(Config, Debug, Copy, PartialEq, Eq)]
@@ -54,59 +49,67 @@ impl ConvPadding {
     }
 }
 
-/// Main's `FiniteDifferenceConvolution(in, out, n_dim, kernel_size, groups, padding)`: weight
-/// `[out, in / groups, k, …, k]` of rank `R` (`R - 2` spatial axes, 1 to 3), no bias.
-#[derive(Module, Debug)]
-pub struct FiniteDiffConv<const R: usize> {
-    /// The stencil, `[out, in / groups, k, …, k]`.
-    pub weight: Param<Tensor<R>>,
-    /// Main's `groups`.
+/// Main's `FiniteDifferenceConvolution(in_channels, out_channels, n_dim, kernel_size=3,
+/// groups=1, padding="periodic")`, `n_dim` the layer's rank `R - 2`; [`FiniteDiffConvConfig::init`]
+/// builds it.
+#[derive(Config, Debug)]
+pub struct FiniteDiffConvConfig {
+    /// Input channels.
+    pub in_channels: usize,
+    /// Output channels.
+    pub out_channels: usize,
+    /// The stencil's odd extent along every axis.
+    #[config(default = 3)]
+    pub kernel_size: usize,
+    /// Channel groups; main's LocalNO sets `in_channels` without `mix_derivatives`.
+    #[config(default = 1)]
     pub groups: usize,
-    #[module(skip)]
-    padding: ConvPadding,
+    /// How the input is padded.
+    #[config(default = "ConvPadding::Periodic")]
+    pub padding: ConvPadding,
 }
 
-impl<const R: usize> FiniteDiffConv<R> {
-    /// The layer from `in_channels` to `out_channels` with an odd `kernel_size`, torch's
-    /// `Conv` initialisation (uniform within `1/√fan_in`).
+impl FiniteDiffConvConfig {
+    /// The layer of rank `R` (1D to 3D), weight `[out, in / groups, k, …, k]` drawn as torch's
+    /// `Conv` (uniform within `1/√fan_in`).
     ///
     /// # Panics
     /// If `R - 2` is not 1, 2 or 3, `kernel_size` is even, or `groups` does not divide both
     /// widths (as main and torch).
-    pub fn new(
-        in_channels: usize,
-        out_channels: usize,
-        kernel_size: usize,
-        groups: usize,
-        padding: ConvPadding,
-        device: &Device,
-    ) -> Self {
+    pub fn init<const R: usize>(&self, device: &Device) -> FiniteDiffConv<R> {
         assert!(
             (3..=5).contains(&R),
             "a differential convolution is 1D to 3D, not {}D",
             R - 2
         );
-        assert!(kernel_size % 2 == 1, "Kernel size should be odd");
+        assert!(self.kernel_size % 2 == 1, "Kernel size should be odd");
+        let (c_in, c_out, groups) = (self.in_channels, self.out_channels, self.groups);
         assert!(
-            groups > 0 && in_channels % groups == 0 && out_channels % groups == 0,
-            "groups {groups} must divide {in_channels} and {out_channels}"
+            groups > 0 && c_in % groups == 0 && c_out % groups == 0,
+            "groups {groups} must divide {c_in} and {c_out}"
         );
-        let mut shape = [kernel_size; R];
-        shape[0] = out_channels;
-        shape[1] = in_channels / groups;
-        let fan_in = shape[1..].iter().product::<usize>();
-        let weight = Initializer::KaimingUniform {
-            gain: 1.0 / 3f64.sqrt(),
-            fan_out_only: false,
-        }
-        .init_with(shape, Some(fan_in), None, device);
-        Self {
-            weight,
+        let mut shape = [self.kernel_size; R];
+        (shape[0], shape[1]) = (c_out, c_in / groups);
+        FiniteDiffConv {
+            weight: torch_conv_weight(shape, device),
             groups,
-            padding,
+            padding: self.padding,
         }
     }
+}
 
+/// Main's `FiniteDifferenceConvolution`: weight `[out, in / groups, k, …, k]` of rank `R`
+/// (`R - 2` spatial axes, 1 to 3), no bias. Built by [`FiniteDiffConvConfig::init`].
+#[derive(Module, Debug)]
+pub struct FiniteDiffConv<const R: usize> {
+    /// The stencil, `[out, in / groups, k, …, k]`.
+    pub weight: Param<Tensor<R>>,
+    groups: usize,
+    #[module(skip)]
+    padding: ConvPadding,
+}
+
+impl<const R: usize> FiniteDiffConv<R> {
     /// `[B, in, s..]` → `[B, out, s..]`: `(conv(x, w) − conv(x, Σw)) / grid_width`, the
     /// convolution padded by [`ConvPadding`] to keep the extents, `Σw` the stencil summed over
     /// its spatial axes (a pointwise weight).
@@ -116,22 +119,14 @@ impl<const R: usize> FiniteDiffConv<R> {
     pub fn forward(&self, x: Tensor<R>, grid_width: f64) -> Tensor<R> {
         let w = self.weight.val();
         let p = w.dims()[2] / 2;
-        let conv = conv_valid(self.padding.pad(x.clone(), p), w.clone(), self.groups);
+        let conv = conv_nd(
+            self.padding.pad(x.clone(), p),
+            w.clone(),
+            (0, 0),
+            self.groups,
+        );
         let sum = (2..R).fold(w, |w, axis| w.sum_dim(axis));
-        (conv - conv_valid(x, sum, self.groups)) / grid_width
-    }
-}
-
-/// The unpadded, unit-stride convolution of `x` (`[B, in, s..]`) with `weight`, 1D to 3D.
-fn conv_valid<const R: usize>(x: Tensor<R>, weight: Tensor<R>, groups: usize) -> Tensor<R> {
-    fn options<const D: usize>(groups: usize) -> ConvOptions<D> {
-        ConvOptions::new([1; D], [0; D], [1; D], groups)
-    }
-    match R - 2 {
-        1 => at_rank(conv1d(at_rank(x), at_rank(weight), None, options(groups))),
-        2 => at_rank(conv2d(at_rank(x), at_rank(weight), None, options(groups))),
-        3 => at_rank(conv3d(at_rank(x), at_rank(weight), None, options(groups))),
-        d => unreachable!("FiniteDiffConv::new builds no {d}D weight"),
+        (conv - conv_nd(x, sum, (0, 0), self.groups)) / grid_width
     }
 }
 
@@ -147,7 +142,9 @@ mod tests {
     #[test]
     fn linear_field_gives_the_stencils_directional_derivative() {
         let device = Device::default();
-        let conv = FiniteDiffConv::<4>::new(1, 1, 3, 1, ConvPadding::Zeros, &device);
+        let conv = FiniteDiffConvConfig::new(1, 1)
+            .with_padding(ConvPadding::Zeros)
+            .init::<4>(&device);
         let w = conv.weight.val().into_data().try_to_vec::<f32>().unwrap();
         let (a, b, n, h) = (0.5f32, -2.0f32, 6usize, 0.25);
         let field: Vec<f32> = (0..n * n)
@@ -189,6 +186,8 @@ mod tests {
     #[test]
     #[should_panic(expected = "Kernel size should be odd")]
     fn even_kernel_is_rejected() {
-        FiniteDiffConv::<3>::new(2, 2, 4, 1, ConvPadding::Periodic, &Device::default());
+        FiniteDiffConvConfig::new(2, 2)
+            .with_kernel_size(4)
+            .init::<3>(&Device::default());
     }
 }

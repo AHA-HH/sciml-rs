@@ -8,34 +8,114 @@ use std::f64::consts::PI;
 
 use burn::{
     Tensor,
+    config::Config,
     module::{Module, Param},
     nn::Initializer,
     tensor::{DType, Device, TensorData, module::conv2d, ops::ConvOptions},
 };
 
-/// Main's `EquidistantDiscreteContinuousConv2d(in, out, in_shape, out_shape, kernel_shape,
-/// basis_type="piecewise_linear", domain_length, periodic, groups, bias, radius_cutoff)`.
+/// Main's `EquidistantDiscreteContinuousConv2d(in_channels, out_channels, in_shape, out_shape,
+/// kernel_shape, basis_type="piecewise_linear", domain_length=None, periodic=False, groups=1,
+/// bias=True, radius_cutoff=None)`, with LocalNO's `kernel_shape` `[2, 4]` as the default;
+/// [`EquidistantDiscoConv2dConfig::init`] builds it. `periodic` is left out: main's forward
+/// never reads it.
+#[derive(Config, Debug)]
+pub struct EquidistantDiscoConv2dConfig {
+    /// Input channels.
+    pub in_channels: usize,
+    /// Output channels.
+    pub out_channels: usize,
+    /// The input grid's extents.
+    pub in_shape: [usize; 2],
+    /// The output grid's extents, each dividing its `in_shape` extent.
+    pub out_shape: [usize; 2],
+    /// `[k0, k1]`: `k0` radial and `k1` angular collocation points; `k1 = 1` is isotropic.
+    #[config(default = "[2, 4]")]
+    pub kernel_shape: [usize; 2],
+    /// The physical domain's extents (main's `None` is `[2, 2]`).
+    #[config(default = "[2.0, 2.0]")]
+    pub domain_length: [f64; 2],
+    /// The disc's radius; `None` is `max(domain_length[i] / out_shape[i])`.
+    pub radius_cutoff: Option<f64>,
+    /// Channel groups.
+    #[config(default = 1)]
+    pub groups: usize,
+    /// Whether the layer has a bias.
+    #[config(default = true)]
+    pub bias: bool,
+}
+
+impl EquidistantDiscoConv2dConfig {
+    /// The layer: weight `N(0, 1 / (in / groups))`, bias zero, as main; its filter computed now,
+    /// in f64 on an f64 device and in f32 otherwise, as main's default dtype (a layer cast to
+    /// another precision afterwards keeps it).
+    ///
+    /// # Panics
+    /// If `groups` does not divide both widths, the cutoff is not positive, or an `out_shape`
+    /// extent does not divide its `in_shape` extent (as main).
+    pub fn init(&self, device: &Device) -> EquidistantDiscoConv2d {
+        let (c_in, c_out, groups) = (self.in_channels, self.out_channels, self.groups);
+        let (in_shape, out_shape, length) = (self.in_shape, self.out_shape, self.domain_length);
+        assert!(
+            groups > 0 && c_in % groups == 0 && c_out % groups == 0,
+            "groups {groups} must divide {c_in} and {c_out}"
+        );
+        let rc = self.radius_cutoff.unwrap_or_else(|| {
+            (length[0] / out_shape[0] as f64).max(length[1] / out_shape[1] as f64)
+        });
+        assert!(rc > 0.0, "Error, radius_cutoff has to be positive.");
+        for i in 0..2 {
+            assert!(
+                in_shape[i] >= out_shape[i] && in_shape[i] % out_shape[i] == 0,
+                "out_shape {out_shape:?} must divide in_shape {in_shape:?}"
+            );
+        }
+        let [k0, k1] = self.kernel_shape;
+        let weight = Initializer::Normal {
+            mean: 0.0,
+            std: (1.0 / (c_in / groups) as f64).sqrt(),
+        }
+        .init([c_out, c_in / groups, (k0 - 1) * k1 + 1], device);
+        let q_weight = length[0] * length[1] / (in_shape[0] * in_shape[1]) as f64;
+        let filter = if weight.val().dtype() == DType::F64 {
+            Filter::new::<f64>(self, rc, q_weight)
+        } else {
+            Filter::new::<f32>(self, rc, q_weight)
+        };
+        EquidistantDiscoConv2d {
+            weight,
+            bias: self.bias.then(|| Initializer::Zeros.init([c_out], device)),
+            groups,
+            stride: [in_shape[0] / out_shape[0], in_shape[1] / out_shape[1]],
+            q_weight,
+            filter,
+        }
+    }
+}
+
+/// Main's `EquidistantDiscreteContinuousConv2d` with the piecewise-linear basis. Built by
+/// [`EquidistantDiscoConv2dConfig::init`].
 ///
 /// As main: the weight has `(k0 − 1)·k1 + 1` kernel slots while the basis fills
 /// `(k0 / 2)·k1 + k0 % 2` of them (the others meet zero filter rows), and the forward always
-/// pads with zeros (main's `periodic` sets a padding mode its forward never reads).
+/// pads with zeros.
 #[derive(Module, Debug)]
 pub struct EquidistantDiscoConv2d {
     /// `[out, in / groups, kernel_size]`, main's `weight`.
     pub weight: Param<Tensor<3>>,
     /// `[out]`, main's `bias`.
     pub bias: Option<Param<Tensor<1>>>,
-    /// Main's `groups`.
-    pub groups: usize,
-    /// The stride, `in_shape / out_shape` per axis.
-    pub stride: [usize; 2],
-    /// The quadrature weight, `domain_length[0]·domain_length[1] / (in_h·in_w)`.
-    pub q_weight: f64,
+    groups: usize,
+    /// `in_shape / out_shape` per axis.
+    stride: [usize; 2],
+    /// `domain_length[0]·domain_length[1] / (in_h·in_w)`, which the filter was normalised by.
+    q_weight: f64,
     #[module(skip)]
     filter: Filter,
 }
 
-/// Main's `get_local_filter_matrix()`, `[kernel_size, psi_w, psi_h]`, on the host in f64.
+/// Main's `get_local_filter_matrix()`, `[kernel_size, psi_w, psi_h]`, its values (computed in
+/// f32 or f64) held in f64.
 #[derive(Clone, Debug)]
 struct Filter {
     values: Vec<f64>,
@@ -45,69 +125,6 @@ struct Filter {
 }
 
 impl EquidistantDiscoConv2d {
-    /// The layer on `in_shape`, its output on `out_shape`, with the piecewise-linear basis of
-    /// `kernel_shape` (`[k0, k1]`: `k0` radial and `k1` angular collocation points; `k1 = 1` is
-    /// isotropic). `radius_cutoff` defaults to `max(domain_length[i] / out_shape[i])`. Weight
-    /// `N(0, 1 / (in / groups))`, bias zero, as main.
-    ///
-    /// # Panics
-    /// If `groups` does not divide both widths, `radius_cutoff` is not positive, or an
-    /// `out_shape` extent does not divide its `in_shape` extent (as main).
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        in_channels: usize,
-        out_channels: usize,
-        in_shape: [usize; 2],
-        out_shape: [usize; 2],
-        kernel_shape: [usize; 2],
-        domain_length: [f64; 2],
-        radius_cutoff: Option<f64>,
-        groups: usize,
-        bias: bool,
-        device: &Device,
-    ) -> Self {
-        assert!(
-            groups > 0 && in_channels % groups == 0 && out_channels % groups == 0,
-            "groups {groups} must divide {in_channels} and {out_channels}"
-        );
-        let rc = radius_cutoff.unwrap_or_else(|| {
-            (domain_length[0] / out_shape[0] as f64).max(domain_length[1] / out_shape[1] as f64)
-        });
-        assert!(rc > 0.0, "Error, radius_cutoff has to be positive.");
-        for i in 0..2 {
-            assert!(
-                in_shape[i] >= out_shape[i] && in_shape[i] % out_shape[i] == 0,
-                "out_shape {out_shape:?} must divide in_shape {in_shape:?}"
-            );
-        }
-        let [k0, k1] = kernel_shape;
-        let kernel_size = (k0 - 1) * k1 + 1;
-        let group_size = in_channels / groups;
-        let weight = Initializer::Normal {
-            mean: 0.0,
-            std: (1.0 / group_size as f64).sqrt(),
-        }
-        .init([out_channels, group_size, kernel_size], device);
-        let weight_dtype = weight.val().dtype();
-        let q_weight = domain_length[0] * domain_length[1] / (in_shape[0] * in_shape[1]) as f64;
-        Self {
-            weight,
-            bias: bias.then(|| Initializer::Zeros.init([out_channels], device)),
-            groups,
-            stride: [in_shape[0] / out_shape[0], in_shape[1] / out_shape[1]],
-            q_weight,
-            filter: Filter::new_in(
-                weight_dtype,
-                kernel_shape,
-                kernel_size,
-                in_shape,
-                domain_length,
-                rc,
-                q_weight,
-            ),
-        }
-    }
-
     /// Main's `get_local_filter_matrix()`, `[kernel_size, psi_w, psi_h]`, on `device`.
     pub fn filter(&self, device: &Device) -> Tensor<3> {
         let f = &self.filter;
@@ -149,44 +166,22 @@ impl EquidistantDiscoConv2d {
 }
 
 impl Filter {
-    /// [`Filter::new`] in f64 for an f64 layer, in f32 otherwise.
-    fn new_in(
-        dtype: DType,
-        kernel_shape: [usize; 2],
-        kernel_size: usize,
-        in_shape: [usize; 2],
-        domain_length: [f64; 2],
-        rc: f64,
-        q_weight: f64,
-    ) -> Self {
-        let (k, n, l) = (kernel_shape, in_shape, domain_length);
-        if dtype == DType::F64 {
-            Self::new::<f64>(k, kernel_size, n, l, rc, q_weight)
-        } else {
-            Self::new::<f32>(k, kernel_size, n, l, rc, q_weight)
-        }
-    }
-
     /// Main's `__init__` from `x = linspace(−rc, rc, psi_h)` on, in the float type `T` main's
     /// default dtype would be (f32, or f64): the basis on the local grid, normalised
     /// (`_normalize_convolution_filter_matrix`), dense, then permuted and flipped as
     /// `get_local_filter_matrix`. Main's default cutoff puts the support's edge on grid points
     /// (`r = rc`), where the values are rounding residue that the normalisation scales up, so
     /// the arithmetic follows torch's, operation by operation, in `T`.
-    fn new<T: Real>(
-        kernel_shape: [usize; 2],
-        kernel_size: usize,
-        in_shape: [usize; 2],
-        domain_length: [f64; 2],
-        rc: f64,
-        q_weight: f64,
-    ) -> Self {
+    fn new<T: Real>(config: &EquidistantDiscoConv2dConfig, rc: f64, q_weight: f64) -> Self {
+        let (in_shape, domain_length) = (config.in_shape, config.domain_length);
+        let [k0, k1] = config.kernel_shape;
+        let kernel_size = (k0 - 1) * k1 + 1;
         let psi_h = (2.0 * rc * in_shape[0] as f64 / domain_length[0]).floor() as usize + 1;
         let psi_w = (2.0 * rc * in_shape[1] as f64 / domain_length[1]).floor() as usize + 1;
         let x = linspace::<T>(rc, psi_h);
         let y = linspace::<T>(rc, psi_w);
         // dense[k][a·psi_w + b], the basis function k at (x_a, y_b).
-        let basis = PiecewiseLinear::new(kernel_shape);
+        let basis = PiecewiseLinear::new(config.kernel_shape);
         let mut dense = vec![vec![T::of(0.0); psi_h * psi_w]; kernel_size];
         let pi = T::of(PI);
         for (a, &xa) in x.iter().enumerate() {
@@ -393,7 +388,9 @@ mod tests {
     #[test]
     fn filter_rows_integrate_to_one_and_the_extra_slots_are_zero() {
         let q = 4.0 / (16.0 * 16.0);
-        let f = Filter::new::<f64>([3, 4], 9, [16, 16], [2.0, 2.0], 0.25, q);
+        let config =
+            EquidistantDiscoConv2dConfig::new(1, 1, [16, 16], [16, 16]).with_kernel_shape([3, 4]);
+        let f = Filter::new::<f64>(&config, 0.25, q);
         let per_row = f.shape[1] * f.shape[2];
         for (k, row) in f.values.chunks(per_row).enumerate() {
             let s: f64 = row.iter().sum::<f64>() * q;
@@ -405,17 +402,6 @@ mod tests {
     #[test]
     #[should_panic(expected = "must divide")]
     fn out_shape_must_divide_in_shape() {
-        EquidistantDiscoConv2d::new(
-            2,
-            2,
-            [8, 8],
-            [3, 3],
-            [2, 4],
-            [2.0, 2.0],
-            None,
-            1,
-            true,
-            &Device::default(),
-        );
+        EquidistantDiscoConv2dConfig::new(2, 2, [8, 8], [3, 3]).init(&Device::default());
     }
 }

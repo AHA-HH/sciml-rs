@@ -5,8 +5,8 @@
 
 use burn::prelude::*;
 use sciml_rs::neural_operators::layers::{
-    differential_conv::{ConvPadding, FiniteDiffConv},
-    disco::EquidistantDiscoConv2d,
+    differential_conv::{ConvPadding, FiniteDiffConvConfig},
+    disco::{EquidistantDiscoConv2d, EquidistantDiscoConv2dConfig as Disco},
 };
 
 use crate::parity_common::{Fixture, Precision, Take, assert_parity, check_d3, load_into};
@@ -14,83 +14,48 @@ use crate::parity_common::{Fixture, Precision, Take, assert_parity, check_d3, lo
 /// The generator's `GRID_WIDTH`.
 const GRID_WIDTH: f64 = 0.1;
 
-/// Every case, in the generator's order.
+/// Every case, in the generator's order, configured as the generator's kwargs.
 pub fn run_all(p: Precision, device: &Device) {
     use ConvPadding::*;
-    diff::<3>("diff_conv1d_periodic", p, device, (3, 4, 3, 1, Periodic));
-    diff::<4>("diff_conv2d_periodic", p, device, (2, 3, 3, 1, Periodic));
-    diff::<4>(
-        "diff_conv2d_reflect_groups",
+    let fd = FiniteDiffConvConfig::new;
+    diff::<3>("diff_conv1d_periodic", p, device, fd(3, 4));
+    diff::<4>("diff_conv2d_periodic", p, device, fd(2, 3));
+    let reflect = fd(4, 4)
+        .with_kernel_size(5)
+        .with_groups(4)
+        .with_padding(Reflect);
+    diff::<4>("diff_conv2d_reflect_groups", p, device, reflect);
+    diff::<4>("diff_conv2d_zeros", p, device, fd(2, 3).with_padding(Zeros));
+    let replicate = fd(2, 2).with_groups(2).with_padding(Replicate);
+    diff::<5>("diff_conv3d_replicate", p, device, replicate);
+
+    let aniso_even = Disco::new(3, 4, [16, 16], [16, 16]);
+    disco("disco_conv_aniso_even", p, device, aniso_even.init(device));
+    let aniso_odd = Disco::new(4, 6, [16, 20], [8, 10])
+        .with_kernel_shape([3, 4])
+        .with_domain_length([2.0, 5.0])
+        .with_radius_cutoff(Some(0.3))
+        .with_groups(2)
+        .with_bias(false);
+    disco(
+        "disco_conv_aniso_odd_groups_stride",
         p,
         device,
-        (4, 4, 5, 4, Reflect),
+        aniso_odd.init(device),
     );
-    diff::<4>("diff_conv2d_zeros", p, device, (2, 3, 3, 1, Zeros));
-    diff::<5>("diff_conv3d_replicate", p, device, (2, 2, 3, 2, Replicate));
-    let disco_case = |name, c_in, c_out, in_shape, out_shape, kernel, domain, rc, groups, bias| {
-        let layer = EquidistantDiscoConv2d::new(
-            c_in, c_out, in_shape, out_shape, kernel, domain, rc, groups, bias, device,
-        );
-        disco(name, p, device, layer);
-    };
-    disco_case(
-        "disco_conv_aniso_even",
-        3,
-        4,
-        [16, 16],
-        [16, 16],
-        [2, 4],
-        [2.0, 2.0],
-        None,
-        1,
-        true,
-    );
-    disco_case(
-        "disco_conv_aniso_odd_groups_stride",
-        4,
-        6,
-        [16, 20],
-        [8, 10],
-        [3, 4],
-        [2.0, 5.0],
-        Some(0.3),
-        2,
-        false,
-    );
-    disco_case(
-        "disco_conv_iso_odd",
-        2,
-        3,
-        [12, 12],
-        [12, 12],
-        [3, 1],
-        [2.0, 2.0],
-        Some(0.4),
-        1,
-        true,
-    );
-    disco_case(
-        "disco_conv_iso_even",
-        2,
-        2,
-        [10, 14],
-        [10, 14],
-        [4, 1],
-        [1.0, 1.4],
-        Some(0.5),
-        1,
-        true,
-    );
+    let iso_odd = Disco::new(2, 3, [12, 12], [12, 12])
+        .with_kernel_shape([3, 1])
+        .with_radius_cutoff(Some(0.4));
+    disco("disco_conv_iso_odd", p, device, iso_odd.init(device));
+    let iso_even = Disco::new(2, 2, [10, 14], [10, 14])
+        .with_kernel_shape([4, 1])
+        .with_domain_length([1.0, 1.4])
+        .with_radius_cutoff(Some(0.5));
+    disco("disco_conv_iso_even", p, device, iso_even.init(device));
 }
 
-/// `(in, out, kernel_size, groups, padding)` as the generator's kwargs.
-fn diff<const R: usize>(
-    name: &str,
-    p: Precision,
-    device: &Device,
-    (c_in, c_out, k, groups, padding): (usize, usize, usize, usize, ConvPadding),
-) {
-    let mut layer = FiniteDiffConv::<R>::new(c_in, c_out, k, groups, padding, device);
+fn diff<const R: usize>(name: &str, p: Precision, device: &Device, config: FiniteDiffConvConfig) {
+    let mut layer = config.init::<R>(device);
     let mut fixture = Fixture::open_as(name, p);
     load_into(
         &mut layer,

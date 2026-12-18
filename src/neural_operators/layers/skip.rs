@@ -8,17 +8,13 @@ use burn::{
     config::Config,
     module::{Module, Param},
     nn::{
-        Identity, Initializer,
+        Identity,
         conv::{Conv1d, Conv1dConfig},
     },
-    tensor::{
-        Device,
-        module::{conv1d, conv2d, conv3d},
-        ops::ConvOptions,
-    },
+    tensor::Device,
 };
 
-use super::pointwise::conv1x1;
+use super::pointwise::{conv_nd, conv1x1, torch_conv_weight};
 
 /// Which skip connection, as 2.0.0's `skip_type`; [`SkipKind::init`] builds it.
 #[derive(Config, Debug)]
@@ -108,13 +104,7 @@ impl<const R: usize> Skip<R> {
         assert!(R <= 5, "a local skip is 1D to 3D, not {}D", R - 2);
         let mut shape = [kernel; R];
         (shape[0], shape[1]) = (out_channels, in_channels);
-        let fan_in = in_channels * kernel.pow(R as u32 - 2);
-        // Burn's `Conv{1,2,3}dConfig` default.
-        let init = Initializer::KaimingUniform {
-            gain: 1.0 / 3f64.sqrt(),
-            fan_out_only: false,
-        };
-        Skip::Local(init.init_with(shape, Some(fan_in), None, device))
+        Skip::Local(torch_conv_weight(shape, device))
     }
 
     /// `[B, in_channels, s..]` → `[B, out_channels, s..]`.
@@ -133,24 +123,10 @@ impl<const R: usize> Skip<R> {
 
 /// The convolution of `x` (`[B, in, s..]`) with `weight` (`[out, in, k, …, k]`), 1D to 3D, its
 /// extents kept as torch's `"same"`: `k - 1` zeros per axis, an even kernel's extra one after
-/// it. By Burn's functions, as its `Conv3d` module rejects an even kernel there.
+/// it.
 fn conv_same<const R: usize>(x: Tensor<R>, weight: Tensor<R>) -> Tensor<R> {
-    fn options<const D: usize>(k: usize) -> ConvOptions<D> {
-        ConvOptions::new_with_padding([1; D], [((k - 1) / 2, k / 2); D], [1; D], 1)
-    }
     let k = weight.dims()[2];
-    match R - 2 {
-        1 => at_rank(conv1d(at_rank(x), at_rank(weight), None, options(k))),
-        2 => at_rank(conv2d(at_rank(x), at_rank(weight), None, options(k))),
-        3 => at_rank(conv3d(at_rank(x), at_rank(weight), None, options(k))),
-        d => unreachable!("Skip::local builds no {d}D weight"),
-    }
-}
-
-/// `x` typed as rank `N` = `R`, one rank the type system cannot equate; the shape is unchanged.
-pub(super) fn at_rank<const R: usize, const N: usize>(x: Tensor<R>) -> Tensor<N> {
-    let dims: [usize; N] = x.dims()[..].try_into().expect("R = N");
-    x.reshape(dims)
+    conv_nd(x, weight, ((k - 1) / 2, k / 2), 1)
 }
 
 #[cfg(test)]
