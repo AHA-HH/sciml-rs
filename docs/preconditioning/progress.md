@@ -103,3 +103,30 @@ template:
 - Existing outputs: not touched (`src/` unchanged; one new `[[example]]` in `Cargo.toml`).
 - Follow-ups: CK0.4, C4's columns against B, added to the roadmap under K0; K0's gate stays open
   until it is done.
+
+## 2026-12-18: CK0.4 Nyström columns against the batch
+- Done: in `examples/predict/ntk_study/`, the batch matrix of 16 samples at s = 32 (`batch-kernels`:
+  the cross-sample blocks, Jacobians held 4 at a time, and each run's Gauss–Newton residual) and
+  `nystrom`: the B-sample system K + Bλ I in one buffer with its Cholesky factor, C4 (Nyström of
+  the whole matrix from ℓ columns), C1 and none, preconditioned CG plain and reorthogonalised,
+  κ by Lanczos, the scans of P's shift and of the right-hand side, and the plan's rule
+  (`rule.rs`, fixed in 2768263 before any measurement). Measured on the three runs at B = 4, 8,
+  16: `docs/preconditioning/results/CK0.4.md`. Verdict by the rule: **serves in part**, at
+  λ = 1e-2, not at 1e-5 or 1e-8; on the counts without rounding (a diagnostic): does not serve.
+  C4's κ hardly moves from B = 4 to 16; it fails by λ, not by B.
+- Tests: the shared buffer against dense products and K⁻¹K; κ and CG counts of none, C1 and C4
+  against the dense eigenvalue path and a dense Galerkin count; reorthogonalised CG against exact
+  arithmetic; the rule on made-up counts (serves, in part, does not, needs none, each condition
+  failing alone). Measured: the rebuilt blocks of samples 0–3 equal CK0.3's bit for bit (Adam
+  run); κ at B = 4, c = 100λ equals CK0.3's on all 27 values to 2.3e-5 relative.
+- Checks: ran fmt, clippy (default, examples, all targets, datagen all targets), `cargo test`
+  (889 passed), `cargo test --features datagen` (1039 passed), `cargo doc`; `src/` unchanged
+  against the base. Metal not run (host f64 only).
+- Decisions: none signed off. Question for sign-off: the verdict "serves in part" (K1 with C4, or
+  stop at K0), the author's; the roadmap's CK0.4 line.
+- Review: plan review PASS (no blocking items; fourteen findings, the docs' fixed, two code
+  notes in the PR); code quality BLOCKED → APPROVE (two rounds; duplicated helpers, round-off in
+  the counts, C1's P⁻¹, a missing PCG oracle and smaller items fixed).
+- Existing outputs: not touched (`src/` unchanged; CK0.3's commands as they were).
+- Follow-ups: the verdict (roadmap, CK0.4's sign-off); CG's last iteration at the cap and an
+  explicit "C4 fails at the cap" in `rule.rs` (the PR's notes), if the code is reused in K1.
