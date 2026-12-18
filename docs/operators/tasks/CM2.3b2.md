@@ -143,7 +143,9 @@ Reviews so far:
   local): blockers 1 (the `BlockRef` copied) and 2 (a third "no domain padding" contract) fixed
   at `47c7a6b`, with F5, F6, F7, F10, F11; F2 (the local terms' code in the FNO's block), F3 (a
   model shell shared with the UNO) and F4 (one home for a block's norms) left as follow-ups.
-  Round 2 was started and stopped by the pause, no report.
+  Round 2 was started and stopped by the pause, no report. The check run at `47c7a6b` was
+  stopped too, in `cargo test`, before `cargo doc` and `fno_bit_identity`; the author's correction
+  (pause at a clean point) came after both were stopped, so they stay stopped and rerun on resume.
 
 Checks at `47c7a6b`: `cargo fmt -- --check`, clippy (lib, `--examples`, `--all-targets`) clean;
 `parity_local_no` 6/6 (scaled 5.1e-7, the rest unchanged); the LocalNO unit tests 8/8. Before the
