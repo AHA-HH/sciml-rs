@@ -27,8 +27,13 @@ CK0.3 (the NTK study) done 2026-12-15 (`docs/preconditioning/results/CK0.3.md`):
 HODLR of rank ≤ 5 at 1e-2, but differ between samples by as much as their own size, so HC1
 holds in part and C2 misses the gate's κ bar (κ(C1)/κ(C2) ≤ 1.45, against 10).
 
-Next: CK0.4 (D3, 2026-12-16), which decides whether arm C4 joins and whether K1 starts; K0's
-gate stays open until it is done.
+CK0.4 (Nyström columns against the batch) done 2026-12-18
+(`docs/preconditioning/results/CK0.4.md`): with ℓ ≤ 200, C4 holds its quality as B grows from 4
+to 16, but by the rule fixed in its plan it serves only in part, at λ = 1e-2 and not at 1e-5 or
+1e-8.
+
+Next: the author's decision on CK0.4's verdict (K1 with C4, or stop at K0); K0's gate stays open
+until then.
 
 ## How to read this file
 
@@ -114,7 +119,10 @@ next draft (§5.1, §12) at the gate too.
   `docs/preconditioning/results/CK0.3.md`, with HC1 and the gate's κ bar judged; D3 (whether
   K0 asks for C3) and D4 proposed. *Needs:* CK0.2, D1. *Machines:* the Mac. *Sign-off:* D3,
   D4 (both signed off 2026-12-16).
-- [ ] **CK0.4 Nyström columns against the batch.** Added 2026-12-16 (D3). In the example
+- [x] **CK0.4 Nyström columns against the batch.** Done 2026-12-18:
+  `docs/preconditioning/results/CK0.4.md` (verdict: serves in part, at λ = 1e-2; whether K1
+  starts is the author's, the open question of its PR), plan and record
+  `docs/preconditioning/tasks/CK0.4.md`. Added 2026-12-16 (D3). In the example
   `ntk_study` (Mac, `datagen`), at s = 32 on CK0.3's three runs: κ and CG counts of C4,
   Nyström of the whole B-sample matrix, against its columns ℓ at B = 4 and 8, and 16 if memory
   allows, beside no preconditioner and C1; the right-hand sides are the runs' own residuals. The

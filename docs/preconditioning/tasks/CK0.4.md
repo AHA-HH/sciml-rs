@@ -147,8 +147,18 @@ a factor of 6. Final weights only, trained with μ = 1e-4; s = 32 only.
 
 ## Pending runs
 
-None yet.
+None. `batch-kernels` and `nystrom` ran 2026-12-16 to 2026-12-18 (paused 2026-12-16 to
+2026-12-18 at the author's request, then resumed; the run lost nothing); output in
+`runs/2d_poisson_ntk_nystrom/`.
+
+## Record
+
+- The rebuilt blocks of samples 0–3 equal CK0.3's bit for bit (Adam run, 10 of 10 files); κ at
+  B = 4, c = 100λ equals CK0.3's on all 27 values to at most 2.3e-5 relative.
+- The verdict by the rule: **serves in part**, at λ = 1e-2. The diagnostic without rounding:
+  does not serve. Results: `docs/preconditioning/results/CK0.4.md`.
 
 ## Open questions
 
-1. The verdict (K1 with C4, or stop at K0): the author's, once measured.
+1. The verdict (K1 with C4, or stop at K0): the author's. Options and the measurements that
+   bear on them in the results' "For the author: the verdict on K1".
