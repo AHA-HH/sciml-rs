@@ -4,12 +4,13 @@
 
 use burn::{Tensor, module::Module, tensor::ops::PadMode};
 
-use super::fno::{
-    FNOBlock, PositionalEmbedding, append_coordinates, to_channels_first, to_channels_last,
-};
+use super::fno::FNOBlock;
 use crate::neural_operators::layers::{
     channel_mlp::ChannelMlp,
-    resample::{resample, scaled, scaled_extents},
+    domain_padding::{domain_pads, kept},
+    embedding::{PositionalEmbedding, append_coordinates},
+    layout::{to_channels_first, to_channels_last},
+    resample::{resample, scaled_extents},
     skip::Skip,
 };
 
@@ -69,15 +70,7 @@ impl<const R: usize> UNO<R> {
         let mut x = self.lifting.forward(to_channels_first(x));
 
         let dims = x.dims();
-        let pads: Option<[usize; R]> = self.domain_padding.as_ref().map(|fractions| {
-            core::array::from_fn(|i| {
-                if i < 2 {
-                    0
-                } else {
-                    scaled(dims[i], fractions[i - 2])
-                }
-            })
-        });
+        let pads = (self.domain_padding.as_ref()).map(|fractions| domain_pads(dims, fractions));
         if let Some(pads) = pads {
             x = x.pad(pads.map(|p| (p, p)), PadMode::Constant(0.0));
         }
@@ -89,16 +82,14 @@ impl<const R: usize> UNO<R> {
 
         if let Some(pads) = pads {
             let dims = x.dims();
-            let kept: [core::ops::Range<usize>; R] = core::array::from_fn(|i| {
-                let lo = if i < 2 {
-                    0
+            let ranges: [core::ops::Range<usize>; R] = core::array::from_fn(|i| {
+                if i < 2 {
+                    0..dims[i]
                 } else {
-                    scaled(pads[i], factor[i - 2])
-                };
-                assert!(2 * lo < dims[i], "domain_padding crops all of axis {i}");
-                lo..dims[i] - lo
+                    kept(pads[i], factor[i - 2], dims[i])
+                }
             });
-            x = x.slice(kept);
+            x = x.slice(ranges);
         }
         to_channels_last(self.projection.forward(x))
     }

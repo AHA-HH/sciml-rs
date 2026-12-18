@@ -5,12 +5,14 @@ use burn::{
     Tensor,
     module::{Module, Param},
     nn::{Linear, conv::Conv1d},
-    tensor::{DType, Device, FloatDType, Int, ops::PadMode},
+    tensor::ops::PadMode,
 };
 
 use crate::neural_operators::layers::{
     channel_mlp::ChannelMlp,
-    embedding::coordinate_channels,
+    domain_padding::{domain_pads, kept},
+    embedding::{append_coordinates, coord_channels},
+    layout::{to_channels_first, to_channels_last},
     norm::Norm,
     pointwise::linear_cf,
     resample::{scaled, scaled_extents},
@@ -23,10 +25,12 @@ mod config;
 /// The FNO's nonlinearity, [`FNOConfig::activation`]; defined in
 /// [`layers::activation`](crate::neural_operators::layers::activation).
 pub use crate::neural_operators::layers::activation::Activation;
+/// The FNO's coordinate channels, [`FNOConfig::positional_embedding`]; defined in
+/// [`layers::embedding`](crate::neural_operators::layers::embedding).
+pub use crate::neural_operators::layers::embedding::PositionalEmbedding;
 pub use block::FNOBlock;
 use block::{BlockRef, FnoSkip};
-pub(crate) use config::coord_channels;
-pub use config::{BlockMlpConfig, FNOConfig, PositionalEmbedding};
+pub use config::{BlockMlpConfig, FNOConfig};
 
 /// A Fourier Neural Operator on rank-`R` channels-last tensors `[B, s_1..s_D, C]`
 /// (CONVENTIONS §1): lifting `fc0`, [`FNOConfig::n_layers`] Fourier layers, projection
@@ -83,15 +87,15 @@ pub struct FNO<const R: usize> {
 impl<const R: usize> FNO<R> {
     /// The zeros `(lo, hi)` before and after each axis of a `[B, C, spatial..]` tensor
     /// (none on the first two): CONVENTIONS §3's `(0, p)` plus 2.0.0's domain padding,
-    /// `round(f · s)` on both ends.
+    /// `round(f · s)` on both ends ([`domain_pads`]).
     fn pads(&self, dims: [usize; R]) -> [(usize, usize); R] {
+        let d = domain_pads(dims, &self.domain_padding);
         core::array::from_fn(|i| {
             if i < 2 {
-                return (0, 0);
+                (0, 0)
+            } else {
+                (d[i], d[i] + self.padding)
             }
-            let f = self.domain_padding.get(i - 2).copied().unwrap_or(0.0);
-            let d = scaled(dims[i], f);
-            (d, d + self.padding)
         })
     }
 
@@ -116,44 +120,13 @@ impl<const R: usize> FNO<R> {
             }
             let d = pads[i].0;
             let r: f64 = self.scaling.iter().map(|f| f[i - 2]).product();
-            let lo = scaled(d, r);
-            lo..self.scaled_extent(dims[i] + 2 * d, i - 2) - lo
+            kept(d, r, self.scaled_extent(dims[i] + 2 * d, i - 2))
         })
     }
 
     /// Extent `n` of spatial axis `a` after every layer's scaling, `round(n · r)` per layer.
     fn scaled_extent(&self, n: usize, a: usize) -> usize {
         self.scaling.iter().fold(n, |n, f| scaled(n, f[a]))
-    }
-
-    /// The coordinate channels of CONVENTIONS §2 for a channels-last `[B, s_1..s_D, C]`
-    /// tensor of shape `dims`: returns `[B, s_1..s_D, D]` in `dtype` on `device`, the
-    /// same value in every batch row. Each channel is one `arange` along its axis,
-    /// divided by `n - 1` and broadcast over the other axes.
-    ///
-    /// Channels-last so that `forward` concatenates it with the input before its one
-    /// permute: a channels-first concatenation after the permute was observed to zero
-    /// some grid entries on the Metal backend.
-    ///
-    /// Values match the old loaders' f64 `linspace` rounded to `dtype` to
-    /// within 1 ulp at 1.0 (the B2 contract); bit for bit under correctly
-    /// rounded division while `n - 1` is exact in `dtype` (`n <= 2^24` for
-    /// f32), as on flex.
-    ///
-    /// Built from scratch, so it is a constant: never tracked by autodiff.
-    fn grid_cl(dims: [usize; R], dtype: DType, device: &Device) -> Tensor<R> {
-        let lines = (1..R - 1).rev().map(|axis| {
-            let n = dims[axis];
-            let coords =
-                Tensor::<1, Int>::arange(0..n as i64, device).cast(FloatDType::from(dtype));
-            let coords = if n > 1 {
-                coords.div_scalar((n - 1) as f64)
-            } else {
-                coords // [0], as linspace(0, 1, 1); avoids 0 / 0
-            };
-            (axis, coords)
-        });
-        coordinate_channels(dims, R - 1, lines)
     }
 
     /// The configured nonlinearity ([`FNOConfig::activation`]).
@@ -354,39 +327,6 @@ impl<const R: usize> FNO<R> {
             activate_again: inner && self.repeat_activation,
         }
     }
-}
-
-/// `[B, s.., C]` → `[B, s.., C + D]`: `x` with the coordinate channels of `embedding`, of
-/// CONVENTIONS §2 for `None`, after its own.
-pub(crate) fn append_coordinates<const R: usize>(
-    x: Tensor<R>,
-    embedding: Option<&PositionalEmbedding>,
-) -> Tensor<R> {
-    let (dims, dtype, device) = (x.dims(), x.dtype(), x.device());
-    let grid = match embedding {
-        None => FNO::grid_cl(dims, dtype, &device),
-        Some(PositionalEmbedding::GridNd(grid)) => grid.grid(dims, R - 1, dtype, &device),
-        Some(PositionalEmbedding::Disabled) => return x,
-    };
-    Tensor::cat(vec![x, grid], R - 1)
-}
-
-/// `[B, s.., C] -> [B, C, s..]` (CONVENTIONS §1).
-pub(crate) fn to_channels_first<const R: usize>(x: Tensor<R>) -> Tensor<R> {
-    x.permute(core::array::from_fn::<usize, R, _>(|i| match i {
-        0 => 0,
-        1 => R - 1,
-        i => i - 1,
-    }))
-}
-
-/// `[B, C, s..] -> [B, s.., C]` (CONVENTIONS §1), the inverse of [`to_channels_first`].
-pub(crate) fn to_channels_last<const R: usize>(x: Tensor<R>) -> Tensor<R> {
-    x.permute(core::array::from_fn::<usize, R, _>(|i| match i {
-        0 => 0,
-        i if i == R - 1 => 1,
-        i => i + 1,
-    }))
 }
 
 mod spectral_layers;

@@ -10,11 +10,12 @@ use crate::neural_operators::{
     layers::{
         activation::Activation,
         channel_mlp::ChannelMlpConfig,
+        embedding::{PositionalEmbedding, coord_channels},
         norm::NormKind,
         skip::SkipKind,
         spectral_convolution::{Factorization, SpectralInit},
     },
-    models::fno::{BlockMlpConfig, FNOConfig, PositionalEmbedding, coord_channels},
+    models::fno::{BlockMlpConfig, FNOConfig},
 };
 
 /// Hyperparameters of a [`UNO`], main's `UNO` (`neuraloperator` at `a6648ee`, `models/uno.py`).

@@ -7,6 +7,9 @@
 //! frequencies) in f32, torch's default dtype, whatever the input's; these build them in the
 //! input's dtype, so they agree with 2.0.0 to f32 rounding.
 //!
+//! Since CM2.3b1 also the models' coordinate channels: [`PositionalEmbedding`],
+//! [`append_coordinates`] and CONVENTIONS §2's grid, shared by the FNO, the UNO and the LocalNO.
+//!
 //! [`FNOConfig::positional_embedding`]: crate::neural_operators::models::fno::FNOConfig::positional_embedding
 
 // Burn's `#[derive(Config)]` writes `field: field` in the `new` it generates.
@@ -110,6 +113,75 @@ pub(crate) fn coordinate_channels<const R: usize>(
         return channels.pop().expect("one channel");
     }
     Tensor::cat(channels, channel_axis)
+}
+
+/// A model's coordinate channels other than CONVENTIONS §2's grid (the FNO's
+/// [`FNOConfig::positional_embedding`](crate::neural_operators::models::fno::FNOConfig::positional_embedding),
+/// library CM1.4; shared since CM2.3b1).
+#[derive(Config, Debug)]
+pub enum PositionalEmbedding {
+    /// 2.0.0's `GridEmbeddingND`, its boundaries one per spatial axis: `D` channels in axis
+    /// order, `j / s` on `[0, 1)` for [`GridEmbeddingNd::unit`] (2.0.0's `"grid"`).
+    GridNd(GridEmbeddingNd),
+    /// None (2.0.0's `positional_embedding=None`): `fc0` takes the `C` data channels only.
+    Disabled,
+}
+
+/// The coordinate channels `embedding` appends in `d` spatial dimensions: `d`, or 0 when
+/// [`PositionalEmbedding::Disabled`].
+pub(crate) fn coord_channels(embedding: Option<&PositionalEmbedding>, d: usize) -> usize {
+    match embedding {
+        Some(PositionalEmbedding::Disabled) => 0,
+        None | Some(PositionalEmbedding::GridNd(_)) => d,
+    }
+}
+
+/// `[B, s.., C]` → `[B, s.., C + D]`: `x` with the coordinate channels of `embedding`, of
+/// CONVENTIONS §2 for `None`, after its own.
+pub(crate) fn append_coordinates<const R: usize>(
+    x: Tensor<R>,
+    embedding: Option<&PositionalEmbedding>,
+) -> Tensor<R> {
+    let (dims, dtype, device) = (x.dims(), x.dtype(), x.device());
+    let grid = match embedding {
+        None => grid_cl(dims, dtype, &device),
+        Some(PositionalEmbedding::GridNd(grid)) => grid.grid(dims, R - 1, dtype, &device),
+        Some(PositionalEmbedding::Disabled) => return x,
+    };
+    Tensor::cat(vec![x, grid], R - 1)
+}
+
+/// The coordinate channels of CONVENTIONS §2 for a channels-last `[B, s_1..s_D, C]`
+/// tensor of shape `dims`: returns `[B, s_1..s_D, D]` in `dtype` on `device`, the
+/// same value in every batch row. Each channel is one `arange` along its axis,
+/// divided by `n - 1` and broadcast over the other axes.
+///
+/// Channels-last so that the models' forwards concatenate it with the input before its one
+/// permute: a channels-first concatenation after the permute was observed to zero
+/// some grid entries on the Metal backend.
+///
+/// Values match the old loaders' f64 `linspace` rounded to `dtype` to
+/// within 1 ulp at 1.0 (the B2 contract); bit for bit under correctly
+/// rounded division while `n - 1` is exact in `dtype` (`n <= 2^24` for
+/// f32), as on flex.
+///
+/// Built from scratch, so it is a constant: never tracked by autodiff.
+pub(crate) fn grid_cl<const R: usize>(
+    dims: [usize; R],
+    dtype: DType,
+    device: &Device,
+) -> Tensor<R> {
+    let lines = (1..R - 1).rev().map(|axis| {
+        let n = dims[axis];
+        let coords = Tensor::<1, Int>::arange(0..n as i64, device).cast(FloatDType::from(dtype));
+        let coords = if n > 1 {
+            coords.div_scalar((n - 1) as f64)
+        } else {
+            coords // [0], as linspace(0, 1, 1); avoids 0 / 0
+        };
+        (axis, coords)
+    });
+    coordinate_channels(dims, R - 1, lines)
 }
 
 /// The frequencies of a [`SinusoidalEmbedding`].
