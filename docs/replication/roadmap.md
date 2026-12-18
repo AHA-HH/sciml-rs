@@ -562,9 +562,16 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
     f32 summation order and in f64 to 1e-9; the dumps identical; the smoke's step identical
     but for ρ, the predicted reduction, the Ritz values and `train_mse` in the 6th–7th
     digit, ‖p‖ in the 9th, CG's relative residual in the 4th).
+  - [ ] **CP4.4c The profiling probe** (added 2026-12-18, the author's go; run before CP4.4b).
+    Where one Navier–Stokes training step's time goes on one A100 at D7's setting (forward,
+    backward, the J v forwards, CG's vector work, host overhead), AdamW's time per batch, and
+    the speed-up and accuracy cost of TF32 (both) and mixed precision (AdamW), beside
+    PETScML's per-pass cost. *Done when:* the results in `results/CP4.4.md` with a
+    recommendation to the author: CP4.4b as planned, or a change first (each a decision).
+    *Needs:* CP4.4a's code. *Machines:* the VM, about 1–2 h. Plan `tasks/CP4.4c.md`.
   - [ ] **CP4.4b The runs.** AdamW (the 500-epoch schedule, stopped at D5's 24 h; Q2, the
     author, 2026-12-18) and Gauss–Newton (the full batch in chunks of 50, to D5's 24 h) at
-    seeds 42–44, set beside CP4.2 on the four axes, in `results/CP4.4.md`. *Needs:* CP4.4a;
+    seeds 42–44, set beside CP4.2 on the four axes, in `results/CP4.4.md`. *Needs:* CP4.4a, CP4.4c;
     the author's go. *Machines:* the VM.
 - [x] **CP4.5 The driver's harness (P1's gate, Q4; added 2026-12-10, the author, as
   "CP2.8").** (Plan and record `docs/replication/tasks/CP4.5.md`;
