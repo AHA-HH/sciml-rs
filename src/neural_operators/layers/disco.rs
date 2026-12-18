@@ -51,8 +51,8 @@ impl EquidistantDiscoConv2dConfig {
     /// another precision afterwards keeps it).
     ///
     /// # Panics
-    /// If `groups` does not divide both widths, the cutoff is not positive, or an `out_shape`
-    /// extent does not divide its `in_shape` extent (as main).
+    /// If `groups` does not divide both widths, the cutoff is not positive, an `out_shape`
+    /// extent does not divide its `in_shape` extent (as main), or a `kernel_shape` entry is 0.
     pub fn init(&self, device: &Device) -> EquidistantDiscoConv2d {
         let (c_in, c_out, groups) = (self.in_channels, self.out_channels, self.groups);
         let (in_shape, out_shape, length) = (self.in_shape, self.out_shape, self.domain_length);
@@ -71,6 +71,11 @@ impl EquidistantDiscoConv2dConfig {
             );
         }
         let [k0, k1] = self.kernel_shape;
+        assert!(
+            k0 >= 1 && k1 >= 1,
+            "kernel_shape {:?} needs both at least 1",
+            self.kernel_shape
+        );
         let weight = Initializer::Normal {
             mean: 0.0,
             std: (1.0 / (c_in / groups) as f64).sqrt(),
