@@ -29,7 +29,7 @@ Every count on the residual also without rounding: CG with each residual reortho
 against all before it.
 
 **Checks.** The rebuilt blocks of samples 0–3 equal CK0.3's bit for bit (10 of 10 files, Adam
-run), so CK0.3's blocks were reused. κ at B = 4 with CK0.3's shift 100λ and C4 at 200 columns, by
+run; by `cmp`, not logged), so CK0.3's blocks were reused. κ at B = 4 with CK0.3's shift 100λ and C4 at 200 columns, by
 this task's code path, equals CK0.3's printed values to at most 2.3e-5 relative, on all 27
 (3 runs × 3 λ × none, C1, C4) (the table "Check against CK0.3"). The reorthogonalised count
 on the Adam run at B = 4, λ = 1e-5 (none 115, C1 180, C4 at ℓ = 200 52–54) agrees with an
@@ -40,7 +40,8 @@ independent NumPy CG of the code review (115, 180, about 55).
 1. **C4 holds its quality as B grows; it is λ, not B, that defeats it.** With ℓ fixed while n
    grows fourfold, κ under C4 hardly moves: at ℓ = 200, λ = 1e-5, from B = 4 to 16 it goes
    5.2e2 → 8.3e2 (Adam), 6.9e3 → 7.3e3 (GN200-D), 9.2e3 → 9.7e3 (GN-D), and its CG count on the
-   residual 56 → 68, 213 → 236, 234 → 270. Extrapolated to B = 100 that is 88, 263 and 311.
+   residual (geometric mean over the draws) 56 → 68, 213 → 236, 234 → 270. The worst draw,
+   extrapolated to B = 100 as the rule does, gives 88, 263 and 311.
    C1's κ grows 15–130× over the same range (1.4e5 → 2.1e6, 1.1e7 → 5.6e8, 3.8e6 → 5.0e8),
    none's not at all. So where C4 serves at B = 4 it serves at 16, and where it fails it fails
    already at B = 4: the question the task was set ("does ℓ ≤ 200 still serve as B grows")
@@ -54,8 +55,9 @@ independent NumPy CG of the code review (115, 180, about 55).
    rival by 3–4× (condition 2 holds). The column count that would serve is beyond the
    rule: ℓ = 800 serves GN200-D (109 at B = 100), and nothing measured serves GN-D (164 at ℓ = 800).
 4. **At λ = 1e-8 no arm solves the system within 1,000 iterations** on the GN runs at
-   B ≥ 8, C4 at ℓ = 800 included; on the Adam run only C4 at ℓ = 800 converges at every B (320–597). C4 at ℓ ≤ 200 lowers κ by
-   less than 10× below C1, which itself gains at this λ. This is the case of D5's μ = 0.
+   B ≥ 8, C4 at ℓ = 800 included; on the Adam run only C4 at ℓ = 800 converges at every B (320–597). At ℓ ≤ 200 C4's κ is
+   never 10× below C1's, and at ℓ = 50 and 100 it is above it (up to 7.6× on the Adam run): C1
+   gains at this λ. This is the case of D5's μ = 0.
 5. **Much of plain CG's count is round-off, and mostly the rivals'.** Without rounding, plain CG
    with no preconditioner at λ = 1e-5 takes 115–134 iterations on the Adam run instead of
    392–493, and 238–301 on the GN runs instead of the cap; C4's counts barely change (56 → 53 at
@@ -64,17 +66,21 @@ independent NumPy CG of the code review (115, 180, about 55).
    the plain counts are what K1 would see, but a reorthogonalising rival would be cheaper than
    the rule's.
 6. **P's shift matters to C1, hardly to C4.** The best half-decade shift, in hindsight, cuts C1's
-   counts up to 11× (GN200-D at λ = 1e-2: 387 → 72 at 3e4·c); C4's by at most 20%, at
-   c' = 3c to 300c. C4 at shift c still beats the best-shifted C1 everywhere C1 converges (λ = 1e-2,
-   GN runs: 8–9 against 66–91).
-7. **The residual behaves as white noise, not as a smooth right-hand side.** C4's counts on the
-   residual are within 15% of its counts on white noise (ℓ = 200, λ = 1e-5: 56, 213, 234 against 60,
-   240, 273), and every other arm's are between half and twice its white-noise counts. On K times white noise no
-   preconditioner is needed (2–5 iterations at every λ) and every preconditioner costs more.
+   counts 5–11× at λ = 1e-2 on the GN runs (GN200-D: 387 → 72 at 3e4·c at B = 4; 1000, the cap,
+   → 91 at B = 16); C4's by at most 20%, at
+   c' = 3c to 300c. At λ = 1e-2 and 1e-5 C4 at shift c still beats the best-shifted C1 (λ = 1e-2,
+   GN runs: 8–9 against 66–91); at 1e-8 on the Adam run at B = 4 the best-shifted C1 converges
+   (651) and C4 at ℓ = 200 does not.
+7. **The residual behaves as white noise, not as a smooth right-hand side.** At ℓ = 200 and λ = 1e-5
+   C4's counts on the residual are within 15% of its counts on white noise ( 56, 213, 234 against 60,
+   240, 273), and every other arm's are between half and twice its white-noise counts (at ℓ = 800 C4's
+   are up to 38% below). On K times white noise no preconditioner is needed (2–5 iterations at
+   every λ): C1 always costs more, and C4 at λ ≤ 1e-5 too; at λ = 1e-2 it saves up to three at
+   large ℓ, and costs more at ℓ = 50 on the GN runs.
    CK0.3's question "where training's residual lies between the two" has this answer at final
    weights: at the white end.
 8. **The damping training actually used spans all three columns.** GN200-D's `gn_steps.csv`: λ
-   from 1 down to its floor of 1e-8, the median of its 80 steps 1.2e-5, the last steps at 1e-8;
+   from 1 down to its floor of 1e-8, the median of its 80 steps 1e-5, the last steps at 1e-8;
    GN-D's 25 steps stay at 1.2e-2 and above. Both trained with μ = 1e-4 on top of that damping,
    which puts the effective shift at or above the λ = 1e-5 column for every step (CK0.3's
    limitation); with D5's μ = 0 the 1e-8 column would be reached.
@@ -106,7 +112,7 @@ The rule's outcome is "serves in part", which the roadmap leaves to the author. 
   CK0.3's gate, and its replacement, D-NGD's Nyström, serves only the easy end of the damping
   range, where plain CG already needs fewer than 85 iterations at s = 32.
 
-What weighs most, I think, is D5: K2 is planned at μ = 0, where findings 4 and 8 place most of
+The measurement that weighs most is D5's setting: K2 is planned at μ = 0, where findings 4 and 8 place most of
 GN200-D's late steps, and where nothing measured here converges. (a) is worth its cost only if
 the author expects K2's steps to stay at large damping, as GN-D's did.
 
@@ -129,7 +135,7 @@ the author expects K2's steps to stay at large damping, as GN-D's did.
 Stage 3 in `datasets/poisson/`, the three runs and CK0.3's s = 32 kernels are needed. Both
 commands resume where they stopped; `batch-kernels` keeps the blocks already in `<out_dir>`
 (here CK0.3's, cloned). Here the blocks took about 1.5 h and the measurements about 6 h of
-running (`nice -n 10`, `RAYON_NUM_THREADS=4`, other work beside it); B = 16 needs 2.9 GB.
+running (`nice -n 10`, `RAYON_NUM_THREADS=4`, other work beside it); B = 16 needs about 2.9 GB (the program's estimate; 2.1 GB of it the matrix).
 
 ```sh
 R="cargo run --release --features datagen --example ntk_study --"
@@ -139,7 +145,10 @@ $R nystrom <tables.md> <out_dir>/<run>_s32 ...
 
 Output and logs: `runs/2d_poisson_ntk_nystrom/` of the main checkout (git-ignored), with
 `logs/measurements_adam_before_c1_fix.tsv`, the Adam run's counts before C1's correction.
-The tables below are `nystrom`'s output from this branch's final code, unedited.
+The tables below are `nystrom`'s output from this branch's final code, unedited (regenerated
+from the stored measurements, byte for byte the same as the run's own). The Adam run's B = 4 and 8
+rows of none and C4 were measured by an earlier binary, before a change to the Lanczos stop of
+`largest_eigenvalue`, and kept by the resume; the check against CK0.3 above covers B = 4.
 
 ## Tables
 

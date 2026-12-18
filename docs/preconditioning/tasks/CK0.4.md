@@ -133,7 +133,8 @@ guess, from CK0.3's log, was 1.2 h and 3 h):
 - `nystrom`: 5 min per run at B = 4, 20 at B = 8, and about 2 h at B = 16, most of it at λ = 1e-8
   and in the scans: **8–9 h** in all (revised from 5 h once the first B = 16 counts were in).
 
-B = 16 needs 2.1 GB for the matrix and about 0.5 GB beside it: it runs if that much is free when it
+B = 16 needs 2.1 GB for the matrix and about 0.5 GB beside it (2.9 GB in all by the program's
+later estimate): it runs if that much is free when it
 starts, one run at a time, after B = 4 and 8 of all runs.
 
 ## VM runs
@@ -153,7 +154,7 @@ None. `batch-kernels` and `nystrom` ran 2026-12-16 to 2026-12-18 (paused 2026-12
 
 ## Record
 
-- The rebuilt blocks of samples 0–3 equal CK0.3's bit for bit (Adam run, 10 of 10 files); κ at
+- The rebuilt blocks of samples 0–3 equal CK0.3's bit for bit (Adam run, 10 of 10 files, by `cmp`); κ at
   B = 4, c = 100λ equals CK0.3's on all 27 values to at most 2.3e-5 relative.
 - The verdict by the rule: **serves in part**, at λ = 1e-2. The diagnostic without rounding:
   does not serve. Results: `docs/preconditioning/results/CK0.4.md`.

@@ -132,7 +132,8 @@ next draft (§5.1, §12) at the gate too.
   states before measuring what "serves" means. *Done when:* the tables in
   `docs/preconditioning/results/CK0.4.md`, with a verdict on whether ℓ ≤ 200 still serves as B
   grows: if so C4 joins D3's arms and K1 can start, if not K1 does not start. *Needs:* CK0.3, D3.
-  *Machines:* the Mac.
+  *Machines:* the Mac. *Sign-off:* the verdict "serves in part" (K1 with C4, or stop at K0), the author's;
+  open.
 
 ## K1: The output-space solve
 
