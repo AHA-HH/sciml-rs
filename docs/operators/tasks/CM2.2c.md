@@ -96,7 +96,7 @@ resized layer's skips pass through it, so a 2D UNO with scaled layers trains on 
 a 2D `FNO` whose layers change the resolution, by `resolution_scaling_factor` (since CM1.5b)
 or an output shape (`forward_with_output_shape`, `forward_with_layer_output_shapes`). The forward runs on every backend.
 `uno2d_tucker`'s gradient test is ignored under a GPU feature. CM2.2e trains a 2D UNO on the
-A100, so it needs a 2D resample with a GPU backward first (open question 1).
+A100, so it needs a 2D resample with a GPU backward first: CM2.2f, for the UNO's skips (question 1).
 
 ## Pending runs
 
@@ -104,14 +104,17 @@ None.
 
 ## Open questions
 
-1. **A 2D resample that trains on the GPU, before CM2.2e.** (a) A new task, CM2.2f: the 2D
-   resample as two products with interpolation matrices (torch's bicubic is separable), which every
-   backend differentiates, within D3 of main; a 2D `FNO` with scaling then changes in its last bits,
-   so constraint 1 would be waived for those outputs (none is in `fno_bit_identity`'s dumps).
-   (b) The same, used only for the UNO's skips: the FNO's bits stay, two code paths. (c) A Burn
-   change upstream, and CM2.2e waits for a release. (d) CM2.2e at scaling factors of 1 (no
-   resample), which is not main's U shape. Recommended: (a).
-2. **CM2.3's first step (proposed in CM2.3's line, from the code review).** (a) Before LocalNO, the
-   domain padding's pad and crop as shared functions of `layers/`, and the coordinate channels and
-   the layout permutes moved out of `models/fno/`, FNO outputs unchanged bit for bit. (b) Leave
-   both where they are. Recommended: (a).
+Answered by the author 2026-12-18:
+
+1. **A 2D resample that trains on the GPU, before CM2.2e: (b).** A new task, CM2.2f: a separable
+   interpolation-matrix resize, which every backend differentiates, for the UNO's horizontal skips
+   only; the FNO keeps Burn's bicubic resize and its exact bits, so constraint 1 stays whole with no
+   waiver. Not (a): `tests/fno_bit_identity.rs`'s `sweep_forward` dump does hold 2D FNOs that change
+   the resolution (the "scaled" config, 1.5 × 1.5 then 1.0 × 0.5, the one-layer 2 × 1 with domain
+   padding, and `forward_to_bytes` to 20 × 18), so (a) would change it; this question's earlier text
+   said otherwise and was wrong. The two resize paths become a known difference with CM2.2f; a 2D
+   `FNO` whose layers change the resolution trains on Flex only, a recorded limit. CM2.2e needs
+   CM2.2f.
+2. **CM2.3's first step: (a), yes.** The domain padding's pad and crop shared in `layers/`, and the
+   coordinate channels and the layout permutes moved out of `models/fno/`, FNO outputs unchanged bit
+   for bit, before CM2.3b; the CM2.3 lane takes it.
