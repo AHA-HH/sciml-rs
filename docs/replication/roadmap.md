@@ -553,7 +553,7 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
   over chunks of 50) and CP4.4 split (the author) into:
   - [ ] **CP4.4a The chunked Gauss–Newton residual.** The full batch's residual, gradient and
     curvature products accumulated over chunks in `optim/gauss_newton/`, with `GN_CHUNK` in
-    the training examples; today's unchunked path bit for bit unchanged. *Done when:* tests
+    the training examples; today's unchunked path bit for bit unchanged. *Done when* (the plan's, under the author's split): tests
     that a chunked step equals the unchunked one on one batch (to f32 summation order) and that
     the unchunked path is unchanged (the Gauss–Newton tests unedited, the `fno_bit_identity`
     dumps); a short Navier–Stokes smoke at `GN_CHUNK=2` on the Mac. *Needs:* D7. *Machines:*

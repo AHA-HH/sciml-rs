@@ -1069,7 +1069,8 @@ template:
 - Checks: the probe script against stand-ins on the Mac; `bash -n`.
 - Decisions: D7 proposed (the plan's Q1: the full batch accumulated over chunks of 50, a code
   sub-task first; or mini-batch 50 now); AdamW's length asked ahead of the runs (Q2).
-- Review: pending (with the runs).
+- Review: plan review PASS (2026-12-18; its advisories fixed); code-quality review skipped (docs
+  and a script). The numbers checked against the run files by an independent agent.
 - Existing outputs: not touched.
 - Follow-ups: CP4.4's split into CP4.4a and CP4.4b if D7 is A.
 - 2026-12-18, the author: D7 signed off, "A, the full batch accumulated over chunks of 50";

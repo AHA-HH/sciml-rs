@@ -43,7 +43,7 @@ projection's hidden layer alone (80,000 MiB at 1,000) rules it out before the pr
 
 **Time.** Step 0 carries the 10 Hutchinson probes, the adjoint check and the kernels'
 compilation and tuning; steps 1 and 2 are a pass's cost: 56–106 s for 19 passes (14 forward, 5
-backward; 23 for batch 10's step 2, 4 CG iterations), 0.26–0.33 s per sample and pass, the same at 10 and 20. So a larger batch does not
+backward; 23 for batch 10's step 2, 4 CG iterations), 0.26–0.33 s per sample and pass (0.30–0.33 at 10, 0.26–0.28 at 20). So a larger batch does not
 make a pass cheaper per sample, and a full-batch pass costs about 1,000 × 0.28 ≈ 280 s
 (260–330 s), whether in one piece or in chunks.
 
@@ -68,7 +68,7 @@ over chunks), with today's unchunked path bit for bit unchanged (constraint 1), 
 CG iterations (as measured: the gradient's 2, the warm start's product 4, the ρ check 1; each
 iteration's product three forwards and a backward), about 280 s each: 89 min at k = 3, 3.7 h
 at k = 10, and 1.6 h more every 10th step for the Hutchinson probes (20 passes). Within D5's
-24 h that is roughly 6–16 steps, beside CP4.2's LS-GN 11 and TR-GN 19 steps
+24 h that is roughly 6–14 steps (the probes at steps 0 and 10 included), beside CP4.2's LS-GN 11 and TR-GN 19 steps
 within 24 h, enough to judge the plateau (Fig. 3: first below 0.5 at step 6 for LS-GN, 14 for
 TR-GN).
 

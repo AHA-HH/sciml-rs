@@ -100,7 +100,7 @@ name. It decides D7.
 
 ## Pending runs
 None. The memory probe ran 2026-12-18 (GPU 1, 13:50–14:47, `EXIT 0`): `results/CP4.4.md`.
-The runs at seeds 42–44 wait for D7 and a new go.
+The runs at seeds 42–44 are CP4.4b's: they wait for CP4.4a and a new go.
 
 ## Open questions
 1. **D7, our Navier–Stokes Gauss–Newton batch** (`results/CP4.4.md`, "D7: the proposal").
@@ -109,7 +109,7 @@ The runs at seeds 42–44 wait for D7 and a new go.
    over chunks of 50** (R6's gradient accumulation; PETScML's runs chunk the full batch too),
    which needs a code sub-task first (a chunked residual in `optim/gauss_newton/`, today's
    path bit for bit unchanged, `GN_CHUNK`): CP4.4 split into CP4.4a (that code, the Mac) and
-   CP4.4b (the runs, the VM). About 89 min a step at 3 CG iterations, 3.7 h at 10, so 6–16
+   CP4.4b (the runs, the VM). About 89 min a step at 3 CG iterations, 3.7 h at 10, so 6–14
    steps within D5's 24 h. Alternative: **B, mini-batch 50** (`GN_BATCH_SIZE=50`, no code,
    runs now), stochastic Gauss–Newton, its curve not comparable step for step with Fig. 3's.
    **Signed off 2026-12-18 (the author): "A, the full batch accumulated over chunks of 50";
