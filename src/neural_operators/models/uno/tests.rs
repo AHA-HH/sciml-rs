@@ -118,3 +118,15 @@ fn an_input_with_coordinates_panics() {
     let uno: UNO<3> = config().init(&Device::default());
     uno.forward(Tensor::zeros([2, 16, 2], &Device::default()));
 }
+
+/// Each layer's horizontal skip sits at its own index, a source that is not the first layer
+/// included.
+#[test]
+fn horizontal_skips_sit_at_their_source() {
+    let uno: UNO<3> = config()
+        .with_horizontal_skips(Some(vec![None, None, Some(1), Some(1)]))
+        .init(&Device::default());
+    let present: Vec<bool> = uno.horizontal_skips.iter().map(Option::is_some).collect();
+    assert_eq!(present, [false, true, false, false]);
+    assert_eq!(uno.forward(input(16)).dims(), [2, 16, 1]);
+}

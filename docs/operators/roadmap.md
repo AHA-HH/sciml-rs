@@ -870,6 +870,10 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     data, epochs and seed, beside the FNO. *Done when:* the report gives both models' five errors,
     parameters and seconds per epoch. *Needs:* CM2.2d. *Machines:* the A100 VM, on the author's go.
 - [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
+  First, from CM2.2c's code review: the domain padding's pad and crop as functions of
+  `layers/` that the FNO, the UNO and LocalNO share, and the coordinate channels
+  (`PositionalEmbedding`, `append_coordinates`) and the layout permutes moved out of `models/fno/`
+  to `layers/`; FNO outputs unchanged bit for bit.
   At main (CM2.0a) `norm_groups` and `enforce_hermitian_symmetry` are new.
 - **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1, waived by the
   author 2026-12-02 (no code dependency on CM1.7 or CM1.8; D6's order of M2 and M3 is

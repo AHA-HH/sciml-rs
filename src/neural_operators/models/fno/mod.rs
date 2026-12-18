@@ -9,8 +9,13 @@ use burn::{
 };
 
 use crate::neural_operators::layers::{
-    channel_mlp::ChannelMlp, embedding::coordinate_channels, norm::Norm, pointwise::linear_cf,
-    resample::scaled, skip::Skip, spectral_convolution::SpectralConv,
+    channel_mlp::ChannelMlp,
+    embedding::coordinate_channels,
+    norm::Norm,
+    pointwise::linear_cf,
+    resample::{scaled, scaled_extents},
+    skip::Skip,
+    spectral_convolution::SpectralConv,
 };
 
 mod block;
@@ -316,11 +321,7 @@ impl<const R: usize> FNO<R> {
             let out: Vec<usize> = match (shapes.get(idx).copied().flatten(), self.scaling.get(idx))
             {
                 (Some(shape), _) => shape.to_vec(),
-                (_, Some(factors)) => dims[2..]
-                    .iter()
-                    .zip(factors)
-                    .map(|(&s, &r)| scaled(s, r))
-                    .collect(),
+                (_, Some(factors)) => scaled_extents(&dims[2..], factors),
                 _ => dims[2..].to_vec(),
             };
             x = self.block(idx).forward(x, embedding, &out);

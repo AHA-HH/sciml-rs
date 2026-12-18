@@ -39,9 +39,10 @@ pub struct UNOConfig {
     /// Each layer's modes, one per spatial axis, counted as [`FNOConfig::modes`] (CONVENTIONS
     /// §5; main's `uno_n_modes` counts both signs).
     pub modes: Vec<Vec<usize>>,
-    /// Each layer's scaling factors, one per spatial axis (main's `uno_scalings`): extent `s`
-    /// becomes `round(s · r)`, half to even, but for the last layer's, `round(s · r)` of the
-    /// (padded) input's extent and the product of the axis's factors.
+    /// Each layer's scaling factors, one per spatial axis (main's `uno_scalings`): a layer maps
+    /// extent `s` to `round(s · r)`, half to even. The last layer instead gives
+    /// `round(s₀ · Π r)`, `s₀` the extent after the lifting and the domain padding and `Π r` the
+    /// product of the axis's factors over every layer, as main.
     pub resolution_scaling_factor: Vec<Vec<f64>>,
     /// The layer whose output each layer also takes, if any (main's `horizontal_skips_map`
     /// `{b: a}` is `Some(a)` at `b`): an earlier one, resized by
@@ -80,14 +81,15 @@ pub struct UNOConfig {
     pub channel_mlp: BlockMlpConfig,
     /// A norm, two per layer ([`FNOConfig::norm`]); not [`NormKind::AdaIn`].
     pub norm: Option<NormKind>,
-    /// The groups of [`NormKind::Group`], a divisor of every layer's width
-    /// ([`FNOConfig::norm_groups`]).
+    /// The groups of [`NormKind::Group`] ([`FNOConfig::norm_groups`]): a divisor of every
+    /// layer's output width and, with [`UNOConfig::preactivation`], of its input width, a
+    /// horizontal skip's channels included.
     pub norm_groups: Option<usize>,
     /// Activation and norm before the convolution ([`FNOConfig::preactivation`]).
     #[config(default = false)]
     pub preactivation: bool,
-    /// Separable spectral weights ([`FNOConfig::separable`]): every layer then keeps its
-    /// input's width, so none takes a horizontal skip.
+    /// Separable spectral weights ([`FNOConfig::separable`]): every layer's output is then as
+    /// wide as its input, a horizontal skip's channels included.
     #[config(default = false)]
     pub separable: bool,
     /// Factorised spectral weights ([`FNOConfig::factorization`]).
@@ -111,21 +113,19 @@ impl UNOConfig {
         let n = self.layer_channels.len();
         let sources = self.sources();
         let mut width = self.hidden_channels;
-        let mut blocks = Vec::with_capacity(n);
+        let (mut blocks, mut horizontal_skips) = (Vec::with_capacity(n), Vec::with_capacity(n));
         for (i, &out) in self.layer_channels.iter().enumerate() {
             let skipped = sources[i].map_or(0, |a| self.layer_channels[a]);
-            blocks.push(
-                self.layer_config(i)
-                    .init_block(width + skipped, out, device),
+            let layer = self.layer_config(i);
+            blocks.push(layer.init_block(width + skipped, out, device));
+            let source = sources.contains(&Some(i));
+            horizontal_skips.push(
+                source
+                    .then(|| self.horizontal_skip.init(out, out, device))
+                    .flatten(),
             );
             width = out;
         }
-        let horizontal_skips = self.layer_channels.iter().enumerate().map(|(i, &c)| {
-            sources
-                .contains(&Some(i))
-                .then(|| self.horizontal_skip.init(c, c, device))
-                .flatten()
-        });
         let coordinates = coord_channels(self.positional_embedding.as_ref(), R - 2);
         UNO {
             lifting: ChannelMlpConfig::new(
@@ -135,7 +135,7 @@ impl UNOConfig {
             )
             .init(device),
             blocks,
-            horizontal_skips: horizontal_skips.collect(),
+            horizontal_skips,
             projection: ChannelMlpConfig::new(width, self.out_channels, self.projection_channels)
                 .with_activation(self.activation.clone())
                 .init(device),
@@ -147,7 +147,8 @@ impl UNOConfig {
         }
     }
 
-    /// Layer `i` as a one-layer FNO, whose block options [`FNOConfig::init_block`] reads.
+    /// Layer `i` as a one-layer FNO, whose block options [`FNOConfig::init_block`] reads. The
+    /// grid and the padding are only checked there.
     fn layer_config(&self, i: usize) -> FNOConfig {
         FNOConfig::new(self.modes[i].clone(), self.data_channels, self.out_channels)
             .with_n_layers(1)
@@ -162,6 +163,8 @@ impl UNOConfig {
             .with_separable(Some(self.separable))
             .with_factorization(self.factorization)
             .with_rank(self.rank)
+            .with_positional_embedding(self.positional_embedding.clone())
+            .with_domain_padding(self.domain_padding.clone())
     }
 
     /// [`UNOConfig::horizontal_skips`], or its default.
@@ -200,11 +203,5 @@ impl UNOConfig {
             !matches!(self.horizontal_skip, SkipKind::Disabled),
             "horizontal_skip cannot be Disabled; give horizontal_skips without sources"
         );
-        if let Some(PositionalEmbedding::GridNd(grid)) = &self.positional_embedding {
-            assert_eq!(grid.boundaries.len(), d, "the grid needs {d} axes");
-        }
-        if let Some(fractions) = &self.domain_padding {
-            assert_eq!(fractions.len(), d, "domain_padding needs {d} axes");
-        }
     }
 }

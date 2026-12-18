@@ -9,7 +9,7 @@ use super::fno::{
 };
 use crate::neural_operators::layers::{
     channel_mlp::ChannelMlp,
-    resample::{resample, scaled},
+    resample::{resample, scaled, scaled_extents},
     skip::Skip,
 };
 
@@ -106,17 +106,13 @@ impl<const R: usize> UNO<R> {
     /// each on its own scaled extents, the last on the input's times `factor`, the product of
     /// the layers' factors per axis.
     fn layers(&self, mut x: Tensor<R>, factor: &[f64]) -> Tensor<R> {
-        let extents = |x: &Tensor<R>, factor: &[f64]| -> Vec<usize> {
-            let spatial = x.dims().into_iter().skip(2);
-            spatial.zip(factor).map(|(s, &r)| scaled(s, r)).collect()
-        };
-        let last = extents(&x, factor);
+        let last = scaled_extents(&x.dims()[2..], factor);
         let mut skipped: Vec<Option<Tensor<R>>> = Vec::with_capacity(self.blocks.len());
         for (i, block) in self.blocks.iter().enumerate() {
             let out = if i + 1 == self.blocks.len() {
                 last.clone()
             } else {
-                extents(&x, &self.scaling[i])
+                scaled_extents(&x.dims()[2..], &self.scaling[i])
             };
             if let Some(a) = self.sources[i] {
                 let skip = skipped[a].clone().expect("a source has a horizontal skip");
