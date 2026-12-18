@@ -2071,7 +2071,8 @@ template:
   test --features datagen` (1059 passed, 0 failed, 34 ignored); `generate_local_conv.py --check` (18
   same); `fno_bit_identity` against 2a50ef9: the eight dumps identical. After the review's last
   edits: clippy `--all-targets`, `cargo doc`, the layer tests, `parity_local_conv{,_f64}`,
-  `parity_block_parts`.
+  `parity_block_parts`. `--features metal` on the last commit: `parity_local_conv` (f32 ≤ 3.1e-7,
+  the filters as on Flex), `parity_fno` (49), `gpu_parity` (9). Not run: cuda.
 - Decisions: CM2.3's split and its five questions, (a) each, signed off 2026-12-18 (the author).
 - Review: plan review FAIL on seven clippy lines, fixed, its advisory (a zero `kernel_shape` entry)
   fixed. Code quality round 1 BLOCKED, grade B: F1 (a second rank-dispatched convolution) fixed by
