@@ -868,7 +868,9 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     still loads; FNO outputs unchanged bit for bit. *Needs:* CM2.2c.
   - [ ] **CM2.2e The UNO's benchmark run** (proposal §6.4). 2D Poisson at the Phase 5 baseline's
     data, epochs and seed, beside the FNO. *Done when:* the report gives both models' five errors,
-    parameters and seconds per epoch. *Needs:* CM2.2d. *Machines:* the A100 VM, on the author's go.
+    parameters and seconds per epoch. *Needs:* CM2.2d, and a 2D resample with a GPU backward
+    (Burn's GPU backends have none for bicubic interpolation: `tasks/CM2.2c.md`, question 1).
+    *Machines:* the A100 VM, on the author's go.
 - [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
   First, from CM2.2c's code review: the domain padding's pad and crop as functions of
   `layers/` that the FNO, the UNO and LocalNO share, and the coordinate channels

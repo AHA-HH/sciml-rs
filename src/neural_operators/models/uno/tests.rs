@@ -3,7 +3,7 @@
 use burn::{
     config::Config,
     prelude::*,
-    tensor::{Distribution, TensorData},
+    tensor::{Distribution, TensorData, Tolerance},
 };
 
 use super::*;
@@ -50,7 +50,7 @@ fn the_output_has_the_end_to_end_extent() {
 }
 
 /// By default the model appends CONVENTIONS §2's grid, `j / (s - 1)`: the same weights without
-/// an embedding, given that grid as data, return the same bits.
+/// an embedding, given that grid as data, return the same values.
 #[test]
 fn the_default_grid_is_conventions_2() {
     let device = Device::default();
@@ -61,10 +61,12 @@ fn the_default_grid_is_conventions_2() {
     let x = Tensor::<3>::random([1, 9, 1], Distribution::Default, &device);
     let grid: Vec<f32> = (0..9).map(|j| j as f32 / 8.0).collect();
     let grid = Tensor::<3>::from_data(TensorData::new(grid, [1, 9, 1]), &device);
-    assert_eq!(
-        uno.forward(x.clone()).into_data(),
-        bare.forward(Tensor::cat(vec![x, grid], 2)).into_data()
-    );
+    // Equal bits on Flex; Metal fuses the two paths' kernels differently.
+    let given = bare
+        .forward(Tensor::cat(vec![x.clone(), grid], 2))
+        .into_data();
+    let own = uno.forward(x).into_data();
+    own.assert_approx_eq::<f32>(&given, Tolerance::rel_abs(1e-5, 1e-6));
 }
 
 /// A saved config loads as itself.
@@ -90,8 +92,8 @@ fn a_skip_from_a_later_layer_panics() {
 }
 
 #[test]
-#[should_panic(expected = "horizontal_skip cannot be Disabled")]
-fn a_disabled_horizontal_skip_panics() {
+#[should_panic(expected = "a Disabled horizontal_skip takes no source")]
+fn a_disabled_horizontal_skip_with_a_source_panics() {
     let _: UNO<3> = config()
         .with_horizontal_skip(SkipKind::Disabled)
         .init(&Device::default());
@@ -128,5 +130,16 @@ fn horizontal_skips_sit_at_their_source() {
         .init(&Device::default());
     let present: Vec<bool> = uno.horizontal_skips.iter().map(Option::is_some).collect();
     assert_eq!(present, [false, true, false, false]);
+    assert_eq!(uno.forward(input(16)).dims(), [2, 16, 1]);
+}
+
+/// Without sources a disabled horizontal skip is no skip, as main's empty map.
+#[test]
+fn a_disabled_horizontal_skip_without_sources_builds() {
+    let uno: UNO<3> = config()
+        .with_horizontal_skip(SkipKind::Disabled)
+        .with_horizontal_skips(Some(vec![None; 4]))
+        .init(&Device::default());
+    assert!(uno.horizontal_skips.iter().all(Option::is_none));
     assert_eq!(uno.forward(input(16)).dims(), [2, 16, 1]);
 }

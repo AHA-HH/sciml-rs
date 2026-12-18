@@ -50,7 +50,7 @@ pub struct UNOConfig {
     /// channels. `None` is main's default, layer `n - 1 - i` taking layer `i`'s for `i < n / 2`.
     pub horizontal_skips: Option<Vec<Option<usize>>>,
     /// The map on an output that a horizontal skip carries, one per source layer;
-    /// [`SkipKind::Disabled`] is rejected (no horizontal skip is a `None` per layer above).
+    /// [`SkipKind::Disabled`] only without sources (main refuses it with one).
     #[config(default = "SkipKind::Linear")]
     pub horizontal_skip: SkipKind,
     /// Hidden width of the lifting, a two-layer [`ChannelMlp`] with GELU.
@@ -106,7 +106,7 @@ impl UNOConfig {
     /// If there is no layer or the per-layer lists differ in length; if a list per axis
     /// (modes, factors, padding, grid boundaries) has not `R - 2` entries; if a factor is not
     /// positive; if a horizontal skip's source is not an earlier layer, or
-    /// [`UNOConfig::horizontal_skip`] is [`SkipKind::Disabled`]; and as
+    /// [`UNOConfig::horizontal_skip`] is [`SkipKind::Disabled`] with a source; and as
     /// [`FNOConfig::init_block`] for each layer.
     pub fn init<const R: usize>(&self, device: &Device) -> UNO<R> {
         self.validate(R - 2);
@@ -200,8 +200,9 @@ impl UNOConfig {
             );
         }
         assert!(
-            !matches!(self.horizontal_skip, SkipKind::Disabled),
-            "horizontal_skip cannot be Disabled; give horizontal_skips without sources"
+            !matches!(self.horizontal_skip, SkipKind::Disabled)
+                || sources.iter().all(Option::is_none),
+            "a Disabled horizontal_skip takes no source; give horizontal_skips without sources"
         );
     }
 }

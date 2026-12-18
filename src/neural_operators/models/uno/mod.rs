@@ -56,7 +56,7 @@ impl<const R: usize> UNO<R> {
     /// If the input's last axis is not [`UNOConfig::data_channels`] wide, if a layer's modes do
     /// not fit its input's grid
     /// ([`SpectralConv::forward_to`](crate::neural_operators::layers::spectral_convolution::SpectralConv::forward_to)),
-    /// or if a factor takes an extent to 0.
+    /// if a factor takes an extent to 0, or if the domain padding's crop leaves nothing.
     pub fn forward(&self, x: Tensor<R>) -> Tensor<R> {
         let channels = x.dims()[R - 1];
         assert_eq!(
@@ -95,6 +95,7 @@ impl<const R: usize> UNO<R> {
                 } else {
                     scaled(pads[i], factor[i - 2])
                 };
+                assert!(2 * lo < dims[i], "domain_padding crops all of axis {i}");
                 lo..dims[i] - lo
             });
             x = x.slice(kept);

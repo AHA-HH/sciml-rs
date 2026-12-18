@@ -47,8 +47,9 @@ Conventions: none. §2's grid is the UNO's default too.
 - The channel MLP's skip defaults to linear (question 6).
 - `positional_embedding` absent is CONVENTIONS §2's grid, as in `FNOConfig`; main's default, `j / s`
   on `[0, 1)`, is `GridNd(GridEmbeddingNd::unit(D))`, which the fixtures use.
-- A skip map that main accepts and cannot run (a source that is not an earlier layer, a disabled
-  horizontal skip) is rejected by `init`.
+- A horizontal skip from a layer that is not an earlier one is rejected by `init`; main builds it
+  and fails at its forward. A disabled horizontal skip with a source is rejected too; main fails
+  in its constructor there.
 - AdaIN is rejected: main's `UNO` builds it and gives it no embedding (CM2.2b).
 - A pre-activation block's first norm has its input's width (CM2.2b).
 - Main's Hermitian default on a resized layer whose kept modes fill the output's last axis (CM2.0c).
@@ -86,10 +87,25 @@ None.
 - Constraint 1: the FNO's forward calls two extracted functions; nothing else of it changes.
 - D8: at most 10,000 real parameters per fixture, so narrow lifting and projection but in `uno1d`.
 
+## Finding: no 2D resample backward on the GPU
+
+Burn's GPU backends (cubecl: Metal, cuda, wgpu) have no backward for bicubic interpolation
+(`cubek-interpolate` 0.4.0-pre.2: nearest and bilinear only). A 2D UNO's horizontal skip and a
+resized layer's skips pass through it, so a 2D UNO with scaled layers trains on Flex only; so does
+a 2D `FNO` with `resolution_scaling_factor` (since CM1.5b). The forward runs on every backend.
+`uno2d_tucker`'s gradient test is ignored under a GPU feature. CM2.2e trains a 2D UNO on the
+A100, so it needs a 2D resample with a GPU backward first (open question 1).
+
 ## Pending runs
 
 None.
 
 ## Open questions
 
-None.
+1. **A 2D resample that trains on the GPU, before CM2.2e.** (a) A new task, CM2.2f: the 2D
+   resample as two products with interpolation matrices (torch's bicubic is separable), which every
+   backend differentiates, within D3 of main; a 2D `FNO` with scaling then changes in its last bits,
+   so constraint 1 would be waived for those outputs (none is in `fno_bit_identity`'s dumps).
+   (b) The same, used only for the UNO's skips: the FNO's bits stay, two code paths. (c) A Burn
+   change upstream, and CM2.2e waits for a release. (d) CM2.2e at scaling factors of 1 (no
+   resample), which is not main's U shape. Recommended: (a).
