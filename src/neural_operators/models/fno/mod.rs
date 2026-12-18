@@ -15,7 +15,7 @@ use crate::neural_operators::layers::{
     layout::{to_channels_first, to_channels_last},
     norm::Norm,
     pointwise::linear_cf,
-    resample::{scaled, scaled_extents},
+    resample::{resample, scaled, scaled_extents},
     skip::Skip,
     spectral_convolution::SpectralConv,
 };
@@ -322,6 +322,7 @@ impl<const R: usize> FNO<R> {
                 [Some(&self.norms[2 * idx]), Some(&self.norms[2 * idx + 1])]
             },
             local: None,
+            resize: resample,
             activation: &self.activation,
             tanh_stabilizer: self.tanh_stabilizer,
             preactivation: self.preactivation,
@@ -332,7 +333,6 @@ impl<const R: usize> FNO<R> {
 }
 
 mod spectral_layers;
-pub use spectral_layers::SpectralLayers;
 
 #[cfg(test)]
 mod tests;

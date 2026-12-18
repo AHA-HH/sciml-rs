@@ -38,7 +38,8 @@ pub struct UNOConfig {
     /// Each layer's output width (main's `uno_out_channels`).
     pub layer_channels: Vec<usize>,
     /// Each layer's modes, one per spatial axis, counted as [`FNOConfig::modes`] (CONVENTIONS
-    /// §5; main's `uno_n_modes` counts both signs).
+    /// §5): main's `uno_n_modes` count K is K − K/2 here on a non-last axis and K/2 + 1 on the
+    /// last.
     pub modes: Vec<Vec<usize>>,
     /// Each layer's scaling factors, one per spatial axis (main's `uno_scalings`): a layer maps
     /// extent `s` to `round(s · r)`, half to even. The last layer instead gives
@@ -46,9 +47,10 @@ pub struct UNOConfig {
     /// product of the axis's factors over every layer, as main.
     pub resolution_scaling_factor: Vec<Vec<f64>>,
     /// The layer whose output each layer also takes, if any (main's `horizontal_skips_map`
-    /// `{b: a}` is `Some(a)` at `b`): an earlier one, resized by
-    /// [`resample`](crate::neural_operators::layers::resample::resample) and appended to the
-    /// channels. `None` is main's default, layer `n - 1 - i` taking layer `i`'s for `i < n / 2`.
+    /// `{b: a}` is `Some(a)` at `b`): an earlier one, resized by [`resample_separable`] and
+    /// appended to the channels. `None` is main's default, layer `n - 1 - i` taking layer `i`'s for `i < n / 2`.
+    ///
+    /// [`resample_separable`]: crate::neural_operators::layers::resample::resample_separable
     pub horizontal_skips: Option<Vec<Option<usize>>>,
     /// The map on an output that a horizontal skip carries, one per source layer;
     /// [`SkipKind::Disabled`] only without sources (main refuses it with one).

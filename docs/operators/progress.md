@@ -2147,3 +2147,65 @@ template:
 - Decision: CONVENTIONS.md §2 and §8 name `layers::embedding::grid_cl` for `FNO::grid_cl`, a
   reference rename, not a convention change, so `CONVENTION_VERSION` stays 4 (the author's answer
   (b), 2026-12-18, an exception to the bump rule's wording).
+
+## 2026-12-18: CM2.2d The UNO in the stack
+- Done: kind `"uno"` (`OperatorConfig for UNOConfig`, `ModelConfig::Uno`, `KINDS`), `Operator for
+  UNO<R>` with no spectral layers, the `SpectralLayers` trait moved to `models/operator.rs` (the
+  FNO's impl stays), the MLflow export's UNO arm (padding 0, group `uno_s{s}`). `train_poisson`'s
+  `MODEL=uno`: main's `plot_UNO_darcy.py` at `a6648ee` (hidden 64, projection 64, widths 32, 64, 64,
+  64, 32, scalings 1, 0.5, 1, 2, 1, modes [4, 5], [4, 5], [2, 3], [4, 5], [4, 5]: 1,405,761
+  parameters, main's count); no cell padding, `FNO_PRESET` or incremental schedule; `--resume`
+  reads the kind. `predict_poisson` dispatches on the kind. No model enum (question 4).
+- Tests: `models/operator.rs::a_uno_trains_resumes_and_reloads` (a 1D UNO with a resolution change,
+  killed in epoch 1 and resumed: within a relative 1e-5 of the uninterrupted run, the reloaded and
+  checkpointed weights the trained ones); the registry's round trip and kind list with the UNO;
+  `tracking::builder::a_uno_run_has_its_group_and_params`. One assertion's expected text changed:
+  the unknown-kind message now lists `fno, uno`.
+- Run (Mac, Flex, release): `MODEL=uno EPOCHS=27 train_poisson -- 0 65 64 42 50 0`, killed after
+  26 epochs, resumed from epoch 25 (epoch 25's metrics the same), `predict_poisson`: error 3 mean
+  2.716e-1, error 2 2.03e-5, both cross-checks ok, `errors.json` written; 1,405,761 parameters.
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`, `--all-targets
+  --features mlflow`); `cargo doc --no-deps`; `cargo test` (922 passed, 0 failed, 32 ignored);
+  `cargo test --features mlflow` tracking (14); `fno_bit_identity` against `main` (ddacb06, its own
+  worktree and target folder): the eight dumps identical. Not run: datagen, metal (no
+  backend-specific change), cuda.
+- Decisions: `tasks/CM2.2a.md`'s questions 4 and 5, (a) each, signed off 2026-12-16 (the author).
+- Review: plan review FAIL (the UNO preset's modes wrong on the last axis, 1,127,233 parameters
+  against main's 1,405,761), fixed and the run redone; second review PASS. Code quality APPROVE,
+  grade B, no blockers (`docs/code-quality/thermo-nuclear-review-2026-12-18-operators-cm2-2d.md`,
+  local): F1, F2, F4, F5, F7 fixed; F3 (the model hook's unnamed tuple) and F6 (a `kind` tag in the
+  MLflow export) left, in the PR text.
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: the `UNO` and `get_model` rows.
+- Follow-ups: the resume of a finished run (roadmap, CM2.2d's line); CM2.2f, then CM2.2e.
+
+## 2026-12-18: CM2.2f A 2D resize with a GPU backward for the UNO's skips
+- Done: `layers::resample::resample_separable`, the 2D bicubic resize as two products with torch's
+  weight matrices (`align_corners=True`, `a = −0.75`, clamped taps; built in f64 on the host,
+  contracted by `utils::axis`), `resample` itself in 1D and 3D. `BlockRef` takes the skips' resize
+  as a field: the FNO's layers pass `resample` (Burn's bicubic, its bits), `FNOBlock` passes
+  `resample_separable`; the UNO's horizontal skips use it too. A 2D UNO that changes the resolution
+  now trains on every backend; a 2D `FNO` that does still trains on Flex only (recorded limit).
+- Finding: a first version multiplied by `[1, 1, n, s]` matrices broadcast over batch and
+  channels; on Metal it failed its 1e-6 test against Burn's bicubic, while the same products as 2D
+  matmuls (`contract_axis`) pass.
+- Tests: `resample_separable` within 1e-6 of Burn's bicubic (up, down, mixed, extents of 1, taps
+  past the edge; Flex and Metal), rows summing to 1, 1D and 3D bit for bit `resample`;
+  `parity_uno` 5/5 within D3 on Flex and Metal, `uno2d_tucker`'s gradients no longer ignored on GPU
+  features; `parity_fno_blocks` 13/13 (the `fno_block_widths_*` fixtures with the new resize).
+  `the_original_block_with_different_widths_is_conv_plus_skip` takes its expected skip from
+  `resample_separable` (question 1 (a)).
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`); `cargo doc
+  --no-deps`; `cargo test`; `fno_bit_identity` (release) on an `origin/main` worktree and on the
+  branch, each with its own `CARGO_TARGET_DIR`, each side's dumps in its own checkout: the eight
+  identical; `--features metal`: `parity_uno` (5), `parity_fno_blocks` (13), the resample (7) and
+  models' (117) lib tests. Not run: `datagen` (untouched), cuda.
+- Decisions: question 1 (a), the author 2026-12-18: the resize a field of `BlockRef`; `FNOBlock`'s
+  2D resized outputs move by rounding, a deliberate change.
+- Review: plan review PASS (advisories fixed). Code quality round 1 BLOCKED, grade B (the axis
+  helpers re-implemented, f32-rounded weights), fixed; round 2 APPROVE, grade A−, its three doc
+  findings fixed (`docs/code-quality/thermo-nuclear-review-2026-12-18-operators-cm2-2f{,-r2}.md`,
+  local). Kept: the name `resample_separable`; the matrices rebuilt per call (CM2.2e measures).
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: the `UNO`, `FNO` and `resample` rows.
+- Follow-ups: CM2.2e (VM benchmark), which may cache the matrices as `FourierContinuation` does.

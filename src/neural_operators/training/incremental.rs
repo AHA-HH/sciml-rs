@@ -24,7 +24,7 @@ use ndarray::{ArrayD, Axis, IxDyn};
 
 use crate::neural_operators::{
     data::{batcher::Batch, transforms::normalizers::FlatDecoder},
-    models::{fno::SpectralLayers, operator::Operator},
+    models::operator::{Operator, SpectralLayers},
     runs::paired,
     training::config::{IncrementalModesConfig, TrainingConfig},
     utils::bytes::invalid,

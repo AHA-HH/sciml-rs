@@ -15,10 +15,12 @@ use burn::{
 
 #[cfg(doc)]
 use super::FNOConfig;
+#[cfg(doc)]
+use crate::neural_operators::layers::resample::resample;
 use crate::neural_operators::layers::{
     activation::Activation, channel_mlp::ChannelMlp, differential_conv::FiniteDiffConv,
-    disco::EquidistantDiscoConv2d, norm::Norm, pointwise::conv1x1, resample::resample, skip::Skip,
-    spectral_convolution::SpectralConv,
+    disco::EquidistantDiscoConv2d, norm::Norm, pointwise::conv1x1, resample::resample_separable,
+    skip::Skip, spectral_convolution::SpectralConv,
 };
 
 /// A block's FNO skip.
@@ -43,6 +45,10 @@ pub(in crate::neural_operators::models) struct BlockRef<'a, const R: usize> {
     pub norms: [Option<&'a Norm>; 2],
     /// The local terms added to the convolution, a `LocalNO` block's; `None` in an FNO's.
     pub local: Option<LocalTerms<'a, R>>,
+    /// The skips' and local terms' resize onto the output's extents (library CM2.2f):
+    /// [`resample`] in the FNO's layers (their bits), [`resample_separable`] in an [`FNOBlock`]
+    /// (a backward on every backend).
+    pub resize: fn(Tensor<R>, &[usize]) -> Tensor<R>,
     pub activation: &'a Activation,
     /// [`FNOConfig::tanh_stabilizer`].
     pub tanh_stabilizer: bool,
@@ -85,19 +91,15 @@ impl<const R: usize> BlockRef<'_, R> {
         out: &[usize],
     ) -> Tensor<R> {
         let mlp_skip = self.channel_mlp_skip(&x, out);
-        let mut x_fno = self.spectral(x.clone(), out);
+        let input = self.stabilised(x.clone());
+        let mut x_fno = self.spectral(input.clone(), out);
         if let Some(local) = &self.local {
-            let input = if self.tanh_stabilizer {
-                tanh(x.clone())
-            } else {
-                x.clone()
-            };
             for term in local.terms(&input).into_iter().flatten() {
-                x_fno = x_fno + resample(term, out);
+                x_fno = x_fno + (self.resize)(term, out);
             }
         }
         let x_fno = self.norm(0, x_fno, embedding);
-        let mut x = plus(x_fno, self.fno_skip(x).map(|s| resample(s, out)));
+        let mut x = plus(x_fno, self.fno_skip(x).map(|s| (self.resize)(s, out)));
         if self.activate {
             x = self.activation.apply(x);
         }
@@ -119,11 +121,15 @@ impl<const R: usize> BlockRef<'_, R> {
     ) -> Tensor<R> {
         let x = self.norm(0, self.activation.apply(x), embedding);
         let mlp_skip = self.channel_mlp_skip(&x, out);
-        let local = self.local.as_ref().map(|local| local.terms(&x));
-        let x_fno = self.spectral(x.clone(), out);
-        let skip = self.fno_skip(x).map(|s| {
-            let s = local.into_iter().flatten().flatten().fold(s, |s, t| s + t);
-            resample(s, out)
+        let x_fno = self.spectral(self.stabilised(x.clone()), out);
+        let skip = self.fno_skip(x.clone()).map(|s| {
+            // Main adds the local terms of the unstabilised input to the skip, not alone.
+            let terms = self
+                .local
+                .as_ref()
+                .map_or([None, None], |local| local.terms(&x));
+            let s = terms.into_iter().flatten().fold(s, |s, t| s + t);
+            (self.resize)(s, out)
         });
         let mut x = plus(x_fno, skip);
         if self.activate {
@@ -133,11 +139,9 @@ impl<const R: usize> BlockRef<'_, R> {
         self.channel_mlp(x, mlp_skip)
     }
 
-    /// The spectral convolution of `x` onto the extents `out`: `tanh` first with
-    /// [`FNOConfig::tanh_stabilizer`], the bias after with [`FNOConfig::conv_bias`], as in
-    /// 2.0.0's `FNOBlocks`; the convolution alone with neither.
+    /// The spectral convolution of `x` (already [`Self::stabilised`]) onto the extents `out`,
+    /// the bias after with [`FNOConfig::conv_bias`], as in 2.0.0's `FNOBlocks`.
     fn spectral(&self, x: Tensor<R>, out: &[usize]) -> Tensor<R> {
-        let x = if self.tanh_stabilizer { tanh(x) } else { x };
         let y = self.conv.forward_to(x, out);
         match self.conv_bias {
             Some(bias) => {
@@ -147,6 +151,11 @@ impl<const R: usize> BlockRef<'_, R> {
             }
             None => y,
         }
+    }
+
+    /// `tanh(x)` with [`FNOConfig::tanh_stabilizer`], else `x`: the convolution's input.
+    fn stabilised(&self, x: Tensor<R>) -> Tensor<R> {
+        if self.tanh_stabilizer { tanh(x) } else { x }
     }
 
     /// The FNO skip of `x`, on `x`'s extents, if the block has one.
@@ -160,7 +169,7 @@ impl<const R: usize> BlockRef<'_, R> {
     /// The channel MLP's skip of `x`, resampled onto the extents `out`, if the block has one.
     fn channel_mlp_skip(&self, x: &Tensor<R>, out: &[usize]) -> Option<Tensor<R>> {
         self.channel_mlp_skip
-            .map(|skip| resample(skip.forward(x.clone()), out))
+            .map(|skip| (self.resize)(skip.forward(x.clone()), out))
     }
 
     /// The channel MLP plus its skip, or `x` unchanged without an MLP.
@@ -241,12 +250,19 @@ pub struct FNOBlock<const R: usize> {
 impl<const R: usize> FNOBlock<R> {
     /// `[B, in, s..]` → `[B, out, extents..]`, channels first, the output on the spatial
     /// extents `out`: the convolution by [`SpectralConv::forward_to`], the skips by
-    /// [`resample`].
+    /// [`resample_separable`], which every backend differentiates (in 2D not the FNO's
+    /// resize, Burn's bicubic: the two agree up to rounding; library CM2.2f).
     ///
     /// # Panics
     /// If `x` is not `in` channels wide, if `out` has not `R - 2` positive entries, if the
     /// modes do not fit `x`'s grid ([`SpectralConv::forward_to`]).
     pub fn forward_to(&self, x: Tensor<R>, out: &[usize]) -> Tensor<R> {
+        self.block_ref().forward(x, None, out)
+    }
+
+    /// The block on its borrowed parts: its norms, no local terms, the skips resized by
+    /// [`resample_separable`], neither activation (as one `FNOBlocks` layer of main's alone).
+    pub(in crate::neural_operators::models) fn block_ref(&self) -> BlockRef<'_, R> {
         BlockRef {
             conv: &self.conv,
             conv_bias: self.conv_bias.as_ref(),
@@ -258,12 +274,12 @@ impl<const R: usize> FNOBlock<R> {
                 .as_ref()
                 .map_or([None, None], |norms| norms.each_ref().map(Some)),
             local: None,
+            resize: resample_separable,
             activation: &self.activation,
             tanh_stabilizer: self.tanh_stabilizer,
             preactivation: self.preactivation,
             activate: false,
             activate_again: false,
         }
-        .forward(x, None, out)
     }
 }

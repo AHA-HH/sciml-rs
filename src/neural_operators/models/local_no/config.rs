@@ -178,13 +178,16 @@ impl LocalNOConfig {
         LocalNO {
             lifting: self.lifting(self.data_channels + coordinates, device),
             blocks,
-            projection: ChannelMlpConfig::new(w, self.out_channels, self.ratio_width(false))
-                .with_activation(self.activation.clone())
-                .init(device),
+            projection: ChannelMlpConfig::new(
+                w,
+                self.out_channels,
+                ratio_width(self.projection_channel_ratio, self.hidden_channels),
+            )
+            .with_activation(self.activation.clone())
+            .init(device),
             data_channels: self.data_channels,
             positional_embedding: self.positional_embedding.clone(),
-            domain_padding: (self.domain_padding.clone())
-                .filter(|fractions| fractions.iter().sum::<f64>() > 0.0),
+            domain_padding: self.domain_padding.clone(),
             scaling: self.resolution_scaling_factor.clone().unwrap_or_default(),
         }
     }
@@ -192,23 +195,13 @@ impl LocalNOConfig {
     /// Main's lifting from `i` channels: two layers through `int(ratio · W)`, or one without.
     fn lifting(&self, i: usize, device: &Device) -> ChannelMlp {
         let w = self.hidden_channels;
-        let hidden = self.ratio_width(true);
+        let hidden = ratio_width(self.lifting_channel_ratio, w);
         let config = if hidden > 0 {
             ChannelMlpConfig::new(i, w, hidden)
         } else {
             ChannelMlpConfig::new(i, w, w).with_n_layers(1)
         };
         config.with_activation(self.activation.clone()).init(device)
-    }
-
-    /// The lifting's (`lifting`) or the projection's hidden width, `int(ratio · W)`.
-    fn ratio_width(&self, lifting: bool) -> usize {
-        let ratio = if lifting {
-            self.lifting_channel_ratio
-        } else {
-            self.projection_channel_ratio
-        };
-        (ratio * self.hidden_channels as f64) as usize
     }
 
     /// A block as a one-layer FNO, without norms (the LocalNO builds its own), whose options
@@ -280,4 +273,9 @@ impl LocalNOConfig {
 /// The per-block `flags`, `None` every one of `n` blocks.
 fn flags(flags: &Option<Vec<bool>>, n: usize) -> Vec<bool> {
     flags.clone().unwrap_or_else(|| vec![true; n])
+}
+
+/// The lifting's or the projection's hidden width, main's `int(ratio · W)`.
+fn ratio_width(ratio: f64, w: usize) -> usize {
+    (ratio * w as f64) as usize
 }

@@ -134,9 +134,14 @@ skips, before CM2.2e; CM2.3b starts with the shared-code step.
 CM2.3b split 2026-12-18 into CM2.3b1 (the shared code) and CM2.3b2 (the LocalNO); CM2.3b1 done
 2026-12-18 (the domain padding, the coordinate channels and the layout permutes in `layers/`; FNO
 outputs unchanged bit for bit).
+CM2.2d done 2026-12-18 (kind `"uno"` in the registry and the trainer, `train_poisson`'s `MODEL=uno`,
+main's UNO Darcy example, and `predict_poisson`; a UNO run trains, resumes and is scored from its
+run directory; FNO outputs unchanged bit for bit).
+CM2.2f done 2026-12-18 (the UNO's 2D resizes as matrix products, so a 2D UNO trains on every
+backend; FNO outputs unchanged bit for bit).
 CM2.3b2 done 2026-12-18 (main's `LocalNO` 1D–3D within D3 of main, gradients against main's
 f64 evaluation, the author's answer (a); FNO outputs unchanged bit for bit).
-Next: CM2.2d, CM2.2f.
+Next: CM2.2e (VM).
 
 ## How to read this file
 
@@ -875,15 +880,18 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     D3 in f32, with a custom skip map, domain padding, a group norm and a factorised weight among
     them, and the gradients of one; its feature-matrix row set. *Needs:* CM2.2b.
     Done 2026-12-18: plan `docs/operators/tasks/CM2.2c.md`; `models/uno/`.
-  - [ ] **CM2.2d The UNO in the stack.** Kind `"uno"` in the registry, the MLflow export's arm,
+  - [x] **CM2.2d The UNO in the stack.** Kind `"uno"` in the registry, the MLflow export's arm,
     `SpectralLayers`' place, `train_poisson` and `predict_poisson` on a UNO. *Done when:* a
     UNO run trains, resumes, reloads and is scored from its run directory, and an FNO run directory
     still loads; FNO outputs unchanged bit for bit. *Needs:* CM2.2c.
+    Done 2026-12-18: plan `docs/operators/tasks/CM2.2d.md`. Follow-up, from its Mac run: a
+    `--resume` of a run that already finished panics in `train_and_save`'s `save_weights` (the
+    weights file exists); `examples/train/common/run.rs`, every training example and model.
   - [ ] **CM2.2e The UNO's benchmark run** (proposal §6.4). 2D Poisson at the Phase 5 baseline's
     data, epochs and seed, beside the FNO. *Done when:* the report gives both models' five errors,
     parameters and seconds per epoch. *Needs:* CM2.2d, CM2.2f. *Machines:* the A100 VM, on the
     author's go.
-  - [ ] **CM2.2f A 2D resize with a GPU backward for the UNO's skips.** Answer (b) of
+  - [x] **CM2.2f A 2D resize with a GPU backward for the UNO's skips.** Answer (b) of
     `tasks/CM2.2c.md`'s question 1, the author 2026-12-18: Burn's GPU backends have no bicubic
     interpolation backward, so a 2D UNO that changes the resolution trains on Flex only. The 2D
     resample as two products with torch's bicubic interpolation matrices (separable), which every
@@ -894,6 +902,10 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     limit, and the two resize paths are a known difference. *Done when:* the UNO's 2D fixtures within
     D3 of main with the new resize, the gradients of one on Flex and Metal; FNO outputs unchanged bit
     for bit. *Needs:* CM2.2c.
+    Done 2026-12-18: plan `docs/operators/tasks/CM2.2f.md`; `layers::resample::resample_separable`;
+    `BlockRef`'s `resize` field (question 1 (a), the author 2026-12-18): the FNO's layers pass
+    `resample`, `FNOBlock` `resample_separable`, so `FNOBlock`'s 2D resized outputs moved by rounding
+    (a deliberate change, the author's, 2026-12-18); `uno2d_tucker`'s gradients on Flex and Metal.
 - **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
   At main (CM2.0a) `norm_groups` and `enforce_hermitian_symmetry` are new. Split 2026-12-18 into
   CM2.3a–d (CM2.3d from question 5). Signed off 2026-12-18 (the author), `tasks/CM2.3a.md`'s
@@ -934,9 +946,10 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     (`Option<Vec<f64>>`, `Some` only when a fraction is non-zero) before the LocalNO adds a third.
     Done 2026-12-18 (`tasks/CM2.3b2.md`): 1D–3D within D3 of main in f32, the gradients
     against main's f64 evaluation (the author's answer (a), 2026-12-18, for gradient fixtures
-    from then on). The review follow-ups above were not needed: the LocalNO takes the UNO's forms
-    (an `Option<PositionalEmbedding>`, domain padding `Some` only when non-zero), so they move to
-    CM2.3c.
+    from then on). Of the review follow-ups above, R1 is half met: the LocalNO stores its
+    domain padding as the UNO does (`Option<Vec<f64>>`, unfiltered: zero pads change nothing), so
+    two contracts remain, the FNO's and the models'; the LocalNO takes the coordinate option as
+    the UNO (F4) and needs neither F5 nor F8, so these move to CM2.3c (code review 2026-12-18).
   - [ ] **CM2.3c The LocalNO in the stack.** Kind `"localno"` in the registry, `train_poisson` and
     `predict_poisson` on a LocalNO, as CM2.2d for the UNO. *Done when:* a LocalNO run trains,
     resumes, reloads and is scored from its run directory; FNO outputs unchanged bit for bit.

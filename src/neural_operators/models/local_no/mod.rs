@@ -5,7 +5,7 @@
 
 use burn::{Tensor, module::Module, tensor::ops::PadMode};
 
-use super::fno::{BlockRef, FNOBlock, FnoSkip, LocalTerms};
+use super::fno::{BlockRef, FNOBlock, LocalTerms};
 use crate::neural_operators::layers::{
     channel_mlp::ChannelMlp,
     differential_conv::FiniteDiffConv,
@@ -105,29 +105,30 @@ impl<const R: usize> LocalNOBlock<R> {
     /// activates only a post-activation block with a channel MLP.
     fn forward(&self, x: Tensor<R>, last: bool, out: &[usize]) -> Tensor<R> {
         let b = &self.block;
-        let mlp = b.channel_mlp.is_some();
+        let (activate, activate_again) =
+            activations(b.preactivation, b.channel_mlp.is_some(), last);
         BlockRef {
-            conv: &b.conv,
-            conv_bias: b.conv_bias.as_ref(),
-            fno_skip: b.fno_skip.as_ref().map(FnoSkip::Configured),
-            channel_mlp: b.channel_mlp.as_ref(),
-            channel_mlp_skip: b.channel_mlp_skip.as_ref(),
             norms: [self.norms.first(), self.norms.get(1)],
             local: Some(LocalTerms {
                 differential: self.differential.as_ref(),
                 disco: self.disco.as_ref(),
                 default_extent: self.default_extent,
             }),
-            activation: &b.activation,
-            tanh_stabilizer: b.tanh_stabilizer,
-            preactivation: b.preactivation,
-            activate: if b.preactivation {
-                mlp && !last
-            } else {
-                mlp || !last
-            },
-            activate_again: mlp && !last,
+            activate,
+            activate_again,
+            ..b.block_ref()
         }
         .forward(x, None, out)
+    }
+}
+
+/// Main's `LocalNOBlocks` activations of a block, `(activate, activate_again)`: post-activation
+/// activates after the skip unless it is the `last` block without a channel MLP (`mlp`), and
+/// again after the MLP unless last; pre-activation activates before the MLP's norm unless last.
+fn activations(preactivation: bool, mlp: bool, last: bool) -> (bool, bool) {
+    if preactivation {
+        (mlp && !last, false)
+    } else {
+        (mlp || !last, mlp && !last)
     }
 }

@@ -66,3 +66,34 @@ fn a_short_layer_list_panics() {
         .with_diff_layers(Some(vec![true]))
         .init::<4>(&Device::default());
 }
+
+#[test]
+#[should_panic(expected = "a LocalNO takes no AdaIN embedding")]
+fn adain_panics() {
+    config_2d()
+        .with_norm(Some(NormKind::AdaIn { embed_dim: 2 }))
+        .init::<4>(&Device::default());
+}
+
+/// Main's `LocalNOBlocks`: post-activation activates every block but a last one without a
+/// channel MLP, and after the MLP every block but the last; pre-activation activates before
+/// the MLP's norm only with an MLP, never in the last block.
+#[test]
+fn the_activations_follow_main() {
+    for (preactivation, mlp, last, expected) in [
+        (false, false, false, (true, false)),
+        (false, false, true, (false, false)),
+        (false, true, false, (true, true)),
+        (false, true, true, (true, false)),
+        (true, false, false, (false, false)),
+        (true, false, true, (false, false)),
+        (true, true, false, (true, false)),
+        (true, true, true, (false, false)),
+    ] {
+        assert_eq!(
+            activations(preactivation, mlp, last),
+            expected,
+            "preactivation {preactivation}, mlp {mlp}, last {last}"
+        );
+    }
+}
