@@ -13,7 +13,7 @@ use crate::neural_operators::layers::{
     embedding::coordinate_channels,
     norm::Norm,
     pointwise::linear_cf,
-    resample::{scaled, scaled_extents},
+    resample::{resample, scaled, scaled_extents},
     skip::Skip,
     spectral_convolution::SpectralConv,
 };
@@ -347,6 +347,7 @@ impl<const R: usize> FNO<R> {
             channel_mlp_skip: self.channel_mlp_skips.get(idx),
             norms: (!self.norms.is_empty())
                 .then(|| [&self.norms[2 * idx], &self.norms[2 * idx + 1]]),
+            resize: resample,
             activation: &self.activation,
             tanh_stabilizer: self.tanh_stabilizer,
             preactivation: self.preactivation,

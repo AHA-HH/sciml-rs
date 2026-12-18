@@ -31,9 +31,9 @@ resample that is two matrix products, while the FNO keeps Burn's bicubic resize 
   host in f64 and cast to `x`'s float type; in 1D and 3D it is `resample` (linear and Fourier
   already have a GPU backward). `x` itself when the extents do not change, as `resample`.
 - `models/uno/mod.rs`: the horizontal skips' resize by `resample_separable`.
-- The blocks' skips (the FNO skip and the channel MLP's skip of `FNOBlock`, whose `BlockRef` the
-  FNO shares): see open question 1. Recommendation (a): `BlockRef` takes the resize as a
-  field, `resample` from the FNO's layers and `resample_separable` from `FNOBlock::forward_to`.
+- `models/fno/block.rs`: `BlockRef` takes the skips' resize as a field (question 1, (a)):
+  `resample` from the FNO's layers (`models/fno/mod.rs`), `resample_separable` from
+  `FNOBlock::forward_to`.
 - `tests/parity_uno.rs`: `uno2d_tucker`'s gradient test no longer ignored on GPU features.
 - Docs: `resample`'s and `FNOBlock`'s rustdoc name the two paths; CLAUDE.md Layout; feature
   matrix's UNO row (GPU training); roadmap, progress.
@@ -55,7 +55,7 @@ Conventions: none.
   `A` sums to 1; in 1D and 3D it equals `resample` bit for bit.
 - `tests/parity_uno.rs`: every UNO fixture within D3 (1e-5), unchanged; `uno2d_tucker`'s output
   and gradients on Flex and Metal.
-- `tests/parity_fno_blocks.rs`: the `fno_block_widths_*` fixtures within D3 (if (a)).
+- `tests/parity_fno_blocks.rs`: the `fno_block_widths_*` fixtures within D3.
 - Constraint 1: `fno_bit_identity` (release) on `main` and on this branch, each with its own
   `CARGO_TARGET_DIR`, the dumps checked to land in their own checkout and compared.
 
@@ -85,7 +85,13 @@ None.
 
 ## Open questions
 
-1. **How the blocks' skips get the new resize.** `FNOBlock` (the UNO's block) and the FNO's
+Answered by the author 2026-12-18:
+
+1. **How the blocks' skips get the new resize: (a).** `BlockRef` takes the resize as a field;
+   the FNO's layers pass `resample` (bits unchanged, shown by `fno_bit_identity` with a target
+   directory per side); `FNOBlock::forward_to` always passes `resample_separable`, so its 2D
+   resized outputs move by rounding (within D3 on the `fno_block_widths_*` fixtures), a
+   deliberate change, the author's, 2026-12-18. The question as asked: `FNOBlock` (the UNO's block) and the FNO's
    layers run one forward, `BlockRef::forward`, which resizes the FNO skip and the channel
    MLP's skip.
    - (a), recommended: `BlockRef` takes the resize as a field. The FNO's layers pass

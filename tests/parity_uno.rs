@@ -39,13 +39,9 @@ fn uno3d_matches_main() {
     check::<5>(&UNO3D, &Device::default());
 }
 
-/// Tucker weights: the output and every parameter's gradient. Flex only: Burn's GPU backends
-/// have no backward for 2D (bicubic) interpolation, through which the horizontal skips pass.
+/// Tucker weights: the output and every parameter's gradient, on every backend (library
+/// CM2.2f: the 2D resizes are matrix products).
 #[test]
-#[cfg_attr(
-    any(feature = "metal", feature = "cuda", feature = "wgpu"),
-    ignore = "no bicubic interpolation backward on Burn's GPU backends (CM2.2c)"
-)]
 fn uno2d_tucker_and_its_gradients_match_main() {
     check_with_gradients::<4>(&UNO2D_TUCKER, &Device::default());
 }

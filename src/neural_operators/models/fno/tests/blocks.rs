@@ -4,7 +4,7 @@
 use super::*;
 use crate::neural_operators::layers::{
     norm::{Norm, NormKind},
-    resample::resample,
+    resample::resample_separable,
     skip::Skip,
 };
 
@@ -200,7 +200,8 @@ fn norm_groups_without_a_norm_panics() {
 }
 
 /// With no option set, a block that changes the width and the resolution is its convolution
-/// plus its biased pointwise skip resampled, with no activation after (library CM2.2b).
+/// plus its biased pointwise skip resampled by `resample_separable` (library CM2.2f), with no
+/// activation after (library CM2.2b).
 #[test]
 fn the_original_block_with_different_widths_is_conv_plus_skip() {
     let device = Device::default();
@@ -211,7 +212,8 @@ fn the_original_block_with_different_widths_is_conv_plus_skip() {
     };
     assert!(w.bias.is_some());
     let out = [4, 9];
-    let expected = block.conv.forward_to(x.clone(), &out) + resample(conv1x1(w, x.clone()), &out);
+    let expected =
+        block.conv.forward_to(x.clone(), &out) + resample_separable(conv1x1(w, x.clone()), &out);
     let y = block.forward_to(x, &out);
     assert_eq!(y.dims(), [2, 5, 4, 9]);
     assert_eq!(bits(y), bits(expected));

@@ -6,7 +6,10 @@ use std::ops::Range;
 
 use burn::{
     Tensor,
-    tensor::module::{CoordinateTransformMode, InterpolateMode, InterpolateOptions, interpolate},
+    tensor::{
+        TensorData,
+        module::{CoordinateTransformMode, InterpolateMode, InterpolateOptions, interpolate},
+    },
 };
 
 use crate::neural_operators::utils::fft::{fft_ctensor, ifft_ctensor_to};
@@ -78,6 +81,61 @@ pub fn resample<const R: usize>(x: Tensor<R>, out: &[usize]) -> Tensor<R> {
     }
 }
 
+/// [`resample`] with a backward on every backend (library CM2.2f): in 2D the bicubic resize as
+/// two products `A_h · x · A_wᵀ`, each `A` the `[out, s]` matrix of torch's bicubic weights
+/// (`align_corners=True`, `a = −0.75`, a tap outside the grid added to the edge's), where
+/// [`resample`] calls Burn's bicubic `interpolate`, which Burn's GPU backends cannot
+/// differentiate. The same resize as [`resample`] up to rounding: the sums run in another
+/// order. In 1D and 3D it is [`resample`] (linear interpolation and the Fourier resize have a
+/// backward everywhere). The UNO's resizes use it; the FNO's layers keep [`resample`] and its
+/// bits.
+///
+/// # Panics
+/// As [`resample`].
+pub fn resample_separable<const R: usize>(x: Tensor<R>, out: &[usize]) -> Tensor<R> {
+    let dims = x.dims();
+    if R != 4 || out == &dims[2..] {
+        return resample(x, out);
+    }
+    assert!(
+        out.len() == 2 && out.iter().all(|&n| n > 0),
+        "resample: output extents {out:?} for 2 spatial axes"
+    );
+    let matrix = |s: usize, n: usize| {
+        let values: Vec<f32> = bicubic_matrix(s, n).into_iter().map(|w| w as f32).collect();
+        Tensor::<R>::from_data(TensorData::new(values, [1, 1, n, s]), &x.device()).cast(x.dtype())
+    };
+    let a_h = matrix(dims[2], out[0]);
+    let a_w = matrix(dims[3], out[1]);
+    a_h.matmul(x.matmul(a_w.transpose()))
+}
+
+/// torch's bicubic weights from `s` points to `n` with `align_corners=True` (`a = −0.75`), the
+/// `[n, s]` matrix row by row: output `i` at input coordinate `i (s − 1) / (n − 1)` (0 when
+/// `n = 1`), its four taps clamped to the grid.
+fn bicubic_matrix(s: usize, n: usize) -> Vec<f64> {
+    const A: f64 = -0.75;
+    let near = |x: f64| ((A + 2.0) * x - (A + 3.0)) * x * x + 1.0;
+    let far = |x: f64| ((A * x - 5.0 * A) * x + 8.0 * A) * x - 4.0 * A;
+    let scale = if n > 1 {
+        (s - 1) as f64 / (n - 1) as f64
+    } else {
+        0.0
+    };
+    let mut m = vec![0.0; n * s];
+    for i in 0..n {
+        let real = scale * i as f64;
+        let floor = real.floor();
+        let t = real - floor;
+        let weights = [far(t + 1.0), near(t), near(1.0 - t), far(2.0 - t)];
+        for (k, w) in weights.into_iter().enumerate() {
+            let j = (floor as i64 - 1 + k as i64).clamp(0, s as i64 - 1) as usize;
+            m[i * s + j] += w;
+        }
+    }
+    m
+}
+
 /// The Fourier resize of [`resample`] to the full shape `shape` (`[B, C, out..]`).
 fn fourier<const R: usize>(x: Tensor<R>, shape: [usize; R]) -> Tensor<R> {
     let dims = x.dims();
@@ -122,7 +180,7 @@ fn fourier<const R: usize>(x: Tensor<R>, shape: [usize; R]) -> Tensor<R> {
 mod tests {
     use burn::tensor::{Device, Distribution, Tensor, TensorData, Tolerance};
 
-    use super::resample;
+    use super::{bicubic_matrix, resample, resample_separable};
 
     #[test]
     fn same_extent_is_the_identity() {
@@ -177,6 +235,54 @@ mod tests {
                 &TensorData::new(field([12, 5, 10]), [1, 1, 12, 5, 10]),
                 Tolerance::absolute(1e-5),
             );
+    }
+
+    /// The matrices agree with Burn's bicubic `interpolate` (Flex, the trusted path; torch's
+    /// method) up to rounding: up, down, mixed, to and from one point, and factors whose taps
+    /// fall outside the grid.
+    #[test]
+    fn separable_2d_matches_burn_s_bicubic() {
+        let device = Device::default();
+        for (s, out) in [
+            ([8, 6], [12, 9]),
+            ([9, 7], [4, 3]),
+            ([5, 10], [11, 4]),
+            ([1, 4], [3, 1]),
+            ([6, 6], [6, 13]),
+            ([3, 2], [16, 15]),
+        ] {
+            let x = Tensor::<4>::random([2, 3, s[0], s[1]], Distribution::Default, &device);
+            resample_separable(x.clone(), &out)
+                .into_data()
+                .assert_approx_eq::<f32>(&resample(x, &out).into_data(), Tolerance::absolute(1e-6));
+        }
+    }
+
+    /// Each row of the weights sums to 1, so a constant stays constant.
+    #[test]
+    fn bicubic_rows_sum_to_one() {
+        for (s, n) in [(7, 12), (12, 7), (1, 5), (5, 1), (2, 9)] {
+            for row in bicubic_matrix(s, n).chunks(s) {
+                assert!(
+                    (row.iter().sum::<f64>() - 1.0).abs() < 1e-12,
+                    "{s} → {n}: {row:?}"
+                );
+            }
+        }
+    }
+
+    /// In 1D and 3D it is `resample`, bit for bit.
+    #[test]
+    fn separable_1d_and_3d_are_resample() {
+        let device = Device::default();
+        let x = Tensor::<3>::random([2, 3, 7], Distribution::Default, &device);
+        resample_separable(x.clone(), &[11])
+            .into_data()
+            .assert_eq(&resample(x, &[11]).into_data(), true);
+        let x = Tensor::<5>::random([1, 2, 4, 6, 5], Distribution::Default, &device);
+        resample_separable(x.clone(), &[6, 3, 8])
+            .into_data()
+            .assert_eq(&resample(x, &[6, 3, 8]).into_data(), true);
     }
 
     #[test]

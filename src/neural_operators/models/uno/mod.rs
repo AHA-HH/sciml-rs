@@ -9,7 +9,7 @@ use super::fno::{
 };
 use crate::neural_operators::layers::{
     channel_mlp::ChannelMlp,
-    resample::{resample, scaled, scaled_extents},
+    resample::{resample_separable, scaled, scaled_extents},
     skip::Skip,
 };
 
@@ -117,7 +117,7 @@ impl<const R: usize> UNO<R> {
             };
             if let Some(a) = self.sources[i] {
                 let skip = skipped[a].clone().expect("a source has a horizontal skip");
-                let skip = resample(skip, &x.dims()[2..]);
+                let skip = resample_separable(skip, &x.dims()[2..]);
                 x = Tensor::cat(vec![x, skip], 1);
             }
             x = block.forward_to(x, &out);
