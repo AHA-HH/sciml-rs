@@ -45,9 +45,10 @@ pub struct UNOConfig {
     /// product of the axis's factors over every layer, as main.
     pub resolution_scaling_factor: Vec<Vec<f64>>,
     /// The layer whose output each layer also takes, if any (main's `horizontal_skips_map`
-    /// `{b: a}` is `Some(a)` at `b`): an earlier one, resized by
-    /// [`resample_separable`](crate::neural_operators::layers::resample::resample_separable) and appended to the
-    /// channels. `None` is main's default, layer `n - 1 - i` taking layer `i`'s for `i < n / 2`.
+    /// `{b: a}` is `Some(a)` at `b`): an earlier one, resized by [`resample_separable`] and
+    /// appended to the channels. `None` is main's default, layer `n - 1 - i` taking layer `i`'s for `i < n / 2`.
+    ///
+    /// [`resample_separable`]: crate::neural_operators::layers::resample::resample_separable
     pub horizontal_skips: Option<Vec<Option<usize>>>,
     /// The map on an output that a horizontal skip carries, one per source layer;
     /// [`SkipKind::Disabled`] only without sources (main refuses it with one).

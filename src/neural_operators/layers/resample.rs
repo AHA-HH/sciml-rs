@@ -37,7 +37,8 @@ pub(crate) fn scaled_extents(extents: &[usize], factors: &[f64]) -> Vec<usize> {
 /// [`SpectralConv::forward_to`](super::spectral_convolution::SpectralConv::forward_to);
 /// CONVENTIONS §4 for the transforms). `x` itself when
 /// `out` is its own spatial extent (2.0.0 compares a list with a tuple there and always
-/// resamples, an exact identity in 1D and 2D).
+/// resamples, an exact identity in 1D and 2D). The FNO's resize; the UNO's is
+/// [`resample_separable`], which differs in 2D by rounding and has a GPU backward.
 ///
 /// # Panics
 /// If `out` has not `R - 2` entries or one is 0.
@@ -84,7 +85,8 @@ pub fn resample<const R: usize>(x: Tensor<R>, out: &[usize]) -> Tensor<R> {
 ///
 /// In 2D the bicubic resize is two products, `A_h · x · A_wᵀ`, each `A` the `[out, s]` matrix
 /// of torch's bicubic weights (`align_corners=True`, `a = −0.75`, a tap outside the grid added
-/// to the edge's), built on the host in f64. [`resample`] calls Burn's bicubic `interpolate`
+/// to the edge's), built on the host in f64 and uploaded in the default float type, as
+/// `utils::axis`'s other maps (so an f64 input gets f32-rounded weights). [`resample`] calls Burn's bicubic `interpolate`
 /// there, which Burn's GPU backends cannot differentiate; the two agree up to rounding, as the
 /// sums run in another order. In 1D and 3D it is [`resample`]: linear interpolation and the
 /// Fourier resize have a backward everywhere.
@@ -103,6 +105,8 @@ pub fn resample_separable<const R: usize>(x: Tensor<R>, out: &[usize]) -> Tensor
     contract_axis(x, 3, &a_t(dims[3], out[1]))
 }
 
+/// Checks `out` as output extents for `R - 2` spatial axes.
+///
 /// # Panics
 /// If `out` has not `R - 2` entries or one is 0.
 fn check_extents<const R: usize>(out: &[usize]) {
