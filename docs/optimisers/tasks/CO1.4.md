@@ -1,10 +1,10 @@
 # CO1.4 The Darcy 2 × 2
 
 Started 2026-12-02 on `optimisers/co1-4` (draft #195). CO1.3, its *Needs*, is done (#169,
-2026-12-03). **Where it stands, 2026-12-16:** stage 0 ran on 2026-12-03 (the full batch
-fits; recorded below on 2026-12-16); next the timing probe, approved by the author on
-2026-12-16 in place of a repeat of stage 0; stages 1 and 2 wait for a new go on the
-corrected cost. Roadmap: "CO1.4 The Darcy 2 × 2. The same four cells on Darcy at
+2026-12-03). **Where it stands, 2026-12-18:** stage 0 ran on 2026-12-03 (the full batch
+fits; recorded below on 2026-12-16); the timing probe, approved by the author on 2026-12-16
+in place of a repeat of stage 0, ran on 2026-12-18 (recorded below); stages 1 and 2 wait
+for the author's go on the corrected cost (the question in #195). Roadmap: "CO1.4 The Darcy 2 × 2. The same four cells on Darcy at
 `train_darcy`'s setting, seeds 42–46, equal time only." Proposal: §3.1 ("Darcy"), §7 (O1:
 "Darcy adds 20 at equal time"), §10; decisions D2, D11, D12 (signed off).
 
@@ -74,7 +74,10 @@ T = A1's mean `training_time_s` over seeds 42–46 (`costs.json`), as in CO1.3.
   `BURN_DEVICE`); the peak is the run's, not another process's; an unknown cell and a G spec
   without a budget are marked FAILED; a done spec is skipped on rerun. Then the same cells
   with `main`'s real `train_darcy` (flex), stopped after it saves its configs: each
-  `train_cfg.json` is its cell's, `data_cfg.json` n_train 1,000 and subsample 5.
+  `train_cfg.json` is its cell's, `data_cfg.json` n_train 1,000 and subsample 5. Rerun on
+  2026-12-18 with the binary built in this worktree's own target folder (the first build had
+  used a folder shared between worktrees), the caller's variables set as above: the same
+  result, and `model_cfg.json` identical to the timing probe's.
 - The results: every run's `train_cfg.json` checked against its cell (optimizer, weight
   decay or μ, batch size, epochs or budget, seed, CG cap 100, Hutchinson) and its
   `data_cfg.json` (n_train 1,000, subsample 5) before it enters a table, since run names
@@ -133,6 +136,30 @@ the steps G0 gets in T follow, and the process's peak memory at today's `main`. 
 the run directory and `~/sciml-rs/logs/co1-4/timing-<commit>/` (without `bin-*/`), into
 `runs/2d_darcy_gn_timing_probe/`.
 
+**The timing probe's result (2026-12-18, at `6a512dd`, GPU 1, a 3D run on GPU 0).** It
+stopped at the 50 min limit (exit 124, the bound working as planned) during step 3, with
+three steps recorded. Run `runs/2d_darcy_gn_timing_probe/darcy_fno_gn_1797605275/`, logs
+beside it.
+
+| step | time | CG iterations | forward + backward passes | s per pass | λ |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 1,148.8 s (with the kernel compilation and the adjoint check) | 3 | 24 + 15 | 29.5 | 1 |
+| 1 | 666.7 s | 3 | 14 + 5 | 35.1 | 0.67 |
+| 2 | 503.0 s | 2 | 11 + 4 | 33.5 | 0.44 |
+
+- **Warm step:** 500–670 s at 2–3 CG iterations; **34.4 s a pass** (steps 1–2). A step at
+  the cap (306 + 103 passes, CO1.3's mean) would take about 14,100 s (3.9 h).
+- **Memory:** peak **70,980 MiB** for the process (device 70,989) of 81,920, against
+  55,528 MiB for one step at `652d5de`; it grew in cubecl's 3,564 MiB pages during the run
+  (59,190 for most samples), so 10.9 GB is left.
+- Step 0 matches stage 0's step 0 bit for bit (train MSE 2.9775051e-6); it took 1,149 s
+  against 850 s then, with GPU 0 busy, so the times here may be somewhat high.
+- Every step was accepted (ρ ≥ 0.987), and λ fell by 2/3 a step. The preconditioned Ritz
+  values are 0.82–1.11: the damping dominates, so each step is close to a gradient step of
+  length 1/λ. Φ fell 1.7 % in three steps (test L² 0.2544 → 0.2526, 39 min); A1 had reached
+  0.076 after five epochs (4 min) in stage 0. CG iterations should rise as λ falls; the probe
+  is too short to show when.
+
 **Stage 1: the A cells** (10 runs; GPU 0 seeds 42–43 and A1 44, GPU 1 seeds 45–46 and A0 44):
 ```sh
 tmux new -d -s co14-s1g0 "source ~/sciml-gpu.sh; export CARGO_TARGET_DIR=~/sciml-rs-target/co1-4; cd ~/sciml-rs-wt/co1-4; GPU=0 bash docs/optimisers/co1_4_runs.sh a1:42 a0:42 a1:43 a0:43 a1:44 2>&1 | tee -a ~/sciml-rs/logs/co1-4-s1-g0.log"
@@ -162,16 +189,20 @@ Then remove the VM worktree (`git -C ~/sciml-rs worktree remove ~/sciml-rs-wt/co
 
 ### Run matrix and cost
 
-From stage 0's T ≈ 22,500 s:
+From stage 0's T ≈ 22,500 s (6.25 h) and the timing probe's step (2026-12-18). Each G run
+ends after the first step at or over T, so it costs T plus up to one step: about 0.2 h at
+today's 2–3 CG iterations, about 3.9 h at the cap for G0 and G1, and about a fifth of that
+for G0-200 (if the step scales with the batch; not measured). The range below runs from
+small steps to capped ones.
 
 | stage | runs | GPU time | wall (two A100s) |
 | --- | --- | --- | --- |
-| 1 A1, A0 × 42–46 | 10 | ≈ 9.3T = 58 GPU-h (A0 ran at 0.86 × A1's time on Burgers) | ≈ 5T = 31 h |
-| 2 G0, G1, G0-200 × 42–46 | 15 | 15 (T + one step) ≥ 94 GPU-h | ≈ 8T = 50 h |
-| **total** | **25** | **≈ 25T = 156 GPU-h** | **≈ 13T = 81 h** |
+| 1 A1, A0 × 42–46 | 10 | ≈ 9.3T = 58 GPU-h (A0 ran at 0.86 × A1's time on Burgers) | ≈ 31 h |
+| 2 G0, G1, G0-200 × 42–46 | 15 | 97–137 GPU-h | 52–72 h (GPU 0's 8 runs) |
+| **total** | **25** | **155–195 GPU-h** | **83–103 h (3.5–4.3 days)** |
 
 This replaces the plan's guess of 2026-12-02 (12 s an epoch, 42 GPU-h, 22 h of wall time),
-which was 3.7× too low. The overshoot, one step per G run, waits for the timing probe.
+which was 3.7–4.6× too low.
 
 ## The results (after the runs)
 `docs/optimisers/results/CO1.4.md`, as CO1.3's: final test L² (`metrics.csv`'s `test_l2`,
@@ -188,17 +219,17 @@ and G0-200 against G0. Then whether each of the Burgers verdicts
 ## Constraints and risks
 - Constraint 1: no library or example code changes, so every output is unchanged.
 - The 2D objective: untouched. `training/`: untouched.
-- Risks: (1) T is 6.2 h a run, so the cells take days of the VM. (2) A full-batch GN step at
-  94² may be long, so G0 may get few steps in T, and the overshoot past T one step's worth;
-  the timing probe measures it. (3) Memory was measured at `652d5de` with 3 CG iterations;
-  the timing probe repeats it at today's `main`. (4) The A cells train on `LpLoss`, the G cells on Φ (squared): the same split as Phase 10, unlike
+- Risks: (1) T is 6.2 h a run, so the cells take days of the VM. (2) A full-batch GN step
+  takes 500–670 s at 2–3 CG iterations and about 3.9 h at the cap, so G0 gets between about
+  38 steps and 2 in T, and the overshoot past T is up to one such step. (3) The peak memory
+  at today's `main` is 70,980 MiB after three steps and was still growing by pages: 10.9 GB
+  is left for 6 h runs. (4) The A cells train on `LpLoss`, the G cells on Φ (squared): the same split as Phase 10, unlike
   CO1.3's (question 2). (5) Two runs side by side may slow each other (host-bound steps);
   stage 1's check covers the A1 runs.
 
 ## Pending runs
-The timing probe (above): approved 2026-12-16, on GPU 1 after the replication's CP4.4 probe
-(tmux `co14-timing`, log `~/sciml-rs/logs/co1-4-timing.log`). Stages 1–2: wait for the
-author's go on the corrected cost.
+Stages 1–2: wait for the author's go on the corrected cost (the timing probe ran
+2026-12-18, above).
 
 ## Open questions
 Answered by the author, 2026-12-02 (relayed by the coordinating session):
