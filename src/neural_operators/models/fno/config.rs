@@ -19,7 +19,7 @@ use super::{FNO, FNOBlock};
 use crate::neural_operators::layers::{
     activation::Activation,
     channel_mlp::{ChannelMlp, ChannelMlpConfig},
-    embedding::GridEmbeddingNd,
+    embedding::{GridEmbeddingNd, PositionalEmbedding, coord_channels},
     norm::{Norm, NormKind},
     skip::{Skip, SkipKind},
     spectral_convolution::{BlockPrecision, Factorization, SpectralConv, SpectralInit},
@@ -169,17 +169,6 @@ pub struct FNOConfig {
     /// [`FNOConfig::hidden_channels`]; only with that norm ([`FNOConfig::init`] panics
     /// otherwise, where main ignores it). `None` is 1.
     pub norm_groups: Option<usize>,
-}
-
-/// The FNO's coordinate channels other than CONVENTIONS §2's grid
-/// ([`FNOConfig::positional_embedding`], library CM1.4).
-#[derive(Config, Debug)]
-pub enum PositionalEmbedding {
-    /// 2.0.0's `GridEmbeddingND`, its boundaries one per spatial axis: `D` channels in axis
-    /// order, `j / s` on `[0, 1)` for [`GridEmbeddingNd::unit`] (2.0.0's `"grid"`).
-    GridNd(GridEmbeddingNd),
-    /// None (2.0.0's `positional_embedding=None`): `fc0` takes the `C` data channels only.
-    Disabled,
 }
 
 impl FNOConfig {
@@ -488,14 +477,5 @@ impl FNOConfig {
     fn projection_width(&self) -> usize {
         self.projection_channel_ratio
             .map_or(128, |r| self.ratio_width(r))
-    }
-}
-
-/// The coordinate channels `embedding` appends in `d` spatial dimensions: `d`, or 0 when
-/// [`PositionalEmbedding::Disabled`].
-pub(crate) fn coord_channels(embedding: Option<&PositionalEmbedding>, d: usize) -> usize {
-    match embedding {
-        Some(PositionalEmbedding::Disabled) => 0,
-        None | Some(PositionalEmbedding::GridNd(_)) => d,
     }
 }

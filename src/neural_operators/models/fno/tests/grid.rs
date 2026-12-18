@@ -14,7 +14,7 @@ fn check_grid_values<const R: usize>(spatial: &[usize]) -> f32 {
     let mut dims = [2; R];
     dims[1..R - 1].copy_from_slice(spatial);
     dims[R - 1] = 1;
-    let grid = FNO::<R>::grid_cl(dims, DType::F32, &device);
+    let grid = grid_cl::<R>(dims, DType::F32, &device);
     let mut want = dims;
     want[R - 1] = d;
     assert_eq!(grid.dims(), want, "grid shape for {spatial:?}");
@@ -78,7 +78,7 @@ fn grid_matches_old_loader_grid() {
 #[test]
 fn grid_2d_order_is_pinned() {
     let device = Device::default();
-    let grid = FNO::<4>::grid_cl([1, 2, 3, 1], DType::F32, &device);
+    let grid = grid_cl::<4>([1, 2, 3, 1], DType::F32, &device);
     let got = grid.into_data().try_to_vec::<f32>().unwrap();
     // [1, 2, 3, 2] channels-last: (x, y) per point, row-major points.
     #[rustfmt::skip]

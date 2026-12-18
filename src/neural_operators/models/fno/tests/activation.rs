@@ -22,7 +22,7 @@ fn burgers_model_has_petscml_parameter_count() {
 
 /// `FNO::forward` with GELU wherever the default applies ReLU, written out by hand.
 fn gelu_forward<const R: usize>(m: &FNO<R>, x: Tensor<R>) -> Tensor<R> {
-    let grid = FNO::<R>::grid_cl(x.dims(), x.dtype(), &x.device());
+    let grid = grid_cl::<R>(x.dims(), x.dtype(), &x.device());
     let x = Tensor::cat(vec![x, grid], R - 1);
     let mut x = linear_cf(&m.fc0, to_channels_first(x));
     let n = m.conv.len();

@@ -56,8 +56,8 @@ x ──append grid (§2)──► [B, s.., C+D] ──permute──► fc0 (C+D
 
 ## 2. Coordinate grid channels
 
-The model generates its coordinate channels (`FNO::grid_cl`); inputs carry data channels
-only, and `forward` panics if the last axis is not C wide. Along axis a,
+The model generates its coordinate channels (`layers::embedding::grid_cl`); inputs carry
+data channels only, and `forward` panics if the last axis is not C wide. Along axis a,
 
 ```math
 x_a[j] = \frac{j}{s_a - 1}, \qquad j = 0, \dots, s_a - 1, \qquad x_a[0] = 0 \text{ if } s_a = 1
@@ -205,8 +205,8 @@ a published PyTorch/NumPy value), with its tolerance stated relative to that ref
 - The identities of §7 hold to 1e-4 absolute in f32 at the tested sizes.
 - Results must hold on the default `flex` backend. Other backends are not bit-identical
   to it: the generated grid may differ by up to 1 ulp (division rounding).
-- `grid_cl` is bit-identical to the old f64 `linspace` rounded to f32 while s_a − 1 is
-  exact in f32 (s_a ≤ 2^24).
+- `layers::embedding::grid_cl` is bit-identical to the old f64 `linspace` rounded to f32
+  while s_a − 1 is exact in f32 (s_a ≤ 2^24).
 
 ## 9. Versioning
 
