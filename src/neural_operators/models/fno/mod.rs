@@ -107,11 +107,7 @@ impl<const R: usize> FNO<R> {
     /// `r` the product of the axis's scaling factors (half to even, as 2.0.0's unpad); the
     /// rest keeps the extent the layers give the domain-padded input, so CONVENTIONS §3's
     /// `p` changes no extent, with or without scaling. Without scaling: `d..d + s`.
-    fn crop_ranges(
-        &self,
-        dims: [usize; R],
-        pads: [(usize, usize); R],
-    ) -> [core::ops::Range<usize>; R] {
+    fn crop(&self, dims: [usize; R], pads: [(usize, usize); R]) -> [core::ops::Range<usize>; R] {
         let extents = core::array::from_fn(|i| {
             if i < 2 {
                 dims[i]
@@ -255,7 +251,7 @@ impl<const R: usize> FNO<R> {
         x = self.layers_to(x, embedding, shapes);
 
         if padded {
-            x = x.slice(self.crop_ranges(dims, pads));
+            x = x.slice(self.crop(dims, pads));
         }
 
         let x = self.activate(linear_cf(&self.fc1, x));

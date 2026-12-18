@@ -552,7 +552,7 @@ An exact test filter needs the full module path:
   `wgpu`. `Device::default()` picks CUDA > Metal > ROCm > Vulkan > wgpu > Flex;
   `BURN_DEVICE` overrides at runtime. `rocm`/`vulkan` are disabled, and `ndarray` is
   unusable (no FFT). Building with no backend feature is a `compile_error!`.
-- Metal: a channels-first `cat` after a permute zeroed grid entries, so `FNO::grid_cl`
+- Metal: a channels-first `cat` after a permute zeroed grid entries, so `layers::embedding::grid_cl`
   builds the grid channels-last (regression test in `models/fno/tests/grid.rs`).
 - `device_loader(&data, &device, batch_size, shuffle)` uploads a split once and batches it
   on `device`: pass the `.autodiff()` device for training, or no gradients flow. The trainer

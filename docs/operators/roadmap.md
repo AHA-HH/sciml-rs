@@ -927,7 +927,9 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     set; FNO outputs unchanged bit for bit. *Needs:* CM2.3b1. Also, from CM2.3b1's code review
     (F4, F5, F8): the coordinate option resolved once at `init` instead of three meanings of
     `Option<PositionalEmbedding>` at each forward, if the LocalNO would otherwise repeat them;
-    `grid_cl`'s tests moved beside it in `layers/embedding.rs`; the FNO's `pad_spatial` inlined.
+    `grid_cl`'s tests moved beside it in `layers/embedding.rs`; the FNO's `pad_spatial` inlined;
+    and (its second round, R1) one representation of "no domain padding" for the FNO and the UNO
+    (`Option<Vec<f64>>`, `Some` only when a fraction is non-zero) before the LocalNO adds a third.
   - [ ] **CM2.3c The LocalNO in the stack.** Kind `"localno"` in the registry, `train_poisson` and
     `predict_poisson` on a LocalNO, as CM2.2d for the UNO. *Done when:* a LocalNO run trains,
     resumes, reloads and is scored from its run directory; FNO outputs unchanged bit for bit.

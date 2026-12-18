@@ -32,7 +32,7 @@ Move the code the FNO and the UNO share, and the LocalNO will share, out of `mod
   `models/fno/mod.rs`; an associated function of `FNO` before, a free function now), bodies
   unchanged. `models::fno::PositionalEmbedding` stays as a re-export, so public paths and the
   saved configs are unchanged.
-- `models/fno/mod.rs`: `pads` and `crop_ranges` call `domain_pads`, `total_scaling` and the
+- `models/fno/mod.rs`: `pads` and `crop` (was `crop_ranges`) call `domain_pads`, `total_scaling` and the
   shared `crop_ranges` (the FNO passes the extents its layers give the domain-padded input, so
   CONVENTIONS §3's `p` changes none). `models/uno/`: its forward's inline pad, factor product and
   crop call them too. A missing fraction is no longer read as 0: the FNO stores no domain padding
@@ -42,7 +42,8 @@ Move the code the FNO and the UNO share, and the LocalNO will share, out of `mod
 
 The one behaviour change: the FNO's crop now panics with the UNO's "domain_padding crops all of
 axis {i}" where it would have failed by an underflow or an empty slice. No existing test expects
-either message.
+either message. And the UNO's crop no longer checks the batch and channel axes, which made an
+empty batch (B = 0) with domain padding panic; it now crops nothing there, as the FNO did.
 
 ## Tests that prove it
 

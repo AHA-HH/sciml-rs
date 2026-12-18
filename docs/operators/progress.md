@@ -2117,3 +2117,31 @@ template:
 - FNO: unchanged bit for bit (`fno_bit_identity`).
 - Matrix: the `UNO`, `FNO`, `DomainPadding` and `resample` rows.
 - Follow-ups: CM2.2d; CM2.2f, then CM2.2e; CM2.3b's first step (roadmap).
+
+## 2026-12-18: CM2.3b1 The shared code
+- Done: CM2.3b split in two, the author's go 2026-12-18 for the shared-code step as its own PR.
+  `layers/layout.rs` (`to_channels_first`, `to_channels_last`) and `layers/domain_padding.rs`
+  (`domain_pads`, `total_scaling`, `crop_ranges`: the pad, the factor product and the crop both
+  models had written out); `PositionalEmbedding`, `coord_channels`, `append_coordinates` and
+  CONVENTIONS §2's grid `grid_cl` moved to `layers/embedding.rs`, bodies unchanged,
+  `models::fno::PositionalEmbedding` kept as a re-export. The FNO and the UNO call them.
+- Behaviour: the FNO's crop panics ("domain_padding crops all of axis {i}") where it would have
+  underflowed or sliced nothing; the UNO's crop no longer rejects an empty batch.
+- Tests: `layers/domain_padding.rs`'s four (the pads, the factor product, the crop, the panic). Test
+  files changed in imports and paths only; no assertion edited.
+- Checks (own target dir): `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`);
+  `cargo doc --no-deps` (no warnings); `cargo test` (925 passed, 0 failed, 32 ignored);
+  `fno_bit_identity` on the branch and on `origin/main` (76fcaf4, whose `src/` differs from the
+  base ddacb06 only in `training/gn.rs`), each in its own target dir, dumps in each checkout: the
+  eight identical. Not run: metal (no tensor op changed), datagen (no datagen code touched), cuda.
+- Review: plan review FAIL (a public module doc linking a `pub(crate)` item), fixed; second review
+  PASS, its advisories fixed (a stale `FNO::grid_cl` in CLAUDE.md, the empty-batch note). Code
+  quality BLOCKED, grade B (F1: the crop still written in each model), fixed with F2, F6, F7; F3
+  kept (CONVENTIONS §3's `p` is spatial only); second round APPROVE, grade A−, R2 fixed (the FNO's
+  method `crop_ranges` renamed `crop`)
+  (`docs/code-quality/thermo-nuclear-review-2026-12-18-operators-cm2-3b1{,-r2}.md`, local).
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: the `DomainPadding` row.
+- Follow-ups: in CM2.3b2's roadmap line, F4, F5, F8 and R1 (one coordinate option resolved at
+  `init`, `grid_cl`'s tests beside it, `pad_spatial` inlined, one "no domain padding"). Question for
+  the author: CONVENTIONS.md §2 still names `FNO::grid_cl` (a name, not a convention).
