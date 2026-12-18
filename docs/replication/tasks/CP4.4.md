@@ -104,16 +104,16 @@ The runs at seeds 42–44 wait for D7 and a new go.
 
 ## Open questions
 1. **D7, our Navier–Stokes Gauss–Newton batch** (`results/CP4.4.md`, "D7: the proposal").
-   The full batch does not fit in one pass (batch 50 peaks at 51.5 GB; 100 reached 80.4 of
-   81.9 GB without finishing a step in 600 s). Recommended: **A, the full batch accumulated
+   The full batch does not fit in one pass (batch 50 peaks at 51,494 MiB; 100 reached 80,450 of
+   81,920 MiB without finishing a step in 600 s). Recommended: **A, the full batch accumulated
    over chunks of 50** (R6's gradient accumulation; PETScML's runs chunk the full batch too),
    which needs a code sub-task first (a chunked residual in `optim/gauss_newton/`, today's
    path bit for bit unchanged, `GN_CHUNK`): CP4.4 split into CP4.4a (that code, the Mac) and
-   CP4.4b (the runs, the VM). About 70 min a step at 3 CG iterations, 3.4 h at 10, so 7–20
+   CP4.4b (the runs, the VM). About 89 min a step at 3 CG iterations, 3.7 h at 10, so 6–16
    steps within D5's 24 h. Alternative: **B, mini-batch 50** (`GN_BATCH_SIZE=50`, no code,
    runs now), stochastic Gauss–Newton, its curve not comparable step for step with Fig. 3's.
 2. **AdamW's length** (for the runs' go, not now). Our pass cost puts 500 epochs at about
    3.5 days a seed on one GPU (an estimate, `results/CP4.4.md`). Recommended: AdamW on the
    500-epoch schedule, stopped at D5's 24 h (about 140 epochs), as CP4.2's REF was judged on
-   a part of its curve; alternative: all 500 epochs, about 3.5 days a seed (two GPUs, about
-   5 days for three seeds).
+   a part of its curve; alternative: all 500 epochs, about 3.5 days a seed (three seeds on two GPUs, two
+   rounds, about 7 days).

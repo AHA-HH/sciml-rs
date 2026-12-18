@@ -1060,9 +1060,9 @@ template:
 ## 2026-12-18: CP4.4 Our Navier–Stokes runs (started, draft)
 - Done: plan `docs/replication/tasks/CP4.4.md`; the memory probe of our Gauss–Newton step
   (`docs/replication/cp4_4_probe.sh`; the author's go of 2026-12-16 covers the probe only),
-  `results/CP4.4.md`. On one A100, f32: batch 10 and 20 peak at 32.5 GB, 40 and 50 at 50.5 and
-  51.5 GB; 100 reached 80.4 of 81.9 GB without a step in 600 s (slow: step 0 grows linearly to
-  about 950 s at 100; not shown out of memory, but no margin). A pass costs 0.26–0.33 s per
+  `results/CP4.4.md`. On one A100, f32: batch 10 and 20 peak at 32,500 MiB, 40 and 50 at 50,450 and
+  51,494 MiB; 100 reached 80,450 of 81,920 MiB without a step in 600 s (slow: step 0 at 100
+  between about 630 and 890 s; not shown out of memory, but no margin). A pass costs 0.26–0.33 s per
   sample at any batch, so about 280 s at the full batch. The Mac smoke of the Gauss–Newton arm
   on `FNO<5>` (its first run) passed.
 - Tests: none (no crate change).

@@ -27,22 +27,23 @@ the adjoint error 3.3e-8 to 4.2e-8 (step 0). 125 and 200 were not tried: the lad
 first size without a step.
 
 **Batch 100: slow, not shown out of memory.** Its log ends at the data's load with no error,
-and the process was alive when the probe stopped it at 600 s. Step 0 grows about linearly with
-the batch (188, 315, 463, 491 s at 10, 20, 40, 50), so at 100 it needs about 900–1,000 s, and
-the load and the initial evaluation take the first 50–80 s. The probe cannot say whether step
-0 would have finished. Its peak, 80,450 MiB of 81,920 (98 %), leaves 1.4 GB, less than CG's
-kept iterates can take at 100 iterations (about 0.4 GB) plus any fragmentation: so 100 is not a
+and the process was alive when the probe stopped it at 600 s. Step 0 took 188, 315, 463, 491 s
+at 10, 20, 40, 50: at 100 between about 630 s (the slope from 40 to 50) and 890 s (a line
+fitted to all four), after the load and the initial evaluation (25–79 s for the evaluation
+alone). So step 0 could not have ended within 600 s even at the lower figure, and the probe
+cannot say whether it would have. Its peak, 80,450 MiB of 81,920 (98 %), leaves 1,470 MiB, little beside CG's
+kept iterates at 100 iterations (about 400 MiB) and any fragmentation: so 100 is not a
 usable batch either way.
 
 **Memory.** The peak is what Burn's allocator holds, cached pages included, so it moves in
-steps: 10 and 20 the same, 40 and 50 nearly so. The uploaded splits are 8.7 GB of it. From 20
-to 100 the peak grows by about 0.6 GB a sample, as the plan's estimate of the activations;
-the full batch of 1,000 needs some 600 GB in one forward, so it cannot fit in one pass, and the
+steps: 10 and 20 the same, 40 and 50 nearly so. The uploaded splits are 8.65 GB (8,250 MiB) of it. From 20
+to 100 the peak grows by about 600 MiB a sample, as the plan's estimate of the activations;
+the full batch of 1,000 needs some 600,000 MiB in one forward, so it cannot fit in one pass, and the
 projection's hidden layer alone (80,000 MiB at 1,000) rules it out before the probe.
 
 **Time.** Step 0 carries the 10 Hutchinson probes, the adjoint check and the kernels'
 compilation and tuning; steps 1 and 2 are a pass's cost: 56–106 s for 19 passes (14 forward, 5
-backward), 0.26–0.33 s per sample and pass, the same at 10 and 20. So a larger batch does not
+backward; 23 for batch 10's step 2, 4 CG iterations), 0.26–0.33 s per sample and pass, the same at 10 and 20. So a larger batch does not
 make a pass cheaper per sample, and a full-batch pass costs about 1,000 × 0.28 ≈ 280 s
 (260–330 s), whether in one piece or in chunks.
 
@@ -55,13 +56,14 @@ and R6's alternative, gradient accumulation, is the way to keep the full batch.
 gradient and curvature products are taken over the 1,000 samples in 20 chunks of 50 (each
 chunk's graph freed before the next), so the step is the full-batch Gauss–Newton step up to f32
 summation order, as PETScML's runs are (CP4.2: the full batch in chunks of 20, f64). Peak about
-51.5 GB (the probe's batch 50), so room for CG's iterates. It needs code: a chunked residual for
+51,500 MiB (the probe's batch 50), so room for CG's iterates. It needs code: a chunked residual for
 `LeastSquares` in `optim/gauss_newton/` (`vjp`, `jvp` and the objective summed or concatenated
 over chunks), with today's unchunked path bit for bit unchanged (constraint 1), and a
-`GN_CHUNK` variable; a new code sub-task before the runs. Cost: a step is 2 + 4k passes for k
-CG iterations (the gradient, the ρ check, each product three forwards and a backward), about
-280 s each: 70 min at k = 3, 3.4 h at k = 10, and 1.6 h more every 10th step for the Hutchinson
-probes. Within D5's 24 h that is roughly 7–20 steps, beside CP4.2's LS-GN 11 and TR-GN 19 steps
+`GN_CHUNK` variable; a new code sub-task before the runs. Cost: a step is 7 + 4k passes for k
+CG iterations (as measured: the gradient's 2, the warm start's product 4, the ρ check 1; each
+iteration's product three forwards and a backward), about 280 s each: 89 min at k = 3, 3.7 h
+at k = 10, and 1.6 h more every 10th step for the Hutchinson probes (20 passes). Within D5's
+24 h that is roughly 6–16 steps, beside CP4.2's LS-GN 11 and TR-GN 19 steps
 within 24 h, enough to judge the plateau (Fig. 3: first below 0.5 at step 6 for LS-GN, 14 for
 TR-GN).
 
