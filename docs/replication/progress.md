@@ -1092,11 +1092,12 @@ template:
   Gauss–Newton tests unedited.
 - Checks: fmt, clippy (lib, examples, all targets), `cargo doc`, `cargo test` pass; the 8
   `fno_bit_identity` dumps identical to `main`'s; the Navier–Stokes smoke at `GN_CHUNK=2`
-  the unchunked step (`runs/2d_ns_gauss_newton_chunk_smoke/`). No `datagen` build (no
+  equals the unchunked step (`runs/2d_ns_gauss_newton_chunk_smoke/`). No `datagen` build (no
   `datagen` code touched). A shared `CARGO_TARGET_DIR` across worktrees ran another
   worktree's build; every check here was rerun in this worktree's own target directory.
 - Decisions: none new (D7 of 2026-12-18).
-- Review: plan review FAIL (8 new rustdoc warnings), fixed, second review below; code
+- Review: plan review FAIL (8 new rustdoc warnings), fixed; second review FAIL (the epoch
+  test did not compare λ), fixed; third review below; code
   quality APPROVE with findings: F2 (one shift per chunked J v), F8, F9, the doc links fixed;
   F1, F3–F7, F10, F11 left (PR text). Report
   `docs/code-quality/thermo-nuclear-review-2026-12-18-replication-cp4-4a.md` (git-ignored).

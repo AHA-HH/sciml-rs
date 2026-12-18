@@ -560,7 +560,7 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
     the Mac. Done 2026-12-18 (`tasks/CP4.4a.md`: `GaussNewton::step_chunked`,
     `GaussNewtonConfig::chunk_size`, `GN_CHUNK`; the chunked step equal to the whole one to
     f32 summation order and in f64 to 1e-9; the dumps identical; the smoke's step identical
-    but for ‖p‖ and ρ in the 7th digit).
+    but for ‖p‖, ρ, the predicted reduction, the Ritz values and `train_mse` in the 6th–7th digit).
   - [ ] **CP4.4b The runs.** AdamW (the 500-epoch schedule, stopped at D5's 24 h; Q2, the
     author, 2026-12-18) and Gauss–Newton (the full batch in chunks of 50, to D5's 24 h) at
     seeds 42–44, set beside CP4.2 on the four axes, in `results/CP4.4.md`. *Needs:* CP4.4a;

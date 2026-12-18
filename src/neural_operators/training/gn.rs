@@ -360,6 +360,7 @@ mod tests {
         }
         // a ratio of differences of nearly equal f32 Φ
         assert!((a.rho - b.rho).abs() <= 1e-3, "ρ {} vs {}", a.rho, b.rho);
+        assert_eq!(a.lambda_next, b.lambda_next);
     }
 
     fn host(t: Tensor<1>) -> Vec<f64> {
