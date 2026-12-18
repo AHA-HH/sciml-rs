@@ -221,10 +221,6 @@ const SOAP_BETAS: (f32, f32) = (0.95, 0.95);
 /// Steps between basis refreshes, f (`SOAP_FREQUENCY`).
 const SOAP_FREQUENCY: usize = 10;
 
-/// The `i`-th command-line argument parsed as `T`, or `default` when it is absent.
-///
-/// # Panics
-/// If the argument does not parse, naming it `name`.
 /// The UNO's hidden width, after the lifting (main's Darcy example).
 const UNO_HIDDEN: usize = 64;
 /// The UNO's projection MLP width (main's Darcy example; its lifting keeps main's 256).
@@ -237,6 +233,10 @@ const UNO_MODES: [usize; 5] = [4, 4, 2, 4, 4];
 /// Each UNO layer's scaling factor, the same on both axes (main's `uno_scalings`).
 const UNO_SCALINGS: [f64; 5] = [1.0, 0.5, 1.0, 2.0, 1.0];
 
+/// The `i`-th command-line argument parsed as `T`, or `default` when it is absent.
+///
+/// # Panics
+/// If the argument does not parse, naming it `name`.
 fn arg<T: FromStr>(i: usize, name: &str, default: T) -> T
 where
     T::Err: Display,
@@ -457,6 +457,7 @@ fn new_run<M: GridOperator<4>>(
 /// # Panics
 /// If the run's model config cannot be read.
 fn model_kind() -> String {
+    // the same `--resume <dir>` parse as `common::session`'s, which then reopens the run
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() == Some("--resume") {
         let dir = args.next().expect("--resume needs a run directory");

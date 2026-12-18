@@ -110,8 +110,6 @@ impl<const R: usize> Operator for FNO<R> {
     }
 }
 
-/// A second operator for the tests of the generic stack: one pointwise `Linear` from the
-/// data channels to one output channel.
 /// The UNO (library CM2.2d): channels-last in and out, as the FNO; no spectral layers for the
 /// incremental schedule (`tasks/CM2.2a.md`, question 5).
 impl<const R: usize> Operator for UNO<R> {
@@ -128,6 +126,8 @@ impl<const R: usize> Operator for UNO<R> {
     }
 }
 
+/// A second operator for the tests of the generic stack: one pointwise `Linear` from the
+/// data channels to one output channel.
 #[cfg(test)]
 pub(crate) mod pointwise {
     // see `models/fno/mod.rs`: Burn's `#[derive(Config)]` writes `field: field`

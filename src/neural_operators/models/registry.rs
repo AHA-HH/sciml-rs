@@ -8,8 +8,9 @@
 //! compile error at every `match` on it. [`KINDS`] and [`ModelConfig::from_json`]'s arms are
 //! kept by hand; a test round-trips every variant through both. A model enum built by name
 //! (CM0.4's `Model<R>`) was removed in CM0.8: Burn's derived `Module` on an enum puts the
-//! variant name in every parameter path (`Fno.…`), so it could not load the saved weights; a
-//! second kind that needs dispatch by name brings it back with a remap of those paths.
+//! variant name in every parameter path (`Fno.…`), so it could not load the saved weights.
+//! The second kind, the UNO (CM2.2d), did not bring it back: each example dispatches on the
+//! kind to a generic function (`tasks/CM2.2a.md`, question 4).
 
 // see `models/fno/mod.rs`: Burn's `#[derive(Config)]` writes `field: field`
 #![allow(clippy::redundant_field_names)]

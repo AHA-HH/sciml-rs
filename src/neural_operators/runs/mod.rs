@@ -700,7 +700,7 @@ mod tests {
         );
         let err = run.any_model_config().unwrap_err().to_string();
         assert!(
-            err.ends_with("unknown model kind `pointwise`; registered: fno"),
+            err.ends_with("unknown model kind `pointwise`; registered: fno, uno"),
             "{err}"
         );
 
