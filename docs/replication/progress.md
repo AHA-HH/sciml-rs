@@ -1097,7 +1097,8 @@ template:
   worktree's build; every check here was rerun in this worktree's own target directory.
 - Decisions: none new (D7 of 2026-12-18).
 - Review: plan review FAIL (8 new rustdoc warnings), fixed; second review FAIL (the epoch
-  test did not compare λ), fixed; third review below; code
+  test did not compare λ), fixed; third review PASS
+  (2026-12-18); code
   quality APPROVE with findings: F2 (one shift per chunked J v), F8, F9, the doc links fixed;
   F1, F3–F7, F10, F11 left (PR text). Report
   `docs/code-quality/thermo-nuclear-review-2026-12-18-replication-cp4-4a.md` (git-ignored).
