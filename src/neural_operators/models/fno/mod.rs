@@ -9,8 +9,13 @@ use burn::{
 };
 
 use crate::neural_operators::layers::{
-    channel_mlp::ChannelMlp, embedding::coordinate_channels, norm::Norm, pointwise::linear_cf,
-    skip::Skip, spectral_convolution::SpectralConv,
+    channel_mlp::ChannelMlp,
+    embedding::coordinate_channels,
+    norm::Norm,
+    pointwise::linear_cf,
+    resample::{scaled, scaled_extents},
+    skip::Skip,
+    spectral_convolution::SpectralConv,
 };
 
 mod block;
@@ -20,7 +25,7 @@ mod config;
 pub use crate::neural_operators::layers::activation::Activation;
 pub use block::FNOBlock;
 use block::{BlockRef, FnoSkip};
-use config::coord_channels;
+pub(crate) use config::coord_channels;
 pub use config::{BlockMlpConfig, FNOConfig, PositionalEmbedding};
 
 /// A Fourier Neural Operator on rank-`R` channels-last tensors `[B, s_1..s_D, C]`
@@ -85,7 +90,7 @@ impl<const R: usize> FNO<R> {
                 return (0, 0);
             }
             let f = self.domain_padding.get(i - 2).copied().unwrap_or(0.0);
-            let d = (f * dims[i] as f64).round_ties_even() as usize;
+            let d = scaled(dims[i], f);
             (d, d + self.padding)
         })
     }
@@ -111,16 +116,14 @@ impl<const R: usize> FNO<R> {
             }
             let d = pads[i].0;
             let r: f64 = self.scaling.iter().map(|f| f[i - 2]).product();
-            let lo = (d as f64 * r).round_ties_even() as usize;
+            let lo = scaled(d, r);
             lo..self.scaled_extent(dims[i] + 2 * d, i - 2) - lo
         })
     }
 
     /// Extent `n` of spatial axis `a` after every layer's scaling, `round(n · r)` per layer.
     fn scaled_extent(&self, n: usize, a: usize) -> usize {
-        self.scaling
-            .iter()
-            .fold(n, |n, f| (n as f64 * f[a]).round_ties_even() as usize)
+        self.scaling.iter().fold(n, |n, f| scaled(n, f[a]))
     }
 
     /// The coordinate channels of CONVENTIONS §2 for a channels-last `[B, s_1..s_D, C]`
@@ -260,15 +263,7 @@ impl<const R: usize> FNO<R> {
              the model generates the grid coordinates, so inputs must not include them",
             dims[R - 1]
         );
-        // [B, s.., C] ++ [B, s.., D] -> [B, s.., C + D]
-        let (dtype, device) = (x.dtype(), x.device());
-        let x = match &self.positional_embedding {
-            None => Tensor::cat(vec![x, Self::grid_cl(dims, dtype, &device)], R - 1),
-            Some(PositionalEmbedding::GridNd(grid)) => {
-                Tensor::cat(vec![x, grid.grid(dims, R - 1, dtype, &device)], R - 1)
-            }
-            Some(PositionalEmbedding::Disabled) => x,
-        };
+        let x = append_coordinates(x, self.positional_embedding.as_ref());
 
         let mut x = linear_cf(&self.fc0, to_channels_first(x));
         for layer in &self.lifting_out {
@@ -326,11 +321,7 @@ impl<const R: usize> FNO<R> {
             let out: Vec<usize> = match (shapes.get(idx).copied().flatten(), self.scaling.get(idx))
             {
                 (Some(shape), _) => shape.to_vec(),
-                (_, Some(factors)) => dims[2..]
-                    .iter()
-                    .zip(factors)
-                    .map(|(&s, r)| (s as f64 * r).round_ties_even() as usize)
-                    .collect(),
+                (_, Some(factors)) => scaled_extents(&dims[2..], factors),
                 _ => dims[2..].to_vec(),
             };
             x = self.block(idx).forward(x, embedding, &out);
@@ -363,6 +354,21 @@ impl<const R: usize> FNO<R> {
             activate_again: inner && self.repeat_activation,
         }
     }
+}
+
+/// `[B, s.., C]` → `[B, s.., C + D]`: `x` with the coordinate channels of `embedding`, of
+/// CONVENTIONS §2 for `None`, after its own.
+pub(crate) fn append_coordinates<const R: usize>(
+    x: Tensor<R>,
+    embedding: Option<&PositionalEmbedding>,
+) -> Tensor<R> {
+    let (dims, dtype, device) = (x.dims(), x.dtype(), x.device());
+    let grid = match embedding {
+        None => FNO::grid_cl(dims, dtype, &device),
+        Some(PositionalEmbedding::GridNd(grid)) => grid.grid(dims, R - 1, dtype, &device),
+        Some(PositionalEmbedding::Disabled) => return x,
+    };
+    Tensor::cat(vec![x, grid], R - 1)
 }
 
 /// `[B, s.., C] -> [B, C, s..]` (CONVENTIONS §1).

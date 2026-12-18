@@ -164,6 +164,8 @@ issues):
 - `src/neural_operators/`: `models/fno/` (`mod.rs`: FNO; since library CM1.9b2 `config.rs`: FNOConfig, `BlockMlpConfig`, `PositionalEmbedding`, `init`; since library CM2.2b `block.rs`: `BlockRef`, one layer's forward on borrowed parts, and `FNOBlock` (`FNOConfig::init_block`), one block that owns them, with its own widths; `Activation` (ReLU, or GELU since optimisers CO1.1) re-exported from `layers/activation.rs`; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
   since library CM0.8 `spectral_layers.rs`: `SpectralLayers` (`set_layer_modes`,
   `layer_spectral_weights`), the FNO's incremental hooks, and `FNO::with_layer_modes`),
+  `models/uno/` (library CM2.2c: main's `UNO`, a stack of `FNOBlock`s with horizontal skips;
+  `config.rs`: `UNOConfig`, flat, each layer a one-layer `FNOConfig`; parity `tests/parity_uno.rs`),
   `models/operator.rs` (library CM0.3, D4: `Operator`, the trait every model implements for
   the training stack, with associated `Config`, `Input` and `Output` (its name is the config's
   `OperatorConfig::KIND`; `NAME` retired in CM0.7; `OperatorConfig` here since CM0.8, and
@@ -207,7 +209,13 @@ issues):
   `domain_padding`, `resolution_scaling_factor`, `FNO::forward_with_output_shape`,
   `SpectralConv::forward_to` and `layers/resample.rs`, main's `resample`; since CM2.4a
   `layers/fourier_continuation.rs`: `FourierContinuation` (main's `FCLegendre`, `FCGram`;
-  the Gram matrices vendored in `layers/fcgram_matrices/`), parity in `tests/parity_losses*.rs`), `losses/` (LpLoss; since library CM1.6a main's
+  the Gram matrices vendored in `layers/fcgram_matrices/`), parity in `tests/parity_losses*.rs`;
+  since CM2.3a `layers/differential_conv.rs` (`FiniteDiffConvConfig`, `FiniteDiffConv`, main's
+  `FiniteDifferenceConvolution`, 1D–3D, `ConvPadding`) and `layers/disco.rs`
+  (`EquidistantDiscoConv2dConfig`, `EquidistantDiscoConv2d`, main's equidistant DISCO convolution,
+  piecewise-linear basis, its filter computed in the layer's precision as torch's), the shared
+  `pointwise::{conv_nd, torch_conv_weight}`, parity `tests/parity_local_conv*.rs` from
+  `tools/parity/generate_local_conv.py`), `losses/` (LpLoss; since library CM1.6a main's
   `differentiation::FiniteDiff`, `sobolev::SobolevLoss` (H1, Hdiv) and
   `pointwise::{PointwiseQuantileLoss, mse_loss}`; since CM1.6b `meta_losses`:
   `WeightedSumLoss`, `FieldwiseAggregatorLoss`, `SoftAdapt`, `Relobralo`; since CM2.5

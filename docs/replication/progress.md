@@ -1056,3 +1056,24 @@ template:
 - Follow-ups: the next Burgers run on the VM compares `peak_gpu_memory` with an earlier one's
   (its import order changed too; only Navier–Stokes' was checked); `runs/curve.rs:640`'s comment
   calls the writer `burgers_fno.py`'s, now `petscml_run.py`'s (a crate task's).
+
+## 2026-12-18: CP4.4 Our Navier–Stokes runs (started, draft)
+- Done: plan `docs/replication/tasks/CP4.4.md`; the memory probe of our Gauss–Newton step
+  (`docs/replication/cp4_4_probe.sh`; the author's go of 2026-12-16 covers the probe only),
+  `results/CP4.4.md`. On one A100, f32: batch 10 and 20 peak at 32,500 MiB, 40 and 50 at 50,450 and
+  51,494 MiB; 100 reached 80,450 of 81,920 MiB without a step in 600 s (slow: step 0 at 100
+  between about 630 and 890 s; not shown out of memory, but no margin). A pass costs 0.26–0.33 s per
+  sample at any batch, so about 280 s at the full batch. The Mac smoke of the Gauss–Newton arm
+  on `FNO<5>` (its first run) passed.
+- Tests: none (no crate change).
+- Checks: the probe script against stand-ins on the Mac; `bash -n`.
+- Decisions: D7 proposed (the plan's Q1: the full batch accumulated over chunks of 50, a code
+  sub-task first; or mini-batch 50 now); AdamW's length asked ahead of the runs (Q2).
+- Review: plan review PASS (2026-12-18; its advisories fixed); code-quality review skipped (docs
+  and a script). The numbers checked against the run files by an independent agent.
+- Existing outputs: not touched.
+- Follow-ups: CP4.4's split into CP4.4a and CP4.4b if D7 is A.
+- 2026-12-18, the author: D7 signed off, "A, the full batch accumulated over chunks of 50";
+  CP4.4 split into CP4.4a (the chunked residual, the Mac) and CP4.4b (the runs, at a new go
+  after CP4.4a). AdamW: "the 500-epoch schedule, stopped at D5's 24 h". Follow-ups: CP4.4a,
+  CP4.4b (roadmap).
