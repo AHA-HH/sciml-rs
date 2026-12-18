@@ -1,0 +1,62 @@
+{
+  "config": "localno2d_tucker",
+  "model": "LocalNO",
+  "kwargs": {
+    "n_modes": [
+      4,
+      4
+    ],
+    "in_channels": 1,
+    "out_channels": 1,
+    "hidden_channels": 4,
+    "default_in_shape": [
+      16,
+      14
+    ],
+    "n_layers": 2,
+    "diff_layers": false,
+    "preactivation": true,
+    "norm": "instance_norm",
+    "stabilizer": "tanh",
+    "factorization": "tucker",
+    "rank": 0.5
+  },
+  "dtype": "f32",
+  "weight_seed": 0,
+  "input_seed": 1,
+  "probe_seed": 2,
+  "input_shape": [
+    2,
+    1,
+    16,
+    14
+  ],
+  "ranks": [
+    3,
+    3,
+    3,
+    2
+  ],
+  "n_params_real": 709,
+  "param_prefix": "param.",
+  "grad_prefix": "grad.",
+  "gradient": "d sum(probe * output) / d parameter, per real part (view_as_real)",
+  "complex_params": [
+    "local_no_blocks.convs.0.weight.core",
+    "local_no_blocks.convs.0.weight.factors.factor_0",
+    "local_no_blocks.convs.0.weight.factors.factor_1",
+    "local_no_blocks.convs.0.weight.factors.factor_2",
+    "local_no_blocks.convs.0.weight.factors.factor_3",
+    "local_no_blocks.convs.1.weight.core",
+    "local_no_blocks.convs.1.weight.factors.factor_0",
+    "local_no_blocks.convs.1.weight.factors.factor_1",
+    "local_no_blocks.convs.1.weight.factors.factor_2",
+    "local_no_blocks.convs.1.weight.factors.factor_3"
+  ],
+  "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
+  "mode": "train mode (no dropout or norm in the layer), CPU, deterministic algorithms",
+  "versions": {
+    "torch": "2.9.0",
+    "tensorly": "0.9.0"
+  }
+}

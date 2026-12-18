@@ -25,6 +25,7 @@ from fixtures import MAX_PARAMS, PREFIX
 from generate import INPUT_SEED, UNO_SMALL, WEIGHT_SEED
 from neuralop.layers.spectral_convolution import SpectralConv
 from neuralop.models import TFNO, UNO
+from neuralop.models.local_no import LocalNO
 
 PROBE_SEED = 2
 
@@ -65,10 +66,16 @@ CASES = {
         dict(UNO_SMALL, in_channels=1, out_channels=1, hidden_channels=4, n_layers=4, uno_out_channels=[4, 6, 6, 4], uno_n_modes=[[6, 4]] * 4, uno_scalings=[[1, 1], [0.5, 0.5], [1, 1], [2, 2]], factorization="tucker", rank=0.5),
         (2, 1, 16, 14),
     ),
+    # CM2.3b2: main's `LocalNO` with Tucker weights, pre-activation with DISCO layers only, an
+    # instance norm and the tanh stabiliser, on a non-square default grid.
+    "localno2d_tucker": (
+        dict(n_modes=(4, 4), in_channels=1, out_channels=1, hidden_channels=4, default_in_shape=(16, 14), n_layers=2, diff_layers=False, preactivation=True, norm="instance_norm", stabilizer="tanh", factorization="tucker", rank=0.5),
+        (2, 1, 16, 14),
+    ),
 }
-MODELS = {"tfno2d": TFNO, "tfno2d_max_modes": TFNO, "tfno2d_odd": TFNO, "uno2d_tucker": UNO}
+MODELS = {"tfno2d": TFNO, "tfno2d_max_modes": TFNO, "tfno2d_odd": TFNO, "uno2d_tucker": UNO, "localno2d_tucker": LocalNO}
 # f32 only: their tests read the f32 fixture alone.
-F32_ONLY = {"tfno2d_odd", "factorized_tucker2d_odd_extent", "uno2d_tucker"}
+F32_ONLY = {"tfno2d_odd", "factorized_tucker2d_odd_extent", "uno2d_tucker", "localno2d_tucker"}
 
 # (shape, rank) for the rank table: the layer's weight shapes and the TFNO's.
 RANK_SHAPES = [(3, 4, 8, 4), (8, 8, 4, 3), (2, 3, 6, 4, 3), (32, 32, 24, 13), (64, 64, 16, 16, 9), (1, 1, 2, 1)]
