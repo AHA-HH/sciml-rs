@@ -20,8 +20,8 @@ accumulation".
 | Step | Shown by | State |
 | --- | --- | --- |
 | 1. The memory probe | `results/CP4.4.md`, "The memory probe" | done 2026-12-18 |
-| 2. D7's batch | the author's sign-off, the roadmap's D7 row | proposed 2026-12-18 (Q1) |
-| 3. AdamW and Gauss–Newton, seeds 42–44 | `results/CP4.4.md` | waits for step 2 and a new go |
+| 2. D7's batch | the author's sign-off, the roadmap's D7 row | signed off 2026-12-18 (Q1) |
+| 3. AdamW and Gauss–Newton, seeds 42–44 | `results/CP4.4.md` | CP4.4b, after CP4.4a and a new go |
 
 ## Read first
 `examples/train/navier_stokes.rs`, `examples/train/common/`; `training/gn.rs`,
@@ -112,8 +112,11 @@ The runs at seeds 42–44 wait for D7 and a new go.
    CP4.4b (the runs, the VM). About 89 min a step at 3 CG iterations, 3.7 h at 10, so 6–16
    steps within D5's 24 h. Alternative: **B, mini-batch 50** (`GN_BATCH_SIZE=50`, no code,
    runs now), stochastic Gauss–Newton, its curve not comparable step for step with Fig. 3's.
+   **Signed off 2026-12-18 (the author): "A, the full batch accumulated over chunks of 50";
+   CP4.4 split into CP4.4a and CP4.4b in the roadmap.**
 2. **AdamW's length** (for the runs' go, not now). Our pass cost puts 500 epochs at about
    3.5 days a seed on one GPU (an estimate, `results/CP4.4.md`). Recommended: AdamW on the
    500-epoch schedule, stopped at D5's 24 h (about 140 epochs), as CP4.2's REF was judged on
    a part of its curve; alternative: all 500 epochs, about 3.5 days a seed (three seeds on two GPUs, two
    rounds, about 7 days).
+   **Signed off 2026-12-18 (the author): "the 500-epoch schedule, stopped at D5's 24 h".**

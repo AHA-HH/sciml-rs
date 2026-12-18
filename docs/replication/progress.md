@@ -1072,3 +1072,7 @@ template:
 - Review: pending (with the runs).
 - Existing outputs: not touched.
 - Follow-ups: CP4.4's split into CP4.4a and CP4.4b if D7 is A.
+- 2026-12-18, the author: D7 signed off, "A, the full batch accumulated over chunks of 50";
+  CP4.4 split into CP4.4a (the chunked residual, the Mac) and CP4.4b (the runs, at a new go
+  after CP4.4a). AdamW: "the 500-epoch schedule, stopped at D5's 24 h". Follow-ups: CP4.4a,
+  CP4.4b (roadmap).

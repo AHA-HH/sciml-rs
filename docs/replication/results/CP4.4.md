@@ -1,7 +1,7 @@
 # CP4.4 Our Navier–Stokes runs: results
 
-*The memory probe, 2026-12-18. The AdamW and Gauss–Newton runs at seeds 42–44 wait for D7's
-sign-off and a new go (the author, 2026-12-16).*
+*The memory probe, 2026-12-18; D7 signed off the same day. The AdamW and Gauss–Newton runs at
+seeds 42–44 are CP4.4b's, after CP4.4a and a new go.*
 
 ## The memory probe
 
@@ -48,6 +48,11 @@ make a pass cheaper per sample, and a full-batch pass costs about 1,000 × 0.28 
 (260–330 s), whether in one piece or in chunks.
 
 ## D7: the proposal
+
+**Signed off 2026-12-18 (the author): "A, the full batch accumulated over chunks of 50".**
+CP4.4 split into CP4.4a (the chunked residual, `GN_CHUNK`, the Mac) and CP4.4b (the runs, the
+VM). AdamW's length (the plan's Q2), signed off the same day: "the 500-epoch schedule,
+stopped at D5's 24 h".
 
 The full batch does not fit (above), so D7's "full batch if it fits" does not apply as worded,
 and R6's alternative, gradient accumulation, is the way to keep the full batch.
