@@ -122,11 +122,11 @@ template:
 - Checks: ran fmt, clippy (default, examples, all targets, datagen all targets), `cargo test`
   (889 passed), `cargo test --features datagen` (1039 passed), `cargo doc`; `src/` unchanged
   against the base. Metal not run (host f64 only).
-- Decisions: none signed off. Question for sign-off: the verdict "serves in part" (K1 with C4, or
-  stop at K0), the author's; the roadmap's CK0.4 line.
+- Decisions: the verdict "serves in part" put to the author; decided 2026-12-18 (the author): option (c), stop at K0
+  (K1–K3 not started; D2, D5 and D7 moot).
 - Review: plan review PASS (no blocking items; fourteen findings, the docs' fixed, two code
   notes in the PR); code quality BLOCKED → APPROVE (two rounds; duplicated helpers, round-off in
   the counts, C1's P⁻¹, a missing PCG oracle and smaller items fixed).
 - Existing outputs: not touched (`src/` unchanged; CK0.3's commands as they were).
-- Follow-ups: the verdict (roadmap, CK0.4's sign-off); CG's last iteration at the cap and an
+- Follow-ups: K0's gate and the objective's close (roadmap, Next); CG's last iteration at the cap and an
   explicit "C4 fails at the cap" in `rule.rs` (the PR's notes), if the code is reused in K1.

@@ -101,6 +101,10 @@ C1 is the rival only where it is cheaper than no preconditioner (Adam, λ = 1e-5
 
 ## For the author: the verdict on K1
 
+**Decided 2026-12-18 (the author): option (c), stop at K0.** The objective closes at K0 with a
+negative result; K1–K3 are not started, and `hmatrix/` stays, shared with the fitted residual
+preconditioner. The options as they were put:
+
 The rule's outcome is "serves in part", which the roadmap leaves to the author. The options:
 
 - **(a) K1 with C4 at ℓ ≤ 200**, knowing that it serves only at large damping (λ ≈ 1e-2), which
