@@ -21,19 +21,21 @@ use burn::{
     serde::{Deserialize, Serialize},
 };
 
-use crate::neural_operators::models::{fno::FNOConfig, operator::OperatorConfig};
+use crate::neural_operators::models::{fno::FNOConfig, operator::OperatorConfig, uno::UNOConfig};
 
 /// The kind a `model_cfg.json` without a `kind` field reads as.
 pub const DEFAULT_KIND: &str = FNOConfig::KIND;
 
 /// Every registered kind, in the order of [`ModelConfig`]'s variants.
-pub const KINDS: &[&str] = &[FNOConfig::KIND];
+pub const KINDS: &[&str] = &[FNOConfig::KIND, UNOConfig::KIND];
 
 /// A model config of any registered kind, as read from `model_cfg.json`.
 #[derive(Clone, Debug)]
 pub enum ModelConfig {
     /// [`FNOConfig`], kind `"fno"`.
     Fno(FNOConfig),
+    /// [`UNOConfig`], kind `"uno"` (CM2.2d).
+    Uno(UNOConfig),
 }
 
 impl ModelConfig {
@@ -41,6 +43,7 @@ impl ModelConfig {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Fno(_) => FNOConfig::KIND,
+            Self::Uno(_) => UNOConfig::KIND,
         }
     }
 
@@ -52,6 +55,7 @@ impl ModelConfig {
     pub fn from_json(json: &str) -> Result<Self, Box<dyn Error>> {
         match kind_of(json)?.as_str() {
             FNOConfig::KIND => Ok(Self::Fno(FNOConfig::load_binary(json.as_bytes())?)),
+            UNOConfig::KIND => Ok(Self::Uno(UNOConfig::load_binary(json.as_bytes())?)),
             kind => Err(format!(
                 "unknown model kind `{kind}`; registered: {}",
                 KINDS.join(", ")
@@ -150,14 +154,19 @@ mod tests {
             .with_n_layers(1)
     }
 
+    fn uno_cfg() -> UNOConfig {
+        UNOConfig::new(1, 1, 4, vec![4, 4], vec![vec![2]; 2], vec![vec![1.0]; 2])
+    }
+
     /// Every variant, written as `model_cfg.json` and read back by its kind.
     #[test]
     fn every_kind_round_trips_through_from_json() {
-        let every = [ModelConfig::Fno(fno_cfg())];
+        let every = [ModelConfig::Fno(fno_cfg()), ModelConfig::Uno(uno_cfg())];
         assert_eq!(KINDS.len(), every.len());
         for config in every {
             let json = match &config {
                 ModelConfig::Fno(c) => config_to_json(&Tagged::new(c)),
+                ModelConfig::Uno(c) => config_to_json(&Tagged::new(c)),
             };
             assert!(KINDS.contains(&config.kind()));
             assert_eq!(ModelConfig::from_json(&json).unwrap().kind(), config.kind());
@@ -166,8 +175,9 @@ mod tests {
 
     #[test]
     fn kinds_lists_every_variant() {
-        assert_eq!(KINDS, &["fno"]);
+        assert_eq!(KINDS, &["fno", "uno"]);
         assert_eq!(ModelConfig::Fno(fno_cfg()).kind(), "fno");
+        assert_eq!(ModelConfig::Uno(uno_cfg()).kind(), "uno");
     }
 
     #[test]
@@ -183,7 +193,9 @@ mod tests {
     fn from_json_reads_a_missing_kind_as_the_fno() {
         let json = config_to_json(&fno_cfg());
         assert!(!json.contains("kind"));
-        let ModelConfig::Fno(c) = ModelConfig::from_json(&json).unwrap();
+        let Ok(ModelConfig::Fno(c)) = ModelConfig::from_json(&json) else {
+            panic!("not the FNO")
+        };
         assert_eq!(config_to_json(&c), json);
     }
 
@@ -192,14 +204,19 @@ mod tests {
         // as written before `spectral_init` and `padding` existed
         let json = r#"{"modes": [2], "hidden_channels": 4, "data_channels": 1,
             "out_channels": 1, "n_layers": 1}"#;
-        let ModelConfig::Fno(c) = ModelConfig::from_json(json).unwrap();
+        let Ok(ModelConfig::Fno(c)) = ModelConfig::from_json(json) else {
+            panic!("not the FNO")
+        };
         assert_eq!((c.modes, c.spectral_init, c.padding), (vec![2], None, None));
     }
 
     #[test]
     fn from_json_rejects_an_unknown_kind() {
-        let err = ModelConfig::from_json(r#"{"kind": "uno", "modes": [2]}"#).unwrap_err();
-        assert_eq!(err.to_string(), "unknown model kind `uno`; registered: fno");
+        let err = ModelConfig::from_json(r#"{"kind": "gino", "modes": [2]}"#).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "unknown model kind `gino`; registered: fno, uno"
+        );
     }
 
     /// The one kind check: `C`'s kind parses as `C`, a missing kind as the FNO, any other

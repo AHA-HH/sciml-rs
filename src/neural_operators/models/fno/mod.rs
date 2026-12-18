@@ -390,7 +390,6 @@ pub(crate) fn to_channels_last<const R: usize>(x: Tensor<R>) -> Tensor<R> {
 }
 
 mod spectral_layers;
-pub use spectral_layers::SpectralLayers;
 
 #[cfg(test)]
 mod tests;

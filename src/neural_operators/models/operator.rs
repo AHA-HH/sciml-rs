@@ -10,8 +10,12 @@
 //! Burnpack, and every [`Config`] to JSON.
 
 use burn::{config::Config, module::Module, tensor::Device, tensor::Tensor};
+use ndarray::ArrayD;
 
-use crate::neural_operators::models::fno::{FNO, FNOConfig, SpectralLayers};
+use crate::neural_operators::models::{
+    fno::{FNO, FNOConfig},
+    uno::{UNO, UNOConfig},
+};
 
 /// The config of an [`Operator`]: its [`KIND`](OperatorConfig::KIND) is the name the
 /// registry (`models::registry`, CM0.4) knows it by and the `kind` written to
@@ -23,6 +27,29 @@ pub trait OperatorConfig: Config + Clone {
 
 impl OperatorConfig for FNOConfig {
     const KIND: &'static str = "fno";
+}
+
+impl OperatorConfig for UNOConfig {
+    const KIND: &'static str = "uno";
+}
+
+/// Spectral layers whose retained modes can change and whose weights can be read, the hooks
+/// of 2.0.0's incremental training (`training::incremental`).
+pub trait SpectralLayers {
+    /// Sets spectral layer `layer` to keep `modes` per spatial axis (counted as
+    /// [`FNOConfig::modes`]), the weights unchanged.
+    ///
+    /// # Panics
+    /// As the implementation, e.g. [`FNO::with_layer_modes`].
+    fn set_layer_modes(&mut self, layer: usize, modes: &[usize]);
+
+    /// Spectral layer `layer`'s weight on the host, for the incremental gradient criterion:
+    /// each corner's real part, then each imaginary part, `[in, out, stored..]` in f32.
+    /// `None` for a layer without that layout (the FNO's separable one).
+    ///
+    /// # Panics
+    /// As the implementation, e.g. if there is no layer `layer`.
+    fn layer_spectral_weights(&self, layer: usize) -> Option<Vec<ArrayD<f32>>>;
 }
 
 /// A neural operator: a Burn [`Module`] built from its [`Config`](Operator::Config) and
@@ -85,6 +112,22 @@ impl<const R: usize> Operator for FNO<R> {
 
 /// A second operator for the tests of the generic stack: one pointwise `Linear` from the
 /// data channels to one output channel.
+/// The UNO (library CM2.2d): channels-last in and out, as the FNO; no spectral layers for the
+/// incremental schedule (`tasks/CM2.2a.md`, question 5).
+impl<const R: usize> Operator for UNO<R> {
+    type Config = UNOConfig;
+    type Input = Tensor<R>;
+    type Output = Tensor<R>;
+
+    fn init(config: &UNOConfig, device: &Device) -> Self {
+        config.init::<R>(device)
+    }
+
+    fn forward(&self, x: Tensor<R>) -> Tensor<R> {
+        UNO::forward(self, x)
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod pointwise {
     // see `models/fno/mod.rs`: Burn's `#[derive(Config)]` writes `field: field`
@@ -147,7 +190,7 @@ mod tests {
         data::loaders::{base_dataset::DatasetConfig, burgers::BurgersConfig},
         models::predict::predict_host,
         optim::gauss_newton::params,
-        runs::RunDir,
+        runs::{EpochMetrics, RunDir},
         training::{
             config::TrainingConfig,
             fixtures::{tiny_dataset, tiny_model_cfg},
@@ -263,6 +306,96 @@ mod tests {
         let trained = values(params(&model).to_flat());
         assert_eq!(trained, values(params(&loaded).to_flat()));
         assert_eq!(trained, values(params(&ck.model).to_flat()));
+
+        let inputs = tiny_dataset(3).inputs().mapv(|v| v as f32);
+        let pred = predict_host::<3>(&loaded, inputs.view(), 2, &plain);
+        assert_eq!(pred.shape(), &[3, 8]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// CM2.2d: a UNO (with a resolution change, 1D) trains through the generic stack, is killed
+    /// in its second epoch, resumes from the checkpoint before it to the end, and reloads from
+    /// its run directory: the same weights as an uninterrupted run (to a relative 1e-5 off
+    /// flex), and the reloaded and checkpointed models are the trained one. No spectral
+    /// layers for the incremental schedule.
+    #[test]
+    fn a_uno_trains_resumes_and_reloads() {
+        let root = std::env::temp_dir().join(format!("sciml_rs_uno_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let model_cfg = UNOConfig::new(
+            1,
+            1,
+            4,
+            vec![4, 4],
+            vec![vec![2]; 2],
+            vec![vec![0.5], vec![2.0]],
+        )
+        .with_lifting_channels(8)
+        .with_projection_channels(8);
+        let train_cfg = TrainingConfig::new()
+            .with_epochs(3)
+            .with_batch_size(2)
+            .with_test_batch_size(2);
+        let device = Device::default().autodiff();
+        let build = || {
+            build_components::<UNO<3>, 3, 2, _>(
+                &model_cfg,
+                &train_cfg,
+                tiny_dataset(4),
+                tiny_dataset(2),
+                &device,
+            )
+        };
+        let whole = build();
+        let mut first = build();
+        first.model = whole.model.clone();
+        let data_cfg = BurgersConfig::new(
+            DatasetConfig {
+                n_train: 4,
+                n_test: 2,
+            },
+            1,
+        );
+
+        let straight = RunDir::create(&root, "straight").unwrap();
+        straight
+            .save_configs(&model_cfg, &train_cfg, &data_cfg)
+            .unwrap();
+        let (straight_model, _) =
+            train_components(whole, None, &device, &straight, Some(1), None, None);
+
+        let run = RunDir::create(&root, "resumed").unwrap();
+        run.save_configs(&model_cfg, &train_cfg, &data_cfg).unwrap();
+        let mut kill = |m: &EpochMetrics, _: &UNO<3>| assert!(m.epoch != 1, "killed in epoch 1");
+        let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            train_components(first, None, &device, &run, Some(1), None, Some(&mut kill))
+        }));
+        assert!(killed.is_err(), "the run was not interrupted");
+        let ck = run.checkpoint_of::<UNO<3>>(&device).unwrap().unwrap();
+        assert_eq!(ck.state.next_epoch, 1);
+        run.truncate_metrics(1).unwrap();
+        let (mut model, _) =
+            train_components(build(), None, &device, &run, Some(1), Some(ck), None);
+        assert_eq!(run.metrics().unwrap().len(), 3);
+        run.save_weights(&model).unwrap();
+
+        let (trained, straight) = (
+            values(params(&model).to_flat()),
+            values(params(&straight_model).to_flat()),
+        );
+        assert!(
+            trained
+                .iter()
+                .zip(&straight)
+                .all(|(a, b)| (a - b).abs() <= 1e-5 * b.abs().max(1.0))
+        );
+        let plain = Device::default();
+        let loaded: UNO<3> = run.load_model(&plain).unwrap();
+        let ck = run.checkpoint_of::<UNO<3>>(&plain).unwrap().unwrap();
+        assert_eq!(ck.state.next_epoch, 3);
+        assert_eq!(trained, values(params(&loaded).to_flat()));
+        assert_eq!(trained, values(params(&ck.model).to_flat()));
+        assert!(model.spectral_layers_mut().is_none());
 
         let inputs = tiny_dataset(3).inputs().mapv(|v| v as f32);
         let pred = predict_host::<3>(&loaded, inputs.view(), 2, &plain);
