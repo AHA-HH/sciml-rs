@@ -70,7 +70,14 @@ for `cargo`, `nvidia-smi` and the example (Checks).
   fails ends the ladder; the peak is the example's own process's with a second process on the
   GPU; a second run skips every finished size; a training variable set in the shell does not
   reach the example.
-- The Gauss–Newton arm on the Mac (Flex), which no run had used on `FNO<5>`: SMOKE_RESULT
+- The Gauss–Newton arm on the Mac (Flex), which no run had used on `FNO<5>`,
+  2026-12-18 (M2 Pro): `OPTIMIZER=gauss-newton N_TRAIN=4 N_TEST=2 GN_BATCH_SIZE=2
+  GN_CG_MAX_ITERS=3 EPOCHS=1`. Two steps, each accepted (ρ 0.99993 and 1.0003, λ 1 then
+  0.667), CG 3 iterations, `Converged`; adjoint error 3.1e-7; passes 24 / 15 and 14 / 5
+  forward / backward, as the pass rule (`ObjectiveEvaluations`) gives them (step 0: the
+  gradient, 10 probes, 3 products, a ρ check, the adjoint check; step 1: the gradient, 4
+  products with the warm start's, a ρ check); 358 s and 116 s a step on Flex; test metric
+  0.7373 after the epoch (4 samples); `costs.json` written. The run stays local.
 - Docs: the links of the changed files.
 
 ## VM runs
