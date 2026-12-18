@@ -284,6 +284,19 @@ circular pad). Keys `x`, `y`; `<case>.x` after `preprocess`; `<case>.eval.{out, 
 generator asserts rather than stores, for D8's 1 MB); `make_patches.out`, `make_patches(x,
 n=(2, 4), p=(1, 3))`. Drawn in f32 and cast for f64. 476 kB and 949 kB.
 
+`generate_local_conv.py` (same `--check`) writes `tests/fixtures/parity/diff_conv*` and
+`disco_conv*` (CM2.3a), each `{f32,f64}`: main's `FiniteDifferenceConvolution` (1D periodic,
+2D periodic, reflect with `groups = in` and kernel 5, zeros, 3D replicate with groups; output at
+grid width 0.1) and `EquidistantDiscreteContinuousConv2d` with the piecewise-linear basis
+(kernel `[2, 4]` at the default cutoff, `[3, 4]` with groups, no bias, a stride and a 5 × 3 local
+grid, `[3, 1]`, `[4, 1]`). Keys `input`, `output`, `param.<name>` by `named_parameters`, and for
+DISCO `filter`, `get_local_filter_matrix()`. Drawn in f32 and cast for f64; DISCO's filter, a
+buffer main builds in the default dtype, is rebuilt in f64 for the f64 files. At the default
+cutoff the support's edge lies on grid points (`r = rc`), where the filter's values are f32
+rounding residue that the normalisation scales up: the crate reproduces torch's f32 arithmetic
+for it, and its vectorised `arctan2`, correctly rounded where libm's `atan2f` is one ulp low.
+3–31 kB each.
+
 ## Arm A's model (CM1.8a)
 
 `fno2d_crate_f32`: `CrateFNO` (in `generate.py`), this crate's default FNO built from main's

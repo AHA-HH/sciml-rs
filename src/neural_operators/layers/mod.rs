@@ -6,6 +6,8 @@
 
 pub mod activation;
 pub mod channel_mlp;
+pub mod differential_conv;
+pub mod disco;
 pub mod embedding;
 pub mod fourier_continuation;
 pub mod norm;
