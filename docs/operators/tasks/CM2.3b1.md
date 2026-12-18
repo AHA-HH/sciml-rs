@@ -22,28 +22,33 @@ Move the code the FNO and the UNO share, and the LocalNO will share, out of `mod
 
 - New `layers/layout.rs`: `to_channels_first`, `to_channels_last` (CONVENTIONS §1), moved from
   `models/fno/mod.rs` unchanged.
-- New `layers/domain_padding.rs`: `domain_pads` (`round(f · s)` zeros per end of each spatial axis)
-  and `kept` (the range left after cropping `round(pad · factor)` from each end, panicking if
-  nothing is left), the code both models had written out. Unit tests for both.
+- New `layers/domain_padding.rs`: `domain_pads` (`round(f · s)` zeros per end of each spatial
+  axis), `total_scaling` (each axis's product of the layers' factors) and `crop_ranges` (the
+  ranges left of a `[B, C, spatial..]` output after cropping `round(pad · factor)` from each end,
+  panicking if an axis would be cropped away), the code both models had written out. Unit tests
+  for each.
 - `layers/embedding.rs` gains `PositionalEmbedding` and `coord_channels` (from
   `models/fno/config.rs`), `append_coordinates` and CONVENTIONS §2's grid `grid_cl` (from
   `models/fno/mod.rs`; an associated function of `FNO` before, a free function now), bodies
   unchanged. `models::fno::PositionalEmbedding` stays as a re-export, so public paths and the
   saved configs are unchanged.
-- `models/fno/mod.rs`: `pads` and `crop_ranges` call `domain_pads` and `kept`. `models/uno/`:
-  its forward's inline pad and crop call them too.
+- `models/fno/mod.rs`: `pads` and `crop_ranges` call `domain_pads`, `total_scaling` and the
+  shared `crop_ranges` (the FNO passes the extents its layers give the domain-padded input, so
+  CONVENTIONS §3's `p` changes none). `models/uno/`: its forward's inline pad, factor product and
+  crop call them too. A missing fraction is no longer read as 0: the FNO stores no domain padding
+  as an empty vector and skips `domain_pads`; both configs check the length.
 - Tests: `models/fno/tests/{mod,activation,grid}.rs` import paths only (`grid_cl`, `Device`,
   `DType`).
 
-The one behaviour change: the FNO's crop now panics with "domain_padding crops all of an axis"
-where it would have failed by an underflow or an empty slice; the UNO's message loses the axis
-index. No test expects either message.
+The one behaviour change: the FNO's crop now panics with the UNO's "domain_padding crops all of
+axis {i}" where it would have failed by an underflow or an empty slice. No existing test expects
+either message.
 
 ## Tests that prove it
 
 - The existing FNO and UNO tests and parity tests, unedited in their assertions.
-- `domain_padding`'s two unit tests (rounding half to even, batch and channel axes untouched; the
-  crop by the scaled pad).
+- `domain_padding`'s unit tests: rounding half to even with the batch and channel axes untouched;
+  the factor product; the crop by the scaled pad; the panic when a crop takes a whole axis.
 - `fno_bit_identity` (release, `--ignored`) on this branch and on `origin/main`, each in its own
   target directory, the dumps in each checkout, compared with `cmp`.
 

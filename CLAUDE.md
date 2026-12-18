@@ -216,7 +216,7 @@ issues):
   piecewise-linear basis, its filter computed in the layer's precision as torch's), the shared
   `pointwise::{conv_nd, torch_conv_weight}`, parity `tests/parity_local_conv*.rs` from
   `tools/parity/generate_local_conv.py`; since CM2.3b1 the models' shared code: `layers/domain_padding.rs`
-  (`domain_pads`, `kept`), `layers/layout.rs` (`to_channels_first`, `to_channels_last`) and in
+  (`domain_pads`, `total_scaling`, `crop_ranges`), `layers/layout.rs` (`to_channels_first`, `to_channels_last`) and in
   `layers/embedding.rs` `PositionalEmbedding`, `append_coordinates`, `coord_channels` and
   CONVENTIONS §2's grid `grid_cl`), `losses/` (LpLoss; since library CM1.6a main's
   `differentiation::FiniteDiff`, `sobolev::SobolevLoss` (H1, Hdiv) and
