@@ -120,6 +120,10 @@ main's `enforce_hermitian_symmetry`): the last commit whose `generate.py` reprod
 | `fno2d_conv_bias_k4_f32` | `n_modes=(6, 4)`, hidden 6, `n_layers=2`, `conv_bias_kernel=4`; input (2, 1, 16, 12) | 4,081 | 28 kB |
 | `fno3d_conv_bias_{k2,k3}_f32` | `n_modes=(4, 4, 4)`, 2 → 1, hidden 4, `n_layers=2`, `conv_bias_kernel` 2 and 3; input (2, 2, 8, 6, 5) | 3,521, 4,129 | 29, 31 kB |
 | `fno2d_norm_groups_f32` | `n_modes=(6, 4)`, hidden 6, `n_layers=2`, `norm="group_norm"`, `norm_groups=3`; input (2, 1, 16, 12) | 3,049 | 26 kB |
+| `uno1d_f32` | main's `UNO(1, 1, 4, n_layers=4)` (CM2.2c, as the three below), `uno_out_channels=[4, 6, 6, 4]`, scalings 1, 0.5, 1, 2, `channel_mlp_skip="linear"`, otherwise main's defaults; input (2, 1, 32) | 5,171 | 35 kB |
+| `uno2d_skips_f32` | five layers, `horizontal_skips_map={2: 0, 4: 0, 3: 1}`, group norm of 2 groups, `domain_padding=[0.2, 0.1]`, factors that differ by axis; input (2, 1, 15, 13) | 5,701 | 48 kB |
+| `uno2d_pre_f32` | four layers, pre-activation, instance norm, `horizontal_skip="soft-gating"`, tanh; input (2, 2, 16, 14) | 4,904 | 42 kB |
+| `uno3d_f32` | three layers, group norm of 2 groups, `domain_padding=[0.25, 0, 0.1]`, `positional_embedding=None`; input (2, 2, 8, 6, 9) | 6,523 | 51 kB |
 | `grid_embedding2d_{f32,f64}` | `GridEmbeddingND(3, dim=2, grid_boundaries=BOUNDARIES)`; input (2, 3, 6, 5) | 0 | 4 kB |
 | `sinusoidal_{transformer,nerf}_{f32,f64}` | `SinusoidalEmbedding(3, num_frequencies=4)`, `embedding_type` as named; input (2, 10, 3) | 0 | 5 kB |
 | `rotary2d_{f32,f64}` | `Rotary2d(8)`: `RotaryEmbedding2D(8)` on channels 0 and 1 as x and y, `apply_2d_rotary_pos_emb` on the other 16; input (2, 10, 18) | 0 | 6 kB |
@@ -344,6 +348,10 @@ each layer's Tucker ranks `[4, 4, 4, 2]` in the sidecar's `ranks`), P = 1,609, f
 `tests/parity_tfno.rs` loads it into `FNOConfig::with_tfno_defaults`'s `FNO` and holds the
 output and every gradient to D3 (f32; `parity_tfno_f64` `#[ignore]`d). Rerunning the script
 on 2026-12-09 rewrote every CM2.1a `.npz` byte for byte.
+
+Since CM2.2c also `uno2d_tucker_f32`: main's `UNO` with Tucker weights of rank 0.5, four layers of
+widths 4, 6, 6, 4 at scalings 1, 0.5, 1, 2 with the default horizontal skips, on (2, 1, 16, 14), the
+output and every gradient (P = 3,319, 69 kB; `tests/parity_uno.rs`).
 
 ## Training parity (CM1.8)
 

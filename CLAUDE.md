@@ -164,6 +164,8 @@ issues):
 - `src/neural_operators/`: `models/fno/` (`mod.rs`: FNO; since library CM1.9b2 `config.rs`: FNOConfig, `BlockMlpConfig`, `PositionalEmbedding`, `init`; since library CM2.2b `block.rs`: `BlockRef`, one layer's forward on borrowed parts, and `FNOBlock` (`FNOConfig::init_block`), one block that owns them, with its own widths; `Activation` (ReLU, or GELU since optimisers CO1.1) re-exported from `layers/activation.rs`; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
   since library CM0.8 `spectral_layers.rs`: `SpectralLayers` (`set_layer_modes`,
   `layer_spectral_weights`), the FNO's incremental hooks, and `FNO::with_layer_modes`),
+  `models/uno/` (library CM2.2c: main's `UNO`, a stack of `FNOBlock`s with horizontal skips;
+  `config.rs`: `UNOConfig`, flat, each layer a one-layer `FNOConfig`; parity `tests/parity_uno.rs`),
   `models/operator.rs` (library CM0.3, D4: `Operator`, the trait every model implements for
   the training stack, with associated `Config`, `Input` and `Output` (its name is the config's
   `OperatorConfig::KIND`; `NAME` retired in CM0.7; `OperatorConfig` here since CM0.8, and

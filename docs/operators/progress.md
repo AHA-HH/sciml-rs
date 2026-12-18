@@ -2083,3 +2083,37 @@ template:
 - Matrix: the `FiniteDifferenceConvolution` row, `EquidistantDiscreteContinuousConv2d` split from the
   other DISCO rows (CM2.3d).
 - Follow-ups: CM2.3b–d (roadmap); F4 in CM2.3a's roadmap entry.
+
+## 2026-12-18: CM2.2c The `UNO` model
+- Done: `models/uno/`: `UNOConfig`, flat, each layer a one-layer `FNOConfig` built by
+  `init_block`, and `UNO<R>`, main's `UNO` channels-last as the `FNO`: coordinates, lifting MLP,
+  domain padding cropped by the end-to-end scaling, the blocks with horizontal skips (one optional
+  source per layer), projection MLP. The FNO's coordinate channels and scaled extents as shared
+  functions (`append_coordinates`, `scaled`, `scaled_extents`). Five f32 fixtures at main.
+- Finding: Burn's GPU backends have no backward for bicubic interpolation (`cubek-interpolate`
+  0.4.0-pre.2: nearest and bilinear only), so a 2D UNO or FNO whose layers change the resolution
+  trains on Flex only; the forward runs everywhere. CM2.2e needs CM2.2f (question 1).
+- Tests: `tests/parity_uno.rs` against main, relative max error on Flex: `uno1d` 9.0e-7,
+  `uno2d_skips` 8.4e-7, `uno2d_pre` 1.2e-6, `uno3d` 5.8e-7, `uno2d_tucker` output 2.2e-7 and every
+  gradient ≤ 5.7e-6 (ignored under a GPU feature, for the finding). `models/uno/tests.rs`: the
+  default skips, a skip at a later source, the end-to-end extent, the default grid, the JSON round
+  trip, the rejected configs. No existing test's assertion edited.
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`, `datagen
+  --all-targets`); `cargo doc --no-deps`; `cargo test` (913 passed, 0 failed, 32 ignored); `cargo
+  test --features datagen` (1067 passed, 0 failed, 34 ignored); `generate.py --check`,
+  `generate_factorized.py --check`; `fno_bit_identity` against 3e4d50c (whose `src/` differs from
+  the base only by CM2.2b): the eight dumps identical; `--features metal`: `parity_uno` (4, one
+  ignored), `parity_fno_blocks` (13), `parity_fno` (49), `gpu_parity` (9), the models' lib tests
+  (117). Not run: cuda.
+- Decisions: questions 3 and 6 of `tasks/CM2.2a.md`, (a) each, signed off 2026-12-16 (the author).
+  `tasks/CM2.2c.md`'s questions, the author 2026-12-18: 1 (b), CM2.2f, a resize with a GPU backward
+  for the UNO only, the FNO's bits kept (`sweep_forward` holds 2D scaled FNOs; the question's "none
+  is in the dumps" was wrong); 2 (a), the shared-code step first in CM2.3b.
+- Review: plan review FAIL (the GPU limit unrecorded and its Metal test failing; a bitwise test
+  failing on Metal), fixed; second review PASS, its advisories fixed or in question 2. Code quality
+  APPROVE, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-16-operators-cm2-2c.md`, local): F2, F3, F4, F6
+  fixed; F1 and F5 proposed as CM2.3's first step.
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: the `UNO`, `FNO`, `DomainPadding` and `resample` rows.
+- Follow-ups: CM2.2d; CM2.2f, then CM2.2e; CM2.3b's first step (roadmap).

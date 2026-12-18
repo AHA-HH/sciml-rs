@@ -1,0 +1,73 @@
+{
+  "config": "uno1d",
+  "model": "UNO",
+  "kwargs": {
+    "in_channels": 1,
+    "out_channels": 1,
+    "hidden_channels": 4,
+    "n_layers": 4,
+    "uno_out_channels": [
+      4,
+      6,
+      6,
+      4
+    ],
+    "uno_n_modes": [
+      [
+        8
+      ],
+      [
+        6
+      ],
+      [
+        6
+      ],
+      [
+        8
+      ]
+    ],
+    "uno_scalings": [
+      [
+        1
+      ],
+      [
+        0.5
+      ],
+      [
+        1
+      ],
+      [
+        2
+      ]
+    ],
+    "channel_mlp_skip": "linear"
+  },
+  "dtype": "f32",
+  "weight_seed": 0,
+  "input_seed": 1,
+  "input_shape": [
+    2,
+    1,
+    32
+  ],
+  "n_params_real": 5171,
+  "param_prefix": "param.",
+  "complex_params": [
+    "fno_blocks.0.convs.0.weight.tensor",
+    "fno_blocks.1.convs.0.weight.tensor",
+    "fno_blocks.2.convs.0.weight.tensor",
+    "fno_blocks.3.convs.0.weight.tensor"
+  ],
+  "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
+  "mode": "eval, torch.no_grad, CPU",
+  "versions": {
+    "python": "3.12.12",
+    "neuraloperator": "2.0.0 (git a6648eeeb60fe0837f2d7d021517a945a159a0c8)",
+    "torch": "2.9.0",
+    "tensorly": "0.9.0",
+    "tensorly-torch": "0.5.0",
+    "torch-harmonics": "0.7.4",
+    "numpy": "2.3.4"
+  },
+  "platform": "Darwin arm64"
+}

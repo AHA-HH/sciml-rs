@@ -1,6 +1,6 @@
 """Write the factorised spectral convolution fixtures from neuraloperator 2.0.0 (library CM2.1a),
 and 2.0.0's whole `TFNO` (CM2.1b, `tfno2d`; CM1.9b3,
-`tfno2d_max_modes`, `tfno2d_odd`).
+`tfno2d_max_modes`, `tfno2d_odd`), and main's `UNO` with Tucker weights (CM2.2c, `uno2d_tucker`).
 
 2.0.0's centred `SpectralConv` with `factorization` Tucker, CP or TT (tltorch's factorised
 tensors), under both `implementation`s: the output on the input, and the gradient of
@@ -22,9 +22,9 @@ import tensorly as tl
 import torch
 import fixtures
 from fixtures import MAX_PARAMS, PREFIX
-from generate import INPUT_SEED, WEIGHT_SEED
+from generate import INPUT_SEED, UNO_SMALL, WEIGHT_SEED
 from neuralop.layers.spectral_convolution import SpectralConv
-from neuralop.models import TFNO
+from neuralop.models import TFNO, UNO
 
 PROBE_SEED = 2
 
@@ -60,10 +60,15 @@ CASES = {
     # And an odd centred count (7) under them: 2.0.0 keeps frequencies -3..3, the crate's corners
     # -4..3, so the crate cannot load it (a limit, shown failing by the Rust test).
     "tfno2d_odd": (dict(n_modes=(7, 9), max_n_modes=(9, 12), in_channels=1, out_channels=1, hidden_channels=8, n_layers=2), (2, 1, 32, 32)),
+    # CM2.2c: main's `UNO` with the default horizontal skips.
+    "uno2d_tucker": (
+        dict(UNO_SMALL, in_channels=1, out_channels=1, hidden_channels=4, n_layers=4, uno_out_channels=[4, 6, 6, 4], uno_n_modes=[[6, 4]] * 4, uno_scalings=[[1, 1], [0.5, 0.5], [1, 1], [2, 2]], factorization="tucker", rank=0.5),
+        (2, 1, 16, 14),
+    ),
 }
-MODELS = {"tfno2d": TFNO, "tfno2d_max_modes": TFNO, "tfno2d_odd": TFNO}
+MODELS = {"tfno2d": TFNO, "tfno2d_max_modes": TFNO, "tfno2d_odd": TFNO, "uno2d_tucker": UNO}
 # f32 only: their tests read the f32 fixture alone.
-F32_ONLY = {"tfno2d_odd", "factorized_tucker2d_odd_extent"}
+F32_ONLY = {"tfno2d_odd", "factorized_tucker2d_odd_extent", "uno2d_tucker"}
 
 # (shape, rank) for the rank table: the layer's weight shapes and the TFNO's.
 RANK_SHAPES = [(3, 4, 8, 4), (8, 8, 4, 3), (2, 3, 6, 4, 3), (32, 32, 24, 13), (64, 64, 16, 16, 9), (1, 1, 2, 1)]
@@ -102,7 +107,7 @@ def arrays(model, x):
 def ranks_of(model):
     """The factorised weight's ranks; for a model, a list of each layer's."""
     r = [list(m.weight.rank) if isinstance(m.weight.rank, tuple) else m.weight.rank for m in model.modules() if isinstance(m, SpectralConv)]
-    return r if isinstance(model, TFNO) else r[0]
+    return r if isinstance(model, (TFNO, UNO)) else r[0]
 
 
 def ranks():

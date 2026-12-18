@@ -18,7 +18,7 @@ from neuralop.layers.legacy_spectral_convolution import SpectralConv as LegacySp
 from neuralop.layers.spectral_convolution import SpectralConv
 from neuralop.layers.normalization_layers import AdaIN, InstanceNorm
 from neuralop.layers.skip_connections import skip_connection
-from neuralop.models import FNO
+from neuralop.models import FNO, UNO
 
 import fixtures
 from fixtures import DTYPES, MAX_PARAMS, PREFIX, platform_name, versions
@@ -166,6 +166,8 @@ def blocks(n_modes, channels=4, n_layers=2, **kwargs):
 
 FNO3D_SCALING = dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, resolution_scaling_factor=[[2, 1, 1.5], [1, 0.5, 1]])
 
+UNO_SMALL = dict(lifting_channels=8, projection_channels=8, channel_mlp_skip="linear")
+
 # name -> (model class, kwargs, input shape (batch, channels, *grid)).
 # 2.0.0's defaults except the sizes.
 CONFIGS = {
@@ -260,6 +262,12 @@ CONFIGS = {
     "fno3d_conv_bias_k2": (FNO, dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, conv_bias_kernel=2), (2, 2, 8, 6, 5)),
     "fno3d_conv_bias_k3": (FNO, dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, n_layers=2, conv_bias_kernel=3), (2, 2, 8, 6, 5)),
     "fno2d_norm_groups": (FNO, dict(n_modes=(6, 4), in_channels=1, out_channels=1, hidden_channels=6, n_layers=2, norm="group_norm", norm_groups=3), (2, 1, 16, 12)),
+    # CM2.2c: main's `UNO`. Its default MLP skip, soft gating, cannot be built once a layer changes
+    # the width. No layer's kept modes fill its output's last axis (`fno3d_scaling`'s note).
+    "uno1d": (UNO, dict(in_channels=1, out_channels=1, hidden_channels=4, n_layers=4, uno_out_channels=[4, 6, 6, 4], uno_n_modes=[[8], [6], [6], [8]], uno_scalings=[[1], [0.5], [1], [2]], channel_mlp_skip="linear"), (2, 1, 32)),
+    "uno2d_skips": (UNO, dict(UNO_SMALL, in_channels=1, out_channels=1, hidden_channels=4, n_layers=5, uno_out_channels=[4, 6, 6, 4, 4], uno_n_modes=[[6, 4], [4, 4], [4, 4], [4, 4], [6, 4]], uno_scalings=[[1, 1], [0.5, 0.75], [1, 1], [1.5, 1], [1, 2]], horizontal_skips_map={2: 0, 4: 0, 3: 1}, norm="group_norm", norm_groups=2, domain_padding=[0.2, 0.1]), (2, 1, 15, 13)),
+    "uno2d_pre": (UNO, dict(UNO_SMALL, in_channels=2, out_channels=3, hidden_channels=4, n_layers=4, uno_out_channels=[4, 5, 5, 4], uno_n_modes=[[6, 4]] * 4, uno_scalings=[[1, 1], [0.5, 0.5], [1, 1], [2, 2]], norm="instance_norm", preactivation=True, horizontal_skip="soft-gating", non_linearity=torch.tanh), (2, 2, 16, 14)),
+    "uno3d": (UNO, dict(UNO_SMALL, in_channels=2, out_channels=1, hidden_channels=4, n_layers=3, uno_out_channels=[4, 4, 4], uno_n_modes=[[4, 4, 4]] * 3, uno_scalings=[[1, 1, 1], [0.5, 1, 0.75], [2, 1, 1.5]], norm="group_norm", norm_groups=2, domain_padding=[0.25, 0, 0.1], positional_embedding=None), (2, 2, 8, 6, 9)),
     "grid_embedding2d": (GridEmbeddingND, dict(in_channels=3, dim=2, grid_boundaries=BOUNDARIES), (2, 3, 6, 5)),
     "sinusoidal_transformer": (SinusoidalEmbedding, dict(in_channels=3, num_frequencies=4), (2, 10, 3)),
     "sinusoidal_nerf": (SinusoidalEmbedding, dict(in_channels=3, num_frequencies=4, embedding_type="nerf"), (2, 10, 3)),
@@ -282,6 +290,8 @@ SWEEPS |= {"fno2d_layer_shapes", "fno2d_dropout"}
 SWEEPS |= {n for n in CONFIGS if "_conv_bias_" in n} | {"fno2d_norm_groups"}
 # CM2.0c's: the default FNO on odd extents, and main's Hermitian default on a resized output.
 SWEEPS |= {"fno2d_odd_extent", "fno3d_scaling_hermitian"}
+# CM2.2c's: the UNO.
+SWEEPS |= {n for n in CONFIGS if n.startswith("uno")}
 REDRAW = {"soft_gating2d", "group_norm3d"} | {n for n in CONFIGS if n.startswith("fno_block")} | SWEEPS
 # f32 only: the legacy layer computes its spectrum in `cfloat` and returns f32 (no bias to
 # promote it), so an f64 reference would be f32-accurate, and torch refuses a norm with f64

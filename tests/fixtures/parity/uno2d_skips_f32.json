@@ -1,0 +1,105 @@
+{
+  "config": "uno2d_skips",
+  "model": "UNO",
+  "kwargs": {
+    "lifting_channels": 8,
+    "projection_channels": 8,
+    "channel_mlp_skip": "linear",
+    "in_channels": 1,
+    "out_channels": 1,
+    "hidden_channels": 4,
+    "n_layers": 5,
+    "uno_out_channels": [
+      4,
+      6,
+      6,
+      4,
+      4
+    ],
+    "uno_n_modes": [
+      [
+        6,
+        4
+      ],
+      [
+        4,
+        4
+      ],
+      [
+        4,
+        4
+      ],
+      [
+        4,
+        4
+      ],
+      [
+        6,
+        4
+      ]
+    ],
+    "uno_scalings": [
+      [
+        1,
+        1
+      ],
+      [
+        0.5,
+        0.75
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        1.5,
+        1
+      ],
+      [
+        1,
+        2
+      ]
+    ],
+    "horizontal_skips_map": {
+      "2": 0,
+      "4": 0,
+      "3": 1
+    },
+    "norm": "group_norm",
+    "norm_groups": 2,
+    "domain_padding": [
+      0.2,
+      0.1
+    ]
+  },
+  "dtype": "f32",
+  "weight_seed": 0,
+  "input_seed": 1,
+  "input_shape": [
+    2,
+    1,
+    15,
+    13
+  ],
+  "n_params_real": 5701,
+  "param_prefix": "param.",
+  "complex_params": [
+    "fno_blocks.0.convs.0.weight.tensor",
+    "fno_blocks.1.convs.0.weight.tensor",
+    "fno_blocks.2.convs.0.weight.tensor",
+    "fno_blocks.3.convs.0.weight.tensor",
+    "fno_blocks.4.convs.0.weight.tensor"
+  ],
+  "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
+  "mode": "eval, torch.no_grad, CPU",
+  "versions": {
+    "python": "3.12.12",
+    "neuraloperator": "2.0.0 (git a6648eeeb60fe0837f2d7d021517a945a159a0c8)",
+    "torch": "2.9.0",
+    "tensorly": "0.9.0",
+    "tensorly-torch": "0.5.0",
+    "torch-harmonics": "0.7.4",
+    "numpy": "2.3.4"
+  },
+  "platform": "Darwin arm64"
+}

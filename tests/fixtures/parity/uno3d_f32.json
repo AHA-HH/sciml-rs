@@ -1,0 +1,89 @@
+{
+  "config": "uno3d",
+  "model": "UNO",
+  "kwargs": {
+    "lifting_channels": 8,
+    "projection_channels": 8,
+    "channel_mlp_skip": "linear",
+    "in_channels": 2,
+    "out_channels": 1,
+    "hidden_channels": 4,
+    "n_layers": 3,
+    "uno_out_channels": [
+      4,
+      4,
+      4
+    ],
+    "uno_n_modes": [
+      [
+        4,
+        4,
+        4
+      ],
+      [
+        4,
+        4,
+        4
+      ],
+      [
+        4,
+        4,
+        4
+      ]
+    ],
+    "uno_scalings": [
+      [
+        1,
+        1,
+        1
+      ],
+      [
+        0.5,
+        1,
+        0.75
+      ],
+      [
+        2,
+        1,
+        1.5
+      ]
+    ],
+    "norm": "group_norm",
+    "norm_groups": 2,
+    "domain_padding": [
+      0.25,
+      0,
+      0.1
+    ],
+    "positional_embedding": null
+  },
+  "dtype": "f32",
+  "weight_seed": 0,
+  "input_seed": 1,
+  "input_shape": [
+    2,
+    2,
+    8,
+    6,
+    9
+  ],
+  "n_params_real": 6523,
+  "param_prefix": "param.",
+  "complex_params": [
+    "fno_blocks.0.convs.0.weight.tensor",
+    "fno_blocks.1.convs.0.weight.tensor",
+    "fno_blocks.2.convs.0.weight.tensor"
+  ],
+  "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
+  "mode": "eval, torch.no_grad, CPU",
+  "versions": {
+    "python": "3.12.12",
+    "neuraloperator": "2.0.0 (git a6648eeeb60fe0837f2d7d021517a945a159a0c8)",
+    "torch": "2.9.0",
+    "tensorly": "0.9.0",
+    "tensorly-torch": "0.5.0",
+    "torch-harmonics": "0.7.4",
+    "numpy": "2.3.4"
+  },
+  "platform": "Darwin arm64"
+}
