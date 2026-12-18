@@ -14,6 +14,8 @@ use burn::{
 
 #[cfg(doc)]
 use super::FNOConfig;
+#[cfg(doc)]
+use crate::neural_operators::layers::resample::resample;
 use crate::neural_operators::layers::{
     activation::Activation, channel_mlp::ChannelMlp, norm::Norm, pointwise::conv1x1,
     resample::resample_separable, skip::Skip, spectral_convolution::SpectralConv,
@@ -38,9 +40,9 @@ pub(super) struct BlockRef<'a, const R: usize> {
     pub channel_mlp_skip: Option<&'a Skip<R>>,
     /// The block's two norms.
     pub norms: Option<[&'a Norm; 2]>,
-    /// The skips' resize onto the output's extents: [`resample`](crate::neural_operators::layers::resample::resample)
-    /// in the FNO's layers (their bits), [`resample_separable`] in an [`FNOBlock`] (a backward
-    /// on every backend; library CM2.2f).
+    /// The skips' resize onto the output's extents (library CM2.2f): [`resample`] in the
+    /// FNO's layers (their bits), [`resample_separable`] in an [`FNOBlock`] (a backward on
+    /// every backend).
     pub resize: fn(Tensor<R>, &[usize]) -> Tensor<R>,
     pub activation: &'a Activation,
     /// [`FNOConfig::tanh_stabilizer`].

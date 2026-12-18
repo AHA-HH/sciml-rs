@@ -6,13 +6,14 @@ use std::ops::Range;
 
 use burn::{
     Tensor,
-    tensor::{
-        TensorData,
-        module::{CoordinateTransformMode, InterpolateMode, InterpolateOptions, interpolate},
-    },
+    tensor::module::{CoordinateTransformMode, InterpolateMode, InterpolateOptions, interpolate},
 };
+use ndarray::Array2;
 
-use crate::neural_operators::utils::fft::{fft_ctensor, ifft_ctensor_to};
+use crate::neural_operators::utils::{
+    axis::{contract_axis, upload_transposed},
+    fft::{fft_ctensor, ifft_ctensor_to},
+};
 
 /// Extent `n` scaled by `r`: Python's `round(n · r)`, half to even.
 pub(crate) fn scaled(n: usize, r: f64) -> usize {
@@ -42,11 +43,7 @@ pub(crate) fn scaled_extents(extents: &[usize], factors: &[f64]) -> Vec<usize> {
 /// If `out` has not `R - 2` entries or one is 0.
 pub fn resample<const R: usize>(x: Tensor<R>, out: &[usize]) -> Tensor<R> {
     let dims = x.dims();
-    assert!(
-        out.len() == R - 2 && out.iter().all(|&n| n > 0),
-        "resample: output extents {out:?} for {} spatial axes",
-        R - 2
-    );
+    check_extents::<R>(out);
     if out == &dims[2..] {
         return x;
     }
@@ -81,14 +78,16 @@ pub fn resample<const R: usize>(x: Tensor<R>, out: &[usize]) -> Tensor<R> {
     }
 }
 
-/// [`resample`] with a backward on every backend (library CM2.2f): in 2D the bicubic resize as
-/// two products `A_h · x · A_wᵀ`, each `A` the `[out, s]` matrix of torch's bicubic weights
-/// (`align_corners=True`, `a = −0.75`, a tap outside the grid added to the edge's), where
-/// [`resample`] calls Burn's bicubic `interpolate`, which Burn's GPU backends cannot
-/// differentiate. The same resize as [`resample`] up to rounding: the sums run in another
-/// order. In 1D and 3D it is [`resample`] (linear interpolation and the Fourier resize have a
-/// backward everywhere). The UNO's resizes use it; the FNO's layers keep [`resample`] and its
-/// bits.
+/// [`resample`] with a backward on every backend (library CM2.2f), for the UNO's resizes and
+/// [`FNOBlock`](crate::neural_operators::models::fno::FNOBlock)'s skips; the FNO's layers keep
+/// [`resample`] and its bits.
+///
+/// In 2D the bicubic resize is two products, `A_h · x · A_wᵀ`, each `A` the `[out, s]` matrix
+/// of torch's bicubic weights (`align_corners=True`, `a = −0.75`, a tap outside the grid added
+/// to the edge's), built on the host in f64. [`resample`] calls Burn's bicubic `interpolate`
+/// there, which Burn's GPU backends cannot differentiate; the two agree up to rounding, as the
+/// sums run in another order. In 1D and 3D it is [`resample`]: linear interpolation and the
+/// Fourier resize have a backward everywhere.
 ///
 /// # Panics
 /// As [`resample`].
@@ -97,23 +96,27 @@ pub fn resample_separable<const R: usize>(x: Tensor<R>, out: &[usize]) -> Tensor
     if R != 4 || out == &dims[2..] {
         return resample(x, out);
     }
-    assert!(
-        out.len() == 2 && out.iter().all(|&n| n > 0),
-        "resample: output extents {out:?} for 2 spatial axes"
-    );
-    let matrix = |s: usize, n: usize| {
-        let values: Vec<f32> = bicubic_matrix(s, n).into_iter().map(|w| w as f32).collect();
-        Tensor::<R>::from_data(TensorData::new(values, [1, 1, n, s]), &x.device()).cast(x.dtype())
-    };
-    let a_h = matrix(dims[2], out[0]);
-    let a_w = matrix(dims[3], out[1]);
-    a_h.matmul(x.matmul(a_w.transpose()))
+    check_extents::<R>(out);
+    let (device, dtype) = (x.device(), x.dtype());
+    let a_t = |s: usize, n: usize| upload_transposed(&bicubic_matrix(s, n), &device).cast(dtype);
+    let x = contract_axis(x, 2, &a_t(dims[2], out[0]));
+    contract_axis(x, 3, &a_t(dims[3], out[1]))
 }
 
-/// torch's bicubic weights from `s` points to `n` with `align_corners=True` (`a = −0.75`), the
-/// `[n, s]` matrix row by row: output `i` at input coordinate `i (s − 1) / (n − 1)` (0 when
-/// `n = 1`), its four taps clamped to the grid.
-fn bicubic_matrix(s: usize, n: usize) -> Vec<f64> {
+/// # Panics
+/// If `out` has not `R - 2` entries or one is 0.
+fn check_extents<const R: usize>(out: &[usize]) {
+    assert!(
+        out.len() == R - 2 && out.iter().all(|&n| n > 0),
+        "resample: output extents {out:?} for {} spatial axes",
+        R - 2
+    );
+}
+
+/// torch's bicubic weights from `s` points to `n` with `align_corners=True` (`a = −0.75`), an
+/// `[n, s]` matrix: output `i` at input coordinate `i (s − 1) / (n − 1)` (0 when `n = 1`), its
+/// four taps clamped to the grid.
+fn bicubic_matrix(s: usize, n: usize) -> Array2<f64> {
     const A: f64 = -0.75;
     let near = |x: f64| ((A + 2.0) * x - (A + 3.0)) * x * x + 1.0;
     let far = |x: f64| ((A * x - 5.0 * A) * x + 8.0 * A) * x - 4.0 * A;
@@ -122,7 +125,7 @@ fn bicubic_matrix(s: usize, n: usize) -> Vec<f64> {
     } else {
         0.0
     };
-    let mut m = vec![0.0; n * s];
+    let mut m = Array2::zeros((n, s));
     for i in 0..n {
         let real = scale * i as f64;
         let floor = real.floor();
@@ -130,7 +133,7 @@ fn bicubic_matrix(s: usize, n: usize) -> Vec<f64> {
         let weights = [far(t + 1.0), near(t), near(1.0 - t), far(2.0 - t)];
         for (k, w) in weights.into_iter().enumerate() {
             let j = (floor as i64 - 1 + k as i64).clamp(0, s as i64 - 1) as usize;
-            m[i * s + j] += w;
+            m[[i, j]] += w;
         }
     }
     m
@@ -262,11 +265,8 @@ mod tests {
     #[test]
     fn bicubic_rows_sum_to_one() {
         for (s, n) in [(7, 12), (12, 7), (1, 5), (5, 1), (2, 9)] {
-            for row in bicubic_matrix(s, n).chunks(s) {
-                assert!(
-                    (row.iter().sum::<f64>() - 1.0).abs() < 1e-12,
-                    "{s} → {n}: {row:?}"
-                );
+            for row in bicubic_matrix(s, n).rows() {
+                assert!((row.sum() - 1.0).abs() < 1e-12, "{s} → {n}: {row:?}");
             }
         }
     }
