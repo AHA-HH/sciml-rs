@@ -80,7 +80,10 @@ impl EquidistantDiscoConv2dConfig {
             mean: 0.0,
             std: (1.0 / (c_in / groups) as f64).sqrt(),
         }
-        .init([c_out, c_in / groups, (k0 - 1) * k1 + 1], device);
+        .init(
+            [c_out, c_in / groups, weight_slots(self.kernel_shape)],
+            device,
+        );
         let q_weight = length[0] * length[1] / (in_shape[0] * in_shape[1]) as f64;
         let filter = if weight.val().dtype() == DType::F64 {
             Filter::new::<f64>(self, rc, q_weight)
@@ -124,9 +127,8 @@ pub struct EquidistantDiscoConv2d {
 #[derive(Clone, Debug)]
 struct Filter {
     values: Vec<f64>,
+    /// `[kernel_size, psi_w, psi_h]`: main's permute puts the local grid's second extent first.
     shape: [usize; 3],
-    /// `psi_h`, `psi_w`: the local grid's extents, which set the padding.
-    psi: [usize; 2],
 }
 
 impl EquidistantDiscoConv2d {
@@ -149,12 +151,14 @@ impl EquidistantDiscoConv2d {
         // in a profile.
         let w = self.weight.val();
         let [out, group_size, kernel_size] = w.dims();
-        let [_, kh, kw] = self.filter.shape;
+        let [_, psi_w, psi_h] = self.filter.shape;
         let kernel = w
             .reshape([out * group_size, kernel_size])
-            .matmul(self.filter(&x.device()).reshape([kernel_size, kh * kw]))
-            .reshape([out, group_size, kh, kw]);
-        let [psi_h, psi_w] = self.filter.psi;
+            .matmul(
+                self.filter(&x.device())
+                    .reshape([kernel_size, psi_w * psi_h]),
+            )
+            .reshape([out, group_size, psi_w, psi_h]);
         let options = ConvOptions::new(
             self.stride,
             [psi_h.div_ceil(2) - 1, psi_w.div_ceil(2) - 1],
@@ -179,8 +183,7 @@ impl Filter {
     /// the arithmetic follows torch's, operation by operation, in `T`.
     fn new<T: Real>(config: &EquidistantDiscoConv2dConfig, rc: f64, q_weight: f64) -> Self {
         let (in_shape, domain_length) = (config.in_shape, config.domain_length);
-        let [k0, k1] = config.kernel_shape;
-        let kernel_size = (k0 - 1) * k1 + 1;
+        let kernel_size = weight_slots(config.kernel_shape);
         let psi_h = (2.0 * rc * in_shape[0] as f64 / domain_length[0]).floor() as usize + 1;
         let psi_w = (2.0 * rc * in_shape[1] as f64 / domain_length[1]).floor() as usize + 1;
         let x = linspace::<T>(rc, psi_h);
@@ -218,7 +221,6 @@ impl Filter {
         Self {
             values,
             shape: [kernel_size, psi_w, psi_h],
-            psi: [psi_h, psi_w],
         }
     }
 }
@@ -288,6 +290,12 @@ fn linspace<T: Real>(rc: f64, n: usize) -> Vec<T> {
             }
         })
         .collect()
+}
+
+/// The weight's kernel slots and the filter's rows, main's `(k0 − 1)·k1 + 1` for the
+/// piecewise-linear basis.
+fn weight_slots([k0, k1]: [usize; 2]) -> usize {
+    (k0 - 1) * k1 + 1
 }
 
 /// torch_harmonics 0.7.4's `PiecewiseLinearFilterBasis` of `[nr, nphi]`.

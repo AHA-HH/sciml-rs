@@ -4,8 +4,10 @@
 (main's `FiniteDifferenceConvolution`, its output at `GRID_WIDTH`) and `DISCO` (main's
 `EquidistantDiscreteContinuousConv2d`, piecewise-linear basis): `input`, `output`, the layer's
 parameters as `param.<name>`, and for DISCO `filter`, main's `get_local_filter_matrix()`.
-Parameters by `named_parameters` (the differential layer's `weight` is its `conv.weight`). Built and drawn in f32; the f64 fixture casts both, and rebuilds DISCO's filter (a buffer main
-computes in the default dtype at construction) under an f64 default dtype.
+Parameters by `named_parameters` (the differential layer's `weight` is its
+`conv.weight`). Built and drawn in f32; the f64 fixture casts both, and rebuilds DISCO's
+filter (a buffer main computes in the default dtype at construction) under an f64 default
+dtype.
 
     uv run python generate_local_conv.py            # write the fixtures
     uv run python generate_local_conv.py --check    # regenerate in memory, compare bit for bit
@@ -63,14 +65,10 @@ DISCO = {
 }
 
 
-def disco_f32(kwargs):
-    torch.manual_seed(WEIGHT_SEED)
-    return EquidistantDiscreteContinuousConv2d(**kwargs)
-
-
 def disco(kwargs, dtype):
     """The layer in `dtype`: weights drawn in f32, the f64 filter rebuilt in f64."""
-    layer = disco_f32(kwargs).to(dtype)
+    torch.manual_seed(WEIGHT_SEED)
+    layer = EquidistantDiscreteContinuousConv2d(**kwargs).to(dtype)
     if dtype == torch.float64:
         default = torch.get_default_dtype()
         torch.set_default_dtype(torch.float64)
