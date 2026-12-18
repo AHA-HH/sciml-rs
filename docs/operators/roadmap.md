@@ -131,7 +131,9 @@ CM2.2c done 2026-12-18 (main's `UNO` of `FNOBlock`s, 1D–3D within D3 of main; 
 Flex only, Burn's GPU backends having no bicubic backward; FNO outputs unchanged bit for bit). The
 author's answers 2026-12-18 (`tasks/CM2.2c.md`): CM2.2f, a resize with a GPU backward for the UNO's
 skips, before CM2.2e; CM2.3b starts with the shared-code step.
-Next: CM2.2d, CM2.3b, CM2.2f.
+CM2.2f done 2026-12-18 (the UNO's 2D resizes as matrix products, so a 2D UNO trains on every
+backend; FNO outputs unchanged bit for bit).
+Next: CM2.2d, CM2.3b, then CM2.2e (VM).
 
 ## How to read this file
 
@@ -878,7 +880,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     data, epochs and seed, beside the FNO. *Done when:* the report gives both models' five errors,
     parameters and seconds per epoch. *Needs:* CM2.2d, CM2.2f. *Machines:* the A100 VM, on the
     author's go.
-  - [ ] **CM2.2f A 2D resize with a GPU backward for the UNO's skips.** Answer (b) of
+  - [x] **CM2.2f A 2D resize with a GPU backward for the UNO's skips.** Answer (b) of
     `tasks/CM2.2c.md`'s question 1, the author 2026-12-18: Burn's GPU backends have no bicubic
     interpolation backward, so a 2D UNO that changes the resolution trains on Flex only. The 2D
     resample as two products with torch's bicubic interpolation matrices (separable), which every
@@ -889,6 +891,10 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     limit, and the two resize paths are a known difference. *Done when:* the UNO's 2D fixtures within
     D3 of main with the new resize, the gradients of one on Flex and Metal; FNO outputs unchanged bit
     for bit. *Needs:* CM2.2c.
+    Done 2026-12-18: plan `docs/operators/tasks/CM2.2f.md`; `layers::resample::resample_separable`;
+    `BlockRef`'s `resize` field (question 1 (a), the author 2026-12-18): the FNO's layers pass
+    `resample`, `FNOBlock` `resample_separable`, so `FNOBlock`'s 2D resized outputs moved by rounding
+    (a deliberate change, the author's, 2026-12-18); `uno2d_tucker`'s gradients on Flex and Metal.
 - **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
   At main (CM2.0a) `norm_groups` and `enforce_hermitian_symmetry` are new. Split 2026-12-18 into
   CM2.3a–d (CM2.3d from question 5). Signed off 2026-12-18 (the author), `tasks/CM2.3a.md`'s

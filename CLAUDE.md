@@ -207,7 +207,9 @@ issues):
   `tanh_stabilizer`, and main's whole `FNO` in `tests/parity_fno*.rs`; since
   CM2.0d main's `conv_bias_kernel` (`skip::Skip::local`, 1D to 3D) and `norm_groups`; since CM1.5b
   `domain_padding`, `resolution_scaling_factor`, `FNO::forward_with_output_shape`,
-  `SpectralConv::forward_to` and `layers/resample.rs`, main's `resample`; since CM2.4a
+  `SpectralConv::forward_to` and `layers/resample.rs`, main's `resample` (since CM2.2f also
+  `resample_separable`, the 2D resize as matrix products with a GPU backward, the UNO's and
+  `FNOBlock`'s; the FNO keeps `resample`); since CM2.4a
   `layers/fourier_continuation.rs`: `FourierContinuation` (main's `FCLegendre`, `FCGram`;
   the Gram matrices vendored in `layers/fcgram_matrices/`), parity in `tests/parity_losses*.rs`;
   since CM2.3a `layers/differential_conv.rs` (`FiniteDiffConvConfig`, `FiniteDiffConv`, main's
