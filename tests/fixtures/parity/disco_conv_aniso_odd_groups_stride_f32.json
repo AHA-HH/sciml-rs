@@ -1,0 +1,46 @@
+{
+  "config": "disco_conv_aniso_odd_groups_stride",
+  "dtype": "f32",
+  "layer": "EquidistantDiscreteContinuousConv2d",
+  "kwargs": {
+    "in_channels": 4,
+    "out_channels": 6,
+    "in_shape": [
+      16,
+      20
+    ],
+    "out_shape": [
+      8,
+      10
+    ],
+    "kernel_shape": [
+      3,
+      4
+    ],
+    "domain_length": [
+      2,
+      5
+    ],
+    "radius_cutoff": 0.3,
+    "groups": 2,
+    "bias": false
+  },
+  "input_shape": [
+    2,
+    4,
+    16,
+    20
+  ],
+  "filter": "f32 as main builds it",
+  "seeds": {
+    "weights": 7,
+    "input": 8
+  },
+  "versions": {
+    "python": "3.12.12",
+    "neuraloperator": "2.0.0 (git a6648eeeb60fe0837f2d7d021517a945a159a0c8)",
+    "torch": "2.9.0",
+    "numpy": "2.3.4"
+  },
+  "platform": "Darwin arm64"
+}

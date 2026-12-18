@@ -1,0 +1,44 @@
+{
+  "config": "disco_conv_aniso_even",
+  "dtype": "f64",
+  "layer": "EquidistantDiscreteContinuousConv2d",
+  "kwargs": {
+    "in_channels": 3,
+    "out_channels": 4,
+    "in_shape": [
+      16,
+      16
+    ],
+    "out_shape": [
+      16,
+      16
+    ],
+    "kernel_shape": [
+      2,
+      4
+    ],
+    "domain_length": [
+      2,
+      2
+    ],
+    "periodic": true
+  },
+  "input_shape": [
+    2,
+    3,
+    16,
+    16
+  ],
+  "filter": "rebuilt in f64",
+  "seeds": {
+    "weights": 7,
+    "input": 8
+  },
+  "versions": {
+    "python": "3.12.12",
+    "neuraloperator": "2.0.0 (git a6648eeeb60fe0837f2d7d021517a945a159a0c8)",
+    "torch": "2.9.0",
+    "numpy": "2.3.4"
+  },
+  "platform": "Darwin arm64"
+}

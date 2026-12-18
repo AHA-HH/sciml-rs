@@ -148,7 +148,7 @@ fn conv_same<const R: usize>(x: Tensor<R>, weight: Tensor<R>) -> Tensor<R> {
 }
 
 /// `x` typed as rank `N` = `R`, one rank the type system cannot equate; the shape is unchanged.
-fn at_rank<const R: usize, const N: usize>(x: Tensor<R>) -> Tensor<N> {
+pub(super) fn at_rank<const R: usize, const N: usize>(x: Tensor<R>) -> Tensor<N> {
     let dims: [usize; N] = x.dims()[..].try_into().expect("R = N");
     x.reshape(dims)
 }
