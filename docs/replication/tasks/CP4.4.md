@@ -19,8 +19,8 @@ accumulation".
 
 | Step | Shown by | State |
 | --- | --- | --- |
-| 1. The memory probe | `results/CP4.4.md`, "The memory probe" | pending (VM) |
-| 2. D7's batch | the author's sign-off, the roadmap's D7 row | waits for step 1 |
+| 1. The memory probe | `results/CP4.4.md`, "The memory probe" | done 2026-12-18 |
+| 2. D7's batch | the author's sign-off, the roadmap's D7 row | proposed 2026-12-18 (Q1) |
 | 3. AdamW and Gauss–Newton, seeds 42–44 | `results/CP4.4.md` | waits for step 2 and a new go |
 
 ## Read first
@@ -99,7 +99,21 @@ name. It decides D7.
   needs that margin.
 
 ## Pending runs
-The memory probe (VM runs), handed to the orchestrator 2026-12-16. It decides D7.
+None. The memory probe ran 2026-12-18 (GPU 1, 13:50–14:47, `EXIT 0`): `results/CP4.4.md`.
+The runs at seeds 42–44 wait for D7 and a new go.
 
 ## Open questions
-1. **D7, the batch.** Proposed here once the probe is in.
+1. **D7, our Navier–Stokes Gauss–Newton batch** (`results/CP4.4.md`, "D7: the proposal").
+   The full batch does not fit in one pass (batch 50 peaks at 51.5 GB; 100 reached 80.4 of
+   81.9 GB without finishing a step in 600 s). Recommended: **A, the full batch accumulated
+   over chunks of 50** (R6's gradient accumulation; PETScML's runs chunk the full batch too),
+   which needs a code sub-task first (a chunked residual in `optim/gauss_newton/`, today's
+   path bit for bit unchanged, `GN_CHUNK`): CP4.4 split into CP4.4a (that code, the Mac) and
+   CP4.4b (the runs, the VM). About 70 min a step at 3 CG iterations, 3.4 h at 10, so 7–20
+   steps within D5's 24 h. Alternative: **B, mini-batch 50** (`GN_BATCH_SIZE=50`, no code,
+   runs now), stochastic Gauss–Newton, its curve not comparable step for step with Fig. 3's.
+2. **AdamW's length** (for the runs' go, not now). Our pass cost puts 500 epochs at about
+   3.5 days a seed on one GPU (an estimate, `results/CP4.4.md`). Recommended: AdamW on the
+   500-epoch schedule, stopped at D5's 24 h (about 140 epochs), as CP4.2's REF was judged on
+   a part of its curve; alternative: all 500 epochs, about 3.5 days a seed (two GPUs, about
+   5 days for three seeds).
