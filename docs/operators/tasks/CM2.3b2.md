@@ -48,8 +48,8 @@ CM2.3b1's reviews, if the LocalNO would otherwise repeat them: F4, F5, F8, R1 (r
   forward; its `norms` become `[Option<&Norm>; 2]`. The FNO and `FNOBlock` pass `None` and both
   norms or none, so their forwards run the same operations in the same order. `BlockRef`,
   `FnoSkip` and `FNOBlock`'s fields widen from `pub(super)` to the `models` module.
-- `models/fno/config.rs`: `init_norm` reachable from `models` (the LocalNO builds one norm per
-  layer without a channel MLP).
+- The LocalNO builds its norms with `NormKind::init_grouped` (public), so `FNOConfig` is
+  unchanged.
 - New `models/local_no/`:
   - `config.rs`: `LocalNOConfig`, flat as `UNOConfig`: `data_channels`, `out_channels`,
     `hidden_channels`, `modes`, `default_in_shape`, `n_layers` (4), `disco_layers` and
@@ -76,10 +76,15 @@ CM2.3b1's reviews, if the LocalNO would otherwise repeat them: F4, F5, F8, R1 (r
   - `localno2d`: main's defaults (DISCO and differential layers everywhere, periodic).
   - `localno2d_mixed`: a layer without DISCO, a layer without differential, unmixed derivatives,
     zero padding, a group norm, a channel MLP, `radius_cutoff` and `disco_kernel_shape` set, domain
-    padding, a scaled layer, an input off `default_in_shape`.
+    padding, an input off `default_in_shape`.
+  - `localno2d_scaled`: a block that halves the grid and one that doubles it. Apart from the
+    mixed case because main's `LocalNO` cannot run domain padding with scaled blocks: it hands the
+    per-block factors to `DomainPadding` unconverted, which fails on `round` of a list (found
+    2026-12-18). The crate's runs it, cropped as the `UNO`'s (a unit test of the extents).
   - `localno1d`, `localno3d`: differential layers only (replicate padding; group norm, no grid).
   - `localno2d_tucker` (`generate_factorized.py`): Tucker weights, pre-activation with DISCO only,
-    instance norm; the output and every parameter's gradient.
+    instance norm, `tanh`; the output against main's f32, every parameter's gradient against main's
+    f64 evaluation of the same model (question 1).
 - `models/local_no/tests.rs`: the rejected configs; one norm per layer without an MLP.
 - FNO bit for bit: `fno_bit_identity` against `origin/main`, own target dirs; the FNO, UNO and
   block parity tests unedited.
@@ -108,4 +113,15 @@ None.
 
 ## Open questions
 
-None.
+1. `localno2d_tucker`'s gradient of `lifting.fcs.1.bias` differs from main's f32 gradient by
+   1.39e-5, over D3's 1e-5; the output (1.5e-6) and every other gradient are within. It is f32
+   rounding: main's own f32 gradient is 7.8e-6 from its f64 evaluation of the same model, its
+   worst parameter, and the crate's f32 gradients are all within 6.1e-6 of that f64 evaluation
+   (measured on a temporary fixture). Options: (a) gradient fixtures reference main's f64
+   evaluation of the f32 model (recommended); (b) a documented exception for this parameter; (c)
+   change the case. Asked 2026-12-18. **Answered (a), the author, 2026-12-18:** gradient
+   fixtures from now on (`localno2d_tucker` first) store main's gradients from its f64
+   evaluation of the f32 model (`model.double()` after init, the f32 weights and DISCO filters
+   kept), in f32; the crate's f32 gradients must be within D3 of those; outputs stay compared with
+   main's f32 output; existing fixtures unchanged. `generate_factorized.py`'s `F64_GRADIENTS`, the
+   sidecar's `gradient` note; no Rust tolerance changed. Result: every gradient within 6.1e-6.
