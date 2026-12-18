@@ -75,7 +75,7 @@ pub struct GaussNewtonConfig {
     /// The next step's CG starts from this times the previous CG solution.
     #[config(default = 0.95)]
     pub warm_start_decay: f64,
-    /// The relative step h of the finite-difference J v ([`jvp`]); `None` takes
+    /// The relative step h of the finite-difference J v ([`jvp`](super::jvp)); `None` takes
     /// [`default_rel_step`](super::default_rel_step) for the parameters' dtype.
     pub jvp_rel_step: Option<f64>,
     /// The CG preconditioner.
@@ -87,7 +87,7 @@ pub struct GaussNewtonConfig {
     /// The diagonal preconditioner is re-estimated every this many steps (≥ 1).
     #[config(default = 10)]
     pub precond_every: usize,
-    /// [`adjoint_error`] is computed every this many steps; 0 never.
+    /// [`adjoint_error`](super::adjoint_error) is computed every this many steps; 0 never.
     #[config(default = 0)]
     pub adjoint_check_every: usize,
     /// Seed of the Hutchinson probes; probe draws depend on (seed, step) only.
@@ -137,7 +137,7 @@ pub struct GnStep {
     pub cg_stop: CgStop,
     /// The extreme Ritz values (θ_min, θ_max) of the (preconditioned) damped curvature.
     pub ritz: Option<(f64, f64)>,
-    /// [`adjoint_error`] with u = r and v = g, on the steps it is checked.
+    /// [`adjoint_error`](super::adjoint_error) with u = r and v = g, on the steps it is checked.
     pub adjoint_error: Option<f64>,
     /// Forward passes this step, counting each J v as two (finite differences; a problem
     /// with an exact J v is over-counted).
@@ -439,7 +439,7 @@ impl GaussNewton {
     /// `model` must be on an autodiff device with parameters that require gradients.
     ///
     /// # Panics
-    /// If the residual is not tracked ([`vjp`]), or if the model's parameters no longer
+    /// If the residual is not tracked ([`vjp`](super::vjp)), or if the model's parameters no longer
     /// match the warm start's or the diagonal's.
     pub fn step<M: Module, P: LeastSquares<M>>(
         &mut self,
@@ -620,12 +620,12 @@ fn squared_norm(t: &Tensor<1>) -> f64 {
 /// Hutchinson's estimate of diag(G) = diag(JᵀJ): the mean of (Jᵀz)² over `probes`
 /// Rademacher vectors z ∈ {−1, 1}^m, `m` the residual's length, drawn from
 /// `ChaCha8Rng::seed_from_u64(seed)`. Unbiased, since E[(Jᵀz)ₖ²] = Σᵢ Jᵢₖ²; each entry's
-/// variance is 2[(Σᵢ Jᵢₖ²)² − Σᵢ Jᵢₖ⁴] / probes. One [`vjp`] per probe.
+/// variance is 2[(Σᵢ Jᵢₖ²)² − Σᵢ Jᵢₖ⁴] / probes. One [`vjp`](super::vjp) per probe.
 ///
-/// `model` must be on an autodiff device, as for [`vjp`].
+/// `model` must be on an autodiff device, as for [`vjp`](super::vjp).
 ///
 /// # Panics
-/// If `probes` is 0, or as [`vjp`].
+/// If `probes` is 0, or as [`vjp`](super::vjp).
 pub fn hutchinson_diagonal<M: Module, P: LeastSquares<M>>(
     problem: &P,
     model: &M,

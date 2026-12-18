@@ -246,7 +246,8 @@ pub fn jvp<M: Module, P: LeastSquares<M>>(
 }
 
 /// [`jvp`] over `chunks` (replication CP4.4a): each chunk's J v, concatenated in order.
-/// The step ε depends on θ and v only, so it is the same for every chunk.
+/// θ, the step ε (which depends on θ and v only) and the two shifted models are made once
+/// for all chunks; one chunk is exactly [`jvp`].
 ///
 /// # Panics
 /// If `chunks` is empty, or as [`jvp`].
@@ -257,10 +258,37 @@ pub(super) fn jvp_chunks<M: Module, P: LeastSquares<M>>(
     v: &ParamVec,
     rel_step: Option<f64>,
 ) -> Tensor<1> {
+    assert!(!chunks.is_empty(), "jvp_chunks: no chunks");
+    if let [batch] = chunks {
+        return jvp(problem, model, batch, v, rel_step);
+    }
+    if let Some(exact) = chunks
+        .iter()
+        .map(|c| problem.jvp(model, c, v).map(|jv| jv.inner()))
+        .collect::<Option<Vec<_>>>()
+    {
+        return concat(exact);
+    }
+    let theta = params(model);
+    let v_norm = v.norm();
+    if v_norm == 0.0 {
+        let at = replace(model.clone(), &theta, false);
+        let zeros = chunks
+            .iter()
+            .map(|c| problem.residual(&at, c).inner().zeros_like());
+        return concat(zeros.collect());
+    }
+    let h = rel_step.unwrap_or_else(|| default_rel_step(theta.dtype().unwrap_or(DType::F32)));
+    let eps = h * theta.norm().max(1.0) / v_norm;
+    let plus = replace(model.clone(), &theta.axpy(eps, v), false);
+    let minus = replace(model.clone(), &theta.axpy(-eps, v), false);
     concat(
         chunks
             .iter()
-            .map(|c| jvp(problem, model, c, v, rel_step))
+            .map(|c| {
+                let d = problem.residual(&plus, c).inner() - problem.residual(&minus, c).inner();
+                d.div_scalar(2.0 * eps)
+            })
             .collect(),
     )
 }

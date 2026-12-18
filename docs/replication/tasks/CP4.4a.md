@@ -49,14 +49,16 @@ dumps); a short Navier–Stokes smoke at `GN_CHUNK=2` on the Mac."
    `a_chunked_step_equals_the_whole_batch_step`: the 1 → 8 → 1 tanh fit on 16 points, two
    steps (the second from the warm start) with the Hutchinson preconditioner and the adjoint
    check, whole against three unequal chunks (7, 5, 4): the counts (accepted, the accepted
-   iteration, CG iterations and stop, passes) and λ's next value equal; Φ before and after, ‖g‖
-   and ‖p‖ to 1e-4 relative; ρ, a ratio of differences of nearly equal f32 Φ, to 1e-3; the
-   parameters to 1e-4 of their largest (f32 summation order; measured first at 1e-5, which
-   ‖g‖ missed by 1.7e-5 at step 1). `a_config_without_chunk_size_loads` (a saved config with
-   the field renamed away), `new_rejects_a_chunk_size_of_zero`.
+   iteration, CG iterations and stop, passes) and λ's next value equal; Φ before and after,
+   ‖g‖ and ‖p‖ to 1e-4 relative (absolute below 1); ρ, a ratio of differences of nearly
+   equal f32 Φ, to 1e-3; the parameters to 1e-4 of their largest (f32 summation order;
+   measured first at 1e-5, which ‖g‖ missed by 1.7e-5 at step 1).
+   `a_config_without_chunk_size_loads` (a saved config with the field renamed away),
+   `new_rejects_a_chunk_size_of_zero`.
    `tests/gauss_newton_chunked_f64.rs` (new binary, flex in f64): the same two steps on the
-   same network, every value to 1e-9 relative and the parameters to 1e-9 of their largest: the
-   chunked step is the whole one to round-off. Not the FNO: flex's f64 FFT is f32-accurate.
+   same architecture and data (its own seeded weights), every value to 1e-9 relative and the
+   parameters to 1e-9 of their largest: the chunked step is the whole one to round-off. Not
+   the FNO: flex's f64 FFT is f32-accurate.
 2. `training/gn.rs` tests: `chunked_residual_is_the_whole_batch_residual`: the residuals of
    chunks of 2, 2, 1 with `with_samples(5)` concatenated equal the batch of 5's to 1e-6 of
    their largest (2D FNO, with a decoder). `a_chunked_epoch_equals_the_unchunked_one`:

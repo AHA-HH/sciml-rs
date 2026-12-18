@@ -96,7 +96,7 @@ impl<M: GridOperator<R>, const R: usize, const RM1: usize> LeastSquares<M>
 /// all come from that batch (G3), so a larger Gauss–Newton batch is the loader's batch
 /// size (`TrainingConfig::batch_size`), with no second batching. With the config's
 /// `chunk_size` below a batch's size (replication CP4.4a, D7), that batch is split into
-/// chunks of it ([`chunks`]) and the step is [`GaussNewton::step_chunked`]: the same step
+/// chunks of it and the step is [`GaussNewton::step_chunked`]: the same step
 /// with one chunk's graph held at a time; the metrics forward goes chunk by chunk too.
 ///
 /// The returned [`EpochMeans`] are those [`train_epoch`](super::trainer::train_epoch)
@@ -170,7 +170,7 @@ pub fn train_epoch_gn<M: GridOperator<R>, const R: usize, const RM1: usize>(
 ///
 /// # Panics
 /// If `size` is 0.
-pub(crate) fn chunks<const R: usize, const RM1: usize>(
+fn chunks<const R: usize, const RM1: usize>(
     batch: &Batch<R, RM1>,
     size: usize,
 ) -> Vec<Batch<R, RM1>> {
@@ -336,12 +336,16 @@ mod tests {
         assert_eq!(
             (
                 a.cg_iterations,
+                a.cg_stop,
+                a.accepted_iteration,
                 a.forward_passes,
                 a.backward_passes,
                 a.accepted
             ),
             (
                 b.cg_iterations,
+                b.cg_stop,
+                b.accepted_iteration,
                 b.forward_passes,
                 b.backward_passes,
                 b.accepted
