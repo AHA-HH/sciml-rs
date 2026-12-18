@@ -131,7 +131,7 @@ fn symmetric_padding_with_centre_crop_matches_end_padding() {
 }
 
 /// `pad_spatial` with CONVENTIONS §3's `(0, p)` puts the data at `[0..n]` and exact zeros
-/// after it on every spatial axis, and `crop_ranges` without scaling undoes it bit for bit.
+/// after it on every spatial axis, and `crop` without scaling undoes it bit for bit.
 #[test]
 fn pad_crop_helpers_exact() {
     use burn::tensor::TensorData;
@@ -165,7 +165,7 @@ fn pad_crop_helpers_exact() {
         .init(&device);
     let pads = model.pads([b, c, n0, n1]);
     assert_eq!(pads, [(0, 0), (0, 0), (0, p), (0, p)]);
-    let cropped = padded.slice(model.crop_ranges([b, c, n0, n1], pads));
+    let cropped = padded.slice(model.crop([b, c, n0, n1], pads));
     assert_eq!(bits(cropped), bits(x));
 }
 

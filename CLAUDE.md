@@ -161,7 +161,7 @@ issues):
   `-D warnings` rejects an undocumented public item.
 
 ## Layout
-- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNO; since library CM1.9b2 `config.rs`: FNOConfig, `BlockMlpConfig`, `PositionalEmbedding`, `init`; since library CM2.2b `block.rs`: `BlockRef`, one layer's forward on borrowed parts, and `FNOBlock` (`FNOConfig::init_block`), one block that owns them, with its own widths; `Activation` (ReLU, or GELU since optimisers CO1.1) re-exported from `layers/activation.rs`; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
+- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNO; since library CM1.9b2 `config.rs`: FNOConfig, `BlockMlpConfig`, `init`; `PositionalEmbedding` re-exported from `layers/embedding.rs` since CM2.3b1; since library CM2.2b `block.rs`: `BlockRef`, one layer's forward on borrowed parts, and `FNOBlock` (`FNOConfig::init_block`), one block that owns them, with its own widths; `Activation` (ReLU, or GELU since optimisers CO1.1) re-exported from `layers/activation.rs`; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
   since library CM0.8 `spectral_layers.rs`: the FNO's `SpectralLayers` (`set_layer_modes`,
   `layer_spectral_weights`; the trait in `models/operator.rs` since CM2.2d), the incremental
   hooks, and `FNO::with_layer_modes`),
@@ -218,7 +218,10 @@ issues):
   (`EquidistantDiscoConv2dConfig`, `EquidistantDiscoConv2d`, main's equidistant DISCO convolution,
   piecewise-linear basis, its filter computed in the layer's precision as torch's), the shared
   `pointwise::{conv_nd, torch_conv_weight}`, parity `tests/parity_local_conv*.rs` from
-  `tools/parity/generate_local_conv.py`), `losses/` (LpLoss; since library CM1.6a main's
+  `tools/parity/generate_local_conv.py`; since CM2.3b1 the models' shared code: `layers/domain_padding.rs`
+  (`domain_pads`, `total_scaling`, `crop_ranges`), `layers/layout.rs` (`to_channels_first`, `to_channels_last`) and in
+  `layers/embedding.rs` `PositionalEmbedding`, `append_coordinates`, `coord_channels` and
+  CONVENTIONS §2's grid `grid_cl`), `losses/` (LpLoss; since library CM1.6a main's
   `differentiation::FiniteDiff`, `sobolev::SobolevLoss` (H1, Hdiv) and
   `pointwise::{PointwiseQuantileLoss, mse_loss}`; since CM1.6b `meta_losses`:
   `WeightedSumLoss`, `FieldwiseAggregatorLoss`, `SoftAdapt`, `Relobralo`; since CM2.5
@@ -552,7 +555,7 @@ An exact test filter needs the full module path:
   `wgpu`. `Device::default()` picks CUDA > Metal > ROCm > Vulkan > wgpu > Flex;
   `BURN_DEVICE` overrides at runtime. `rocm`/`vulkan` are disabled, and `ndarray` is
   unusable (no FFT). Building with no backend feature is a `compile_error!`.
-- Metal: a channels-first `cat` after a permute zeroed grid entries, so `FNO::grid_cl`
+- Metal: a channels-first `cat` after a permute zeroed grid entries, so `layers::embedding::grid_cl`
   builds the grid channels-last (regression test in `models/fno/tests/grid.rs`).
 - `device_loader(&data, &device, batch_size, shuffle)` uploads a split once and batches it
   on `device`: pass the `.autodiff()` device for training, or no gradients flow. The trainer
