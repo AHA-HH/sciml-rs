@@ -27,8 +27,9 @@ still loads; FNO outputs unchanged bit for bit.
   `domain_padding` is in the params), group `uno_s{s}`.
 - `examples/train/poisson.rs`: `MODEL=uno` builds a new run's model as main's UNO Darcy example
   (hidden 64, projection 64, layer widths 32, 64, 64, 64, 32, scalings 1, 0.5, 1, 2, 1, main's modes
-  8, 8, 4, 8, 8 counted both signs, so 4, 4, 2, 4, 4 here, fixed, not capped by s: they fit
-  from s = 16, below which the layer's `init` refuses them;
+  [8, 8], [8, 8], [4, 4], [8, 8], [8, 8], so [4, 5], [4, 5], [2, 3], [4, 5], [4, 5] here (K − K/2 on
+  the first axis, K/2 + 1 on the last; main's model has 1,405,761 parameters), fixed, not capped
+  by s: they fit from s = 16, and a smaller s panics at the first forward;
   the linear channel-MLP skip, `UNOConfig`'s default), run name `poisson_uno…`. Rejected with a
   UNO: a cell padding other than 0, `FNO_PRESET`, the incremental mode schedule (no spectral layers).
   `--resume` reads the kind from the run. `main` becomes one generic function over the model.

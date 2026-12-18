@@ -227,9 +227,10 @@ const UNO_HIDDEN: usize = 64;
 const UNO_PROJECTION: usize = 64;
 /// Each UNO layer's output width (main's `uno_out_channels`).
 const UNO_WIDTHS: [usize; 5] = [32, 64, 64, 64, 32];
-/// Each UNO layer's modes per axis, counted as `FNOConfig::modes` (main's `uno_n_modes`
-/// 8, 8, 4, 8, 8 count both signs).
-const UNO_MODES: [usize; 5] = [4, 4, 2, 4, 4];
+/// Each UNO layer's modes on the two axes, counted as `FNOConfig::modes`: main's
+/// `uno_n_modes` [8, 8], [8, 8], [4, 4], [8, 8], [8, 8] count both signs on the first axis
+/// (K − K/2 here) and keep K/2 + 1 on the last.
+const UNO_MODES: [[usize; 2]; 5] = [[4, 5], [4, 5], [2, 3], [4, 5], [4, 5]];
 /// Each UNO layer's scaling factor, the same on both axes (main's `uno_scalings`).
 const UNO_SCALINGS: [f64; 5] = [1.0, 0.5, 1.0, 2.0, 1.0];
 
@@ -348,7 +349,7 @@ fn uno_model(
         1,
         UNO_HIDDEN,
         UNO_WIDTHS.to_vec(),
-        UNO_MODES.iter().map(|&m| vec![m; 2]).collect(),
+        UNO_MODES.iter().map(|m| m.to_vec()).collect(),
         UNO_SCALINGS.iter().map(|&r| vec![r; 2]).collect(),
     )
     .with_projection_channels(UNO_PROJECTION);

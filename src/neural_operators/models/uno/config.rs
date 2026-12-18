@@ -37,7 +37,8 @@ pub struct UNOConfig {
     /// Each layer's output width (main's `uno_out_channels`).
     pub layer_channels: Vec<usize>,
     /// Each layer's modes, one per spatial axis, counted as [`FNOConfig::modes`] (CONVENTIONS
-    /// §5; main's `uno_n_modes` counts both signs).
+    /// §5): main's `uno_n_modes` count K is K − K/2 here on a non-last axis and K/2 + 1 on the
+    /// last.
     pub modes: Vec<Vec<usize>>,
     /// Each layer's scaling factors, one per spatial axis (main's `uno_scalings`): a layer maps
     /// extent `s` to `round(s · r)`, half to even. The last layer instead gives
