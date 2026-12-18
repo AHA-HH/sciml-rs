@@ -2143,5 +2143,7 @@ template:
 - FNO: unchanged bit for bit (`fno_bit_identity`).
 - Matrix: the `DomainPadding` row.
 - Follow-ups: in CM2.3b2's roadmap line, F4, F5, F8 and R1 (one coordinate option resolved at
-  `init`, `grid_cl`'s tests beside it, `pad_spatial` inlined, one "no domain padding"). Question for
-  the author: CONVENTIONS.md §2 still names `FNO::grid_cl` (a name, not a convention).
+  `init`, `grid_cl`'s tests beside it, `pad_spatial` inlined, one "no domain padding").
+- Decision: CONVENTIONS.md §2 and §8 name `layers::embedding::grid_cl` for `FNO::grid_cl`, a
+  reference rename, not a convention change, so `CONVENTION_VERSION` stays 4 (the author's answer
+  (b), 2026-12-18, an exception to the bump rule's wording).
