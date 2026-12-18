@@ -1077,3 +1077,31 @@ template:
   CP4.4 split into CP4.4a (the chunked residual, the Mac) and CP4.4b (the runs, at a new go
   after CP4.4a). AdamW: "the 500-epoch schedule, stopped at D5's 24 h". Follow-ups: CP4.4a,
   CP4.4b (roadmap).
+
+## 2026-12-18: CP4.4a The chunked Gauss–Newton residual
+- Done: plan `docs/replication/tasks/CP4.4a.md`. `optim/gauss_newton/`: the products over
+  chunks (`vjp_chunks`, `jvp_chunks`, `residual_and_gradient_chunks`, `adjoint_error_chunks`;
+  one chunk is the old function), `GaussNewton::step_chunked` (`step` is it with one chunk),
+  `GaussNewtonConfig::chunk_size` (`None` by default; old configs load). `training/gn.rs`:
+  `GridResidual::with_samples` (the weights' B of the whole batch), `train_epoch_gn` splits a
+  batch larger than `chunk_size` and weights the chunks' metrics. `GN_CHUNK` in the training
+  examples (D7: `GN_CHUNK=50` for CP4.4b).
+- Tests: the chunked step against the whole one (f32: counts and λ equal, values 1e-4, ρ 1e-3;
+  `tests/gauss_newton_chunked_f64.rs`, f64: 1e-9), the chunked residual and epoch in
+  `training/gn.rs`, the config without `chunk_size`, `chunk_size` 0 rejected. The existing
+  Gauss–Newton tests unedited.
+- Checks: fmt, clippy (lib, examples, all targets), `cargo doc`, `cargo test` pass; the 8
+  `fno_bit_identity` dumps identical to `main`'s; the Navier–Stokes smoke at `GN_CHUNK=2`
+  equals the unchunked step (`runs/2d_ns_gauss_newton_chunk_smoke/`). No `datagen` build (no
+  `datagen` code touched). A shared `CARGO_TARGET_DIR` across worktrees ran another
+  worktree's build; every check here was rerun in this worktree's own target directory.
+- Decisions: none new (D7 of 2026-12-18).
+- Review: plan review FAIL (8 new rustdoc warnings), fixed; second review FAIL (the epoch
+  test did not compare λ), fixed; third review PASS
+  (2026-12-18); code
+  quality APPROVE with findings: F2 (one shift per chunked J v), F8, F9, the doc links fixed;
+  F1, F3–F7, F10, F11 left (PR text). Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-18-replication-cp4-4a.md` (git-ignored).
+- Existing outputs: unchanged bit for bit (the dumps; the unchunked path calls the old
+  functions). New Gauss–Newton runs' `train_cfg.json` gain `"chunk_size": null`.
+- Follow-ups: CP4.4b (roadmap), at the author's go.
