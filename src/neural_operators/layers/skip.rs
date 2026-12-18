@@ -40,7 +40,8 @@ pub enum SkipKind {
 pub enum Skip<const R: usize> {
     /// The input unchanged.
     Identity(Identity),
-    /// A kernel-size-1 `Conv1d` without bias, weight `[out, in, 1]`.
+    /// A kernel-size-1 `Conv1d`, weight `[out, in, 1]`, with or without a bias;
+    /// [`SkipKind::init`] builds it without.
     Linear(Conv1d),
     /// The per-channel weight, `[1, C, 1, …, 1]` of rank `R`.
     SoftGating(Param<Tensor<R>>),

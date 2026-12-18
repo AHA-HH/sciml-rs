@@ -12,15 +12,20 @@ use parity_common::Precision::F32;
 /// from it than 2.0.0's own f32 run is (CM1.7b's question 2: D3 cannot hold here in f32).
 /// For a matrix the factors are the first gradient's singular vectors, so step 1's projected
 /// gradient is diagonal up to round-off, and Adam's m / (√v + ε) blows that round-off near ε
-/// up to O(0.1) steps: 2.0.0's own f32 run is 1.4e-5 from its f64 run, ours 8.3e-6 on flex
-/// and 1.3e-5 on metal. The higher-order cases' cores are not diagonal (≤ 1.2e-7, D3).
+/// up to O(0.1) steps: 2.0.0's own f32 run is 1.4e-5 from its f64 run, ours 8.3e-6 on flex.
+/// On metal ours is 1.316e-5 or 1.604e-5, by the kernels CubeCL's autotuner times and keeps in
+/// `target/environment/` (with that cache deleted before each run, 1.604e-5 in 8 of 9), so a
+/// GPU backend is allowed twice the reference's own f32 error (CM2.0g's question 1, signed off
+/// 2026-12-16). The higher-order cases' cores are not diagonal (≤ 1.2e-7, D3).
 #[test]
 fn matrix_galore_f32_matches_2_0_0_f64() {
-    let (ours, theirs) = galore_f32_against_f64::<2, 3>("matrix", &Device::default());
+    let device = Device::default();
+    let (ours, theirs) = galore_f32_against_f64::<2, 3>("matrix", &device);
+    let factor = if device == Device::flex() { 1.0 } else { 2.0 };
     println!("matrix f32 against 2.0.0's f64: ours {ours:.3e}, 2.0.0's f32 {theirs:.3e}");
     assert!(
-        ours <= theirs,
-        "relative max error {ours:.3e} > 2.0.0's own f32 run's {theirs:.3e}"
+        ours <= factor * theirs,
+        "relative max error {ours:.3e} > {factor} × 2.0.0's own f32 run's {theirs:.3e}"
     );
 }
 

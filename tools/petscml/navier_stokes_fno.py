@@ -20,8 +20,9 @@ sees the model (an unused parameter has no gradient, which `TorchModel` cannot f
     python navier_stokes_fno.py --solver tr-gn --steps 5 --data <file.mat> --runs <dir>
     python navier_stokes_fno.py --smoke --data <file.mat> --n-train 20 --n-test 10   # no PETSc
 
-Every step is written in the shared run layout through `burgers_fno.py`'s writer and monitor.
-Everything but `main` runs without PETSc (`test_navier_stokes_fno.py`).
+Every step is written in the shared run layout through `petscml_run.py`'s writer and monitor;
+the module imports no JAX (PETScML's REF wrapper does, at run time). Everything but `main` runs
+without PETSc (`test_navier_stokes_fno.py`).
 """
 
 import argparse
@@ -33,14 +34,13 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-import jax
 import numpy as np
 import scipy.io
 import torch
 import torch.nn.functional as F
 from torch import nn
 
-import burgers_fno as bf
+import petscml_run as pr
 
 N_TRAIN, N_TEST, S, T_IN, T_OUT = 1000, 200, 64, 10, 40
 MODES, WIDTH, LAYERS = 8, 20, 4
@@ -49,7 +49,8 @@ PARAM_COUNT = 6_558_537
 TRAINED_PARAM_COUNT = PARAM_COUNT - LAYERS * 2 * WIDTH  # without them: 6,558,377 (CP4.3)
 REF_BATCH = 10
 CHUNK = 50  # the full-batch solvers' minibatch: memory only, the mean is the full batch's
-SOLVERS = ('ref', 'tr-gn', 'ls-gn', 'l-bfgs')
+# no exact Hessian: the paper's ran out of memory
+SOLVERS = ('ref', *(s for s, e in pr.SECOND_ORDER.items() if e.product is pr.GN_PRODUCT))
 PROJECTION_LAYERS = ('fno.fc1.weight', 'fno.fc2.weight')
 EPS = 1e-5  # utilities3.UnitGaussianNormalizer's
 
@@ -291,7 +292,7 @@ def params_sha256(model):
 
 def flat_params(params):
     """A PETScML parameter dict (torch tensors, the model's order) as one host f64 vector:
-    `burgers_fno.Monitor`'s `flatten`."""
+    `petscml_run.Monitor`'s `flatten`."""
     return torch.cat([p.detach().reshape(-1) for p in params.values()]).cpu().numpy()
 
 
@@ -313,7 +314,7 @@ def metric_eq7(pred, y):
 
 
 def evaluator(model, data, chunk):
-    """`evaluate(params)` for the monitor: `burgers_fno`'s keys (train loss and metric, test
+    """`evaluate(params)` for the monitor: the layout's keys (train loss and metric, test
     metric, the output norm ratio, fc1's and fc2's weight norms), the forwards in chunks."""
     (a_tr, y_tr), (a_te, y_te) = data
 
@@ -336,7 +337,7 @@ def evaluator(model, data, chunk):
                 'test_metric': metric_eq7(p_te, y_te),
                 'output_norm_ratio': torch.mean(ratio),
             }
-            for name, col in zip(PROJECTION_LAYERS, bf.PROJECTION_NORM_COLUMNS, strict=True):
+            for name, col in zip(PROJECTION_LAYERS, pr.PROJECTION_NORM_COLUMNS, strict=True):
                 out[col] = torch.linalg.norm(params[name])
         return {k: float(v) for k, v in out.items()}
 
@@ -352,7 +353,9 @@ def protocol_dlpack(optax_module):
     `tdl.from_dlpack(jdl.to_dlpack(x))` are the legacy capsule calls: jax 0.12.1 refuses a
     capsule and has no `to_dlpack`. With `to_dlpack` the identity, each `from_dlpack` takes
     the tensor itself, the same zero-copy exchange. Only the module's two names change, not
-    PETScML's code (CP4.1's plan, question 3)."""
+    PETScML's code (CP4.1's plan, question 3). JAX is imported here, in PETScML's run, so the
+    module loads without it."""
+    import jax.dlpack
 
     def identity(x):
         return x
@@ -381,11 +384,10 @@ def parse_args(argv):
         '--set',
         action='append',
         default=[],
-        type=bf.petsc_option,
+        type=pr.petsc_option,
         metavar='KEY=VALUE',
         help="a PETSc option over pasc.py's (full-batch solvers)",
     )
-    p.set_defaults(save_epochs=[])  # burgers_fno.ref_run's option, not offered here
     args = p.parse_args(argv)
     if args.smoke == (args.solver is not None):
         p.error('give --solver or --smoke')
@@ -414,7 +416,7 @@ def _tensor_dataset(a, y):
 
 
 def build_ref(pl, args, model, a, y):
-    """REF: `burgers_fno.ref_run` on a `TorchModel` over minibatches of 10, reshuffled per
+    """REF: `petscml_run.ref_run` on a `TorchModel` over minibatches of 10, reshuffled per
     epoch by PETScML's seeded `DataLoader`."""
     loader = pl.PreloadLoader(
         pl.DataLoader(_tensor_dataset(a, y), batch_size=REF_BATCH, shuffle=True, seed=args.seed),
@@ -422,11 +424,11 @@ def build_ref(pl, args, model, a, y):
         to_device='torch',
     )
     tmodel = pl.TorchModel(model, loss_eq6, loader, stochastic=True, batches_per_step=1)
-    return bf.ref_run(pl, args, tmodel, len(a), REF_BATCH)
+    return pr.ref_run(pl, tmodel, len(a), REF_BATCH, args.epochs)
 
 
 def build_second_order(pl, args, model, a, y, trial_log=None):
-    """TR-GN, LS-GN or L-BFGS: `burgers_fno.second_order_run` on a `TorchModel` whose full
+    """TR-GN, LS-GN or L-BFGS: `petscml_run.second_order_run` on a `TorchModel` whose full
     batch is `len(a) / chunk` equal minibatches (PETScML averages them: the full-batch mean)."""
     loader = pl.PreloadLoader(
         pl.DataLoader(_tensor_dataset(a, y), batch_size=args.chunk, shuffle=False),
@@ -434,7 +436,7 @@ def build_second_order(pl, args, model, a, y, trial_log=None):
         to_device='torch',
     )
     tmodel = pl.TorchModel(model, loss_eq6, loader, stochastic=False)
-    run = bf.second_order_run(pl, args, tmodel, trial_log)
+    run = pr.second_order_run(pl, tmodel, args.solver, args.steps, args.set, trial_log)
     run.settings['chunk'] = args.chunk
     return run
 
@@ -471,37 +473,16 @@ def main(argv=None):
     args = parse_args(argv)
     if args.smoke:
         return smoke(args)
-    # Before any PETScML import: PETSc reads its arguments and picks the device then.
-    from petscml import rc
-
-    rc.seed = args.seed
-    rc.petsc_args = [sys.argv[0], '-use_gpu_aware_mpi', '0', '-options_left']
     run_dir = args.runs / run_name(args, int(time.time()))
     run_dir.mkdir(parents=True)
-    trial_log = bf.TrialLog(run_dir) if args.solver == 'tr-gn' else None
-    if trial_log is not None:
-        rc.petsc_args += trial_log.petsc_args
-
-    import optax
-    import petscml
+    trial_log = pr.TrialLog(run_dir) if pr.uses_trial_log(args.solver) else None
+    pl = pr.start_petscml(args.seed, trial_log)
     import petscml.petsc.tao.optax as petscml_optax
-    from petscml.petsc import PETSc, petsc_backend
-    from petscml.petsc.solver import create_solver
     from petscml.torch import torch_backend
     from petscml.torch.model import TorchModel
-    from petscml.utils.loader import DataLoader, PreloadLoader
 
-    pl = SimpleNamespace(
-        optax=optax,
-        petscml=petscml,
-        TorchModel=TorchModel,
-        PETSc=PETSc,
-        create_solver=create_solver,
-        torch=torch,
-        DataLoader=DataLoader,
-        PreloadLoader=PreloadLoader,
-    )
-    assert str(petsc_backend.dtype) == 'float64' and torch_backend.dtype == torch.float64
+    pl.TorchModel = TorchModel
+    assert torch_backend.dtype == torch.float64
     protocol_dlpack(petscml_optax)
     device = torch_backend.device
     (a_tr, y_tr), (a_te, y_te), y_norm = load_navier_stokes(args.data, args.n_train, args.n_test)
@@ -518,9 +499,7 @@ def main(argv=None):
         run = build_ref(pl, args, model, a_tr, y_tr)
     else:
         run = build_second_order(pl, args, model, a_tr, y_tr, trial_log)
-    petsc_solver = run.solver.petsc_solver
-    run.settings['petsc_type'] = petsc_solver.getType()
-    config = {
+    head = {
         'solver': args.solver,
         'seed': args.seed,
         'data': {
@@ -546,42 +525,22 @@ def main(argv=None):
         },
         'loss': "PETScML's eq. 6 (mean squared relative L2)",
         'metric': "PETScML's eq. 7 (mean relative L2)",
-        'settings': run.settings,
-        'oracle_rule': bf.oracle_rule(run.product),
-        'initial': initial,
-        'device': str(device),
-        'versions': bf._versions(petscml, PETSc),
     }
-    writer = bf.RunWriter(run_dir, config)
-    monitor = bf.Monitor(
-        writer,
-        evaluate,
-        run.fraction,
-        run.steps_per_epoch,
-        product=run.product,
-        flatten=flat_params,
-    )
-
-    def hook(_solver, it, p, loss, grad_norm):
-        info = run.step_info() if it > 0 else {}
-        monitor(it, p, loss, grad_norm, info, run.solver.dm.oracle_log)
-
-    run.solver.set_monitor(hook, with_solver=True, with_params=True, with_loss=True)
-    if device.type == 'cuda':
+    cuda = device.type == 'cuda'
+    if cuda:
         torch.cuda.reset_peak_memory_stats(device)
-    run.solver.train(x0=dict(model.named_parameters()))
-
-    peak = torch.cuda.max_memory_allocated(device) if device.type == 'cuda' else None
-    monitor.finish(peak)
-    if trial_log is not None:
-        trial_log.close()
-    reason = petsc_solver.getConvergedReason()
-    print(f'{args.solver}: {monitor.steps} steps, reason {reason}, {writer.path}')
-    print(json.dumps(monitor.costs(peak), indent=2))
-    run.solver.destroy()
-    if monitor.steps != run.expected_steps:
-        print(f'warning: {monitor.steps} steps, {run.expected_steps} asked', file=sys.stderr)
-    return 0
+    return pr.train(
+        pl,
+        run,
+        run_dir,
+        head,
+        {'initial': initial, 'device': str(device)},
+        evaluate,
+        dict(model.named_parameters()),
+        flat_params,
+        trial_log=trial_log,
+        peak_bytes=lambda: torch.cuda.max_memory_allocated(device) if cuda else None,
+    )
 
 
 if __name__ == '__main__':

@@ -53,3 +53,40 @@ template:
 - Existing outputs: unchanged bit for bit (nothing outside `hmatrix/` imports it; `peel` and
   `from_dense` compared with `main`'s in six cases, on the Mac).
 - Follow-ups: CF0.2's roadmap line (the error per level, the sweeps needed, a ridge above 0).
+
+## 2026-12-16: CF0.2 The fitting study
+- Done: the example `fit_study` (`examples/predict/fit_study/`) and
+  `docs/fitted-residual/results/CF0.2.md`: both routes at n = 65 and 129 from 25, 100 and 250
+  labels, with errors on and off the span and per level, the sweeps, and κ(P L) for P0, P3a,
+  P3b and P4 beside controls.
+- Found: **HB1 fails.** At n = 129 P3a is singular and the best P3b has κ = 1.2e7, against
+  5.2e6 for the raw residual and 8.5e3 for Jacobi. With the tail off the labels' own span it
+  reaches 3.2e3, which U F⁺ with the same tail equals without a hierarchical matrix. The
+  format is not at fault (G's own rank-20 form: 4.3); the fitted fine blocks do most of the
+  damage. The in-structure fit has not converged after 100 sweeps.
+- Tests: 10 new, in the example (run by `cargo test --features datagen`).
+- Checks: ran fmt, clippy (default, examples, all targets, datagen all targets), `cargo test`
+  (871 passed), `cargo test --features datagen` (1,017 passed), `cargo doc`; metal not
+  applicable (host only).
+- Decisions: five questions for sign-off, answered in the next entry: the route (D4,
+  proposed `fit_then_compress`), HB1's verdict and the gate, D10 (i) and (ii), §5.2.
+- Review: plan review FAIL (two statements on CF0.1 and §5.2 too strong, a test looser than the
+  plan) → fixed → PASS; code quality BLOCKED (a large LU on a test thread's 2 MB stack) →
+  fixed → APPROVE (left: the table rows' assembly, the excited directions' repeated "leaves"
+  column, two helpers that repeat private ones in `src/`).
+- Existing outputs: not touched (a new example and docs; `src/` unchanged).
+- Follow-ups: none.
+
+## 2026-12-16: F0 gate and the track's close
+- Done: the author signed off CF0.2's five questions and closed the track at F0, with a
+  negative result. Gate report `docs/fitted-residual/gates/F0.md` (not met); the proposal at
+  draft 0.3 (§5.2 corrected, a closing note); the roadmap, root `CLAUDE.md` and
+  `docs/README.md` updated. In CF0.2's PR.
+- Tests: none (docs).
+- Checks: the link check on the changed documents.
+- Decisions: D4's route and D10 signed off 2026-12-16, as recommended. D2, D3, D5, D6 and D8 not
+  needed, open.
+- Review: code quality across the milestone APPROVE, eight Low findings; the whole-repository
+  review not run.
+- Existing outputs: not touched. `hmatrix/`, with `fit`, stays.
+- Follow-ups: four small ones for `hmatrix/`, in the gate report's Section 4.

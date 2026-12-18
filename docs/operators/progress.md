@@ -1929,3 +1929,119 @@ template:
 - FNO: unchanged bit for bit (`fno_bit_identity`).
 - Matrix: no row changes.
 - Follow-ups: CM2.2b–e (roadmap).
+
+## 2026-12-16: CM3.1 Spike: spherical harmonic transforms
+- Done: `spikes/sht/` (a non-default workspace member): the equiangular and Gauss–Legendre grids,
+  the Legendre tables, `RealSht` and `InverseRealSht` on Burn's `rfft`, `irfft` and batched matmul;
+  `tools/parity/probe_sht.py` writes the references from `torch_harmonics` 0.7.4 (main's `doc`
+  extra) in the existing locked environment. Report `spikes/sht/REPORT.md`.
+- Tests: eight in the spike, without a reference (closed forms, a round trip, the rejected
+  shapes), on Flex and Metal. Against torch_harmonics in f64, six cases: nodes and weights
+  ≤ 7.8e-15, tables ≤ 4.3e-14; f32 transforms and gradient ≤ 6.4e-7 on Flex, ≤ 1.9e-6 on Metal.
+  Cost: on Metal about 0.4 to 0.7 of the 2D FFT pair; on Flex 1.3 to 3.4 times torch's CPU time.
+  Found: the equiangular grid is exact only for lmax ≤ (nlat + 1) / 2; the recurrence, torch_harmonics'
+  too, fails above degree about 1,900.
+- Checks: `cargo fmt -- --check`; clippy (lib, `--examples`, `--all-targets`; the spike on Flex and
+  Metal); `cargo doc --no-deps`; `cargo test` (889 passed); `cargo test -p sht-spike` on Flex and
+  Metal (8 each). Not run: cuda; `datagen` (no file in `src/` changed).
+- Decisions: none.
+- Review: plan review FAIL → PASS, code quality BLOCKED → APPROVE, grade A−, two rounds each
+  (`docs/code-quality/thermo-nuclear-review-2026-12-16-operators-cm3-1.md`, `-r2.md`, local). The
+  blocker of both, a copy of the crate's `clencurt`, removed; every other finding fixed.
+- FNO: not touched.
+- Matrix: the `SphericalConv` row.
+- Follow-ups: cuda timings, the CONVENTIONS section and the degree limit, all in CM3.2's entry.
+
+## 2026-12-16: CM2.0g The re-pin's close
+- Done: the feature matrix read against `neuraloperator` main at `a6648ee`: its title and header,
+  every row, the main appendix folded into the rows (its new items in their tables), the options
+  appendix regenerated with `ast`; a list of the evidence still from 2.0.0 (the four cuda
+  precision fixtures until CM2.0b2, the linear lifting, GaLore without a refresh, CM1.8).
+  `tools/parity/README.md` and root `CLAUDE.md`'s 2.0.0 lines. Stale cells corrected:
+  `TFNO` "done" to partial (the `FNO` row's missing options apply), `ChannelMLP`'s dropout (done in
+  CM1.9b3), the patching transforms' task (left out by CM1.7d), `validate_scaling_factor`'s status
+  ("not planned (internal)"), where main uses the sinusoidal and rotary embeddings (not in
+  CODANO), and CM1.9b3 and CM1.7g among the tasks of `FNO` and `SpectralConv`.
+- Tests: one edited, on the author's answer: `matrix_galore_f32_matches_2_0_0_f64`'s bound on a GPU
+  backend. For the docs, mechanical, against a clone: the `ast` script on tag 2.0.0 reproduces the
+  replaced appendix; each of the 201 public items at main is in a row, the 13 `mpu` functions by
+  description; every source path exists at main; every item whose code differs between the two
+  versions (docstrings stripped) is described in its row or changes no output; the 11 fixtures
+  whose sidecar says 2.0.0 are the ones the header lists.
+- Checks: every relative link in the changed files resolves. `cargo fmt -- --check`; clippy (lib,
+  `--examples`, `--all-targets`); `cargo doc --no-deps`; `cargo test` (889 passed, 0 failed, 32
+  ignored). The edited test, with its file's other four: Flex 8.279e-6 (bound 1.395e-5); metal
+  (bound 2.79e-5) 1.604e-5 in 3 of 3 runs with the autotune cache kept, and with it deleted before
+  each run 1.604e-5 in 4 of 6 and 1.316e-5 in 2; all passed. Not run: datagen locally (CI runs
+  it), the other metal tests, the VM.
+- Finding: on Metal `matrix_galore_f32_matches_2_0_0_f64` is at 1.316e-5 or 1.604e-5 (old bound
+  1.395e-5), by the kernels CubeCL's autotuner picks and keeps in `target/environment/`: CM2.0e's
+  failure and CM1.7b's pass are both right.
+- Decisions: the author, 2026-12-16: CM2.0g does not wait for CM2.0b2. The two questions
+  (`tasks/CM2.0g.md`), the author 2026-12-16: "yes go with (a) for both". 1: on a GPU backend the
+  case is bounded by twice the reference's own f32 error (2.79e-5), Flex's bound unchanged
+  (`tests/parity_adamw_galore.rs`, the only test edited). 2: the proposal's draft 0.3, with
+  `docs/README.md`'s row and the roadmap's M4 heading.
+- Review: plan review PASS, its five advisories fixed; after the author's answers FAIL on this
+  entry, which predated the test edit, fixed. Code quality APPROVE, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-16-operators-cm2-0g.md`, local): F1 (this
+  entry) and F4 (the parity README's opening) fixed; F2 needs nothing (the test compiles without
+  the `flex` feature); F3 (a shorter test comment) not taken, the measurements being asked for.
+- FNO: not touched (no file in `src/` or `examples/`).
+- Matrix: every row.
+- Follow-ups: CM2.0b2 updates the half-precision rows (its roadmap line).
+
+## 2026-12-16: CM2.0b2 The cuda fixtures at main
+- Done: `generate_precision.py`'s four files regenerated on the VM at main (`a6648ee`), in a
+  cuda environment from `tools/parity/uv.lock` with torch's cu128 build (the docstring's recipe;
+  pins in `tasks/CM2.0b2.md`); `tools/parity/train` stays at 2.0.0. Against 2.0.0's files:
+  `spectral_conv1d_{half,mixed}` bit for bit; `fno2d_{half,mixed}` within D3, `output` alone,
+  2.7e-5 and 2.2e-5. With `enforce_hermitian_symmetry=False` all four are 2.0.0's bit for bit:
+  #702's split inverse is the whole difference, likely f16 rounding between its stages
+  (`results/cm2-0b.md`, "The cuda fixtures"). `vm_cm1_7h.sh`'s fixture step removed: it would
+  write 2.0.0's files over main's.
+- Tests: the 2.0.0 environment's `--check` on the same GPU: the four committed files the same;
+  main's `--check` after writing: the same. The first is also CM0.9's open `--check` on cuda.
+  `tests/parity_precision.rs`, unedited: 4 passed on Flex (layer ≤ 9.6e-4, FNO ≤ 5.3e-5), Metal (7.2e-4, 5.4e-5) and cuda (7.9e-4, 5.4e-5).
+- Checks: after merging `main` (9d376c7) and the test's wording: `cargo fmt -- --check`; clippy (lib,
+  `--examples`, `--all-targets`); `cargo doc --no-deps`; `cargo test` (889 passed, 0 failed, 32
+  ignored); `parity_precision` on Flex and Metal, the same errors; links. Not run: datagen
+  locally (CI runs it); cuda after the wording edit (comments and a printed label).
+- Decisions: the VM run, the author's go of 2026-12-16. Question 1 (`tasks/CM2.0b2.md`), the
+  author 2026-12-16: "yes to the wording", (a): the test's comments and printed text name main; no
+  assertion, bound or test name changed.
+- Review: plan review PASS, its advisories fixed. Code quality APPROVE with findings, grade A−, no
+  blockers (`docs/code-quality/thermo-nuclear-review-2026-12-16-operators-cm2-0b2.md`, local): F1,
+  F2, F5–F7 fixed; F4 (what CM2.0g's text says of these files) with the merge of #301; F3 (the
+  2.0.0 wording in `tests/parity_precision.rs`) on the author's answer.
+- FNO: not touched (no file in `src/`).
+- Matrix: the five half-precision rows and the header's list of evidence from 2.0.0.
+- Follow-ups: none.
+
+## 2026-12-16: CM2.2b One block for both models
+- Done: the FNO's block forward moved to `models/fno/block.rs`, on a borrowed view of one layer's
+  parts (`BlockRef`); the FNO keeps its flat lists, so its parameter paths. `FNOBlock`, one block
+  that owns its parts, with its own widths in and out, built by `FNOConfig::init_block` (main's
+  `FNOBlocks(in, out, n_layers=1)`), run onto given extents by `forward_to`. `init` and
+  `init_block` share one builder per part and run `validate` first. An AdaIN block is rejected:
+  `forward_to` takes no embedding, as main's `UNO` gives none. Three f32 fixtures at main.
+- Finding: in a pre-activation block main builds the first norm on the output's width and runs it on
+  the input, so its group and batch norms fail when the widths differ (run at `a6648ee`); here that
+  norm has the input's width.
+- Tests: `tests/parity_fno_blocks.rs` against main, relative max error on Flex:
+  `fno_block_widths_post1d` 5.4e-7, `_pre2d` 5.6e-7, `_group3d` 3.2e-7. In
+  `models/fno/tests/blocks.rs`: the original block with different widths, the first norm's width,
+  and the rejected options. No existing test's assertion edited.
+- Checks: after merging `main` (9d376c7): `cargo fmt -- --check`; clippy (lib, `--examples`,
+  `--all-targets`, `datagen --all-targets`); `cargo doc --no-deps`; `cargo test` (897 passed, 0
+  failed, 32 ignored); `cargo test --features datagen` (1041 passed, 0 failed, 34 ignored);
+  `generate.py --check`; `fno_bit_identity` against 3e4d50c: the eight dumps identical;
+  `--features metal`: `parity_fno_blocks` (13), `parity_fno` (49), `gpu_parity` (9), the fno lib
+  tests (93). After merging `main` again (a401efc; no file in `src/`): `cargo fmt -- --check`,
+  clippy (`--all-targets`) and `cargo test`, the same counts. Not run: cuda.
+- Decisions: CM2.2's split and its questions 2–7, (a) each, signed off 2026-12-16 (the author).
+- Review: plan review PASS, its four advisories fixed. Code quality APPROVE, grade A−, no blockers
+  (`docs/code-quality/thermo-nuclear-review-2026-12-16-operators-cm2-2b.md`, local): F1–F6 fixed.
+- FNO: unchanged bit for bit (`fno_bit_identity`).
+- Matrix: the `FNOBlocks` and `resample` rows.
+- Follow-ups: CM2.2c–e (roadmap).

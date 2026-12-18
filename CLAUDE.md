@@ -18,12 +18,14 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   milestones L0–L5, tasks `CL<m>.<n>`, decisions D0–D8 in docs/laplace3d/roadmap.md; log
   docs/laplace3d/progress.md; each task's plan docs/laplace3d/tasks/<ID>.md. Constraint 1:
   every 2D output stays bit for bit identical.
-- Objective library (neural operators: `neuraloperator` 2.0.0 and beyond): proposal
-  docs/design/neural-operator-library.md (draft 0.2, 2026-12-09, the M0 gate's corrections; D0, draft 0.1 as the
-  plan, signed off 2026-11-24, and D1, the 2.0.0 tag), development wireframes in its §4;
+- Objective library (neural operators: `neuraloperator` and beyond; the reference is its main at
+  `a6648ee` since 2026-12-11, D1 amended, 2.0.0 the earlier pin): proposal
+  docs/design/neural-operator-library.md (draft 0.3, 2026-12-16, the reference at main; D0, draft 0.1 as the
+  plan, signed off 2026-11-24), development wireframes in its §4;
   milestones M0–M4, tasks `CM<m>.<n>`, decisions D0–D8 in docs/operators/roadmap.md; feature matrix docs/operators/feature-matrix.md; log
   docs/operators/progress.md. Constraint 1: every existing FNO output stays bit for bit
-  identical. Python (fixtures from 2.0.0) stays outside CI.
+  identical. Python (fixtures from main, a few still 2.0.0's:
+  the feature matrix's header) stays outside CI. "Main's" `neuraloperator` items below are at `a6648ee`.
 - Objective optimisers (L-BFGS and SOAP against Adam and Gauss–Newton, 2D then 3D):
   proposal docs/design/optimisers.md (draft 0.2, 2026-11-24; D0 and D2 signed off;
   adds the Burgers replication of PETScML (Zampini et al. 2024) as O1);
@@ -46,8 +48,9 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   `hmatrix/` (CK0.2). Constraint 1: every existing output stays bit for bit identical.
 - Objective fitted residual preconditioner (a hierarchical inverse fitted from labels to
   precondition a PDE residual loss; side track to NTK preconditioning): proposal
-  docs/design/fitted-residual-preconditioner.md (draft 0.2, 2026-12-14; D0, D1, D4, D7 and
-  D9 signed off 2026-12-14, D9 changed: F0 right after CK0.2, then a pause for D10);
+  docs/design/fitted-residual-preconditioner.md (draft 0.3). Closed at F0 2026-12-16 (the
+  author), a negative result: a HODLR matrix fitted to at most 250 labels does not precondition
+  the residual (docs/fitted-residual/results/CF0.2.md); F1–F3 not started, `hmatrix/` stays;
   milestones F0–F3, tasks `CF<m>.<n>`, decisions D0–D10 in docs/fitted-residual/roadmap.md;
   log docs/fitted-residual/progress.md. Constraint 1: every existing output stays bit for
   bit identical.
@@ -158,7 +161,7 @@ issues):
   `-D warnings` rejects an undocumented public item.
 
 ## Layout
-- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNO; since library CM1.9b2 `config.rs`: FNOConfig, `BlockMlpConfig`, `PositionalEmbedding`, `init`; `Activation` (ReLU, or GELU since optimisers CO1.1) re-exported from `layers/activation.rs`; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
+- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNO; since library CM1.9b2 `config.rs`: FNOConfig, `BlockMlpConfig`, `PositionalEmbedding`, `init`; since library CM2.2b `block.rs`: `BlockRef`, one layer's forward on borrowed parts, and `FNOBlock` (`FNOConfig::init_block`), one block that owns them, with its own widths; `Activation` (ReLU, or GELU since optimisers CO1.1) re-exported from `layers/activation.rs`; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
   since library CM0.8 `spectral_layers.rs`: `SpectralLayers` (`set_layer_modes`,
   `layer_spectral_weights`), the FNO's incremental hooks, and `FNO::with_layer_modes`),
   `models/operator.rs` (library CM0.3, D4: `Operator`, the trait every model implements for
@@ -177,34 +180,34 @@ issues):
   `GridOperator`), `layers/spectral_convolution/`
   (SpectralConv, SpectralInit; since library CM1.2 `new_separable` and `with_modes`, modes
   below the stored ones; tests in `tests.rs` since CM1.5e; since CM1.8c
-  `SpectralInit::NeuralopAuto`, 2.0.0's `init_std="auto"`, set by `with_neuralop_defaults`;
+  `SpectralInit::NeuralopAuto`, main's `init_std="auto"`, set by `with_neuralop_defaults`;
   since CM1.7g `BlockPrecision` (`Half`, `Mixed`, f16), `with_precision`, set by `FNOConfig`'s
-  `fno_block_precision`: 2.0.0's half blocks, the FFTs in f32 around f16 rounding, parity
-  `tests/parity_precision.rs` on cuda fixtures from `tools/parity/generate_precision.py`; since
+  `fno_block_precision`: `neuraloperator`'s half blocks, the FFTs in f32 around f16 rounding, parity
+  `tests/parity_precision.rs` on cuda fixtures (main's since library CM2.0b2) from `tools/parity/generate_precision.py`; since
   CM2.1a `factorized.rs`: `Factorization` (Tucker, CP, TT), `FactorizedWeight` (an enum
   `Module`, mode rows in corner order, `reconstruct`), tensorly's `tucker_ranks`, `cp_rank`,
   `tt_ranks`, and `SpectralConv::new_factorized` / `from_factorized`, the forward reconstructing
   then contracting as the dense layer; parity `tests/parity_factorized*.rs` on fixtures from
   `tools/parity/generate_factorized.py`; since CM2.1b `FNOConfig`'s `factorization` and `rank`,
-  and `FNOConfig::with_tfno_defaults` (2.0.0's `TFNO`: Tucker, rank 0.1, kind `"fno"`;
+  and `FNOConfig::with_tfno_defaults` (main's `TFNO`: Tucker, rank 0.1, kind `"fno"`;
   `train_poisson`'s `FNO_PRESET=tfno`), parity with gradients `tests/parity_tfno*.rs`), `layers/activation.rs` (library CM1.9b2: `Activation`, the one nonlinearity of the FNO and `ChannelMlp`), `layers/{channel_mlp,skip,norm}.rs` (library CM1.3a:
-  2.0.0's `ChannelMlp`, `SkipKind`/`Skip<R>`, `AdaIn`; `layers/pointwise.rs`, the shared
+  main's `ChannelMlp`, `SkipKind`/`Skip<R>`, `AdaIn`; `layers/pointwise.rs`, the shared
   `conv1x1`; activations `layers/activation.rs`'s since CM1.9b2, instance and group norm Burn's;
   parity in `tests/parity_block_parts*.rs`; since CM1.3b `norm::{NormKind, Norm}`, the
   block's norm choice, and `pointwise::linear_cf`; the FNO's block options are `FNOConfig`'s
   `activation` (CO1.1's `Activation`, ten functions since CM1.3b), `fno_skip`, `channel_mlp` (`BlockMlpConfig`), `norm`, `preactivation`, each
   `None` the original block, run by `FNO::fourier_layers`, parity in
-  `tests/parity_fno_blocks.rs`; since CM1.4 `layers/embedding.rs`: 2.0.0's
+  `tests/parity_fno_blocks.rs`; since CM1.4 `layers/embedding.rs`: main's
   `GridEmbeddingNd`, `SinusoidalEmbedding`, `RotaryEmbedding2d` and the rotary helpers, and
   `FNOConfig`'s `lifting_channel_ratio`, `projection_channel_ratio`, `positional_embedding`
   (`PositionalEmbedding::{GridNd, Disabled}`), each `None` today's, parity in
   `tests/parity_embeddings*.rs`; since CM1.5a `conv_bias`, `separable`, `max_modes`,
-  `tanh_stabilizer`, and 2.0.0's whole `FNO` in `tests/parity_fno*.rs`; since
+  `tanh_stabilizer`, and main's whole `FNO` in `tests/parity_fno*.rs`; since
   CM2.0d main's `conv_bias_kernel` (`skip::Skip::local`, 1D to 3D) and `norm_groups`; since CM1.5b
   `domain_padding`, `resolution_scaling_factor`, `FNO::forward_with_output_shape`,
-  `SpectralConv::forward_to` and `layers/resample.rs`, 2.0.0's `resample`; since CM2.4a
-  `layers/fourier_continuation.rs`: `FourierContinuation` (2.0.0's `FCLegendre`, `FCGram`;
-  the Gram matrices vendored in `layers/fcgram_matrices/`), parity in `tests/parity_losses*.rs`), `losses/` (LpLoss; since library CM1.6a 2.0.0's
+  `SpectralConv::forward_to` and `layers/resample.rs`, main's `resample`; since CM2.4a
+  `layers/fourier_continuation.rs`: `FourierContinuation` (main's `FCLegendre`, `FCGram`;
+  the Gram matrices vendored in `layers/fcgram_matrices/`), parity in `tests/parity_losses*.rs`), `losses/` (LpLoss; since library CM1.6a main's
   `differentiation::FiniteDiff`, `sobolev::SobolevLoss` (H1, Hdiv) and
   `pointwise::{PointwiseQuantileLoss, mse_loss}`; since CM1.6b `meta_losses`:
   `WeightedSumLoss`, `FieldwiseAggregatorLoss`, `SoftAdapt`, `Relobralo`; since CM2.5
@@ -217,13 +220,13 @@ issues):
   operator, and `non_uniform_fd::NonUniformFd` (point-cloud first derivatives, host f64
   weights); parity in `tests/parity_losses*.rs`), `data/` (loaders, `device_loader`, io for
   npz/.mat, transforms: normalizers and `take_strided`, and since library CM1.7d `patching`
-  (2.0.0's `make_patches`, `MultigridPatching2D`, `MGPatchingDataProcessor`, channels-last,
+  (main's `make_patches`, `MultigridPatching2D`, `MGPatchingDataProcessor`, channels-last,
   parity bit for bit in `tests/parity_patching*.rs`); `host_oracle` is the test-only host
   batcher), `metrics/` (Poisson
   errors, `ErrorStats`; `pod`, behind `datagen`: `Pod`, the weighted POD of a snapshot set, by LAPACK `gesvd`
   since Accelerate's `gesdd` returned wrong singular values), `utils/fft.rs` (icfft_full_spectrum; since library CM1.5e the spectral layers' N-d
   transforms `fft_ctensor`, `ifft_ctensor` and `ifft_ctensor_to`, the inverse to a new size at
-  2.0.0's forward-norm amplitude), `utils/complex.rs` (library CM2.1b: `ComplexTensor`, a complex
+  main's forward-norm amplitude), `utils/complex.rs` (library CM2.1b: `ComplexTensor`, a complex
   tensor by its parts, for GaLore and the factorised weights), `utils/backend.rs`
   (`backend_features`, `git_commit`).
 - `training/`: `config` (`TrainingConfig`; since Phase 10 T3 `optimizer`, an
@@ -232,7 +235,7 @@ issues):
   `lr_schedule` (`None` the cosine, `LrSchedule::Step` halving every k epochs) and `loss`
   (`TrainLoss::SquaredRelL2`, PETScML's eq. 6, for the Adam path); since CO3.3
   `OptimizerConfig::Soap(SoapConfig)`, SOAP built in Adam's place, one device; since library
-  CM1.7a `OptimizerConfig::NeuralopAdamW(NeuralopAdamWConfig)`, 2.0.0's AdamW in Adam's place;
+  CM1.7a `OptimizerConfig::NeuralopAdamW(NeuralopAdamWConfig)`, main's AdamW in Adam's place;
   since CM1.9b1 `TrainingConfig::validate`, the config's rules, and `one_device_only`), `step` (`flatten_pair`,
   `forward_flat`, the one forward of the Adam loss and the GN residual, `forward_loss`,
   `evaluate`: the per-sample mean test loss; since optimisers CO2.5 `batch_metrics`, the
@@ -241,7 +244,7 @@ issues):
   (`GaussNewton` or `Lbfgs`), the components' one `second_order`, and one step sink over
   `runs::StepRow`), `gn` (Phase 10 T3:
   `GridResidual`, any `GridOperator`'s Gauss–Newton residual, and `train_epoch_gn`, the epoch the loop
-  runs when the config asks for Gauss–Newton), `incremental` (library CM1.7c: 2.0.0's
+  runs when the config asks for Gauss–Newton), `incremental` (library CM1.7c: main's
   `IncrementalModes`, the mode schedule of layer 0 applied by `FNO::with_layer_modes`, and
   `IncrementalResolution`; parity `tests/parity_incremental.rs`; since CM1.7f run by
   `training_loop` for `TrainingConfig::incremental` (`IncrementalConfig`) through
@@ -253,7 +256,7 @@ issues):
   the state in `checkpoint.bin`; the examples' `INCREMENTAL*` variables), `lbfgs` (optimisers CO2.1:
   `train_epoch_lbfgs`, one Burn `LBFGS::step` per epoch on the full batch, its closure Φ +
   ½μ‖θ‖², for `OptimizerConfig::Lbfgs(LbfgsArm)`), `mixed_precision` (library CM1.7h:
-  2.0.0's `Trainer(mixed_precision=True)` as `TrainingConfig::mixed_precision`, a
+  main's `Trainer(mixed_precision=True)` as `TrainingConfig::mixed_precision`, a
   `MixedPrecisionConfig` with an optional static `loss_scale`: each training forward in f16
   through `half_forward_model` (the parameters cast inside the graph, so the backward reaches
   the f32 master weights), the loss and the optimiser in f32, `unscale`; plain optimiser path,
@@ -293,20 +296,21 @@ issues):
   ridge fit, compressed from its factors by `LowRank::recompress`, never formed) and
   `fit_in_structure` (alternating least squares over the blocks, finest first).
 - `optim/adamw.rs` (library CM1.7a; imports nothing from `models/` or
-  `training/`): `NeuralopAdamWConfig` (2.0.0's defaults: ε 1e-6, `correct_bias`, decay 0),
-  `NeuralopAdamW`, 2.0.0's `AdamW` without GaLore as Burn's per-parameter `Optimizer` (ε on
+  `training/`): `NeuralopAdamWConfig` (main's defaults: ε 1e-6, `correct_bias`, decay 0),
+  `NeuralopAdamW`, main's `AdamW` without GaLore as Burn's per-parameter `Optimizer` (ε on
   the uncorrected √v, the decay after the update; complex weights per part, as `weights_re`
   and `weights_im` are two parameters), `NeuralopAdamWState`; parity
   `tests/parity_adamw*.rs`. The trainer builds it for `OptimizerConfig::NeuralopAdamW`.
-  Since CM1.7b 2.0.0's GaLore options, `galore: Option<AdamWGaLoreConfig>` (`params`, path
+  Since CM1.7b main's GaLore options, `galore: Option<AdamWGaLoreConfig>` (`params`, path
   substrings: `init` adds a `with_group` of `build_galore`'s optimiser; `rank`,
   `update_proj_gap`, `scale`, `refresh`; an `Option` so CM1.7a configs load); the moments in the low-rank space, the factors in the
   state's record; a real projector per part of a complex weight. `optim/mod.rs`: `ema` and
   `bias_corrections`, shared with SOAP bit for bit (CM1.7b F1).
 - `optim/galore.rs` (library CM3.6a, real tensors of any rank; CM3.6b complex ones; imports
-  nothing from `models/` or `training/`): 2.0.0's `TensorGaLoreProjector<D, T>` (`T` a
+  nothing from `models/` or `training/`): `neuraloperator`'s projector (main's `TensorGRaDProjector`, 2.0.0's
+  `TensorGaLoreProjector`) as `TensorGaLoreProjector<D, T>` (`T` a
   `Tensor<D>` or a `ComplexTensor<D>`, through the sealed `GaLoreTensor`; `TensorGaLoreConfig`,
-  `GaLoreRank`; factors computed once, on the first `project`, as 2.0.0), `tucker_factors`
+  `GaLoreRank`; factors computed once, on the first `project`, as 2.0.0; main refreshes them), `tucker_factors`
   (tensorly's HOOI, Burn's host `svd`, `svd_flip` signs; `SVD_SWEEPS` in `optim/mod.rs`;
   complex: a host f64 Jacobi SVD on `num-complex`, gesdd's phase, then tensorly's sgn rule); tests in
   `galore/tests.rs`, parity in `tests/parity_galore*.rs`. Since CM1.7b `TensorGaLoreConfig`
@@ -441,7 +445,9 @@ issues):
   and `linalg` (optimisers CO3.1: Burn's `qr` and `svd` at SOAP's sizes; a member the same way:
   `cargo run -p linalg-spike --release --bin linalg_check`), and `half` (library CM1.7e:
   Burn's f16 and bf16 on the FNO's operations against f32; a member the same way:
-  `cargo run -p half-spike --release [--features metal]`; its cuda run `spikes/half/vm.sh`).
+  `cargo run -p half-spike --release [--features metal]`; its cuda run `spikes/half/vm.sh`),
+  and `sht` (library CM3.1: the spherical harmonic transform against torch_harmonics; a member
+  the same way; references from `tools/parity/probe_sht.py`).
 - Unit tests sit in `#[cfg(test)] mod tests` in each file. `tests/spectral_init.rs` reseeds
   Flex's process-wide RNG and `tests/run_artifacts_without_gnuplot.rs` clears `PATH`; each
   needs its own test binary, so keep such tests out of `src/`. `tests/gpu_parity.rs` holds
@@ -655,3 +661,7 @@ than trusting prose when checking how an API behaves.
 - Plot one Poisson test sample (f, u, û, û − u on the CGL nodes, on the run's stage; writes
   `prediction_<sample>.png`):
   `cargo run --release --example poisson_plot [--features metal] -- runs/<run_dir> [<sample>]`
+- Fitting study of the fitted residual preconditioner (fitted-residual CF0.2: HODLR fits of
+  the Poisson inverse from 25–250 labels, κ(P L); about 2 h and 9 GB for both n; modules in
+  `examples/predict/fit_study/`):
+  `cargo run --release --features datagen --example fit_study -- <out.md> [<n> ...]`

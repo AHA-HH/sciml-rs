@@ -1,8 +1,9 @@
 # A hierarchical inverse fitted from labels to precondition the residual loss (side track): design proposal
 
-Draft 0.2, 2026-12-14 (the sign-offs and D9's change; Appendix A). Draft 0.1, 2026-12-11,
-was signed off by the author 2026-12-14 as the plan of record: D0, D1, D4 and D7 as
-recommended, D9 changed (Section 12); D2, D3, D5, D6 and D8 open. No convention changes. It is the side track to `docs/design/ntk-preconditioning.md`, the main
+Draft 0.3, 2026-12-16 (§5.2 corrected; **the track closed at F0 with a negative result**,
+Section 14; Appendix A). Draft 0.1, 2026-12-11, was signed off by the author 2026-12-14 as the
+plan of record: D0, D1, D4 and D7 as recommended, D9 changed (Section 12). D4's route and D10
+signed off 2026-12-16; D2, D3, D5, D6 and D8 open, not needed. No convention changes. It is the side track to `docs/design/ntk-preconditioning.md`, the main
 line, and reuses that proposal's hierarchical-matrix code (its CK0.2). The idea, the
 author's of 2026-12-11: assume the map from the training forcings to the solutions has a
 hierarchical-matrix structure (HODLR, HSS, H²), fit that matrix from a few labelled pairs,
@@ -179,14 +180,23 @@ over the blocks' factors).
 
 Two limits shape the arms. First, counting: the HODLR form at k = 20 has about 6 million
 numbers (16,129 × 64 in the leaves, 2 × 20 × 16,129 × 8 levels off the diagonal), and each
-label gives 16,129 equations, so the structure is determined by counting from about 400
-labels; below that the ridge term decides. Second, span: the forcings span at most 4,096
-sine directions, and n_ℓ labels span n_ℓ of them; the data say nothing about G on the rest.
+label gives 16,129 equations, so about 400 labels are needed by counting. That count is
+necessary, not sufficient: a block is determined only by as many independent inputs as it has
+columns, about 8,000 for the coarsest blocks at n = 129 and 2,000 at n = 65. The forcings span
+at most K² sine directions (4,096 and 1,024), so no number of these labels determines the
+root's blocks, and 250 labels can determine only blocks of at most 250 columns; on the rest the
+ridge term decides. Counting pairs overstates what is determined on the fine blocks too: the
+forcings are smooth, so on a cluster of 64 nodes 250 labels excite 17 directions above 1e-2 of
+the largest (n = 129).
+
+Second, span: the forcings span at most 4,096 sine directions, and n_ℓ labels span n_ℓ of them;
+the data say nothing about G on the rest.
 The residual ρ of an imperfect model is not band-limited (its high-frequency content is
 exactly where L is worst conditioned), so a preconditioner wrong there fails where it
-matters. The fit-then-compress route is zero off the span; the fit-in-structure route
-extrapolates by its low ranks; P3b replaces it off the span by Jacobi. F0 measures all three
-against the exact inverse, on and off the span (HB1).
+matters. The dense minimum-norm fit is zero off the labels' span, but the fit-then-compress
+route is not, since compressing each block moves it; the fit-in-structure route extrapolates by
+its low ranks; P3b replaces it off the span by Jacobi. F0 measures all three against the exact
+inverse, on and off the span (HB1).
 
 A preconditioner needs little accuracy (relative 1e-1 to 1e-2), so the ranks it needs are
 far below an accurate solver's; that is the case for fitting a structured inverse at all.
@@ -263,7 +273,8 @@ Milestones F0–F3, tasks `CF<m>.<n>` (D0). Each task's plan is written when it 
 ## 12. Decisions needed
 
 D0, D1, D4 and D7 signed off by the author 2026-12-14, as recommended; D9 signed off the same
-day with a change (its row); D2, D3, D5, D6 and D8 open. The roadmap's table
+day with a change (its row); D4's route and D10 signed off 2026-12-16; D2, D3, D5, D6 and D8
+open, not needed since the track closed. The roadmap's table
 (`docs/fitted-residual/roadmap.md`) records each when it is taken, and D10, the new decision
 D9's change calls for.
 
@@ -301,6 +312,18 @@ D9's change calls for.
 The references from memory (all but the two arXiv 2026 papers and the internal ones) are
 unverified until the main line's CK0.1.
 
+## 14. Closing note (2026-12-16)
+
+The author closed the track at F0 on 2026-12-16, with a negative result: HB1 fails
+(`docs/fitted-residual/results/CF0.2.md`, gate report `docs/fitted-residual/gates/F0.md`). At
+n = 129 with 250 labels the fit alone (P3a) is singular, and with its Jacobi tail (P3b) κ(P L)
+is 1.2e7 at best, against 5.2e6 for the raw residual and 8.5e3 for Jacobi alone. With the tail
+off the labels' own span κ is 3.2e3, which the same labels reach without a hierarchical matrix:
+Section 8's risk 1, "Jacobi plus labels". The format is not at fault: the exact inverse at rank
+20 gives κ = 4.3. F1–F3 do not start, and HB2 and HB3 are untested. Not studied, so not ruled
+out: designed probes (the classical construction from the operator), a symmetric fit, and a
+fitted map as a metric on the data loss (D10). The shared `hmatrix/`, with `fit`, stays.
+
 ## Appendix A. Revision history
 
 - Draft 0.1, 2026-12-11: first draft; track B of the combined draft of the same day, made a
@@ -308,3 +331,6 @@ unverified until the main line's CK0.1.
 - Draft 0.2, 2026-12-14: the author's sign-offs, D0, D1, D4 and D7 as recommended; D9
   changed (F0 right after the main line's CK0.2; the track pauses after F0 for D10); no
   other change.
+- Draft 0.3, 2026-12-16: the author closed the track at F0 (Section 14); §5.2 corrected (what a
+  count of labels determines, on coarse and fine blocks; the compressed fit is not zero off the
+  span); D4's route and D10 signed off.

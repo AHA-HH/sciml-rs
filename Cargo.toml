@@ -117,6 +117,13 @@ path = "examples/predict/poisson_pod.rs"
 required-features = ["datagen"]
 
 [[example]]
+name = "fit_study"
+path = "examples/predict/fit_study/main.rs"
+required-features = ["datagen"]
+# its unit tests run under `cargo test --features datagen`
+test = true
+
+[[example]]
 name = "mlflow_export"
 path = "examples/mlflow_export.rs"
 required-features = ["mlflow"]
@@ -178,11 +185,10 @@ datagen = [
 mlflow = ["dep:ureq", "dep:serde_json"]
 
 # The crate is the only default member, so root `cargo test` / `clippy` / `doc` build only
-# it. `spikes/fno3d_cost`, `spikes/metal_diag`, `spikes/transfer_floor` and `spikes/linalg`
-# share this lock, target directory and Burn pin; the other spikes are standalone (their own
-# `[workspace]`).
+# it. `spikes/{fno3d_cost,metal_diag,transfer_floor,linalg,half,sht}` share this lock, target
+# directory and Burn pin; the other spikes are standalone (their own `[workspace]`).
 [workspace]
-members = [".", "spikes/fno3d_cost", "spikes/metal_diag", "spikes/transfer_floor", "spikes/linalg", "spikes/half"]
+members = [".", "spikes/fno3d_cost", "spikes/metal_diag", "spikes/transfer_floor", "spikes/linalg", "spikes/half", "spikes/sht"]
 default-members = ["."]
 
 [workspace.dependencies]
