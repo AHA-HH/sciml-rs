@@ -31,6 +31,9 @@ use crate::neural_operators::{
 /// `RM1` the target rank, as for [`Batch`].
 pub struct GridResidual<'a, const R: usize, const RM1: usize> {
     decoder: Option<&'a FlatDecoder>,
+    /// B, the step's samples, when the residual is taken over chunks of the step's batch;
+    /// `None` takes each batch's own size.
+    samples: Option<usize>,
     batch: PhantomData<Batch<R, RM1>>,
 }
 
@@ -40,14 +43,27 @@ impl<'a, const R: usize, const RM1: usize> GridResidual<'a, R, RM1> {
     pub fn new(decoder: Option<&'a FlatDecoder>) -> Self {
         Self {
             decoder,
+            samples: None,
             batch: PhantomData,
         }
     }
 
-    /// The per-sample weights wᵢ = 1 / (‖uᵢ‖ √B) of `target` (`[B, n_points]`), as
-    /// `[B, 1]`: the one place a reweighted residual (G1's arm C) would change.
+    /// The residual of a chunk of a step's batch of `samples` (replication CP4.4a): B in
+    /// the weights is the step's, not the chunk's, so the chunks' residuals concatenated are
+    /// the whole batch's.
+    pub fn with_samples(&self, samples: usize) -> Self {
+        Self {
+            decoder: self.decoder,
+            samples: Some(samples),
+            batch: PhantomData,
+        }
+    }
+
+    /// The per-sample weights wᵢ = 1 / (‖uᵢ‖ √B) of `target` (`[b, n_points]`), as
+    /// `[b, 1]`, B the step's samples ([`with_samples`](Self::with_samples)) or else b: the
+    /// one place a reweighted residual (G1's arm C) would change.
     fn weights(&self, target: Tensor<2>) -> Tensor<2> {
-        let b = target.dims()[0] as f64;
+        let b = self.samples.unwrap_or(target.dims()[0]) as f64;
         target.powf_scalar(2.0).sum_dim(1).sqrt().recip() / b.sqrt()
     }
 }
@@ -78,7 +94,10 @@ impl<M: GridOperator<R>, const R: usize, const RM1: usize> LeastSquares<M>
 /// One epoch of Gauss–Newton: per batch of `loader`, one [`GaussNewton::step`] on
 /// [`GridResidual`], its row passed to `on_step`. The batch's gradient, curvature and ρ
 /// all come from that batch (G3), so a larger Gauss–Newton batch is the loader's batch
-/// size (`TrainingConfig::batch_size`), with no second batching.
+/// size (`TrainingConfig::batch_size`), with no second batching. With the config's
+/// `chunk_size` below a batch's size (replication CP4.4a, D7), that batch is split into
+/// chunks of it ([`chunks`]) and the step is [`GaussNewton::step_chunked`]: the same step
+/// with one chunk's graph held at a time; the metrics forward goes chunk by chunk too.
 ///
 /// The returned [`EpochMeans`] are those [`train_epoch`](super::trainer::train_epoch)
 /// reports, at each batch's incoming parameters: one extra forward per batch
@@ -105,13 +124,25 @@ pub fn train_epoch_gn<M: GridOperator<R>, const R: usize, const RM1: usize>(
     for batch in loader.iter() {
         let batch = batch.expect("dataset error during training");
 
-        let (l2, mse) = batch_metrics(&model, &batch, metric_decoder.as_ref());
+        let n = batch.targets.dims()[0];
+        let pieces = match gn.config().chunk_size {
+            Some(size) if size < n => chunks(&batch, size),
+            _ => vec![batch],
+        };
+
+        let (l2, mse) = match pieces.as_slice() {
+            [whole] => batch_metrics(&model, whole, metric_decoder.as_ref()),
+            _ => chunked_metrics(&model, &pieces, n, metric_decoder.as_ref()),
+        };
         mse_sum = accumulate(mse_sum, mse);
         l2_sum = accumulate(l2_sum, l2);
         n_batches += 1;
 
         let start = Instant::now();
-        let (next, step) = gn.step(model, &residual, &batch);
+        let (next, step) = match pieces.as_slice() {
+            [whole] => gn.step(model, &residual, whole),
+            _ => gn.step_chunked(model, &residual.with_samples(n), &pieces),
+        };
         model = next;
         on_step(&GnStepRecord {
             epoch,
@@ -134,6 +165,50 @@ pub fn train_epoch_gn<M: GridOperator<R>, const R: usize, const RM1: usize>(
     )
 }
 
+/// `batch` split along the sample axis into chunks of `size` samples, in order, the last
+/// shorter when `size` does not divide the batch (replication CP4.4a).
+///
+/// # Panics
+/// If `size` is 0.
+pub(crate) fn chunks<const R: usize, const RM1: usize>(
+    batch: &Batch<R, RM1>,
+    size: usize,
+) -> Vec<Batch<R, RM1>> {
+    assert!(size > 0, "chunks: size must be positive");
+    let n = batch.targets.dims()[0];
+    (0..n)
+        .step_by(size)
+        .map(|start| {
+            let len = size.min(n - start);
+            Batch {
+                inputs: batch.inputs.clone().narrow(0, start, len),
+                targets: batch.targets.clone().narrow(0, start, len),
+            }
+        })
+        .collect()
+}
+
+/// [`batch_metrics`] of a batch of `n` samples given as `pieces`: the summed relative L²
+/// of every chunk, and the MSE as the chunks' means weighted by their sizes.
+fn chunked_metrics<M: GridOperator<R>, const R: usize, const RM1: usize>(
+    model: &M,
+    pieces: &[Batch<R, RM1>],
+    n: usize,
+    decoder: Option<&FlatDecoder>,
+) -> (Tensor<1>, Tensor<1>) {
+    let (mut l2, mut mse) = (None, None);
+    for piece in pieces {
+        let (l2_c, mse_c) = batch_metrics(model, piece, decoder);
+        let weight = piece.targets.dims()[0] as f64 / n as f64;
+        l2 = accumulate(l2, l2_c);
+        mse = accumulate(mse, mse_c.mul_scalar(weight));
+    }
+    (
+        l2.expect("at least one chunk"),
+        mse.expect("at least one chunk"),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,6 +219,7 @@ mod tests {
         },
         losses::data_losses::{LpLoss, Reduction},
         models::fno::FNOConfig,
+        optim::gauss_newton::{GaussNewtonConfig, Preconditioner, params},
         training::fixtures::{tiny_dataset, tiny_dataset_2d, tiny_model_cfg},
         training::step::flatten_pair,
     };
@@ -179,6 +255,111 @@ mod tests {
             (half - expected).abs() <= 1e-5 * expected,
             "{half} != {expected}"
         );
+    }
+
+    /// Replication CP4.4a: chunks of 2, 2 and 1 of a batch of 5, each weighted with the
+    /// step's 5 samples, concatenated, are the whole batch's residual.
+    #[test]
+    fn chunked_residual_is_the_whole_batch_residual() {
+        let device = Device::default().autodiff();
+        let data = tiny_dataset_2d(5);
+        let model = FNOConfig::new(vec![2, 2], 1, 1)
+            .with_hidden_channels(4)
+            .with_n_layers(1)
+            .init::<4>(&device);
+        let decoder = FlatDecoder::new(&UnitGaussianNormalizer::fit(data.targets()), &device);
+        let batch = device_loader::<4, 3, _>(&data, &device, 5, None)
+            .iter()
+            .next()
+            .expect("one batch")
+            .expect("dataset error");
+        let whole = GridResidual::<4, 3>::new(Some(&decoder)).residual(&model, &batch);
+        let pieces = chunks(&batch, 2);
+        assert_eq!(pieces.len(), 3);
+        let residual = GridResidual::<4, 3>::new(Some(&decoder)).with_samples(5);
+        let parts: Vec<Tensor<1>> = pieces
+            .iter()
+            .map(|c| residual.residual(&model, c))
+            .collect();
+        let (a, b) = (host(whole.inner()), host(Tensor::cat(parts, 0).inner()));
+        assert_eq!(a.len(), b.len());
+        let scale = a.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+        for (x, y) in a.iter().zip(&b) {
+            assert!((x - y).abs() <= 1e-6 * scale, "{x} vs {y}");
+        }
+    }
+
+    /// Replication CP4.4a: an epoch of one batch of 5 in chunks of 2 is the unchunked
+    /// epoch, up to f32 summation order: the parameters to 1e-5 of their largest, the step's
+    /// record and the epoch's means to 1e-4 relative, ρ to 1e-3.
+    #[test]
+    fn a_chunked_epoch_equals_the_unchunked_one() {
+        let device = Device::default().autodiff();
+        let data = tiny_dataset_2d(5);
+        let model = FNOConfig::new(vec![2, 2], 1, 1)
+            .with_hidden_channels(4)
+            .with_n_layers(1)
+            .init::<4>(&device);
+        let decoder = FlatDecoder::new(&UnitGaussianNormalizer::fit(data.targets()), &device);
+        let loader = device_loader::<4, 3, _>(&data, &device, 5, None);
+        let run = |chunk_size: Option<usize>| {
+            let mut gn = GaussNewton::new(
+                GaussNewtonConfig::new()
+                    .with_cg_max_iters(5)
+                    .with_preconditioner(Preconditioner::HutchinsonDiagonal { probes: 3 })
+                    .with_adjoint_check_every(1)
+                    .with_chunk_size(chunk_size),
+            );
+            let mut records = Vec::new();
+            let (m, means) = train_epoch_gn(
+                model.clone(),
+                &loader,
+                &mut gn,
+                Some(&decoder),
+                0,
+                &mut |r| records.push(r.step.clone()),
+            );
+            (host(params(&m).to_flat()), means, records)
+        };
+        let (pa, ma, ra) = run(None);
+        let (pb, mb, rb) = run(Some(2));
+        let close = |x: f64, y: f64| (x - y).abs() <= 1e-4 * x.abs().max(y.abs()).max(1e-3);
+        let scale = pa.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+        for (x, y) in pa.iter().zip(&pb) {
+            assert!((x - y).abs() <= 1e-5 * scale, "{x} vs {y}");
+        }
+        assert!(close(ma.train_mse.into(), mb.train_mse.into()));
+        assert!(close(ma.train_l2.into(), mb.train_l2.into()));
+        assert_eq!(ma.last_lr, mb.last_lr);
+        assert_eq!((ra.len(), rb.len()), (1, 1));
+        let (a, b) = (&ra[0], &rb[0]);
+        assert_eq!(
+            (
+                a.cg_iterations,
+                a.forward_passes,
+                a.backward_passes,
+                a.accepted
+            ),
+            (
+                b.cg_iterations,
+                b.forward_passes,
+                b.backward_passes,
+                b.accepted
+            )
+        );
+        for (x, y) in [
+            (a.phi_before, b.phi_before),
+            (a.phi_after, b.phi_after),
+            (a.grad_norm, b.grad_norm),
+        ] {
+            assert!(close(x, y), "{x} vs {y}");
+        }
+        // a ratio of differences of nearly equal f32 Φ
+        assert!((a.rho - b.rho).abs() <= 1e-3, "ρ {} vs {}", a.rho, b.rho);
+    }
+
+    fn host(t: Tensor<1>) -> Vec<f64> {
+        t.into_data().convert::<f64>().try_to_vec::<f64>().unwrap()
     }
 
     /// Optimisers CO1.2: the identity on a rank-3 (Burgers-shaped) batch, without a
