@@ -70,11 +70,28 @@ dumps); a short Navier–Stokes smoke at `GN_CHUNK=2` on the Mac."
    (`step/tests.rs`, `products.rs`, `gn.rs`, `tests/gauss_newton_fno.rs`).
 
 ## Checks
-`/verify` (fmt, clippy lib, examples, all targets, datagen all targets; `cargo test`, `cargo
-test --features datagen`, `cargo doc`); the bit-identity dumps; the smoke: `OPTIMIZER=gauss-newton
+`/verify` (fmt, clippy lib, examples, all targets; `cargo test`, `cargo doc`; no `datagen`
+build: the change touches no `datagen` code, and the Mac is short of disk, 2026-12-18); the bit-identity dumps; the smoke: `OPTIMIZER=gauss-newton
 N_TRAIN=4 N_TEST=2 GN_BATCH_SIZE=4 GN_CHUNK=2 GN_CG_MAX_ITERS=3 EPOCHS=1 train_navier_stokes`
 (Flex), beside the same without `GN_CHUNK` (CP4.4's smoke at batch 2 is not the same batch).
 Metal: not needed (no tensor operation changes, only how many samples each call sees).
+
+Ran 2026-12-18 on the Mac (M2 Pro, Flex), each in this worktree's own target directory (a
+target directory shared between worktrees ran another worktree's build; the first two
+comparisons were redone):
+- `cargo fmt -- --check`, the three clippy runs with `-D warnings`, `cargo doc --no-deps` (no
+  warnings): pass. `cargo test`: every binary ok (the library 658 passed, 4 ignored as on
+  `main`; `gauss_newton_chunked_f64` 1 passed).
+- The `fno_bit_identity` dumps (release) of the branch against `main` at the base `2a50ef9`,
+  each in its own target directory: all 8 identical (`forward`, `sweep_forward`,
+  `phase5_epoch`, `gauss_newton_epoch`, `lbfgs_epoch`, `soap_epoch`, `neuralop_forward`,
+  `neuralop_epoch`).
+- The smoke (`runs/2d_ns_gauss_newton_chunk_smoke/`, release, one Gauss–Newton step on 4
+  samples): `GN_CHUNK=2` against unset, the same step: Φ before and after, ‖g‖, the CG
+  iterations (3, Converged), the accepted iterate, λ, the adjoint error 2.64e-7, the passes
+  (24 forward, 15 backward) and the test metric 0.7374929 identical; ‖p‖, ρ (0.99973), the
+  predicted reduction and the Ritz values equal to 6–7 digits; `train_mse` 0.19336453 against
+  0.1933648 (the chunks' means weighted). 439 s and 416 s.
 
 ## VM runs
 None (CP4.4b's runs, at a new go after this merges).
