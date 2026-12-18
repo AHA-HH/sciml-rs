@@ -89,8 +89,9 @@ comparisons were redone):
 - The smoke (`runs/2d_ns_gauss_newton_chunk_smoke/`, release, one Gauss–Newton step on 4
   samples): `GN_CHUNK=2` against unset, the same step: Φ before and after, ‖g‖, the CG
   iterations (3, Converged), the accepted iterate, λ, the adjoint error 2.64e-7, the passes
-  (24 forward, 15 backward) and the test metric 0.7374929 identical; ‖p‖, ρ (0.99973), the
-  predicted reduction and the Ritz values equal to 6–7 digits; `train_mse` 0.19336453 against
+  (24 forward, 15 backward) and the test metric 0.7374929 identical; ρ (0.99973), the
+  predicted reduction and the Ritz values equal to 6–7 digits, ‖p‖ to 8, CG's relative residual
+  to 3; `train_mse` 0.19336453 against
   0.1933648 (the chunks' means weighted). 439 s and 416 s.
 
 ## VM runs

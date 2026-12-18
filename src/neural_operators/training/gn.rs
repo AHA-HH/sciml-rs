@@ -291,7 +291,7 @@ mod tests {
 
     /// Replication CP4.4a: an epoch of one batch of 5 in chunks of 2 is the unchunked
     /// epoch, up to f32 summation order: the parameters to 1e-5 of their largest, the step's
-    /// record and the epoch's means to 1e-4 relative, ρ to 1e-3.
+    /// record and the epoch's means to 1e-4 relative, ρ to 1e-3, the counts and λ equal.
     #[test]
     fn a_chunked_epoch_equals_the_unchunked_one() {
         let device = Device::default().autodiff();
