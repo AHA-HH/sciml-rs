@@ -5,7 +5,7 @@ Every known difference between this crate's library (`src/neural_operators/`) an
 
 **Reference.** `neuraloperator` main at `a6648ee` (D1, amended by the author 2026-12-11,
 [roadmap](roadmap.md)). Where main and 2.0.0 (`b307030`) behave differently, or the evidence is
-still a run of 2.0.0, the row says so. Read against this repository's `main` at `3e4d50c`,
+still a run of 2.0.0, the row says so. Read against this repository's `main` at `2a50ef9`,
 2026-12-16.
 
 **What counts.** A difference is an output, default, option, accepted input or file format that
@@ -54,18 +54,20 @@ reference moves, re-read every row and change the commit above.
 | MO15 | `set_ada_in_embeddings` takes one embedding, or one per norm, and keeps it as state | One embedding for every norm, an argument of the forward | limit | [CM1.3a], 2026-11-25; [CM1.3b], 2026-11-26 | As MO14, with one embedding |
 | MO16 | `non_linearity` is any callable | One of the ten functions of `Activation`; leaky ReLU's slope is fixed | limit | [CM1.3b], 2026-11-26; [CM1.9b2], 2026-12-10 | `parity_fno_blocks`: `activations_match_torch` (the ten) |
 | MO17 | `conv_module` swaps the convolution class, main's block and integral-operator arguments the block's parts | `SpectralConv` and one block, fixed | limit; the spherical convolution pending ([CM3.2][roadmap]) | M1 gate, 2026-12-09 ([gate][M1]) | unchecked |
-| MO18 | `FNOBlocks` is a module of its own, whose layers may change width and be taken one at a time | Only inside the `FNO`, at one width (`FNO::fourier_layers`) | pending (CM2.2b) | 2026-12-16 ([CM2.2a], question 2) | `parity_fno_blocks`, at one width |
+| MO18 | `FNOBlocks` is a module of its own, of one layer or several, whose layers may change width | `FNOBlock`, one layer that changes width and resolution (`FNOConfig::init_block`, `forward_to`), main's `FNOBlocks(n_layers=1)` as `UNO` uses it. Several layers only inside the `FNO`, at one width (`FNO::fourier_layers`) | deliberate | 2026-12-16 ([CM2.2a], question 2 (a)); [CM2.2b], 2026-12-16 | `parity_fno_blocks`: `fno_block_widths_{post1d,pre2d,group3d}_matches_main` (≤ 5.6e-7) |
 | MO19 | `TFNO` is a class and a registry name | `FNOConfig::with_tfno_defaults`: an `FNO`, saved under kind `"fno"` | deliberate | 2026-12-08 ([CM2.1], question 2) | `parity_tfno`: `tfno2d_f32_matches_2_0_0` |
 | MO20 | `get_model` builds a model by name | No build by name: the caller names the type. `kind` in `model_cfg.json` says which config a run holds | deliberate | D4, 2026-11-24; [CM0.8], 2026-12-10; kept 2026-12-16 ([CM2.2a], question 4) | not a numerical matter |
 | MO21 | `get_model` multiplies the input channels by the patching levels + 1 | The caller sets `data_channels` | limit | No reason recorded | unchecked |
 | MO22 | `BaseModel` writes a `state_dict` with pickled metadata and warns at load when the version differs | A JSON config and Burn's weight file, no version check. PyTorch weights do not load: the converters are test code (`parity_common`) | deliberate; loading PyTorch weights a limit | [CM0.4], 2026-11-25; D5, 2026-11-25 (a centred layout only for checkpoint interchange or a measured gain, opt-in, in a task of its own) | not compared |
 | MO23 | Setting `model.n_modes` changes every layer, and a count above the stored one is accepted: the convolution then silently loses modes (in 2D its output is zero but for the bias) | `FNO::with_layer_modes` changes one layer; a count above the stored one panics | deliberate | [CM1.7c], 2026-12-04; [CM0.8], 2026-12-10 | The panic: `with_modes_rejects_more_than_stored` (`src/layers/spectral_convolution/tests.rs`) |
 | MO24 | `UNO`'s default `channel_mlp_skip="soft-gating"` raises a `ValueError` as soon as a layer changes width | A linear channel-MLP skip by default, so the default model can be built | pending: decided, the code in CM2.2c | 2026-12-16 ([CM2.2a], question 6) | unchecked until CM2.2c |
-| MO25 | A pre-activation block builds its first norm on the output width, so group and batch norm fail when the width changes | The norm is to be built on the input width | pending (CM2.2b) | CM2.2b's plan, 2026-12-16 (branch `operators/cm2-2b`, not merged) | unchecked until CM2.2b |
+| MO25 | A pre-activation block builds its first norm on the output width and runs it on the input, so group and batch norm fail when the widths differ; only the instance norm runs | The first norm is built on the input width | deliberate | [CM2.2b], 2026-12-16 | `src/models/fno/tests/blocks.rs`: `a_pre_activation_block_norms_its_input_s_width`; `parity_fno_blocks`: `fno_block_widths_pre2d_matches_main` (instance norm) |
 | MO26 | `complex_data=True`: complex inputs, lifting, projection, skips and activations, and a full FFT | Real data only | pending, optional ([CM2.8][roadmap]) | 2026-12-09 (M1 gate, question 1, [gate][M1]) | unchecked |
 | MO27 | `UNO`, `LocalNO`, `UQNO` | Missing | pending | [CM2.2, CM2.3, CM2.6][roadmap] | unchecked |
 | MO28 | `SFNO`, `GINO`, `FNOGNO`, `CODANO` | Missing | pending | [CM3.2, CM3.4, CM3.5][roadmap] | unchecked |
 | MO29 | `ConditionalFNO`, `RNO`, `OTNO`, new at main | Missing | pending | [CM2.9, CM2.10, CM3.7][roadmap]; found in [CM2.0a], 2026-12-14 | unchecked |
+| MO30 | `FNOBlocks` takes `norm="ada_in"`, its embeddings set beforehand | `init_block` panics on AdaIN: `forward_to` takes no embedding, as main's `UNO` gives none. AdaIN only in the whole `FNO` (MO14) | deliberate | [CM2.2b], 2026-12-16 | `src/models/fno/tests/blocks.rs`: `an_ada_in_block_panics` |
+| MO31 | `FNOBlocks` at its default `enforce_hermitian_symmetry=True` | `FNOBlock` keeps the plain inverse (LA2), so the two differ when a block resizes its output and the kept modes fill the last axis | deliberate, as LA2 | [CM2.2b], 2026-12-16; the roadmap leaves it to CM2.2c's fixtures and docs | unchecked for the block: its fixtures stay clear of it; LA2's `fno3d_scaling_at_mains_default_is_a_known_difference` |
 
 ## Layers
 
@@ -85,7 +87,7 @@ reference moves, re-read every row and change the commit above.
 | LA12 | Separable and factorised weights combine | Panics | limit | [CM2.1b], 2026-12-10 | The panic: `a_factorised_separable_fno_panics` (`src/models/fno/tests/spectral.rs`) |
 | LA13 | The ranks of a factorised weight are fractions of its own size | With an odd mode count the stored shape is one row larger (LA5), so the ranks can be larger too | limit | D5, 2026-11-25; read in the code, in no task | unchecked: `parity_factorized` loads the factors |
 | LA14 | The legacy `SpectralConv`: `incremental_n_modes`, `joint_factorization`, a bias, `SubConv` | One layer serves both. These four absent; its separable, factorised and scaled forms were not compared with the legacy ones | limit | [CM1.1], 2026-11-25 | `parity_legacy_spectral_conv`: the dense layer, 1D to 3D |
-| LA15 | `fno_block_precision="half"` runs cuFFT in half precision, on power-of-two sizes | The FFT runs in f32 with f16 rounding around it, at any size and on every backend | deliberate | Burn's GPU FFTs take no f16; 2026-12-07 ([CM1.7e], question 5); [CM1.7g], 2026-12-08 | `parity_precision`, against 2.0.0, at the bounds of NU3 |
+| LA15 | `fno_block_precision="half"` runs cuFFT in half precision, on power-of-two sizes | The FFT runs in f32 with f16 rounding around it, at any size and on every backend | deliberate | Burn's GPU FFTs take no f16; 2026-12-07 ([CM1.7e], question 5); [CM1.7g], 2026-12-08 | `parity_precision`, on the cuda fixtures at main, at the bounds of NU3 |
 | LA16 | Batch norm's running variance uses the unbiased batch variance | Burn's uses the biased one, so the statistics drift apart in training | limit | [CM1.5c], 2026-11-27: a task if a model with batch norm is trained | Evaluation: `parity_fno`, `fno2d_batch_norm_matches_2_0_0`. Training unchecked |
 | LA17 | Batch norm and dropout follow `train()` and `eval()` | They follow the device: on when the tensors are on an autodiff device. Freezing the model does not turn dropout off | deliberate (dropout); limit (batch norm under second-order optimisers and several devices) | [CM1.5c], 2026-11-27; [CM1.9b3], 2026-12-11 | `parity_fno`: `dropout_is_on_in_training`, `fno2d_dropout_matches_2_0_0` |
 | LA18 | Dropout accepts p = 1 | p must be in [0, 1) | limit: Burn's check | [CM1.9b3], 2026-12-11 | The panic: `dropout_of_one_panics` (`src/layers/channel_mlp.rs`); the masks at p = 0.5 by their statistics, `parity_block_parts` |
@@ -100,7 +102,7 @@ reference moves, re-read every row and change the commit above.
 | LA27 | `FCGram` reads its matrices from any path | The files for d = 2 to 8 and 50 points are in the crate; others by `gram_from_matrices`, as arrays | deliberate | [CM2.4a], 2026-12-02 | `parity_losses`, `parity_losses_f64` |
 | LA28 | Fourier continuation with fewer than 2 added points: `restrict` silently returns an empty tensor | Panics | deliberate | [CM2.4a], 2026-12-02 | The panic: `src/layers/fourier_continuation.rs` |
 | LA29 | `FiniteDifferenceConvolution`, the DISCO convolutions, `LocalNOBlocks`, `spectral_projection_divergence_free` | Missing | pending | [CM2.3, CM2.7][roadmap] | unchecked |
-| LA30 | `SHT`, `SphericalConv`; `GNOBlock`, `IntegralTransform`, `NeighborSearch`, `segment_csr`; `AttentionKernelIntegral`, `CODALayer` | Missing | pending | [CM3.1 to CM3.3, CM3.5][roadmap] | unchecked |
+| LA30 | `SHT`, `SphericalConv`; `GNOBlock`, `IntegralTransform`, `NeighborSearch`, `segment_csr`; `AttentionKernelIntegral`, `CODALayer` | Missing. The transforms exist as a spike, `spikes/sht/`, outside the library ([CM3.1], 2026-12-16) | pending | [CM3.2, CM3.3, CM3.5][roadmap] | unchecked (the spike's comparison with torch_harmonics, f32 ≤ 6.4e-7 on Flex, is a measurement in `spikes/sht/REPORT.md`, not a test) |
 
 ## Losses
 
@@ -161,7 +163,7 @@ reference moves, re-read every row and change the commit above.
 | TR8 | `AdamW` keeps one second moment, the squared modulus, for a complex weight | Two real parameters, each with its own: 0.4 % apart after 1 step, 1.3 % after 5 | deliberate | 2026-12-02 ([CM1.7a], question 1); not reopened, as training parity was met ([results][cm1-8]) | `parity_adamw`: `complex_split_f32_matches_2_0_0` (on the parts), `complex_weight_with_shared_moment_fails_parity` (the gap) |
 | TR9 | GaLore in `AdamW` projects a complex weight with one complex projector | A real projector per part: 0.8 % apart after 1 step, 1.6 % after 5. The complex projector exists, outside the optimiser | deliberate | 2026-12-03 ([CM1.7b], question 1) | `parity_adamw_galore`: `complex_weight_by_parts_f32_matches_2_0_0_on_parts`, `complex_weight_by_parts_misses_2_0_0_complex_projector` (the gap) |
 | TR10 | Main recomputes GaLore's factors every `update_proj_gap` steps, in at most 10 sweeps, from the previous ones | 2.0.0's by default: computed once, up to 100 sweeps. Main's by `refresh`, `warm_restart: Some(true)`, `tucker_n_iter_max: Some(10)` | deliberate | 2026-12-14 ([CM2.0a], question 1); [CM2.0e], 2026-12-16 | Main's schedule: `parity_galore_main`, `parity_galore_main_f64`. The default, against 2.0.0 only: `parity_galore`, `parity_galore_f64` |
-| TR11 | `AdamW` with GaLore on a matrix: 2.0.0's f32 is 1.4e-5 from its own f64 | The crate's f32 is compared with that f64, at 2.0.0's own error, over D3: 8.3e-6 on Flex. On Metal it is 1.316e-5 or 1.604e-5, by the kernel Burn picks, and the second is over the bound of 1.395e-5 | deliberate; a GPU bound of twice that error, decided 2026-12-16, pending (CM2.0g, #301) | 2026-12-03 ([CM1.7b], question 2) | `parity_adamw_galore`: `matrix_galore_f32_matches_2_0_0_f64`; main's schedule in f64 only |
+| TR11 | `AdamW` with GaLore on a matrix: 2.0.0's f32 is 1.4e-5 from its own f64 | The crate's f32 is compared with that f64, at 2.0.0's own error (1.395e-5) on Flex, over D3: 8.3e-6. On a GPU backend the bound is twice that, 2.79e-5: Metal gives 1.316e-5 or 1.604e-5, by the kernel Burn's autotuner picks | deliberate | 2026-12-03 ([CM1.7b], question 2); the GPU bound 2026-12-16 ([CM2.0g], question 1) | `parity_adamw_galore`: `matrix_galore_f32_matches_2_0_0_f64`, against 2.0.0; main's schedule in f64 only |
 | TR12 | Complex Tucker factors have phases that a 1e-7 change can turn | Compared up to phase, not entry by entry, where an unfolding is tall | deliberate | 2026-11-27 ([CM3.6b]) | `parity_galore`: `complex_matrix_f32_matches_2_0_0_up_to_phase` |
 | TR13 | A `cdouble` gradient fails in GaLore, which casts to `cfloat` | Works in f64 | deliberate | [CM3.6b], 2026-11-27 | `parity_galore_f64`, against neuraloperator with the cast removed |
 | TR14 | GaLore accepts ranks above an unfolding's width and, at main, a first projection at any step. 2.0.0 also accepts `warm_restart`, which never acts there | Such ranks panic, and so does `warm_restart` without `refresh`; without `refresh`, so does a first projection at a step that is not a multiple of the gap | deliberate; large ranks a limit | [CM3.6a], 2026-11-27; [CM1.7b], 2026-12-03; [CM2.0e], 2026-12-16 | The panics: `src/optim/galore/tests.rs` |
@@ -180,8 +182,8 @@ reference moves, re-read every row and change the commit above.
 | # | neuraloperator | The crate | Kind | Why | Checked |
 | --- | --- | --- | --- | --- | --- |
 | NU1 | The spectrum is `cfloat` and the embeddings' grids are f32 whatever the input, so an f64 model is accurate to f32 | Flex's f64 FFT uses f32 twiddles, so the same holds. D3 in f64 is not shown for anything with an FFT or those grids | limit, of both | D3, amended 2026-11-25; `upstream/burn/flex-f64-fft-f32-twiddles` | The FFT and embedding tests of `parity_*_f64`, `#[ignore]`d with the error recorded (5e-10 to 1.6e-6) |
-| NU2 | Main is the reference | Four cuda fixtures, the half-precision blocks, are still 2.0.0's, and main's inverse differs on that path | pending (CM2.0b2) | 2026-12-15 ([CM2.0b]) | `parity_precision`, against 2.0.0 |
-| NU3 | Half and mixed blocks have the accuracy of f16 | Held to 2e-3 for the layer and 2e-4 for the FNO, over D3 (measured 9.6e-4 and 5.7e-5) | deliberate | 2026-12-07 and 2026-12-08 ([CM1.7g]) | `parity_precision`: the layer in 1D, the FNO in 2D |
+| NU2 | Half and mixed blocks at main's default `enforce_hermitian_symmetry=True`: in 2D the split inverse moves the output 2.7e-5 and 2.2e-5 (`fno2d_{half,mixed}`) from 2.0.0's; in 1D the two are equal bit for bit | The plain inverse (LA2), within NU3's bounds of the fixtures at main: 5.3e-5 and 3.4e-5 on Flex | deliberate, as LA2 | [CM2.0b2], 2026-12-16 | `parity_precision`, on the cuda fixtures at main, on Flex, Metal and cuda ([results][cm2-0b]) |
+| NU3 | Half and mixed blocks have the accuracy of f16 | Held to 2e-3 for the layer and 2e-4 for the FNO, over D3 (measured on Flex 9.6e-4 and 5.3e-5 at main's fixtures, 5.7e-5 at 2.0.0's) | deliberate | 2026-12-07 and 2026-12-08 ([CM1.7g]); [CM2.0b2], 2026-12-16 | `parity_precision`: the layer in 1D, the FNO in 2D |
 | NU4 | Runs in f64 on cuda | Burn 0.23.0-pre.2 has no f64 matmul on cuda | limit | Upstream; `CLAUDE.md`, "Burn" | unchecked |
 | NU5 | torch's random generator | Burn's: for one seed, the initial weights, shuffles and dropout masks are never torch's | limit | [Proposal §1.3][design]; parity loads the weights | Distributions only: `spectral_init`, `parity_block_parts` |
 | NU6 | Training to the same error: 2D Poisson, 3 seeds, 1.0321e-2 (the crate's original FNO) and 7.9125e-3 (neuraloperator's defaults) | 1.0521e-2 (+1.9 %) and 7.6437e-3 (−3.4 %), within the 10 % rule. Measured against 2.0.0, not repeated at main | deliberate: not rerun, 2026-12-14 | [CM1.8], 2026-12-08; [CM2.0a] | [results][cm1-8] |
@@ -261,7 +263,7 @@ Not differences, but easy to take for mistakes of the crate:
 [CM1.9b2]: tasks/CM1.9b2.md
 [CM1.9b3]: tasks/CM1.9b3.md
 [CM2.0a]: tasks/CM2.0a.md
-[CM2.0b]: tasks/CM2.0b.md
+[CM2.0b2]: tasks/CM2.0b2.md
 [CM2.0c]: tasks/CM2.0c.md
 [CM2.0d]: tasks/CM2.0d.md
 [CM2.0e]: tasks/CM2.0e.md
@@ -269,8 +271,12 @@ Not differences, but easy to take for mistakes of the crate:
 [CM2.1]: tasks/CM2.1.md
 [CM2.1b]: tasks/CM2.1b.md
 [CM2.2a]: tasks/CM2.2a.md
+[CM2.2b]: tasks/CM2.2b.md
 [CM2.4a]: tasks/CM2.4a.md
 [CM2.4b]: tasks/CM2.4b.md
 [CM2.5]: tasks/CM2.5.md
 [CM3.6a]: tasks/CM3.6a.md
 [CM3.6b]: tasks/CM3.6b.md
+[CM2.0g]: tasks/CM2.0g.md
+[CM3.1]: tasks/CM3.1.md
+[cm2-0b]: results/cm2-0b.md
