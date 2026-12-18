@@ -1,33 +1,54 @@
-//! `neuraloperator`'s `DomainPadding` (`layers/padding.py`) as two functions the models share
-//! (library CM2.3b1): the zeros added on both ends of each spatial axis, and what survives of an
-//! axis once they are cropped after the layers' scaling.
+//! `neuraloperator`'s `DomainPadding` (`layers/padding.py`) as functions the models share
+//! (library CM2.3b1): the zeros added on both ends of each spatial axis, and what survives of the
+//! layers' output once they are cropped after the layers' scaling.
 
 use std::ops::Range;
 
 use super::resample::scaled;
 
 /// The zeros on each end of each axis of a `[B, C, spatial..]` tensor of extents `dims` (none on
-/// the first two): `round(f · s)` for the fraction `f` of a spatial axis, `fractions` giving one
-/// per spatial axis (a missing one is 0).
+/// the batch and channel axes): `round(f · s)` for the fraction `f` of each spatial axis.
+///
+/// # Panics
+/// If `fractions` has fewer than `R − 2` entries.
 pub(crate) fn domain_pads<const R: usize>(dims: [usize; R], fractions: &[f64]) -> [usize; R] {
     core::array::from_fn(|i| {
         if i < 2 {
-            return 0;
+            0
+        } else {
+            scaled(dims[i], fractions[i - 2])
         }
-        scaled(dims[i], fractions.get(i - 2).copied().unwrap_or(0.0))
     })
 }
 
-/// What survives of an axis padded by `pad` on each end, once the layers took it to `extent`
-/// with the product `factor` of their scaling: `round(pad · factor)` dropped from each end (half
-/// to even, as main's unpad).
+/// The product of each spatial axis's factors over the layers' `scaling` (one `D`-vector per
+/// layer): `D` entries, each 1 without layers.
+pub(crate) fn total_scaling(scaling: &[Vec<f64>], d: usize) -> Vec<f64> {
+    (0..d)
+        .map(|a| scaling.iter().map(|f| f[a]).product())
+        .collect()
+}
+
+/// What survives of a `[B, C, spatial..]` output of extents `extents` once the domain padding
+/// `pads` ([`domain_pads`]) of the layers' input is cropped: `round(pad · factor)` from each end
+/// of each spatial axis, `factor` its [`total_scaling`] (half to even, as main's unpad); the batch
+/// and channel axes whole.
 ///
 /// # Panics
-/// If the crop leaves nothing.
-pub(crate) fn kept(pad: usize, factor: f64, extent: usize) -> Range<usize> {
-    let lo = scaled(pad, factor);
-    assert!(2 * lo < extent, "domain_padding crops all of an axis");
-    lo..extent - lo
+/// If the crop leaves nothing of an axis.
+pub(crate) fn crop_ranges<const R: usize>(
+    extents: [usize; R],
+    pads: [usize; R],
+    factors: &[f64],
+) -> [Range<usize>; R] {
+    core::array::from_fn(|i| {
+        if i < 2 {
+            return 0..extents[i];
+        }
+        let lo = scaled(pads[i], factors[i - 2]);
+        assert!(2 * lo < extents[i], "domain_padding crops all of axis {i}");
+        lo..extents[i] - lo
+    })
 }
 
 #[cfg(test)]
@@ -37,12 +58,28 @@ mod tests {
     #[test]
     fn pads_round_half_to_even_and_skip_the_batch_and_channels() {
         assert_eq!(domain_pads([2, 3, 10, 5], &[0.25, 0.1]), [0, 0, 2, 0]);
-        assert_eq!(domain_pads([2, 3, 10, 6], &[0.25]), [0, 0, 2, 0]);
     }
 
     #[test]
-    fn kept_drops_the_scaled_pad_from_each_end() {
-        assert_eq!(kept(2, 1.0, 14), 2..12);
-        assert_eq!(kept(3, 2.0, 32), 6..26);
+    fn total_scaling_multiplies_per_axis() {
+        assert_eq!(
+            total_scaling(&[vec![2.0, 0.5], vec![1.5, 2.0]], 2),
+            [3.0, 1.0]
+        );
+        assert_eq!(total_scaling(&[], 2), [1.0, 1.0]);
+    }
+
+    #[test]
+    fn crop_drops_the_scaled_pad_from_each_end() {
+        assert_eq!(
+            crop_ranges([2, 3, 14, 32], [0, 0, 2, 3], &[1.0, 2.0]),
+            [0..2, 0..3, 2..12, 6..26]
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "domain_padding crops all of axis 2")]
+    fn crop_of_everything_panics() {
+        crop_ranges([1, 1, 4], [0, 0, 2], &[1.0]);
     }
 }

@@ -8,7 +8,7 @@
 //! input's dtype, so they agree with 2.0.0 to f32 rounding.
 //!
 //! Since CM2.3b1 also the models' coordinate channels: [`PositionalEmbedding`],
-//! [`append_coordinates`] and CONVENTIONS §2's grid, shared by the FNO, the UNO and the LocalNO.
+//! `append_coordinates` and CONVENTIONS §2's grid, shared by the FNO, the UNO and the LocalNO.
 //!
 //! [`FNOConfig::positional_embedding`]: crate::neural_operators::models::fno::FNOConfig::positional_embedding
 
@@ -123,7 +123,7 @@ pub enum PositionalEmbedding {
     /// 2.0.0's `GridEmbeddingND`, its boundaries one per spatial axis: `D` channels in axis
     /// order, `j / s` on `[0, 1)` for [`GridEmbeddingNd::unit`] (2.0.0's `"grid"`).
     GridNd(GridEmbeddingNd),
-    /// None (2.0.0's `positional_embedding=None`): `fc0` takes the `C` data channels only.
+    /// None (2.0.0's `positional_embedding=None`): the lifting takes the `C` data channels only.
     Disabled,
 }
 

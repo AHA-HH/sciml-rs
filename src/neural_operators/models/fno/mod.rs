@@ -10,7 +10,7 @@ use burn::{
 
 use crate::neural_operators::layers::{
     channel_mlp::ChannelMlp,
-    domain_padding::{domain_pads, kept},
+    domain_padding::{crop_ranges, domain_pads, total_scaling},
     embedding::{append_coordinates, coord_channels},
     layout::{to_channels_first, to_channels_last},
     norm::Norm,
@@ -89,14 +89,12 @@ impl<const R: usize> FNO<R> {
     /// (none on the first two): CONVENTIONS §3's `(0, p)` plus 2.0.0's domain padding,
     /// `round(f · s)` on both ends ([`domain_pads`]).
     fn pads(&self, dims: [usize; R]) -> [(usize, usize); R] {
-        let d = domain_pads(dims, &self.domain_padding);
-        core::array::from_fn(|i| {
-            if i < 2 {
-                (0, 0)
-            } else {
-                (d[i], d[i] + self.padding)
-            }
-        })
+        let d = if self.domain_padding.is_empty() {
+            [0; R]
+        } else {
+            domain_pads(dims, &self.domain_padding)
+        };
+        core::array::from_fn(|i| (d[i], d[i] + if i < 2 { 0 } else { self.padding }))
     }
 
     /// `x` with `pads[i]` zeros before and after axis `i`.
@@ -114,14 +112,18 @@ impl<const R: usize> FNO<R> {
         dims: [usize; R],
         pads: [(usize, usize); R],
     ) -> [core::ops::Range<usize>; R] {
-        core::array::from_fn(|i| {
+        let extents = core::array::from_fn(|i| {
             if i < 2 {
-                return 0..dims[i];
+                dims[i]
+            } else {
+                self.scaled_extent(dims[i] + 2 * pads[i].0, i - 2)
             }
-            let d = pads[i].0;
-            let r: f64 = self.scaling.iter().map(|f| f[i - 2]).product();
-            kept(d, r, self.scaled_extent(dims[i] + 2 * d, i - 2))
-        })
+        });
+        crop_ranges(
+            extents,
+            pads.map(|(lo, _)| lo),
+            &total_scaling(&self.scaling, R - 2),
+        )
     }
 
     /// Extent `n` of spatial axis `a` after every layer's scaling, `round(n · r)` per layer.

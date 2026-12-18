@@ -7,7 +7,7 @@ use burn::{Tensor, module::Module, tensor::ops::PadMode};
 use super::fno::FNOBlock;
 use crate::neural_operators::layers::{
     channel_mlp::ChannelMlp,
-    domain_padding::{domain_pads, kept},
+    domain_padding::{crop_ranges, domain_pads, total_scaling},
     embedding::{PositionalEmbedding, append_coordinates},
     layout::{to_channels_first, to_channels_last},
     resample::{resample, scaled_extents},
@@ -75,20 +75,11 @@ impl<const R: usize> UNO<R> {
             x = x.pad(pads.map(|p| (p, p)), PadMode::Constant(0.0));
         }
 
-        let factor: Vec<f64> = (0..R - 2)
-            .map(|a| self.scaling.iter().map(|f| f[a]).product())
-            .collect();
+        let factor = total_scaling(&self.scaling, R - 2);
         x = self.layers(x, &factor);
 
         if let Some(pads) = pads {
-            let dims = x.dims();
-            let ranges: [core::ops::Range<usize>; R] = core::array::from_fn(|i| {
-                if i < 2 {
-                    0..dims[i]
-                } else {
-                    kept(pads[i], factor[i - 2], dims[i])
-                }
-            });
+            let ranges = crop_ranges(x.dims(), pads, &factor);
             x = x.slice(ranges);
         }
         to_channels_last(self.projection.forward(x))
