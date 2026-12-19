@@ -50,7 +50,10 @@ The check misses what the full batch adds: its inputs held through the step (`[1
 10]`, 6.6 GB, against 0.66 GB at batch 100) and its whole-batch vectors (the residual, u and a
 probe: about 0.66 GB each in f32), about 61 GB in all by estimate. So a Gauss–Newton run that
 runs out of device memory at a chunk of 50 restarts the queue at 25 (`chunk50.failed`). A check
-stopped at its limit (2 h) held its memory that long and passes.
+stopped at its limit (2 h) held its memory that long and passes. A fallback to 25 departs from D7's 50
+and may leave the seeds at different chunks: `results/CP4.4.md` then records each run's chunk
+(the chunk changes only the summation order, CP4.4a). The guard is wall time, so time the VM
+spends stopped between an interruption and the rerun counts against its 6 h above 24 h.
 
 ## VM runs
 `docs/replication/cp4_4b_runs.sh`, two queues, one per GPU, one arm per queue, each run up to

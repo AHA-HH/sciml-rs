@@ -94,7 +94,7 @@ launch() {
   local c=$1 stop=$2 limit=$3 before peak=0 mib start=$SECONDS code=0
   shift 3
   before=$(arm_dirs)
-  dir=$(cat "$OUT/$c.dir" 2>/dev/null || true)
+  dir=${RESUME:-} # the run directory to resume, else found below
   env "${TRAIN_UNSET[@]}" "${ENVS[@]}" CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="$GPU" \
     "$BIN" "$@" >> "$OUT/$c.log" 2>&1 &
   pid=$!
@@ -117,6 +117,10 @@ launch() {
   done
   wait "$pid" || code=$?
   pid=
+  if [ -z "$dir" ]; then # it ended before a poll saw its directory
+    dir=$(comm -13 <(echo "$before") <(arm_dirs) | head -1)
+    [ -z "$dir" ] || echo "$dir" > "$OUT/$c.dir"
+  fi
   [ -n "$status" ] || { [ "$code" -eq 0 ] && status=ok || status=failed; }
   echo "== $(date +%FT%T) $c: $status, exit $code, peak $peak MiB, $((SECONDS - start)) s, ${dir:-no run}"
   [ "$status" != failed ] || tail -20 "$OUT/$c.log"
@@ -130,7 +134,8 @@ chunk_check() {
     if [ -f "$OUT/chunk$c.ok" ]; then CHUNK=$c; return; fi
     [ ! -f "$OUT/chunk$c.failed" ] || continue
     ENVS=(OPTIMIZER=gauss-newton SEED=42 GN_BATCH_SIZE=100 GN_CHUNK=$c EPOCHS=1)
-    launch "check_chunk$c" 1 7200
+    rm -f "$OUT/check_chunk$c.dir"
+    RESUME= launch "check_chunk$c" 1 7200
     [ -z "$dir" ] || mv "$dir" "$OUT/check_chunk$c.run"
     rm -f "$OUT/check_chunk$c.dir"
     # a check stopped at its limit held its memory that long: slow, not out of memory
@@ -153,14 +158,21 @@ for r in $RUNS; do
   # the guard counts wall time from the run's first launch, across resumes
   [ -f "$OUT/$c.first" ] || date +%s > "$OUT/$c.first"
   left=$((GUARD - $(date +%s) + $(cat "$OUT/$c.first")))
-  [ "$left" -gt 0 ] || left=1
   prev=$(cat "$OUT/$c.dir" 2>/dev/null || true)
-  if [ -n "$prev" ] && [ -f "$prev/checkpoint.bin" ]; then
+  if [ "$left" -le 0 ] && [ -n "$prev" ]; then
+    echo "== $c: its guard ran out while it was stopped"
+    status=guard dir=$prev
+  elif [ -n "$prev" ] && [ -f "$prev/checkpoint.bin" ]; then
     echo "== $c: resuming $prev"
-    launch "$c" 0 "$left" --resume "$prev"
+    RESUME=$prev launch "$c" 0 "$left" --resume "$prev"
   else
-    [ -z "$prev" ] || { echo "== $c: $prev has no checkpoint, starting again"; rm -f "$OUT/$c.dir"; }
-    launch "$c" 0 "$left"
+    if [ -n "$prev" ] || [ "$left" -le 0 ]; then
+      echo "== $c: ${prev:-no run} has no checkpoint, starting again"
+      rm -f "$OUT/$c.dir" "$OUT/$c.first"
+      date +%s > "$OUT/$c.first"
+      left=$GUARD
+    fi
+    RESUME= launch "$c" 0 "$left"
   fi
   if [ "$status" = failed ] && [ "$arm" = gn ] && [ "$CHUNK" = 50 ] &&
     grep -q "out of device memory" "$OUT/$c.log"; then
@@ -172,8 +184,8 @@ for r in $RUNS; do
   fi
   case $status in
     ok | guard)
+      echo "$status ${dir##*/}" > "$OUT/$c.done" # first: a stop after it loses nothing
       mv "$dir" "$OUT/"
-      echo "$status ${dir##*/}" > "$OUT/$c.done"
       rm -f "$OUT/$c.dir" ;;
     *) echo "error: $c failed; fix, then run this script again to resume it" >&2; exit 1 ;;
   esac
