@@ -6,8 +6,12 @@
 
 pub mod activation;
 pub mod channel_mlp;
+pub mod differential_conv;
+pub mod disco;
+pub(crate) mod domain_padding;
 pub mod embedding;
 pub mod fourier_continuation;
+pub(crate) mod layout;
 pub mod norm;
 pub(crate) mod pointwise;
 pub mod resample;

@@ -14,9 +14,11 @@ use burn::{
 
 #[cfg(doc)]
 use super::FNOConfig;
+#[cfg(doc)]
+use crate::neural_operators::layers::resample::resample;
 use crate::neural_operators::layers::{
     activation::Activation, channel_mlp::ChannelMlp, norm::Norm, pointwise::conv1x1,
-    resample::resample, skip::Skip, spectral_convolution::SpectralConv,
+    resample::resample_separable, skip::Skip, spectral_convolution::SpectralConv,
 };
 
 /// A block's FNO skip.
@@ -38,6 +40,10 @@ pub(super) struct BlockRef<'a, const R: usize> {
     pub channel_mlp_skip: Option<&'a Skip<R>>,
     /// The block's two norms.
     pub norms: Option<[&'a Norm; 2]>,
+    /// The skips' resize onto the output's extents (library CM2.2f): [`resample`] in the
+    /// FNO's layers (their bits), [`resample_separable`] in an [`FNOBlock`] (a backward on
+    /// every backend).
+    pub resize: fn(Tensor<R>, &[usize]) -> Tensor<R>,
     pub activation: &'a Activation,
     /// [`FNOConfig::tanh_stabilizer`].
     pub tanh_stabilizer: bool,
@@ -74,7 +80,7 @@ impl<const R: usize> BlockRef<'_, R> {
     ) -> Tensor<R> {
         let mlp_skip = self.channel_mlp_skip(&x, out);
         let x_fno = self.norm(0, self.spectral(x.clone(), out), embedding);
-        let mut x = plus(x_fno, self.fno_skip(x).map(|s| resample(s, out)));
+        let mut x = plus(x_fno, self.fno_skip(x).map(|s| (self.resize)(s, out)));
         if self.activate {
             x = self.activation.apply(x);
         }
@@ -95,7 +101,7 @@ impl<const R: usize> BlockRef<'_, R> {
         let x = self.norm(0, self.activation.apply(x), embedding);
         let mlp_skip = self.channel_mlp_skip(&x, out);
         let x_fno = self.spectral(x.clone(), out);
-        let mut x = plus(x_fno, self.fno_skip(x).map(|s| resample(s, out)));
+        let mut x = plus(x_fno, self.fno_skip(x).map(|s| (self.resize)(s, out)));
         if self.activate {
             x = self.activation.apply(x);
         }
@@ -130,7 +136,7 @@ impl<const R: usize> BlockRef<'_, R> {
     /// The channel MLP's skip of `x`, resampled onto the extents `out`, if the block has one.
     fn channel_mlp_skip(&self, x: &Tensor<R>, out: &[usize]) -> Option<Tensor<R>> {
         self.channel_mlp_skip
-            .map(|skip| resample(skip.forward(x.clone()), out))
+            .map(|skip| (self.resize)(skip.forward(x.clone()), out))
     }
 
     /// The channel MLP plus its skip, or `x` unchanged without an MLP.
@@ -183,7 +189,8 @@ pub struct FNOBlock<const R: usize> {
 impl<const R: usize> FNOBlock<R> {
     /// `[B, in, s..]` → `[B, out, extents..]`, channels first, the output on the spatial
     /// extents `out`: the convolution by [`SpectralConv::forward_to`], the skips by
-    /// [`resample`].
+    /// [`resample_separable`], which every backend differentiates (in 2D not the FNO's
+    /// resize, Burn's bicubic: the two agree up to rounding; library CM2.2f).
     ///
     /// # Panics
     /// If `x` is not `in` channels wide, if `out` has not `R - 2` positive entries, if the
@@ -196,6 +203,7 @@ impl<const R: usize> FNOBlock<R> {
             channel_mlp: self.channel_mlp.as_ref(),
             channel_mlp_skip: self.channel_mlp_skip.as_ref(),
             norms: self.norms.as_ref().map(|norms| norms.each_ref()),
+            resize: resample_separable,
             activation: &self.activation,
             tanh_stabilizer: self.tanh_stabilizer,
             preactivation: self.preactivation,

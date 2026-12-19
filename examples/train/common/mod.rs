@@ -32,7 +32,9 @@
 //! - `LBFGS_HISTORY`, `LBFGS_MAX_ITER`, `LBFGS_MAX_EVAL` (closure evaluations per step,
 //!   line search included) and `LBFGS_WEIGHT_DECAY` (μ): L-BFGS's settings.
 //! - `GN_BATCH_SIZE`, `GN_CG_MAX_ITERS`, `GN_WEIGHT_DECAY` (μ), and `GN_PRECONDITIONER`
-//!   (`none` or `hutchinson`): Gauss–Newton's settings.
+//!   (`none` or `hutchinson`): Gauss–Newton's settings. `GN_CHUNK` (replication CP4.4a)
+//!   splits each Gauss–Newton step's batch into chunks of that many samples, one chunk's
+//!   graph held at a time: the same step in less memory (unset, the batch is taken whole).
 //! - Incremental training (2.0.0's schedules, library CM1.7f; on Adam's path, one device;
 //!   the run name gains `_incr`): `INCREMENTAL` (`loss-gap` or `grad`, at 2.0.0's defaults)
 //!   grows Fourier layer 0's modes from `INCREMENTAL_N_MODES` to `INCREMENTAL_MAX_N_MODES`

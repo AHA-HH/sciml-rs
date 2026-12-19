@@ -123,8 +123,23 @@ main; not waiting for CM2.0b2, the author, 2026-12-16).
 CM2.0b2 done 2026-12-16 (the cuda fixtures at main: 1D bit for bit 2.0.0's, 2D within D3, the
 difference #702's inverse; no file in `src/`); with it CM2.0.
 CM2.2b done 2026-12-16 (one block forward on borrowed parts, and `FNOBlock`, a block with its own
-widths, within D3 of main; FNO outputs unchanged bit for bit).
-Next: CM2.2c.
+widths, within D3 of main; FNO outputs unchanged bit for bit). CM2.3 split 2026-12-18 into CM2.3a–d
+(the author's answers to its five questions, (a) each); CM2.3a done 2026-12-18 (main's
+finite-difference and equidistant DISCO convolutions within D3 in f32 and f64; FNO outputs unchanged
+bit for bit).
+CM2.2c done 2026-12-18 (main's `UNO` of `FNOBlock`s, 1D–3D within D3 of main; a 2D UNO trains on
+Flex only, Burn's GPU backends having no bicubic backward; FNO outputs unchanged bit for bit). The
+author's answers 2026-12-18 (`tasks/CM2.2c.md`): CM2.2f, a resize with a GPU backward for the UNO's
+skips, before CM2.2e; CM2.3b starts with the shared-code step.
+CM2.3b split 2026-12-18 into CM2.3b1 (the shared code) and CM2.3b2 (the LocalNO); CM2.3b1 done
+2026-12-18 (the domain padding, the coordinate channels and the layout permutes in `layers/`; FNO
+outputs unchanged bit for bit).
+CM2.2d done 2026-12-18 (kind `"uno"` in the registry and the trainer, `train_poisson`'s `MODEL=uno`,
+main's UNO Darcy example, and `predict_poisson`; a UNO run trains, resumes and is scored from its
+run directory; FNO outputs unchanged bit for bit).
+CM2.2f done 2026-12-18 (the UNO's 2D resizes as matrix products, so a 2D UNO trains on every
+backend; FNO outputs unchanged bit for bit).
+Next: CM2.3b2, then CM2.2e (VM).
 
 ## How to read this file
 
@@ -858,19 +873,82 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     Done 2026-12-16: plan `docs/operators/tasks/CM2.2b.md`; `models/fno/block.rs`,
     `FNOConfig::init_block`. Main's Hermitian default differs where a layer's output is resized and
     its kept modes fill the last axis (CM2.0c): CM2.2c's fixtures and docs take it into account.
-  - [ ] **CM2.2c The `UNO` model.** `models/uno/`: the config, the horizontal skips, the domain
+  - [x] **CM2.2c The `UNO` model.** `models/uno/`: the config, the horizontal skips, the domain
     padding cropped by the end-to-end scaling. *Done when:* 1D, 2D and 3D fixtures at main within
     D3 in f32, with a custom skip map, domain padding, a group norm and a factorised weight among
     them, and the gradients of one; its feature-matrix row set. *Needs:* CM2.2b.
-  - [ ] **CM2.2d The UNO in the stack.** Kind `"uno"` in the registry, the MLflow export's arm,
+    Done 2026-12-18: plan `docs/operators/tasks/CM2.2c.md`; `models/uno/`.
+  - [x] **CM2.2d The UNO in the stack.** Kind `"uno"` in the registry, the MLflow export's arm,
     `SpectralLayers`' place, `train_poisson` and `predict_poisson` on a UNO. *Done when:* a
     UNO run trains, resumes, reloads and is scored from its run directory, and an FNO run directory
     still loads; FNO outputs unchanged bit for bit. *Needs:* CM2.2c.
+    Done 2026-12-18: plan `docs/operators/tasks/CM2.2d.md`. Follow-up, from its Mac run: a
+    `--resume` of a run that already finished panics in `train_and_save`'s `save_weights` (the
+    weights file exists); `examples/train/common/run.rs`, every training example and model.
   - [ ] **CM2.2e The UNO's benchmark run** (proposal §6.4). 2D Poisson at the Phase 5 baseline's
     data, epochs and seed, beside the FNO. *Done when:* the report gives both models' five errors,
-    parameters and seconds per epoch. *Needs:* CM2.2d. *Machines:* the A100 VM, on the author's go.
-- [ ] **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
-  At main (CM2.0a) `norm_groups` and `enforce_hermitian_symmetry` are new.
+    parameters and seconds per epoch. *Needs:* CM2.2d, CM2.2f. *Machines:* the A100 VM, on the
+    author's go.
+  - [x] **CM2.2f A 2D resize with a GPU backward for the UNO's skips.** Answer (b) of
+    `tasks/CM2.2c.md`'s question 1, the author 2026-12-18: Burn's GPU backends have no bicubic
+    interpolation backward, so a 2D UNO that changes the resolution trains on Flex only. The 2D
+    resample as two products with torch's bicubic interpolation matrices (separable), which every
+    backend differentiates, used for the UNO's resizes only (its horizontal skips, and its blocks' skips, whose
+    `FNOBlock` the FNO shares: how, CM2.2f's plan); the FNO
+    keeps Burn's bicubic resize and its exact bits (`fno_bit_identity`'s `sweep_forward` holds 2D
+    scaled FNOs), so a 2D `FNO` that changes the resolution still trains on Flex only, a recorded
+    limit, and the two resize paths are a known difference. *Done when:* the UNO's 2D fixtures within
+    D3 of main with the new resize, the gradients of one on Flex and Metal; FNO outputs unchanged bit
+    for bit. *Needs:* CM2.2c.
+    Done 2026-12-18: plan `docs/operators/tasks/CM2.2f.md`; `layers::resample::resample_separable`;
+    `BlockRef`'s `resize` field (question 1 (a), the author 2026-12-18): the FNO's layers pass
+    `resample`, `FNOBlock` `resample_separable`, so `FNOBlock`'s 2D resized outputs moved by rounding
+    (a deliberate change, the author's, 2026-12-18); `uno2d_tucker`'s gradients on Flex and Metal.
+- **CM2.3 LocalNO.** Differential and DISCO convolutions, `local_no_block`. *Needs:* M1.
+  At main (CM2.0a) `norm_groups` and `enforce_hermitian_symmetry` are new. Split 2026-12-18 into
+  CM2.3a–d (CM2.3d from question 5). Signed off 2026-12-18 (the author), `tasks/CM2.3a.md`'s
+  questions: "(a) for all five":
+  1 the split; 2 `BlockRef` gains an optional local term, the FNO, `FNOBlock` and the UNO passing
+  `None`; 3 a `LocalNO<R>` of its own, a flat `LocalNOConfig` with main's names and defaults
+  deriving an `FNOConfig`; 4 pre-activation with a differential layer rejected (main fails on it);
+  5 only the equidistant 2D DISCO convolution with the piecewise-linear basis.
+  - [x] **CM2.3a The two convolutions.** `FiniteDifferenceConvolution` and
+    `EquidistantDiscreteContinuousConv2d` (piecewise-linear basis). *Done when:* the finite-difference
+    convolution in 1D, 2D and 3D (each padding mode, grouped and mixed) and the DISCO convolution
+    (isotropic and anisotropic kernels, odd and even radial counts, groups, a stride) within D3 of
+    main in f32 and f64. *Needs:* M1.
+    Done 2026-12-18: plan `docs/operators/tasks/CM2.3a.md`; `layers/differential_conv.rs`,
+    `layers/disco.rs`, the shared `pointwise::{conv_nd, torch_conv_weight}`; parity
+    `tests/parity_local_conv{,_f64}.rs` (f32 ≤ 2.3e-7, f64 ≤ 3.5e-16). Main computes the DISCO
+    filter in f32, and at its default cutoff the support's edge lies on grid points, where f32
+    rounding (and torch's vectorised `arctan2`) decides the values: the crate follows torch's
+    arithmetic there. Left for later: `num_traits::Float` in place of the filter's own `Real`
+    trait (code-quality F4; it would add a direct dependency).
+  - [x] **CM2.3b1 The shared code.** From CM2.2c's code review (`tasks/CM2.2c.md`, question 2,
+    signed off 2026-12-18, the author: (a)): the domain padding's pad and crop as functions of
+    `layers/` that the FNO, the UNO and the LocalNO share, and the coordinate channels
+    (`PositionalEmbedding`, `append_coordinates`) and the layout permutes moved out of
+    `models/fno/` to `layers/`. *Done when:* the FNO and the UNO use them, no test's assertion
+    edited; FNO outputs unchanged bit for bit. *Needs:* CM2.3a, CM2.2c. Split from CM2.3b
+    2026-12-18 (the author's go for the step as its own PR). Done 2026-12-18
+    (`tasks/CM2.3b1.md`).
+  - [ ] **CM2.3b2 The LocalNO.** `models/local_no/`: the config, the block forward through
+    `BlockRef`'s local term, the model. *Done when:* main's `LocalNO` in 2D (DISCO and differential
+    layers, a layer of each off, a group norm, a channel MLP, a factorised weight) and in 1D and 3D
+    (differential layers only) within D3 in f32, and the gradients of one; its feature-matrix rows
+    set; FNO outputs unchanged bit for bit. *Needs:* CM2.3b1. Also, from CM2.3b1's code review
+    (F4, F5, F8): the coordinate option resolved once at `init` instead of three meanings of
+    `Option<PositionalEmbedding>` at each forward, if the LocalNO would otherwise repeat them;
+    `grid_cl`'s tests moved beside it in `layers/embedding.rs`; the FNO's `pad_spatial` inlined;
+    and (its second round, R1) one representation of "no domain padding" for the FNO and the UNO
+    (`Option<Vec<f64>>`, `Some` only when a fraction is non-zero) before the LocalNO adds a third.
+  - [ ] **CM2.3c The LocalNO in the stack.** Kind `"localno"` in the registry, `train_poisson` and
+    `predict_poisson` on a LocalNO, as CM2.2d for the UNO. *Done when:* a LocalNO run trains,
+    resumes, reloads and is scored from its run directory; FNO outputs unchanged bit for bit.
+    *Needs:* CM2.3b2. Not taken until the author asks.
+  - [ ] **CM2.3d The other DISCO convolutions.** Main's unstructured `DiscreteContinuousConv2d`,
+    the two transposes and the Morlet and Zernike bases. *Done when:* each within D3 of main.
+    *Needs:* CM2.3a. Not taken until the author asks.
 - **CM2.4 Fourier continuation.** `FCLegendre`, `FCGram`. *Needs:* M1, waived by the
   author 2026-12-02 (no code dependency on CM1.7 or CM1.8; D6's order of M2 and M3 is
   otherwise kept for the M1 gate). With it, `FourierDiff`'s `use_fc`, and the two
