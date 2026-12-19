@@ -60,13 +60,18 @@ as each round ends.
 `cargo fmt -- --check`, `cargo clippy --no-deps --examples -- -D warnings`, `cargo clippy
 --all-targets -- -D warnings`, `cargo test` (the examples' change touches no test); `bash -n`
 and the script's queue on stand-ins (the chunk check falling back to 25, an interrupted run
-resumed, the guard, a done run skipped, mixed arms refused). On the VM: the chunk check.
+resumed, the guard, a done run skipped, mixed arms refused); the whole script on a stand-in VM
+(a fake home, `origin`, cargo and `nvidia-smi`): seeds 42–44 of both arms found and resumed
+under their names, the lock refusing a second queue on one GPU and keeping the held worktree. On the VM: the chunk check.
 
 ## Constraints and risks
 - Constraint 1: unchanged: `CHECKPOINT_EVERY` unset is 25; `TIME_BUDGET_S` unset leaves AdamW
   as it was (a budget used to be refused).
-- The two queues share one VM worktree and target directory; each finds its run directories
-  by its arm's name (`navier_stokes_fno_gn_*`, `navier_stokes_fno_adamw_*`).
+- The two queues share one VM worktree and target directory; each finds a run's directory as
+  the one of its arm that appeared since the run started (seed 42 is
+  `navier_stokes_fno_gn_<secs>`, 43 `navier_stokes_fno_seed43_gn_<secs>`); a lock per GPU (the
+  queue's PID) refuses a second queue on the same GPU, and the worktree moves to the branch's
+  head only while the other queue does not hold it.
 - The GPUs share the host: a run's seconds depend on the other GPU's load (as CP4.2's).
 
 ## Pending runs

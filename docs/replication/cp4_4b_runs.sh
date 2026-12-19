@@ -13,9 +13,11 @@
 # peak memory (nvidia-smi --query-compute-apps, every 10 s) goes to summary.csv.
 #   tmux new -d -s cp4-4b-g1 "GPU=1 RUNS='gn:42 gn:43 gn:44' bash cp4_4b_runs.sh 2>&1 | tee -a ~/sciml-rs/logs/cp4-4b-g1.log"
 #   tmux new -d -s cp4-4b-g0 "GPU=0 RUNS='adamw:42 adamw:43 adamw:44' bash cp4_4b_runs.sh 2>&1 | tee -a ~/sciml-rs/logs/cp4-4b-g0.log"
-# One queue per arm (each finds its run directories by the arm's name). Run again after an
-# interruption: finished runs are skipped, an interrupted one resumes from its checkpoint
-# (--resume), and the chunk check is not repeated.
+# One queue per arm and GPU; each finds a run's directory as the one of its arm that appeared
+# since the run started (seed 42 is named navier_stokes_fno_gn_<secs>, 43
+# navier_stokes_fno_seed43_gn_<secs>). Run again after an interruption: finished runs are
+# skipped, an interrupted one resumes from its checkpoint (--resume), and the chunk check is
+# not repeated. The worktree moves to the branch's head only when no other queue holds it.
 set -euo pipefail
 
 GPU=${GPU:?GPU (0 or 1)}
@@ -32,13 +34,26 @@ arms=$(tr ' ' '\n' <<< "$RUNS" | cut -d: -f1 | sort -u)
 [ "$(wc -l <<< "$arms")" -eq 1 ] || { echo "error: one arm per queue, got: $arms" >&2; exit 1; }
 case $arms in gn) tag=gn ;; adamw) tag=adamw ;; *) echo "error: unknown arm $arms" >&2; exit 1 ;; esac
 
-# this task's own worktree, at the pushed branch; the other queue may already have made it
+# this task's own worktree, at the pushed branch; the other queue may already have made it,
+# and it is moved only while no other queue holds it (a lock per GPU, with the queue's PID)
+LOCKS=$HOME/sciml-rs-wt/cp4-4b.locks
+mkdir -p "$LOCKS"
+held() { local f p; for f in "$LOCKS"/gpu*; do
+  [ -e "$f" ] && [ "$f" != "$LOCKS/gpu$GPU" ] || continue
+  p=$(cat "$f"); kill -0 "$p" 2>/dev/null && return 0; done; return 1; }
+if [ -e "$LOCKS/gpu$GPU" ] && kill -0 "$(cat "$LOCKS/gpu$GPU")" 2>/dev/null; then
+  echo "error: a queue on GPU $GPU is already running (PID $(cat "$LOCKS/gpu$GPU"))" >&2; exit 1
+fi
+echo $$ > "$LOCKS/gpu$GPU"
 git -C "$HOME/sciml-rs" fetch origin
-if [ -d "$WT" ]; then
-  [ -n "$(ls "$WT"/runs/2d_ns_*/*.dir 2>/dev/null)" ] || git -C "$WT" checkout --detach "$BRANCH"
-else
+if [ ! -d "$WT" ]; then
   git -C "$HOME/sciml-rs" worktree add --detach "$WT" "$BRANCH" ||
     [ -d "$WT" ] # the other queue made it meanwhile
+elif held; then
+  [ "$(git -C "$WT" rev-parse HEAD)" = "$(git -C "$WT" rev-parse "$BRANCH")" ] ||
+    echo "warning: the other queue holds the worktree at $(git -C "$WT" rev-parse --short HEAD); not moved to $BRANCH" >&2
+else
+  git -C "$WT" checkout --detach "$BRANCH"
 fi
 cd "$WT" # cubek.toml (no TF32) is found from here
 ln -sfn "$HOME/sciml-rs/datasets/$DATA" "datasets/$DATA"
@@ -62,8 +77,9 @@ mkdir -p "$OUT"
 source docs/optimisers/train_vars.sh # TRAIN_UNSET: no training variable leaks in from the shell
 train_unset_args "$WT"
 pid=
-trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true' EXIT
-latest() { ls -d runs/navier_stokes_fno_${tag}_* 2>/dev/null | tail -1 || true; }
+trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true; rm -f "$LOCKS/gpu$GPU"' EXIT
+# this arm's run directories, any seed: navier_stokes_fno[_seed<n>]_<tag>_<secs>
+arm_dirs() { ls -d runs/navier_stokes_fno_${tag}_* runs/navier_stokes_fno_seed*_${tag}_* 2>/dev/null | sort || true; }
 steps() { [ -f "$1/gn_steps.csv" ] && echo $(($(wc -l < "$1/gn_steps.csv") - 1)) || echo 0; }
 
 # launch <case> <stop_after_steps or 0> <limit_s> <args...>: runs $BIN on $GPU with the
@@ -72,7 +88,7 @@ steps() { [ -f "$1/gn_steps.csv" ] && echo $(($(wc -l < "$1/gn_steps.csv") - 1))
 launch() {
   local c=$1 stop=$2 limit=$3 before peak=0 mib start=$SECONDS code=0
   shift 3
-  before=$(latest)
+  before=$(arm_dirs)
   dir=$(cat "$OUT/$c.dir" 2>/dev/null || true)
   env "${TRAIN_UNSET[@]}" "${ENVS[@]}" CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="$GPU" \
     "$BIN" "$@" >> "$OUT/$c.log" 2>&1 &
@@ -83,8 +99,8 @@ launch() {
       awk -F', *' -v p="$pid" '$1 == p && $2 + 0 > m { m = $2 + 0 } END { print m + 0 }' || true)
     [ "$mib" -le "$peak" ] || peak=$mib
     if [ -z "$dir" ]; then
-      dir=$(latest)
-      if [ "$dir" = "$before" ]; then dir=; else [ -z "$dir" ] || echo "$dir" > "$OUT/$c.dir"; fi
+      dir=$(comm -13 <(echo "$before") <(arm_dirs) | head -1)
+      [ -z "$dir" ] || echo "$dir" > "$OUT/$c.dir"
     fi
     if [ "$stop" -gt 0 ] && [ -n "$dir" ] && [ "$(steps "$dir")" -ge "$stop" ]; then
       status=check-ok
@@ -112,7 +128,7 @@ chunk_check() {
     launch "check_chunk$c" 1 3600
     [ -z "$dir" ] || mv "$dir" "$OUT/check_chunk$c.run"
     rm -f "$OUT/check_chunk$c.dir"
-    if [ "$status" = check-ok ]; then touch "$OUT/chunk$c.ok"; CHUNK=$c; return; fi
+    if [ "$status" = check-ok ] || [ "$status" = ok ]; then touch "$OUT/chunk$c.ok"; CHUNK=$c; return; fi
     touch "$OUT/chunk$c.failed"
   done
   echo "error: no chunk passed the memory check" >&2
