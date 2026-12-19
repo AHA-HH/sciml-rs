@@ -27,8 +27,9 @@
 //! - `LEARNING_RATE`: the initial learning rate of Adam, AdamW, SOAP and 2.0.0's AdamW (and
 //!   of a hybrid run's Adam epochs; Gauss–Newton and L-BFGS ignore it).
 //! - `SOAP_FREQUENCY` (steps between basis refreshes): SOAP's setting.
-//! - `TIME_BUDGET_S`: with Gauss–Newton, L-BFGS or SOAP, stop after the first epoch that ends at
-//!   or over that many seconds of training (`TrainingConfig::time_budget_s`).
+//! - `TIME_BUDGET_S`: with AdamW, Gauss–Newton, L-BFGS or SOAP, stop after the first epoch that
+//!   ends at or over that many seconds of training (`TrainingConfig::time_budget_s`).
+//! - `CHECKPOINT_EVERY`: epochs between checkpoints (default 25; the last epoch always).
 //! - `LBFGS_HISTORY`, `LBFGS_MAX_ITER`, `LBFGS_MAX_EVAL` (closure evaluations per step,
 //!   line search included) and `LBFGS_WEIGHT_DECAY` (μ): L-BFGS's settings.
 //! - `GN_BATCH_SIZE`, `GN_CG_MAX_ITERS`, `GN_WEIGHT_DECAY` (μ), and `GN_PRECONDITIONER`
