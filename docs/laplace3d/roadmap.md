@@ -35,8 +35,11 @@ train_poisson3d`, `predict_poisson3d` by the run's files; `laplace_errors_nd`, e
 relative to g on ∂Ω; a 2-epoch n = 33 Mac run evaluated, test L² 0.40, error 5 RMS 0.20;
 2026-12-09, `results/cl5-1d.md`). CL5.1e (the n = 65 baseline at s = 32, p = 0, seeds 42–44 on
 the VM: error 4 1.92e-2 [1.84e-2–1.99e-2], error 2 1.38e-2 and error 5 3.29e-2, both the
-transfer's; 2026-12-11, `results/cl5-1e.md`). Next: CL5.1f (s = 64, by L5's rule;
-the author's go 2026-12-16; runs on the VM from 2026-12-18, PR draft until they end).
+transfer's; 2026-12-11, `results/cl5-1e.md`). CL5.1f (the same at s = 64: error 4 2.55e-2
+[2.40e-2–2.69e-2], 1.33× s = 32's, as the model's error 3 doubles while error 2 falls to
+1.84e-3; error 5 1.32e-2, 11–14× the transfer floor's, so the "ablation warranted" verdict is
+the model's there; 2026-12-19, `results/cl5-1f.md`). Next: the L5 gate, with CL5.1f's
+questions (the gate's learning grid; a hard-constraint task).
 
 ## How to read this file
 
@@ -320,13 +323,20 @@ CL5.1 (boundary data and lifting), split at the L4 gate (P), in order. Learning 
   Error 2 is 72 % of error 4 and a perfect learner gives 97 % of error 5, so the s = 64 rule
   above applies (CL5.1f), and `predict_poisson3d`'s "ablation warranted" at s = 32 is the
   transfer's.
-- [ ] **CL5.1f Laplace baseline at s = 64.** (Proposed 2026-12-11 by CL5.1e, under L5's rule
+- [x] **CL5.1f Laplace baseline at s = 64.** (2026-12-19, plan `tasks/CL5.1f.md`, results
+  `results/cl5-1f.md`. Proposed 2026-12-11 by CL5.1e, under L5's rule
   "s = 64 only if error 2 or error 5 dominates error 4"; CL5.1e Q2: the author's go
-  2026-12-16; plan `tasks/CL5.1f.md`.)
+  2026-12-16.)
   n = 65, s = 64, p = 0, seeds 42–44, on the VM (about 8.9 h a run from CL4.2's s = 64
   Poisson runs, about 27 GPU-h). The transfer floor there: error 2 1.84e-3, error 5 1.07e-3
   (CL5.1e). Also `predict_poisson3d` reports a perfect learner's error 5 (R u through P)
   beside the run's, so the boundary verdict separates the model from the transfer.
   *Done when:* the results table with errors 2–5 at s = 64 beside s = 32, and the
   hard-constraint verdict read against the transfer floor. *Needs:* CL5.1e, D8.
-  *Machines:* the Mac (the report), the VM (the runs).
+  *Machines:* the Mac (the report), the VM (the runs). Result: s = 64 raises error 4 by a
+  third (error 3 1.27e-2 to 2.41e-2; train MSE 3.7× higher), while the boundary RMS falls to
+  0.40× s = 32's and is 91–93 % the model's. Questions for the L5 gate (CL5.1f's PR): which
+  learning grid the gate's baseline is, and whether a hard-constraint task follows. Review
+  follow-ups: the third `set.problem` switch in `predict_poisson3d`'s main (F1); the floor
+  line's last ratio divides the floor's error 5 by the run's error 4, not the floor's own
+  (F2).

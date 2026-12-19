@@ -87,5 +87,13 @@ CO1.4's probes have left GPU 1 (log `cl5-1f-g1.log`). Rerunning a script resumes
 logs come back to the Mac's `runs/3d_laplace_baseline/`. They decide the results table and
 the boundary verdict (`results/cl5-1f.md`).
 
+Done 2026-12-19: seed 42 on GPU 0 14:09–23:10 UTC (2026-12-18), seed 43 on GPU 1
+15:38–00:32, seed 44 on GPU 0 23:10–08:09; setup "PARITY OK" (9/9), every seed "ALL OK", no
+resume, every run's cross-checks passed. Runs and logs copied to the Mac's
+`runs/3d_laplace_baseline/` (checksums matching the VM's); results `results/cl5-1f.md`.
+
 ## Open questions
-None.
+For the L5 gate, not this task's acceptance (the PR's questions):
+1. The gate's baseline grid: s = 32 (error 4 1.92e-2, the boundary error the transfer's) or
+   s = 64 (error 4 2.55e-2, the boundary RMS 0.40× s = 32's and the model's, 4.6× the cost).
+2. A hard-constraint task: at s = 64 the verdict holds against the transfer floor.
