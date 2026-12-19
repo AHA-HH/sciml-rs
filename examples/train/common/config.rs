@@ -183,7 +183,7 @@ impl Arm {
 /// For `lit.plain_arms` listing an arm with literals of its own, an `OPTIMIZER` that
 /// `lit` does not allow, a negative or non-finite `WEIGHT_DECAY` or
 /// `GN_WEIGHT_DECAY`, a `LEARNING_RATE` not positive and finite, a `TIME_BUDGET_S` without
-/// Gauss–Newton, L-BFGS or SOAP or not positive and finite, a
+/// AdamW, Gauss–Newton, L-BFGS or SOAP or not positive and finite, a
 /// batch size, `GN_CG_MAX_ITERS` or `GN_CHUNK` of 0, a `GN_PRECONDITIONER` but `none` and `hutchinson`,
 /// epochs (`EPOCHS` or `lit.epochs`) of 0, AdamW with epochs not a multiple of 5, `hybrid`
 /// with `EPOCHS` set or with a `GN_BATCH_SIZE` other than `lit.batch_size`, an `LBFGS_*` of

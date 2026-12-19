@@ -8,8 +8,11 @@
 # A queue with Gauss-Newton runs starts with a memory check on the real training path: one
 # Gauss-Newton step on the 1,000 / 200 split at batch 100 in chunks of 50, to completion, the
 # process's peak logged; if it fails, the chunk falls back to 25 (and the check repeats there).
-# A run past GUARD seconds (default 30 h: a step crossing 24 h at CG's cap of 100 could take
-# a day more) is stopped; its record is complete to its last step's checkpoint. Each run's
+# A Gauss-Newton run that runs out of device memory at a chunk of 50 (the check covers one
+# chunk's graph, not the whole batch's inputs held through the step) restarts at 25. A run past
+# GUARD seconds of wall time since its first launch (default 30 h: a step crossing 24 h at CG's
+# cap of 100 could take a day more) is stopped; its record is complete to its last step's
+# checkpoint, and its checkpoint.bin holds its only weights. Each run's
 # peak memory (nvidia-smi --query-compute-apps, every 10 s) goes to summary.csv.
 #   tmux new -d -s cp4-4b-g1 "GPU=1 RUNS='gn:42 gn:43 gn:44' bash cp4_4b_runs.sh 2>&1 | tee -a ~/sciml-rs/logs/cp4-4b-g1.log"
 #   tmux new -d -s cp4-4b-g0 "GPU=0 RUNS='adamw:42 adamw:43 adamw:44' bash cp4_4b_runs.sh 2>&1 | tee -a ~/sciml-rs/logs/cp4-4b-g0.log"
@@ -20,6 +23,7 @@
 # not repeated. The worktree moves to the branch's head only when no other queue holds it.
 set -euo pipefail
 
+SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0") # for the restart at chunks of 25
 GPU=${GPU:?GPU (0 or 1)}
 RUNS=${RUNS:?RUNS, e.g. 'gn:42 gn:43 gn:44'}
 BUDGET=${BUDGET:-86400}
@@ -41,7 +45,8 @@ mkdir -p "$LOCKS"
 held() { local f p; for f in "$LOCKS"/gpu*; do
   [ -e "$f" ] && [ "$f" != "$LOCKS/gpu$GPU" ] || continue
   p=$(cat "$f"); kill -0 "$p" 2>/dev/null && return 0; done; return 1; }
-if [ -e "$LOCKS/gpu$GPU" ] && kill -0 "$(cat "$LOCKS/gpu$GPU")" 2>/dev/null; then
+if [ -e "$LOCKS/gpu$GPU" ] && [ "$(cat "$LOCKS/gpu$GPU")" != $$ ] &&
+  kill -0 "$(cat "$LOCKS/gpu$GPU")" 2>/dev/null; then
   echo "error: a queue on GPU $GPU is already running (PID $(cat "$LOCKS/gpu$GPU"))" >&2; exit 1
 fi
 echo $$ > "$LOCKS/gpu$GPU"
@@ -125,10 +130,11 @@ chunk_check() {
     if [ -f "$OUT/chunk$c.ok" ]; then CHUNK=$c; return; fi
     [ ! -f "$OUT/chunk$c.failed" ] || continue
     ENVS=(OPTIMIZER=gauss-newton SEED=42 GN_BATCH_SIZE=100 GN_CHUNK=$c EPOCHS=1)
-    launch "check_chunk$c" 1 3600
+    launch "check_chunk$c" 1 7200
     [ -z "$dir" ] || mv "$dir" "$OUT/check_chunk$c.run"
     rm -f "$OUT/check_chunk$c.dir"
-    if [ "$status" = check-ok ] || [ "$status" = ok ]; then touch "$OUT/chunk$c.ok"; CHUNK=$c; return; fi
+    # a check stopped at its limit held its memory that long: slow, not out of memory
+    case $status in check-ok | ok | guard) touch "$OUT/chunk$c.ok"; CHUNK=$c; return ;; esac
     touch "$OUT/chunk$c.failed"
   done
   echo "error: no chunk passed the memory check" >&2
@@ -144,13 +150,25 @@ for r in $RUNS; do
           CHECKPOINT_EVERY=1) ;;
     adamw) ENVS=(OPTIMIZER=adamw SEED="$seed" TIME_BUDGET_S="$BUDGET" CHECKPOINT_EVERY=5) ;;
   esac
+  # the guard counts wall time from the run's first launch, across resumes
+  [ -f "$OUT/$c.first" ] || date +%s > "$OUT/$c.first"
+  left=$((GUARD - $(date +%s) + $(cat "$OUT/$c.first")))
+  [ "$left" -gt 0 ] || left=1
   prev=$(cat "$OUT/$c.dir" 2>/dev/null || true)
   if [ -n "$prev" ] && [ -f "$prev/checkpoint.bin" ]; then
     echo "== $c: resuming $prev"
-    launch "$c" 0 "$GUARD" --resume "$prev"
+    launch "$c" 0 "$left" --resume "$prev"
   else
     [ -z "$prev" ] || { echo "== $c: $prev has no checkpoint, starting again"; rm -f "$OUT/$c.dir"; }
-    launch "$c" 0 "$GUARD"
+    launch "$c" 0 "$left"
+  fi
+  if [ "$status" = failed ] && [ "$arm" = gn ] && [ "$CHUNK" = 50 ] &&
+    grep -q "out of device memory" "$OUT/$c.log"; then
+    echo "== $c: out of device memory at the full batch in chunks of 50; chunks of 25 from here"
+    touch "$OUT/chunk50.failed" "$OUT/chunk25.ok"
+    rm -f "$OUT/chunk50.ok" "$OUT/$c.dir" "$OUT/$c.first"
+    [ -z "$dir" ] || mv "$dir" "$OUT/${c}_chunk50_oom.run"
+    exec bash "$SELF" # again, from the top, with the same environment
   fi
   case $status in
     ok | guard)

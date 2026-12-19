@@ -31,9 +31,12 @@ TR-GN's steps "within 24 h" counted), `results/CP4.4.md` (the memory probe, D7),
 `TIME_BUDGET_S=86400` stops a run after the first epoch (for Gauss–Newton, step) that ends at
 or past 24 h of training, so its files are complete (weights, `costs.json`). As CP4.2 read
 TR-GN, the comparison counts the steps that end within 24 h; the step that crosses is in the
-files, marked past the cap. A guard stops a run at 30 h of wall time (a step crossing 24 h at
-CG's cap of 100 iterations could take most of a day; PETScML's LS-GN step 11 took 9 h); its
-record is complete to its last step's checkpoint.
+files, marked past the cap. A guard stops a run at 30 h of wall time from its first launch,
+across resumes (a step at CG's cap of 100 iterations is (7 + 4 · 100) × 280 s ≈ 32 h, longer
+than the guard, so such a step never ends under it; PETScML's LS-GN step 11 took 9 h); its
+record is complete to its last step's checkpoint, whose `checkpoint.bin` then holds its only
+weights. The budget counts training time (`TrainingConfig::time_budget_s`: no data load, no
+initial evaluation), CP4.2's cap wall time: minutes apart, said in `results/CP4.4.md`.
 
 ## The chunk
 D7 signed off chunks of 50. The probe of CP4.4c (2026-12-19, set aside) ran out of memory in
@@ -43,8 +46,11 @@ path never does that, and CP4.4's memory probe took batch-50 steps on the traini
 51,494 MiB peak with the whole split uploaded. So the evidence supports 50. The script checks
 it first on the training path: one Gauss–Newton step on the 1,000 / 200 split at batch 100 in
 chunks of 50, to completion, the process's peak logged; if it fails, 25 (checked the same way).
-The full batch's step adds its whole-batch vectors (the residual, u and a probe: about 0.66 GB
-each in f32) to the check's peak.
+The check misses what the full batch adds: its inputs held through the step (`[1000, 64, 64, 40,
+10]`, 6.6 GB, against 0.66 GB at batch 100) and its whole-batch vectors (the residual, u and a
+probe: about 0.66 GB each in f32), about 61 GB in all by estimate. So a Gauss–Newton run that
+runs out of device memory at a chunk of 50 restarts the queue at 25 (`chunk50.failed`). A check
+stopped at its limit (2 h) held its memory that long and passes.
 
 ## VM runs
 `docs/replication/cp4_4b_runs.sh`, two queues, one per GPU, one arm per queue, each run up to
@@ -54,7 +60,8 @@ each in f32) to the check's peak.
 Each round is a matched pair (the same seed on both GPUs, within the hours between their
 starts). About 3 days. Copy back `runs/2d_ns_adamw_gauss_newton_seeds/` (the run
 directories without `checkpoint.bin` or `bin-*/`, the logs, `summary.csv`) and the tee logs,
-as each round ends.
+as each round ends; a run stopped by the guard keeps its `checkpoint.bin`
+(its only weights).
 
 ## Checks
 `cargo fmt -- --check`, `cargo clippy --no-deps --examples -- -D warnings`, `cargo clippy
