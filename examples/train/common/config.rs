@@ -149,11 +149,12 @@ impl Arm {
 
     /// Whether `TIME_BUDGET_S` may stop it: Adam's cosine spans the epochs, so a budget
     /// would cut it short; SOAP runs at Adam's equal time (D6), its cosine cut short if it is
-    /// slower.
+    /// slower. AdamW's step schedule is set by `EPOCHS` alone, so a budget stops it without
+    /// reshaping it (replication CP4.4b: the 500-epoch schedule stopped at D5's 24 h).
     fn takes_budget(self) -> bool {
         matches!(
             self,
-            Self::GaussNewton | Self::Hybrid | Self::Lbfgs | Self::Soap
+            Self::AdamW | Self::GaussNewton | Self::Hybrid | Self::Lbfgs | Self::Soap
         )
     }
 
@@ -285,7 +286,7 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
     let time_budget_s = env_var::<f64>("TIME_BUDGET_S");
     assert!(
         arm.takes_budget() || time_budget_s.is_none(),
-        "TIME_BUDGET_S is for OPTIMIZER=gauss-newton, lbfgs and soap runs"
+        "TIME_BUDGET_S is for OPTIMIZER=adamw, gauss-newton, lbfgs and soap runs"
     );
     // NaN would never stop the run
     assert!(

@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# Replication CP4.4b: our Navier-Stokes runs (the author's go, 2026-12-19). One queue of runs
+# of one arm on one GPU, in turn:
+#   gn:<seed>     Gauss-Newton, the full batch of 1,000 in chunks of $CHUNK (D7), stopped by
+#                 TIME_BUDGET_S after the step that ends past D5's 24 h, a checkpoint every step
+#   adamw:<seed>  AdamW, the 500-epoch schedule (lr halved every 100 epochs), stopped likewise,
+#                 a checkpoint every 5 epochs (about 50 min)
+# A queue with Gauss-Newton runs starts with a memory check on the real training path: one
+# Gauss-Newton step on the 1,000 / 200 split at batch 100 in chunks of 50, to completion, the
+# process's peak logged; if it fails, the chunk falls back to 25 (and the check repeats there).
+# A run past GUARD seconds (default 30 h: a step crossing 24 h at CG's cap of 100 could take
+# a day more) is stopped; its record is complete to its last step's checkpoint. Each run's
+# peak memory (nvidia-smi --query-compute-apps, every 10 s) goes to summary.csv.
+#   tmux new -d -s cp4-4b-g1 "GPU=1 RUNS='gn:42 gn:43 gn:44' bash cp4_4b_runs.sh 2>&1 | tee -a ~/sciml-rs/logs/cp4-4b-g1.log"
+#   tmux new -d -s cp4-4b-g0 "GPU=0 RUNS='adamw:42 adamw:43 adamw:44' bash cp4_4b_runs.sh 2>&1 | tee -a ~/sciml-rs/logs/cp4-4b-g0.log"
+# One queue per arm (each finds its run directories by the arm's name). Run again after an
+# interruption: finished runs are skipped, an interrupted one resumes from its checkpoint
+# (--resume), and the chunk check is not repeated.
+set -euo pipefail
+
+GPU=${GPU:?GPU (0 or 1)}
+RUNS=${RUNS:?RUNS, e.g. 'gn:42 gn:43 gn:44'}
+BUDGET=${BUDGET:-86400}
+GUARD=${GUARD:-108000}
+BRANCH=origin/replication/cp4-4b
+WT=$HOME/sciml-rs-wt/cp4-4b
+DATA=ns_V1e-3_N1200_T50.mat
+export CARGO_TARGET_DIR=$HOME/sciml-rs-target/cp4-4b
+
+[ -f "$HOME/sciml-rs/datasets/$DATA" ] || { echo "error: no ~/sciml-rs/datasets/$DATA" >&2; exit 1; }
+arms=$(tr ' ' '\n' <<< "$RUNS" | cut -d: -f1 | sort -u)
+[ "$(wc -l <<< "$arms")" -eq 1 ] || { echo "error: one arm per queue, got: $arms" >&2; exit 1; }
+case $arms in gn) tag=gn ;; adamw) tag=adamw ;; *) echo "error: unknown arm $arms" >&2; exit 1 ;; esac
+
+# this task's own worktree, at the pushed branch; the other queue may already have made it
+git -C "$HOME/sciml-rs" fetch origin
+if [ -d "$WT" ]; then
+  [ -n "$(ls "$WT"/runs/2d_ns_*/*.dir 2>/dev/null)" ] || git -C "$WT" checkout --detach "$BRANCH"
+else
+  git -C "$HOME/sciml-rs" worktree add --detach "$WT" "$BRANCH" ||
+    [ -d "$WT" ] # the other queue made it meanwhile
+fi
+cd "$WT" # cubek.toml (no TF32) is found from here
+ln -sfn "$HOME/sciml-rs/datasets/$DATA" "datasets/$DATA"
+
+set +eu # Spack's scripts are not written for it
+source "$HOME/sciml-gpu.sh"
+set -eu
+: "${CUDA_PATH:?sciml-gpu.sh did not set it}"
+cargo build --release --no-default-features --features cuda --example train_navier_stokes
+BIN=$CARGO_TARGET_DIR/release/examples/train_navier_stokes
+
+used=$(nvidia-smi -i "$GPU" --query-gpu=memory.used --format=csv,noheader,nounits)
+[ "$used" -lt 1000 ] || { echo "error: GPU $GPU already has $used MiB in use" >&2; exit 1; }
+echo "== $(date +%FT%T) GPU $GPU: $RUNS at $(git rev-parse HEAD)"
+nvidia-smi -i "$GPU" --query-gpu=name,driver_version,memory.total --format=csv,noheader
+
+OUT=runs/2d_ns_adamw_gauss_newton_seeds
+CSV=$OUT/summary.csv
+mkdir -p "$OUT"
+[ -f "$CSV" ] || echo "case,gpu,status,peak_mib,elapsed_s,run" > "$CSV"
+source docs/optimisers/train_vars.sh # TRAIN_UNSET: no training variable leaks in from the shell
+train_unset_args "$WT"
+pid=
+trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true' EXIT
+latest() { ls -d runs/navier_stokes_fno_${tag}_* 2>/dev/null | tail -1 || true; }
+steps() { [ -f "$1/gn_steps.csv" ] && echo $(($(wc -l < "$1/gn_steps.csv") - 1)) || echo 0; }
+
+# launch <case> <stop_after_steps or 0> <limit_s> <args...>: runs $BIN on $GPU with the
+# environment in $ENVS; records the run directory in $OUT/<case>.dir as soon as it appears;
+# sets `status` (ok, check-ok, guard, failed) and `dir`
+launch() {
+  local c=$1 stop=$2 limit=$3 before peak=0 mib start=$SECONDS code=0
+  shift 3
+  before=$(latest)
+  dir=$(cat "$OUT/$c.dir" 2>/dev/null || true)
+  env "${TRAIN_UNSET[@]}" "${ENVS[@]}" CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="$GPU" \
+    "$BIN" "$@" >> "$OUT/$c.log" 2>&1 &
+  pid=$!
+  status=
+  while kill -0 "$pid" 2>/dev/null; do
+    mib=$(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits |
+      awk -F', *' -v p="$pid" '$1 == p && $2 + 0 > m { m = $2 + 0 } END { print m + 0 }' || true)
+    [ "$mib" -le "$peak" ] || peak=$mib
+    if [ -z "$dir" ]; then
+      dir=$(latest)
+      if [ "$dir" = "$before" ]; then dir=; else [ -z "$dir" ] || echo "$dir" > "$OUT/$c.dir"; fi
+    fi
+    if [ "$stop" -gt 0 ] && [ -n "$dir" ] && [ "$(steps "$dir")" -ge "$stop" ]; then
+      status=check-ok
+    elif [ $((SECONDS - start)) -ge "$limit" ]; then
+      status=guard
+    fi
+    if [ -n "$status" ]; then kill "$pid" 2>/dev/null || true; break; fi
+    sleep 10
+  done
+  wait "$pid" || code=$?
+  pid=
+  [ -n "$status" ] || { [ "$code" -eq 0 ] && status=ok || status=failed; }
+  echo "== $(date +%FT%T) $c: $status, exit $code, peak $peak MiB, $((SECONDS - start)) s, ${dir:-no run}"
+  [ "$status" != failed ] || tail -20 "$OUT/$c.log"
+  echo "$c,$GPU,$status,$peak,$((SECONDS - start)),${dir##*/}" >> "$CSV"
+}
+
+# the chunk: from an earlier check's result, else from a check now
+chunk_check() {
+  local c
+  for c in 50 25; do
+    if [ -f "$OUT/chunk$c.ok" ]; then CHUNK=$c; return; fi
+    [ ! -f "$OUT/chunk$c.failed" ] || continue
+    ENVS=(OPTIMIZER=gauss-newton SEED=42 GN_BATCH_SIZE=100 GN_CHUNK=$c EPOCHS=1)
+    launch "check_chunk$c" 1 3600
+    [ -z "$dir" ] || mv "$dir" "$OUT/check_chunk$c.run"
+    rm -f "$OUT/check_chunk$c.dir"
+    if [ "$status" = check-ok ]; then touch "$OUT/chunk$c.ok"; CHUNK=$c; return; fi
+    touch "$OUT/chunk$c.failed"
+  done
+  echo "error: no chunk passed the memory check" >&2
+  exit 1
+}
+[ "$tag" != gn ] || { chunk_check; echo "== Gauss-Newton in chunks of $CHUNK"; }
+
+for r in $RUNS; do
+  arm=${r%%:*} seed=${r##*:} c=${r/:/_}
+  if [ -f "$OUT/$c.done" ]; then echo "== $c: done ($(cat "$OUT/$c.done"))"; continue; fi
+  case $arm in
+    gn) ENVS=(OPTIMIZER=gauss-newton SEED="$seed" GN_CHUNK="$CHUNK" TIME_BUDGET_S="$BUDGET"
+          CHECKPOINT_EVERY=1) ;;
+    adamw) ENVS=(OPTIMIZER=adamw SEED="$seed" TIME_BUDGET_S="$BUDGET" CHECKPOINT_EVERY=5) ;;
+  esac
+  prev=$(cat "$OUT/$c.dir" 2>/dev/null || true)
+  if [ -n "$prev" ] && [ -f "$prev/checkpoint.bin" ]; then
+    echo "== $c: resuming $prev"
+    launch "$c" 0 "$GUARD" --resume "$prev"
+  else
+    [ -z "$prev" ] || { echo "== $c: $prev has no checkpoint, starting again"; rm -f "$OUT/$c.dir"; }
+    launch "$c" 0 "$GUARD"
+  fi
+  case $status in
+    ok | guard)
+      mv "$dir" "$OUT/"
+      echo "$status ${dir##*/}" > "$OUT/$c.done"
+      rm -f "$OUT/$c.dir" ;;
+    *) echo "error: $c failed; fix, then run this script again to resume it" >&2; exit 1 ;;
+  esac
+done
+echo "== summary"
+cat "$CSV"
+echo "EXIT 0"
