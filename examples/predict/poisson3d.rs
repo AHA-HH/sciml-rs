@@ -20,7 +20,9 @@
 //! A Laplace run (`PROBLEM=laplace train_poisson3d`, 3D CL5.1d), named by its data config's
 //! split files (`PoissonConfig::set_3d`), is evaluated the same way with the Laplace test
 //! loader, `laplace_errors_nd` (error 5 against g on ∂Ω, relative to g) and
-//! `evaluate_laplace_3d`.
+//! `evaluate_laplace_3d`. Its report ends with the transfer floor (3D CL5.1f): error 5 of a
+//! perfect learner (R u through P, `laplace_floor_errors`), so the boundary verdict separates
+//! the model from the transfer. Printed only, not in errors.json.
 
 use std::path::Path;
 use std::time::Instant;
@@ -35,9 +37,10 @@ use sciml_rs::neural_operators::{
         load_poisson_cheb_field_3d, load_poisson_uniform_test_3d,
     },
     metrics::poisson::{
-        ERRORS_JSON, PoissonErrors, PoissonEvaluation, evaluate_3d, evaluate_laplace_3d,
-        laplace_errors_nd, poisson_errors_nd,
+        BOUNDARY_THRESHOLD, ERRORS_JSON, PoissonErrors, PoissonEvaluation, evaluate_3d,
+        evaluate_laplace_3d, laplace_errors_nd, laplace_floor_errors, poisson_errors_nd,
     },
+    metrics::stats::ErrorStats,
     models::{fno::FNO, predict::predict_host},
     runs::{EpochMetrics, RunDir},
     utils::backend::backend_features,
@@ -134,6 +137,23 @@ fn main() {
         features,
     );
     println!("\n{eval}");
+    if set.problem == Problem3d::Laplace {
+        let floor = laplace_floor_errors(u.view(), &transfers);
+        let rms = ErrorStats::of(&floor.boundary_rel_rms);
+        let ratio = ErrorStats::of(&floor.boundary_max_ratio);
+        println!(
+            "transfer floor: a perfect learner (R u through P) has error 5 relative RMS \
+             {:.4e} (max {:.4e}), max ratio {:.4e} (max {:.4e}); the run's mean relative RMS is \
+             {:.3} x the floor's, and the floor's alone / mean error 4 = {:.3} (threshold \
+             {BOUNDARY_THRESHOLD})",
+            rms.mean,
+            rms.max,
+            ratio.mean,
+            ratio.max,
+            eval.record.error5_rel_rms.mean / rms.mean,
+            rms.mean / eval.record.error4.mean,
+        );
+    }
 
     let out = dir.join(ERRORS_JSON);
     eval.record.save(&out).expect("write errors.json");

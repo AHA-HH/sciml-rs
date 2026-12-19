@@ -21,7 +21,8 @@
 //!
 //! [`laplace_errors_nd`] gives the errors of a 3D Laplace run (3D CL5.1d): errors 2–4 as
 //! [`poisson_errors_nd`], and error 5 against the boundary data g = u on ∂Ω, relative to g:
-//! √(∯ (û − g)² dS) / √(∯ g² dS) and max_∂Ω |û − g| / max_∂Ω |g| (CONVENTIONS §12).
+//! √(∯ (û − g)² dS) / √(∯ g² dS) and max_∂Ω |û − g| / max_∂Ω |g| (CONVENTIONS §12);
+//! [`laplace_floor_errors`] the same for a perfect learner, the transfer's share (3D CL5.1f).
 //!
 //! [`check_error3`] cross-checks the mean error 3 against the run's last test_l2. Each
 //! error is summarised over the samples with [`ErrorStats`]. [`evaluate`] applies the
@@ -195,6 +196,21 @@ pub fn laplace_errors_nd<D: RemoveAxis>(
 ) -> PoissonErrors {
     check_nd("laplace_errors_nd", &pred, &u, transfers);
     per_sample(pred, u, transfers, Boundary::Data)
+}
+
+/// The transfer floor of a Laplace run (3D CL5.1f): [`laplace_errors_nd`] of a perfect
+/// learner, whose prediction is R u. Error 3 is 0, error 4 is error 2, and error 5 is what
+/// the round trip P R u alone leaves on ∂Ω, which no model on the learning grid removes.
+///
+/// `u` and `transfers` as [`laplace_errors_nd`].
+///
+/// # Panics
+/// As [`laplace_errors_nd`].
+pub fn laplace_floor_errors<D: RemoveAxis>(
+    u: ArrayView<f64, D>,
+    transfers: &Transfers,
+) -> PoissonErrors {
+    laplace_errors_nd(transfers.to_uniform_all(u.view()).view(), u, transfers)
 }
 
 /// What error 5 measures: û against 0 relative to u in Ω (Poisson, u = 0 on ∂Ω), or û
