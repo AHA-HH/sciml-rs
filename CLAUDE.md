@@ -157,6 +157,10 @@ issues):
 - `/milestone-gate`: a milestone's gate report (`gates/<milestone>.md`), with a
   thermo-nuclear review of the milestone's whole diff, and at an objective's last
   milestone the thermo-nuclear repo review; then the close.
+- `/neuralop-sync` (by hand only: before an `operators` milestone gate or comparison, or a pin
+  move): `neuraloperator`'s commits since the pin against `docs/operators/differences.md` and
+  the feature matrix, and whether every row's test still exists; a git-ignored report in
+  `docs/code-quality/` proposing tasks or a pin move. Changes no code or docs.
 - Thermo-nuclear reports are git-ignored, always in this checkout's `docs/code-quality/`
   (also from worktrees); PR texts and gate reports carry their verdicts.
 

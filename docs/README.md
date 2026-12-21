@@ -20,6 +20,8 @@ objective with the number ("2D Phase 10 T3", "3D L2").
 [`experiments.md`](experiments.md) indexes every experiment of every objective (one table
 each, in completion order, with links to the results) and the queue of planned ones.
 
+The library's differences from PyTorch `neuraloperator`: [`operators/differences.md`](operators/differences.md).
+
 Other folders: `code-quality/` holds repository-wide reviews.
 
 ## Layout of an objective
