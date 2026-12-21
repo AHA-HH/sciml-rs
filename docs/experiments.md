@@ -196,14 +196,13 @@ Planned experiments not yet run: machine, cost as the plan states it, and what e
 ### PETScML replication
 
 - CP4.4b (PR #319): seeds 43 (running since 2026-12-20) and 44 of AdamW and Gauss–Newton, then `results/CP4.4.md`; VM cuda; up to 24 h a run (guard 30 h), about 3 days in all per the plan; waits on the VM queues.
-- CP4.2c: their TR-GN and LS-GN on Navier–Stokes, P2's ablations (H1, H6) and H5's curvature; VM; about 3–4 h a run; parked until the author decides whether the stall is studied further (folded into CP5.9 by PR #322, D19 open).
-- CP5.4 (PR #322): GN-200, our Gauss–Newton at batch 200 (H11, H12); VM; about 24 GPU-hours (48 more for seeds 43–44); waits on CP4.4b, D19, D21, D22.
-- CP5.5 (PR #322): Adam and GN-μ0 (H8); VM; about 48 GPU-hours (96 more for seeds); waits on CP4.4b, D15 (CP5.2 under (b)), D16, D21, D22.
-- CP5.6 (PR #322): GN-fixed and LM-200, the damping (H10), with `lanczos` κ; VM; about 54 GPU-hours (96 more for seeds); waits on CP5.3, D17, D21, D22.
-- CP5.7 (PR #322): the hybrid on Navier–Stokes, AdamW 1 and 10 epochs then Gauss–Newton (H9); VM; about 50 GPU-hours (100 more for seeds); waits on CP5.3, D18, D21, D22.
-- CP5.8 (PR #322): AdamW in f16, two-epoch probe then 24 h if ≥ 1.3× faster; VM; about 26 GPU-hours (2 for the probe alone); waits on CP4.4b, D20, D21.
-- CP5.9 (PR #322): their curvature on Navier–Stokes (H5; CP4.2c folded in); VM; about 10 GPU-hours; waits on CP4.2b (done), D19.
-- P5 as a whole (PR #322): about 210 GPU-hours at seed 42 (proposal draft 0.5 §7.1); waits on D14–D22 and CP4.4b's results (D22: re-scoped if our Gauss–Newton shows no stall). CP5.2 and CP5.3 are code with Mac smokes only; CP5.1 is reading.
+- CP4.2c: folded into CP5.9 by PR #322 (D19 signed off 2026-12-21): H5's curvature kept, H1 answered by CP4.2a, H6's seeds dropped.
+- CP5.4 (PR #322): GN-200, our Gauss–Newton at batch 200 (H11, H12); VM; about 24 GPU-hours (48 more for seeds 43–44); waits on CP4.4b's results (D22). First, with CP5.5's Adam (D21).
+- CP5.5 (PR #322): Adam (AdamW at `WEIGHT_DECAY=0`, D15 (a)) and GN-μ0 (H8); VM; about 48 GPU-hours (96 more for seeds); waits on CP4.4b's results (D22).
+- CP5.6 (PR #322): GN-fixed and LM-200, the damping (H10), with `lanczos` κ; VM; about 54 GPU-hours (96 more for seeds); waits on CP5.3 (code, Mac) and CP4.4b's results.
+- CP5.7 (PR #322): the hybrid on Navier–Stokes, AdamW 1 and 10 epochs then Gauss–Newton (H9); VM; about 50 GPU-hours (100 more for seeds); waits on CP5.3 and CP4.4b's results.
+- CP5.9 (PR #322): their curvature on Navier–Stokes (H5; CP4.2c folded in); VM; about 10 GPU-hours; waits on nothing but scheduling (D19 signed off).
+- P5 as a whole (PR #322): about 185 GPU-hours at seed 42 (proposal draft 0.5 §7.1), about 340 more if every arm takes seeds 43–44; every decision signed off or decided 2026-12-21 (D20: f16 and TF32 moved to the library's M5, #320; CP5.8 removed); waits on CP4.4b's results (D22: re-scoped if our Gauss–Newton shows no stall). CP5.10 (the runtime figure), CP5.3 (code) and CP5.1 (reading) are Mac work before the VM runs.
 - CP3.1: P3's tasks (a trust-region and a line-search globalisation of our Gauss–Newton, and their runs), or P3 closed; Mac; no estimate; waits on CP4.2 and CP4.4.
 
 ### NTK preconditioning
