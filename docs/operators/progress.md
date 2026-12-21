@@ -2209,3 +2209,23 @@ template:
 - FNO: unchanged bit for bit (`fno_bit_identity`).
 - Matrix: the `UNO`, `FNO` and `resample` rows.
 - Follow-ups: CM2.2e (VM benchmark), which may cache the matrices as `FourierContinuation` does.
+
+## 2026-12-21: Planning M5 (other stacks and an application)
+- Done: proposal draft 0.4 (`docs/design/neural-operator-library.md` §10.1–10.2, §7, §8 R6–R8,
+  §12, §13, Appendix A) and the roadmap's M5, CM5.1–CM5.8, at the author's request of
+  2026-12-21: comparisons with `neuraloperator` on PyTorch, MLX and NeuralOperators.jl, and one
+  application of the library. The stacks read 2026-12-21 through the GitHub API:
+  NeuralOperators.jl v0.7.5 (GPU through Reactant.jl), MLX v0.33.0, no MLX neural-operator
+  library to compare against.
+- Tests: none (docs only).
+- Checks: none (docs only; CI's `changes` job skips the Rust jobs).
+- Decisions: D9–D15 open, each with a recommendation; D15 recommends application A (the FNO
+  as the initial guess of the crate's Q1 CG solver).
+- Review: an independent fact-check of every number and reference (10 mismatches fixed, among
+  them NeuralOperators.jl's FNO not being the crate's: other kept modes, last activation,
+  unbiased skip); review against the proposal round 1 FAIL (3 blockers: the torch side's pin,
+  the timing rules' gaps, application A's residual estimate), fixed; round 2 PASS, its D13
+  advisory applied.
+- FNO: not touched.
+- Matrix: none (CM5.1 adds the "Other stacks" section).
+- Follow-ups: CM5.1 once D9–D12 are signed off.

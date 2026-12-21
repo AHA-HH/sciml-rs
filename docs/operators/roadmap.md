@@ -1,6 +1,6 @@
 # Neural operator library roadmap
 
-The tasks of `docs/design/neural-operator-library.md` (draft 0.3), Section 10, in the order
+The tasks of `docs/design/neural-operator-library.md` (draft 0.4), Section 10, in the order
 they are taken. The proposal is the full record: where a task's *Done when* and the
 proposal differ, the proposal wins. Progress is logged in `docs/operators/progress.md`;
 each task's plan is `docs/operators/tasks/<ID>.md`, written when it starts; each
@@ -139,7 +139,10 @@ main's UNO Darcy example, and `predict_poisson`; a UNO run trains, resumes and i
 run directory; FNO outputs unchanged bit for bit).
 CM2.2f done 2026-12-18 (the UNO's 2D resizes as matrix products, so a 2D UNO trains on every
 backend; FNO outputs unchanged bit for bit).
-Next: CM2.3b2, then CM2.2e (VM).
+M5 added 2026-12-21 at the author's request (proposal draft 0.4, §10.1–10.2): comparisons
+with `neuraloperator` on PyTorch, MLX and NeuralOperators.jl, and one application of the
+library; CM5.1–CM5.8 below, D9–D15 open for the author's sign-off.
+Next: CM2.3b2, then CM2.2e (VM); CM5.1 once D9–D12 are signed off.
 
 ## How to read this file
 
@@ -152,7 +155,7 @@ Next: CM2.3b2, then CM2.2e (VM).
   its gate report and changing its `**Gate:**` line to `**Gate (closed <YYYY-MM-DD>):**`.
 - A task too big for one reviewable PR is split here into lettered sub-tasks (CM1.3a,
   CM1.3b) before it starts.
-- Task IDs are `CM<milestone>.<n>`; milestones are M0–M4. In prose elsewhere, name the
+- Task IDs are `CM<milestone>.<n>`; milestones are M0–M5. In prose elsewhere, name the
   objective with the number ("library CM1.2").
 - *Machines* names what a task's runs need besides the Mac; *Sign-off* marks a task whose
   PR ends with questions for the author.
@@ -178,6 +181,13 @@ The proposal's Section 12. Recorded when the author takes them:
 | D6 | Order of M2 and M3 | at the M1 gate; default M2 first | M1 gate | CM2.1, CM3.1 | signed off 2026-12-09 (M1 gate, Q2): M2 first, as recommended; CM3.1's spike may run beside M2 on a waiver; within M2 CM1.9a, CM2.1b, CM1.9b, CM0.8, CM2.2, CM2.6, CM2.7, then CM2.3 last |
 | D7 | Training-parity hardware | one A100 on the VM | – | CM1.8 | signed off 2026-11-27: as recommended, one A100 on the VM |
 | D8 | Fixture size | tiny models, under about 1 MB per fixture | CM0.2 | CM0.2 | signed off 2026-11-24: as recommended (tiny models, P ≲ 10⁴, under about 1 MB per fixture) |
+| D9 | M5's place | beside M2 and M3 (needs only M1); CM5.1 at once, the VM runs after CM2.2e on the author's go; making the crate fastest not M5's aim | – | CM5.1 | open (added 2026-12-21) |
+| D10 | M5's configurations | 2D Poisson at CM1.8's arm A on every stack (required); 1D Burgers at `train_burgers`'s default (optional); operation benchmarks at the proposal's §10.1 shapes | – | CM5.1 | open (added 2026-12-21) |
+| D11 | Fair-comparison rules | the proposal's §10.1, nine rules | – | CM5.1 | open (added 2026-12-21) |
+| D12 | Where M5's code lives | `tools/bench/` (`torch/` with its own lock at `a6648ee`, `tools/parity/train/` left at 2.0.0; `mlx/`, `julia/`, `summarise.py`), outside the crate and CI; Rust benchmarks in `spikes/ops_bench`; the MLX FNO written here | – | CM5.1 | open (added 2026-12-21) |
+| D13 | Cross-stack parity | outputs on the crate's weights within D3 on each stack's f32 CPU path where the model is the crate's (torch, MLX; not NeuralOperators.jl), GPU differences reported; trained seed-mean error 4 within 10 % of the crate's before timings are compared; a miss keeps its timings, marked | CM5.1 | CM5.3 | open (added 2026-12-21) |
+| D14 | Peak memory | one external per-process sampler per machine for every stack (NVML on cuda, physical footprint on the Mac), ≥ 10 Hz; library-reported peaks beside, not compared | CM5.1 | CM5.2 | open (added 2026-12-21) |
+| D15 | M5's application | A: the FNO as the initial guess of the crate's Q1 CG solver, one binary, no Python (proposal §10.2) | – | CM5.8 | open (added 2026-12-21) |
 
 ## M0: Foundations
 
@@ -1073,3 +1083,69 @@ Operators from the author's reading, one task each, under the recipe of proposal
 Candidates (not yet chosen): Spectral Neural Operator (Chebyshev basis), Convolutional
 Neural Operator, Wavelet Neural Operator, Laplace Neural Operator, Neural Spectral
 Methods.
+
+## M5: Other stacks and an application
+
+Added 2026-12-21 at the author's request (proposal draft 0.4, §10.1–10.2). Part 1 compares
+the crate with `neuraloperator` on PyTorch, MLX and NeuralOperators.jl under the proposal's
+fair-comparison rules (D11); part 2 is one application of the library (D15). The Python and
+Julia code stays in `tools/bench/`, outside the crate and CI (D12). M5 needs only M1 (D9).
+
+**Gate:** the comparison report (CM5.7) gives every measure on both machines for each stack
+that runs there, or says why not; the application meets its acceptance criterion
+(proposal §10.2) or the report explains the miss; FNO outputs unchanged bit for bit.
+
+- [ ] **CM5.1 The comparison's inventory and protocol.** Each stack's pinned version and what
+  it runs where (proposal R8: torch 2.9.0's MPS FFTs and their backward; Reactant.jl on the
+  Mac; MLX's precision on Metal, and whether MLX's CUDA backend runs on the VM's aarch64
+  Linux, from its documentation); the feature matrix's new "Other stacks" section (each
+  stack's FNO mapped to the crate's, option by option); `tools/bench/README.md` with D11's
+  rules and the one JSON record schema. *Done when:* the plan `tasks/CM5.1.md`, the matrix
+  section and the README, checked by an agent independent of the writer. *Needs:* D9–D12.
+  *Sign-off:* the stacks' column per machine.
+- [ ] **CM5.2 The Rust benchmarks.** `spikes/ops_bench`, a non-default workspace member:
+  `rfft`/`irfft`, the spectral contraction (forward, and forward plus backward) and matmul at
+  D10's shapes on Burn's backends, and the inference latency of a trained run directory; one
+  record per measurement in CM5.1's schema; the D14 sampler. *Done when:* records on Flex and
+  Metal on the Mac (cuda in CM5.6b). *Needs:* CM5.1, D14.
+- [ ] **CM5.3 The torch side.** `tools/bench/torch/`, its own uv lock at `a6648ee` with
+  `tools/parity`'s pins (`tools/parity/train/` stays at 2.0.0): the same operations and
+  latency on CPU, MPS (where CM5.1 found it runs) and CUDA; a training script adapted from
+  `tools/parity/train/train_poisson.py` with D11's settings, `torch.mps.synchronize` on the
+  Mac, and the D14 sampler. *Done when:* `neuraloperator`'s FNO configured as the crate's gives the crate's
+  outputs on the crate's weights within D3 on the CPU; records on the Mac. *Needs:* CM5.1,
+  D13.
+- [ ] **CM5.4 The MLX FNO.** `tools/bench/mlx/`: a minimal MLX port of the crate's FNO
+  (CONVENTIONS' layouts, the crate's weights loaded), its training loop at D10's
+  configuration, the operations and latency on MLX's CPU and Metal. *Done when:* outputs on
+  the crate's weights within D3 on MLX's CPU, the Metal difference recorded; one short run
+  trains. *Needs:* CM5.1, D13.
+- [ ] **CM5.5 The Julia side.** `tools/bench/julia/` (`Project.toml`, `Manifest.toml`):
+  NeuralOperators.jl 0.7.5's `FourierNeuralOperator` nearest the crate's FNO
+  (`chs = (3, 32, 32, 32, 32, 32, 128, 1)`, `modes = (12, 12)`, `σ = relu`; its kept modes,
+  last activation, unbiased skip and Glorot initialisation differ, proposal §10.1), a Lux
+  training loop at D10's configuration, the operations on FFTW and, where it runs, Reactant.
+  *Done when:* the model's differences from the crate's listed with its parameter count; its
+  trained seed-mean error 4 against the crate's (D13); one short run trains. *Needs:* CM5.1, D13.
+- [ ] **CM5.6 The comparison runs.** Split by machine:
+  - [ ] **CM5.6a On the Mac.** The crate on Metal and Flex, torch on MPS or the CPU, MLX on
+    Metal, Julia on the CPU: D10's configurations, three seeds, the latency and operation
+    benchmarks, under D11. *Done when:* `results/cm5-6a.md` with every record. *Needs:*
+    CM5.2–CM5.5.
+  - [ ] **CM5.6b On the A100.** The crate on cuda, torch on CUDA, Julia through Reactant on
+    CUDA and MLX on CUDA where CM5.1 and CM5.5 found they run; the GPU idle (D11 rule 6).
+    Gives CM1.8b's missing per-process memory figure. *Done when:* `results/cm5-6b.md` with
+    every record. *Needs:* CM5.2–CM5.5, CM2.2e (D9). *Machines:* the A100 VM, on the
+    author's go.
+- [ ] **CM5.7 The comparison report.** `results/cm5.md`: one table per measure across stacks
+  and machines; output and trained-accuracy parity per stack (D13); the crate's gap located
+  per operation (proposal R7); the feature matrix's "Other stacks" rows set. *Done when:*
+  every number checked against the records by an agent independent of the writer. *Needs:*
+  CM5.6a, CM5.6b. *Sign-off.*
+- [ ] **CM5.8 The application.** As D15 chooses, split into lettered tasks when chosen. For
+  the recommended A: CM5.8a, a warm-start entry for solver C (`pde/poisson/sparse.rs`, behind
+  `datagen`; its cold solve unchanged bit for bit) and the warm start's measured initial
+  relative residual and energy-norm error on the test samples, a go or no-go for CM5.8b
+  (*Sign-off*); CM5.8b, the example that solves the test splits at n = 65, 129 and 257 cold
+  and from the FNO's prediction (one trained run per stage), and its report against the
+  proposal's §10.2 criterion. *Needs:* D15, M1. *Machines:* none for A (the VM for B).

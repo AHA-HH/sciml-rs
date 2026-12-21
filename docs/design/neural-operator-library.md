@@ -1,7 +1,9 @@
 # A neural operator library in Rust: design proposal
 
-Draft 0.3, 2026-12-16: the reference is `neuraloperator` main (D1, amended 2026-12-11).
-Draft 0.2, 2026-12-09, made the M0 gate's corrections; draft 0.1, 2026-11-11, is the plan of
+Draft 0.4, 2026-12-21: adds milestone M5 (comparisons with other neural-operator stacks, and
+one application of the single-language library; the author's request of 2026-12-21, §10.1–10.2),
+its decisions D9–D15 open. Draft 0.3, 2026-12-16: the reference is `neuraloperator` main (D1,
+amended 2026-12-11). Draft 0.2, 2026-12-09, made the M0 gate's corrections; draft 0.1, 2026-11-11, is the plan of
 record since D0, 2026-11-24 (Appendix A). Draft 0.1 was a proposal for review, not a plan: no
 convention changes. It turns the discussion of 2026-11-11 (parity with the PyTorch
 `neuraloperator` toolbox, release 2.0.0, and operators from the author's reading) into an
@@ -48,13 +50,19 @@ spectral-accuracy question needs Fourier continuation and Sobolev losses.
 - Training and performance parity: the same data and hardware, both libraries scored by
   this crate's evaluators.
 - Operators from the literature not in `neuraloperator` (M4).
+- Comparisons with the other neural-operator stacks (`neuraloperator` on PyTorch, Apple's MLX,
+  Julia's NeuralOperators.jl) at matched configurations, and one application that uses the
+  library inside a Rust program with no Python runtime (M5, §10.1–10.2).
 
 ### 1.3 Non-goals
 
 - Bit-identical weights to PyTorch after training: RNGs differ; parity is of outputs for
   the same weights, and of trained accuracy and cost in distribution.
 - Running PyTorch from Rust: the Python side writes fixtures and runs comparisons outside
-  CI; the crate never depends on it.
+  CI; the crate never depends on it. The same holds for M5's MLX and Julia code.
+- Making the crate fastest (proposed with D9): M5 measures and reports; a speed gap found
+  there is a finding, addressed (if at all) by its own task or by the optimisers objective's
+  candidate fixes.
 - Changing the existing FNO's behaviour (constraint 1).
 
 ### 1.4 Guiding principles
@@ -173,6 +181,7 @@ flowchart LR
   M1 --> M3["M3 costly<br/>SFNO · GINO/FNOGNO · CODANO · GaLore"]
   M2 -.->|"order decided at the M1 gate (D6)"| M3
   M1 --> M4["M4 beyond neuraloperator<br/>the author's reading list"]
+  M1 --> M5["M5 other stacks · application<br/>torch · MLX · Julia; one Rust program"]
   M1 --> TP["training parity per model<br/>(after each model lands)"]
 
   P5["2D Phase 5 baseline"] -->|"constraint 1; TP's first benchmark"| M1
@@ -273,6 +282,11 @@ M1 gate: M1 took 25 tasks (8 roadmap lines, 5 of them split) in 15 days (2026-11
 12-09), about 27,800 lines added (`src/` 9,600, `tests/` 8,600, `tools/parity/` 3,000,
 `docs/` 4,900); M0 and M1 together 32 tasks against 2D Phases 9 and 10's 10, so the
 estimate was low by about the splits. M2 is estimated in tasks after splitting.
+M5 (estimate, 2026-12-21): the comparison eight tasks (CM5.1–CM5.7, CM5.6 in two), the application two to
+three (CM5.8, split when D15 is taken). Its A100 time is dominated by the crate: at CM1.8's
+5.97 s per epoch a 500-epoch seed takes about 50 minutes, so the three seeds of the 2D
+configuration about 2.5 hours, `neuraloperator` 2.0.0's (CM1.8, 0.71 s per epoch) about
+18 minutes.
 
 ## 8. Risks
 
@@ -288,6 +302,16 @@ estimate was low by about the splits. M2 is estimated in tasks after splitting.
   inputs, not a trait change.
 - **R5:** Python environment drift (torch, tensorly, tltorch, torch_harmonics versions);
   pinned in `tools/parity/` with a lock file.
+- **R6 (M5):** the stacks' FNOs are not the same model (layouts, initialisations, defaults),
+  so a timing difference can be an architecture difference. Met by matching each stack to
+  the crate's FNO and showing it (output parity on shared weights, D13) before timing it.
+- **R7 (M5):** the comparison re-measures a known cost: the crate is 7–8× slower per epoch
+  than 2.0.0 on cuda at s = 64 (CM1.8b, `docs/operators/results/cm1-8.md`), Burn 0.23's
+  cost (optimisers CO0.1, CO0.3; the step looks host-bound, Nsight to confirm). M5 reports it per operation, which locates it;
+  fixing it is not M5's work (§1.3).
+- **R8 (M5):** a stack may not run the FNO on a device: torch's MPS FFTs and their backward,
+  Reactant.jl on an Apple GPU, MLX's CUDA backend on the VM's aarch64 Linux. CM5.1 checks
+  each; a stack that cannot run on a device is reported as such, on the CPU where it can.
 
 ## 9. Relation to the other objectives
 
@@ -297,12 +321,206 @@ estimate was low by about the splits. M2 is estimated in tasks after splitting.
 - **Spectral accuracy:** CM2.4 (Fourier continuation) and CM1.6 (H1 loss) are the `neuraloperator`
   parts most relevant to it; M4's Spectral Neural Operator (Chebyshev basis) is the
   closest operator.
+- **Optimisers:** M5's per-operation timings locate the crate's cuda gap (R7), whose
+  candidate fixes are that objective's (its CO0.3).
+- **2D, solver C:** application A (§10.2) would give the 2D objective's test-only Q1 solver
+  (`pde/poisson/sparse.rs`) a warm-start entry behind `datagen`, its cold solve unchanged.
 
 ## 10. Phased plan
 
-Milestones M0–M4, each ending at a gate (`docs/operators/gates/M<n>.md`). The tasks, their
+Milestones M0–M5, each ending at a gate (`docs/operators/gates/M<n>.md`). The tasks, their
 *Done when* and *Needs* are in `docs/operators/roadmap.md`. The order of M2 and M3 is set
-at the M1 gate (D6); M4 entries are added as the author names them.
+at the M1 gate (D6); M4 entries are added as the author names them. M5, added 2026-12-21 at
+the author's request, has two parts: comparisons with the other neural-operator stacks
+(§10.1) and one application of the library (§10.2). It needs only M1 (done), so it can run
+beside M2 and M3 (D9).
+
+### 10.1 M5: comparisons with the other neural-operator stacks
+
+**Decided by the author, 2026-12-21:** compare the crate with `neuraloperator` on PyTorch
+(CUDA on the A100, MPS on the Mac), Apple's MLX (Metal) and Julia's NeuralOperators.jl
+(Lux); per stack, at matched configurations: accuracy parity where the models match,
+training throughput (s/epoch), inference latency and peak memory, on the A100 and on the
+Mac's Metal; and raw tensor-operation benchmarks (rfft and irfft, the spectral contraction,
+matmul) of Burn's backends against torch and MLX. The Python and Julia code lives under
+`tools/`, outside the crate and CI, as `tools/parity` does.
+
+**The stacks** (read 2026-12-21 from their repositories through the GitHub API):
+
+- **`neuraloperator`** main at `a6648ee` (D1) on torch 2.9.0, `tools/parity`'s pins, in a lock
+  of its own (`tools/bench/torch/`, D12): `tools/parity/train/`, CM1.8's harness, pins 2.0.0
+  and stays so, so CM1.8 stays reproducible. On the VM the `2.9.0+cu128` wheel (Linux
+  aarch64, from PyTorch's cu128 index as `tools/parity/train/` takes it), on the Mac torch's
+  arm64 wheel with MPS.
+  Whether torch 2.9.0's MPS backend runs the FNO's `rfftn`, `irfftn` and their backward is
+  checked in CM5.1 (R8): a third-party MLX port (`glacier-hic/glacier-ml-fno`,
+  `docs/README_mlx.md`) gives MPS's missing FFTs as its reason to exist.
+- **MLX** v0.33.0 (2026-12-18): `mlx.core.fft` has `rfft`, `irfft`, `rfftn`, `irfftn`;
+  Metal on Apple silicon. No MLX neural-operator library to compare against was found: a
+  GitHub search for MLX neural operators found `moatasim-KT/SciMLx` (3 stars, no licence,
+  last push 2026-05-04) and `glacier-hic/glacier-ml-fno` (a 4D FNO port of `neuraloperator`
+  2.0.0 inside a heavy-ion physics application, GPL-3.0). So the MLX side is a minimal MLX
+  port of the crate's FNO written here (D12), the comparison's fixture, not a library.
+- **NeuralOperators.jl** v0.7.5 (2026-12-20, MIT, SciML; Lux 1.x, FFTW): exports, among
+  others, `FourierNeuralOperator`, `DeepONet`, `NOMAD`, `NORM` and the layers `SpectralConv`,
+  `OperatorConv`, `SpectralKernel`, `OperatorKernel`, `GridEmbedding`, `SoftGating`,
+  `LaplaceBeltramiTransform`. Its FNO has Li et al.'s outline (a pointwise lifting, Fourier
+  kernels, a two-layer pointwise projection; default `chs = (2, 64, 64, 64, 64, 64, 128, 1)`,
+  `modes = (16,)`, GELU) but is not the crate's FNO: it keeps the first `modes[d]`
+  frequencies on every axis (12 × 12 in 2D, where the crate keeps two corners, 24 × 12,
+  CONVENTIONS §5), applies the activation after the last Fourier layer too, has no bias on
+  its skip and initialises the spectral weights by Glorot. So the Julia comparison is of
+  NeuralOperators.jl's FNO at matched widths, mode count per axis and activation, not of the
+  same model (D13). Its documentation trains
+  on the GPU through Reactant.jl (`reactant_device()`, XLA; v0.2.318), whose README names
+  CPU, GPU and TPU and no Apple GPU: on the Mac Julia is expected to run on the CPU (R8).
+
+**Configurations** (D10). (1) Required: 2D Poisson at CM1.8's arm A (stage 3,
+`poisson_n129_K64`, s = 64, p = 0, the crate's FNO: width 32, modes 12, 4 layers, projection
+128, ReLU, a biased 1×1 skip; Adam with coupled L2 decay 1e-4, batch 20, 500 epochs, cosine per step 1e-3 → 1e-5, the batch-sum relative L²;
+seeds 42, 43, 44), on every stack. It reuses CM1.8's route (`poisson_parity export`, a
+training script after `tools/parity/train/train_poisson.py`, `poisson_parity score`), so
+every stack is scored by `poisson_errors`; in Julia the nearest FNO is `chs = (3, 32, 32, 32, 32, 32, 128, 1)`,
+`modes = (12, 12)`, `σ = relu`, its input the field and the two grid channels. (2) Optional:
+1D Burgers at `train_burgers`'s default (Li et al.: ReLU, width 64, modes 16, 4 layers,
+s = 256, 1,024 training samples), NeuralOperators.jl's 1D FNO at those settings with
+`σ = relu` (its own default is GELU). (3) Operation
+benchmarks: `rfft`/`irfft` over the last one, two and three axes at the FNO's shapes (batch
+20, width 32; 1D 1,024 and 8,192, 2D 64², 128², 256², 3D 32³, 64³); the spectral contraction
+(`bixy,ioxy->boxy` over the kept modes, as the crate's real pairs and as each stack's
+complex type), forward and forward plus backward; f32 matmul, square 512 to 4,096 and the
+FNO's pointwise layer as [B·s², 32]×[32, 32]. Backends: Burn's Flex, Metal, cuda and wgpu;
+torch CPU, CUDA, MPS; MLX CPU and Metal; Julia's FFTW and, where it runs, Reactant on CUDA.
+
+**Measures.** Output parity on shared weights (one trained crate run's weights loaded into
+each stack's FNO, the 200 test inputs; the error as D3 defines it); trained accuracy (each
+stack's seed-mean error 4, against the crate's); seconds per epoch (the median of epochs
+2–500); inference latency (the 200 test samples at batch 1 and batch 20: the median of 100
+calls after 10 warm-up calls, the input on the device); peak memory per process (D14); the
+operation benchmarks (median and range of at least 100 repetitions after 10 warm-up).
+CM5.6's A100 runs also give the comparable per-process memory figure CM1.8b lacked (§5).
+
+**Fair-comparison rules** (D11):
+
+1. **f32, full precision.** No TF32 or reduced-precision matmul or convolution anywhere:
+   `cubek.toml`'s `allow_tf32 = false` for Burn on cuda; torch's
+   `backends.cuda.matmul.allow_tf32 = False`, `backends.cudnn.allow_tf32 = False` and
+   `set_float32_matmul_precision("highest")`; Reactant's `PrecisionConfig.HIGHEST` for
+   `dot_general` and convolution (its documentation's examples use `HIGH`); MLX's default
+   f32 (CM5.1 confirms it has no reduced-precision mode on Metal). Every record names the
+   settings it ran with.
+2. **Same data and hyperparameters.** The crate's split files, exported once by
+   `poisson_parity export`; every stack reads the same normalised arrays, and the same N, s,
+   batch, epochs, schedule, loss and optimiser hyperparameters (Adam's β and ε included,
+   set explicitly where a stack's default differs). The training split is resident on the device in every stack (as `device_loader`
+   does), so s/epoch measures compute and framework overhead, not host I/O.
+3. **Same seeds, own RNGs.** Training uses each stack's own initialisation and RNG with
+   seeds 42, 43, 44, reported per seed (§1.3: RNGs differ); output parity uses one set of
+   weights, the crate's, for every stack.
+4. **Warm-up apart.** Compilation, JIT, autotuning and graph capture (Burn's autotune and
+   fusion caches, torch's first calls, MLX's lazy graph, Julia's JIT and Reactant's
+   `@compile`) are excluded from the medians: the first epoch and the first 10 calls are
+   warm-up, reported separately as time to first result.
+5. **Timing.** Wall-clock with a device synchronisation at each boundary (Burn's `sync`,
+   `torch.cuda.synchronize` / `torch.mps.synchronize`, `mx.eval`, Reactant's result
+   materialised); medians with min–max; no host transfer inside a timed operation. A timed
+   epoch is the training steps and the test evaluation, as CM1.8's; logging, metrics files
+   and checkpoints are outside it in every stack.
+6. **Alone on the machine.** One stack at a time. On the VM the GPU is idle before and
+   during a run (`nvidia-smi`, the CM1.8 lesson); a run that shares its GPU is marked and
+   repeated. On the Mac: mains power, no other heavy process, one run at a time, the
+   stacks' seeds interleaved with a cool-down between runs and the order recorded. Burn's
+   Metal autotune cache lives in each checkout's `target/` and can change results, so the
+   Mac runs use one checkout and record it.
+7. **Versions recorded.** Every record names its stack, library and backend versions,
+   driver, compiler (rustc, Python, Julia), commit and machine.
+8. **One CPU thread count.** CPU runs (Flex, torch's CPU, MLX's CPU, FFTW and Julia) use the
+   same number of threads (`RAYON_NUM_THREADS`, `torch.set_num_threads`,
+   `JULIA_NUM_THREADS` and `FFTW.set_num_threads`, MLX's own setting where it has one),
+   recorded with the run.
+9. **Execution mode named.** Each stack's main row is its default mode: Burn as built
+   (fusion on the GPU backends), torch eager, MLX without `mx.compile`, Julia through
+   Reactant's `@compile` on the GPU (its documented route) and plain Lux on the CPU. A
+   compiled mode (`torch.compile`, `mx.compile`) is a second row, never mixed into the first.
+
+**Where the code lives** (D12). `tools/bench/`, outside the crate and CI: `torch/` (its own
+uv lock at `a6648ee` with `tools/parity`'s pins; the operation benchmarks, and a training
+script adapted from `tools/parity/train/train_poisson.py` with `torch.mps.synchronize` on the
+Mac, whose `sync` is a no-op off CUDA today; `tools/parity/train/` unchanged), `mlx/` (the MLX FNO port and
+its benchmarks; its own uv lock, macOS arm64 only), `julia/` (`Project.toml` and
+`Manifest.toml`), a `README.md` with the rules above, and `summarise.py`, one table from
+every stack's records (one JSON record schema). The Rust operation and latency benchmarks
+are a non-default workspace member, `spikes/ops_bench`, as `spikes/half` (never built by CI;
+it depends on the crate by path, so no crate code changes for part 1). Results go to
+`docs/operators/results/cm5-*.md`; each stack's FNO is mapped against the crate's in a new
+"Other stacks" section of `docs/operators/feature-matrix.md`.
+
+### 10.2 M5: an application of the single-language library
+
+**Decided by the author, 2026-12-21:** an application that shows why a single-language Rust
+library is useful; the candidates below are for the author's choice (D15).
+
+- **A. A trained operator inside the crate's own solver, in one process.** The FNO's
+  prediction as the initial guess of the Q1 conjugate-gradient solver (solver C,
+  `pde::poisson::sparse`, on the same CGL nodes as the labels, so the prediction moves there
+  by T_uc as `predict_poisson` does, with no interpolation to the mesh). *Demonstrates:* a
+  trained operator and a numerical solver sharing one program, one tensor-to-array path and
+  one build, with no Python runtime or model export. It uses the operator as an initial
+  guess, not as a preconditioner: the fitted-residual objective's F0 found a fitted HODLR
+  inverse no preconditioner (`docs/fitted-residual/results/CF0.2.md`), and preconditioning is
+  the NTK objective's. *Cost:* two tasks, the Mac only: solver C is test-only today
+  (`#[cfg(test)]`), so it gains a warm-start entry behind `datagen` (rlst's `CgIteration`
+  already starts from the vector it is given), and an example that runs both solves.
+  *Expected, unknown until measured:* `CG_TOL` = 1e-6 is on the relative residual
+  ‖b − Ax‖ / ‖b‖, and the Q1 stiffness amplifies the high-frequency part of the FNO's error
+  (about 1e-2 relative in error 4) by up to about h⁻², besides the Q1 and collocation
+  solutions' own difference (design error 1); so the warm start's initial relative residual
+  may be near 1 at n = 257, and the saving small. CM5.8a therefore measures it first (the
+  initial relative residual and energy-norm error of the warm start on the test samples), a
+  go or no-go for CM5.8b. Cold CG at n = 257 needed 2,998 iterations of 65,025 unknowns in
+  Phase 0 T4. *Accepted when:* with one trained run per stage (each n has its own K), on the
+  200 test samples at n = 65, 129 and 257, every warm solve meets `CG_TOL`; mean iterations
+  at n = 257 fall by at least 25 % (a target, set before the measurement; a miss is reported
+  with the measured residuals); the end-to-end time (the FNO's inference plus CG) at n = 257
+  is below the cold solve's; the binary links no Python library (`otool -L`, `ldd`) and runs
+  under `env -i`.
+- **B. One binary on an HPC system with no Python environment.** `train_poisson` and
+  `predict_poisson` built on the VM (`--no-default-features --features cuda`), copied to an
+  empty directory and run under `env -i` on one GPU with the binary, the data, the NVIDIA
+  driver and the CUDA toolkit's NVRTC (Burn's cuda backend compiles its kernels at run time
+  through cudarc's dynamically loaded `libnvrtc`; two GPUs would also need NCCL, which on the
+  VM comes from the Spack environment), each library path named. Without `datagen` the
+  training and inference path is pure Rust; `datagen` adds FFTW and LAPACK.
+  *Demonstrates:* deployment without an environment; not coupling, and any compiled stack
+  can claim part of it. *Cost:* one task, about an hour of the VM. *Accepted when:* the
+  copied binaries reproduce CM1.8 arm A's seed-42 error 4 within 10 %, and the report gives
+  binary size and time to the first epoch beside `tools/parity/train`'s environment (its
+  installed size, its import time).
+- **C. WebAssembly or edge inference.** A trained Poisson FNO predicting in a browser,
+  through Burn's wgpu backend on WebGPU or Flex compiled to `wasm32`. *Demonstrates:* a
+  deployment target Python cannot reach. *Cost:* a spike first (whether the crate without
+  `datagen` and Burn's FFTs build and run on `wasm32` and WebGPU), then two tasks.
+  *Accepted when:* the test split's predictions in the browser are within D3 of Flex's on
+  the same weights, latency reported.
+- **D. MPI multi-GPU training.** Phase 9 T2 trains on two GPUs of one node through Burn's
+  `all_reduce` (NCCL through cubecl), and at s = 64 two GPUs ran at 0.44× one
+  (`docs/poisson2d/phase9/results.md`, the step host-bound). MPI across nodes (an MPI crate
+  such as `rsmpi`) runs two ranks on the VM's one node; multi-node needs a cluster the
+  objective does not have. *Demonstrates:* HPC coupling. *Cost:* high (an MPI dependency, a
+  second gradient-exchange path beside Phase 9's), and on one node it adds nothing Phase 9
+  T2 did not show. *Accepted when:*
+  two ranks' data-parallel epoch equals one rank's within f32 rounding, scaling reported.
+- **E. Coupling with an external Rust boundary-element or FMM code.** `bempp-rs` (BSD-3, last
+  push 2025-08-04) or `kifmm` (BSD-3, 2026-04-23): the 3D Laplace objective's operator (face
+  data to the harmonic interior, laplace3d CL5) against or warm-starting a BEM solve.
+  *Demonstrates:* coupling across Rust libraries. *Cost:* high (third-party APIs, 3D).
+  *Accepted when:* the operator's interior field agrees with the BEM solution within the
+  operator's test error, and the BEM solve's iterations with and without the warm start.
+
+**Recommendation: A**, with B's no-Python condition in its acceptance. A is the only
+candidate that shows what a single language gives beyond deployment (the operator called
+inside a solver's loop, with no boundary between them), it is cheap (two tasks, the Mac),
+and its criterion is a measurement. B is the cheap fallback; C, D and E are left for later.
 
 ## 11. Alternatives considered
 
@@ -326,6 +544,13 @@ at the M1 gate (D6); M4 entries are added as the author names them.
 | D6 | Order of M2 and M3 | at the M1 gate; default M2 first |
 | D7 | Training-parity hardware | one A100 on the VM, as 2D Phase 10 |
 | D8 | Fixture size | tiny models only (P ≲ 10⁴), so fixtures stay under about 1 MB each |
+| D9 | M5's place | beside M2 and M3 (it needs only M1); CM5.1 at once, the VM runs (CM5.6b) after CM2.2e on the author's go; making the crate fastest is not M5's aim (§1.3) |
+| D10 | M5's configurations | 2D Poisson at CM1.8's arm A on every stack (required); 1D Burgers at `train_burgers`'s default (optional); the operation benchmarks at §10.1's shapes |
+| D11 | Fair-comparison rules | §10.1's nine rules (f32 without TF32; same data and hyperparameters; own RNGs at seeds 42–44; warm-up apart; synchronised wall-clock over a fixed epoch; alone on the machine; versions recorded; one CPU thread count; execution mode named) |
+| D12 | Where M5's code lives | `tools/bench/` (`torch/` with its own lock at `a6648ee`, `tools/parity/train/` left at 2.0.0; `mlx/`, `julia/`, `summarise.py`), outside the crate and CI; the Rust benchmarks in `spikes/ops_bench`; the MLX FNO written here, not taken from a GPL port |
+| D13 | Cross-stack parity | outputs on the crate's weights within D3 on each stack's f32 CPU path where the model is the crate's (torch, MLX; not NeuralOperators.jl, whose FNO differs, §10.1), the GPU difference reported; a stack's trained seed-mean error 4 within 10 % of the crate's (CM1.8's rule) before its timings are compared; a stack that misses it keeps its timings in the report, marked with the miss |
+| D14 | Peak memory | one external per-process sampler per machine for every stack (NVML's per-process memory on cuda; the process's physical footprint on the Mac, which includes its Metal buffers), at ≥ 10 Hz; library-reported peaks recorded beside, not compared |
+| D15 | M5's application | A (the FNO as the initial guess of the crate's Q1 CG solver, one binary, no Python), §10.2 |
 
 ## 13. References
 
@@ -335,7 +560,10 @@ Fanaskov and Oseledets, Spectral Neural Operators, arXiv:2205.10573; Raonić et 
 Convolutional Neural Operators, arXiv:2302.01178; Tripura and Chakraborty, Wavelet Neural
 Operator, arXiv:2205.02191; Cao, Goswami and Karniadakis, Laplace Neural Operator,
 arXiv:2303.10528; Du, Chalapathi and Krishnapriyan, Neural Spectral Methods,
-arXiv:2312.05225.
+arXiv:2312.05225. For M5, read 2026-12-21: NeuralOperators.jl v0.7.5
+(`github.com/SciML/NeuralOperators.jl`), Reactant.jl v0.2.318
+(`github.com/EnzymeAD/Reactant.jl`), MLX v0.33.0 (`github.com/ml-explore/mlx`), `bempp-rs`
+(`github.com/bempp/bempp-rs`), `kifmm` (`github.com/bempp/kifmm`).
 
 ## Appendix A. Revision history
 
@@ -355,3 +583,8 @@ arXiv:2312.05225.
   (`docs/operators/tasks/CM2.0g.md`, question 2): the recommendation, §1.1, §1.2 (main's new
   models and TensorGRaD), §2, §3 (the table at main), §4's diagram labels, §5 (CM1.8 a result
   against 2.0.0), §6.2–6.4, §7, §8 R2 and R3, §9, §11, D1 and §13. The milestones are unchanged.
+- **Draft 0.4 (2026-12-21).** Milestone M5, the author's request of 2026-12-21: comparisons
+  with `neuraloperator` on PyTorch, MLX and NeuralOperators.jl (§10.1), and one application of
+  the library (§10.2, candidates A–E). Changed: the header, §1.2, §1.3, §4.2's diagram, §7
+  (M5's estimate), §8 (R6–R8), §9 (optimisers; 2D solver C), §10, §12 (D9–D15, open) and
+  §13. M0–M4 are unchanged.
