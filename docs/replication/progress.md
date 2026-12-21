@@ -1135,3 +1135,9 @@ template:
   in f16 only) open, its row giving why Gauss–Newton is left out (the finite-difference J v's
   error about ε^(2/3), about 1e-2 at f16's ε; mixed precision on the plain path only). CP4.2c
   ticked as folded into CP5.9 (D19); CP5.2 closed unneeded (D15 (a)).
+- 2026-12-21, the author: D20 decided, "f16 and TF32 move to the library's M5 (#320) as cost
+  comparisons; P5 stays on the stall". CP5.8 removed; P5's GPU-hours about 185 at seed 42
+  (about 340 more for seeds 43–44); the order without AdamW-f16. Gauss–Newton in f16 recorded
+  as a known limit (exact forward-mode J v or a double backward needed, which Burn
+  0.23.0-pre.2 lacks; central differences err by about ε^(2/3), about 1e-2 in f16). Every
+  draft 0.5 decision now signed off or decided.
