@@ -169,3 +169,5 @@ template:
   optional (CK4.1).
 - Checks: none (docs only); quoted numbers rechecked by an independent agent.
 - Decisions: D13 recorded (the author's request); D14–D18 open.
+- Sign-offs: D14–D18 signed off 2026-12-21 (the author), as recommended; every decision of
+  draft 0.3 is now signed off.

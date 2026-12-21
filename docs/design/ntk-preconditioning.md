@@ -91,7 +91,7 @@ Unchanged: 2D Poisson (D1), the FNO, deterministic full-batch Gauss–Newton, co
 Navier–Stokes stays K3 or later; §2.4 says where the replication's Navier–Stokes stall
 connects. Later the same day the author made K3 a planned milestone on Navier–Stokes (D13,
 §5.6), conditional on K1's gate showing a speed-up on Poisson; the old K3, the successor
-proposal for 3D Poisson and Burgers, becomes the optional K4 (D18, open).
+proposal for 3D Poisson and Burgers, becomes the optional K4 (D18).
 
 ## 1. Purpose, scope and non-goals
 
@@ -590,7 +590,7 @@ Milestones K0–K4 (K0–K3 until 2026-12-21; K4 the old optional K3, D18), task
 
 D0, D1 and D6 signed off by the author 2026-12-14, as recommended; D3 and D4 2026-12-16; D8,
 the reopening, 2026-12-21; D2, D5, D7, D3a, D4a, D6a and D9–D12 signed off 2026-12-21 (the
-author), as recommended. D13, K3 on Navier–Stokes, requested by the author 2026-12-21; D14–D18 open. The roadmap's table (`docs/preconditioning/roadmap.md`)
+author), as recommended. D13, K3 on Navier–Stokes, requested by the author 2026-12-21; D14–D18 signed off 2026-12-21 (the author), as recommended. The roadmap's table (`docs/preconditioning/roadmap.md`)
 records each when it is taken, with the answers given so far.
 
 | # | Decision | Recommendation |
@@ -689,3 +689,5 @@ Draft 0.3 adds, from memory and unverified until CK0.5's reading:
   from 2D Poisson, the form, the budget, the arms, the VM cost), conditional on K1's gate
   (D14); the old K3 becomes the optional K4 (D18). §1.2, §1.3, §2.4, §7, §8 risk 3 and §10
   updated. Decisions D13 (the request, recorded) and D14–D18 (open).
+- Sign-offs to the addition, 2026-12-21: D14–D18 signed off by the author, as recommended; no
+  other change.

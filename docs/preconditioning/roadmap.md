@@ -15,7 +15,7 @@ a new arm C5, a hierarchical matrix of the whole batch kernel, measured in CK0.5
 hybrid C6; K1 beside it with C4 (D9), CK1.3 the first training run with a preconditioner;
 K0's gate rewritten (D10). D2, D5, D7, D3a, D4a, D6a and D9–D12 signed off 2026-12-21 (the
 author), as recommended. Since the same day K3 is planned on Navier–Stokes (D13, the author's
-request); D14–D18 open. Draft 0.1 written 2026-12-11 (#285); D0, D1 and D6
+request); D14–D18 signed off 2026-12-21 (the author), as recommended. Draft 0.1 written 2026-12-11 (#285); D0, D1 and D6
 signed off 2026-12-14 (the author), as recommended; D3 and D4 signed off 2026-12-16. The side track ran F0 right after CK0.2
 (its D9, changed 2026-12-14) and closed at F0 2026-12-16 with a negative result, so its F1 is not
 started and waits on nothing here.
@@ -94,11 +94,11 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D11 | The hybrid C6 in CK0.5 | yes, on the same matrices as C5 (the GN runs' kernels share a global leading direction, CK0.3's finding 2) | the reopening | CK0.5 | signed off 2026-12-21 (the author), as recommended |
 | D12 | CK0.5's batch sizes | B = 4, 8, 16 on CK0.4's dense matrices; B = 32 matrix-free through the network's products only if one batch product takes under a minute on the Mac; otherwise CK0.4's extrapolation to B = 100 | the reopening | CK0.5 | signed off 2026-12-21 (the author), as recommended |
 | D13 | K3 a planned milestone on Navier–Stokes | – | – | CK3.1 | requested 2026-12-21 (the author): K1's best preconditioner (C4, or C5 or C6 if CK0.5 passes) on Gauss–Newton on Navier–Stokes (`train_navier_stokes`, `FNO<5>`, CP4.4a's chunked residual) against the replication's stall baseline (CP4.4b's seeds, P5's GN-200, GN-fixed and hybrid) on the four axes with wall clock, conditional on K1's gate |
-| D14 | K3's entry bar | K1's gate: the best preconditioned arm of CK1.3 (or CK1.4) reaches the better unpreconditioned arm's final Φ in ≤ 0.8× its wall clock, construction included, test error 4 within 1.1×; otherwise K3 closes empty | – | CK3.1 | open |
-| D15 | K3's form | C4 in its primal form (Nyström of JᵀJ) at full batch and GN-200, where the dual is 25× and 5× the primal; C5 or C6 only in the dual at a batch ≤ 40 (GN-40), if CK0.5 passed | CK3.1 | CK3.2 | open |
-| D16 | K3's construction budget | the previous steps' CG Krylov vectors first; sketched products at most 10 per build at full batch and 50 at GN-200 (about 3 h each); D4a's rule; none where CK3.1 finds CG below 10 iterations a step | CK3.1 | CK3.2 | open |
-| D17 | K3's arms, seeds and comparison | the baseline (full batch, chunks of 50), GN-200 and Hybrid-1's second stage, preconditioned; seed 42 first, 43–44 only where an arm separates; against CP4.4b's seeds and P5's arms, reused; the four axes and wall clock | CK3.1 | CK3.3 | open |
-| D18 | K4, the old K3 | optional: a successor proposal for 3D Poisson with H² and Burgers; nothing in K3 waits for it | – | CK4.1 | open |
+| D14 | K3's entry bar | K1's gate: the best preconditioned arm of CK1.3 (or CK1.4) reaches the better unpreconditioned arm's final Φ in ≤ 0.8× its wall clock, construction included, test error 4 within 1.1×; otherwise K3 closes empty | – | CK3.1 | signed off 2026-12-21 (the author), as recommended |
+| D15 | K3's form | C4 in its primal form (Nyström of JᵀJ) at full batch and GN-200, where the dual is 25× and 5× the primal; C5 or C6 only in the dual at a batch ≤ 40 (GN-40), if CK0.5 passed | CK3.1 | CK3.2 | signed off 2026-12-21 (the author), as recommended |
+| D16 | K3's construction budget | the previous steps' CG Krylov vectors first; sketched products at most 10 per build at full batch and 50 at GN-200 (about 3 h each); D4a's rule; none where CK3.1 finds CG below 10 iterations a step | CK3.1 | CK3.2 | signed off 2026-12-21 (the author), as recommended |
+| D17 | K3's arms, seeds and comparison | the baseline (full batch, chunks of 50), GN-200 and Hybrid-1's second stage, preconditioned; seed 42 first, 43–44 only where an arm separates; against CP4.4b's seeds and P5's arms, reused; the four axes and wall clock | CK3.1 | CK3.3 | signed off 2026-12-21 (the author), as recommended |
+| D18 | K4, the old K3 | optional: a successor proposal for 3D Poisson with H² and Burgers; nothing in K3 waits for it | – | CK4.1 | signed off 2026-12-21 (the author), as recommended |
 
 ## K0: Feasibility
 

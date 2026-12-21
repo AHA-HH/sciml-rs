@@ -49,7 +49,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   2026-12-14, D3 and D4 2026-12-16; stopped at K0 2026-12-18, reopened 2026-12-21 by the
   author, D8: C5, a hierarchical matrix of the whole batch kernel, in CK0.5; K1 beside it
   with C4, D9; D2–D12 signed off 2026-12-21; K3 planned on Navier–Stokes, the stall, D13,
-  if K1's gate shows a speed-up, D14–D18 open; K4 the optional successor); milestones K0–K4, tasks
+  if K1's gate shows a speed-up, D14–D18 signed off 2026-12-21; K4 the optional successor); milestones K0–K4, tasks
   `CK<m>.<n>`, decisions D0–D18 in docs/preconditioning/roadmap.md; log docs/preconditioning/progress.md. Owns the shared
   `hmatrix/` (CK0.2). Constraint 1: every existing output stays bit for bit identical.
 - Objective fitted residual preconditioner (a hierarchical inverse fitted from labels to
