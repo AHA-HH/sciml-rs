@@ -163,7 +163,7 @@ Next, on resume:
 
 ## Resumed 2026-12-21
 
-From the pushed `416bab8`, in a new worktree (the original one was removed). `origin/main` `877ba10` merged (#304, #309, #315–#325):
+From the pushed `416bab8`, in a new worktree (the original one was removed). `origin/main` `877ba10` merged (#304, #309, #317, #318, #320–#325):
 conflicts in the roadmap's status lines and the feature matrix's `UNO` and `LocalNO` rows only,
 resolved by keeping both sides. With #304 the task also updates `differences.md` (LA32 and the
 other `LocalNO` rows) and, with #324, `experiments.md`'s Queue (CM2.3c's line); CM2.3b2 runs no
