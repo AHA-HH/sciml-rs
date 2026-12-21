@@ -4,7 +4,8 @@ Draft 0.3, 2026-12-21 (the reopening; Section 0 and Appendix A). The objective s
 on 2026-12-18 (the author, CK0.4's option (c)); the author reopened it on 2026-12-21, with a
 new arm, C5, a hierarchical matrix of the whole batch kernel, and a path to the first
 training run with a preconditioner. Section 0 says what K0 found and what changes; the
-decisions the reopening needs are open in Section 12.
+decisions the reopening needs, Section 12, were signed off by the author 2026-12-21, as
+recommended.
 
 Draft 0.2, 2026-12-14 (the sign-offs; Appendix A). Draft 0.1, 2026-12-11, was signed off by
 the author 2026-12-14 as the plan of record: D0, D1 and D6 as recommended (Section 12); D2–D5
@@ -72,7 +73,7 @@ for the whole batch.
 ### 0.2 The reopening (the author, 2026-12-21)
 
 The author reversed CK0.4's option (c) of 2026-12-18 and reopened the objective (D8). Three
-changes, each detailed below and each with its open decisions in Section 12:
+changes, each detailed below and each with its decisions in Section 12:
 
 1. **A new arm, C5** (§5.1): a hierarchical matrix of the whole batch kernel, clustered over
    samples and grid points together, built from batch products. It keeps the cross-sample
@@ -82,7 +83,7 @@ changes, each detailed below and each with its open decisions in Section 12:
    remainder) beside it (§5.1, D11).
 2. **A path to a measured speed-up** (§5.5, §10): the author asked whether K1 can start in
    parallel with CK0.5, with C4 at large damping, where it served; draft 0.3 recommends it
-   (D9, open). If D9 is signed off, CK1.3 is the first training run with a preconditioner,
+   (D9, signed off 2026-12-21). So CK1.3 is the first training run with a preconditioner,
    whatever CK0.5 finds. The refresh becomes a rule driven by CG's own counts (D4a).
 3. **K0's gate rewritten** for the reopened arms (§10, D10).
 
@@ -265,7 +266,7 @@ At μ > 0 it needs one extra JVP per step (Jθ); K2 runs at μ = 0.
 K has blocks Kᵢⱼ = JᵢJⱼᵀ, each s² × s². Draft 0.2's arms used block-diagonal preconditioners
 (the cross-sample blocks ignored); K0 found those blocks as large as the diagonal ones
 (§0.1), so draft 0.3 adds arms over the whole batch. D3 (signed off 2026-12-16) dropped C2
-and C3 and added C4 if CK0.4 passed; its amendment for C4, C5 and C6, D3a, is open (Section 12).
+and C3 and added C4 if CK0.4 passed; its amendment for C4, C5 and C6, D3a, was signed off 2026-12-21 (the author).
 
 | Arm | Preconditioner of K + λI | Construction |
 | --- | --- | --- |
@@ -312,7 +313,7 @@ truncate so as to keep K̂ positive semidefinite. Where C5 lives in the trainer:
 behind `datagen` and nothing in `optim/`, `models/` or `training/` may import it, so C5's
 `OutputPreconditioner` is implemented on the example side, behind `datagen`, and
 `train_poisson` needs `--features datagen` for `c5|c6` only. That changes D6's "dense device apply in 2D" for C5 and C6
-(D6a, open).
+(D6a, signed off 2026-12-21).
 
 ### 5.3 Cost
 
@@ -347,9 +348,9 @@ full batch, μ = 1e-4), and K2's settings are decided at K1's gate with CK1.3's 
 
 ### 5.5 A path to a measured speed-up, and the refresh (draft 0.3)
 
-**K1 beside CK0.5 (D9, open; recommended).** C4 served at λ = 1e-2 (CK0.4), and GN-D's 25
+**K1 beside CK0.5 (D9, signed off 2026-12-21).** C4 served at λ = 1e-2 (CK0.4), and GN-D's 25
 steps never left λ ≥ 1.2e-2, GN200-D's first steps neither (CK0.4, finding 8). So K1 need not
-wait for CK0.5: if D9 is signed off, CK1.1 (the dual solve) and CK1.2 (C1 and C4) start at
+wait for CK0.5: CK1.1 (the dual solve) and CK1.2 (C1 and C4) start at
 once, and **CK1.3** trains with C4 at GN-D's setting (CG cap 50, as GN-D) against C0p and C0d, logging CG iterations per step, the damping, the
 preconditioner's age and the construction's products. That is the first training run with
 a preconditioner, and it is measured whatever CK0.5 finds. C4 serving at large λ only is then
@@ -516,8 +517,8 @@ Milestones K0–K3, tasks `CK<m>.<n>` (D0). Each task's plan is written when it 
 ## 12. Decisions needed
 
 D0, D1 and D6 signed off by the author 2026-12-14, as recommended; D3 and D4 2026-12-16; D8,
-the reopening, 2026-12-21. Open (draft 0.3): D2, D5 and D7, no longer moot; the amendments
-of D3, D4 and D6 (D3a, D4a, D6a); D9–D12, new. The roadmap's table (`docs/preconditioning/roadmap.md`)
+the reopening, 2026-12-21; D2, D5, D7, D3a, D4a, D6a and D9–D12 signed off 2026-12-21 (the
+author), as recommended. The roadmap's table (`docs/preconditioning/roadmap.md`)
 records each when it is taken, with the answers given so far.
 
 | # | Decision | Recommendation |
@@ -603,3 +604,5 @@ Draft 0.3 adds, from memory and unverified until CK0.5's reading:
   in CK0.5 (§13). §6, §7 and risks 1 and 4 updated, HC2 generalised.
   Decisions: D8 signed off; D2, D5 and D7 open, no longer moot; D3a, D4a and D6a (the
   amendments of D3, D4 and D6) and D9–D12 new, open. CK0.1's corrections are still for K0's gate.
+- Sign-offs to draft 0.3, 2026-12-21: D2, D5, D7, D3a, D4a, D6a and D9–D12 signed off by the
+  author, as recommended; no other change.

@@ -13,8 +13,8 @@ Status: **Reopened 2026-12-21 (the author, D8)**, reversing the stop at K0 of 20
 (CK0.4's option (c)). The proposal at draft 0.3 (Section 0: K0's findings and the reopening):
 a new arm C5, a hierarchical matrix of the whole batch kernel, measured in CK0.5 with the
 hybrid C6; K1 beside it with C4 (D9), CK1.3 the first training run with a preconditioner;
-K0's gate rewritten (D10). Open for the author's sign-off: D2, D5 and D7 (no longer moot), the
-amendments of D3, D4 and D6, and D9–D12. Draft 0.1 written 2026-12-11 (#285); D0, D1 and D6
+K0's gate rewritten (D10). D2, D5, D7, D3a, D4a, D6a and D9–D12 signed off 2026-12-21 (the
+author), as recommended. Draft 0.1 written 2026-12-11 (#285); D0, D1 and D6
 signed off 2026-12-14 (the author), as recommended; D3 and D4 signed off 2026-12-16. The side track ran F0 right after CK0.2
 (its D9, changed 2026-12-14) and closed at F0 2026-12-16 with a negative result, so its F1 is not
 started and waits on nothing here.
@@ -37,8 +37,7 @@ to 16, but by the rule fixed in its plan it serves only in part, at λ = 1e-2 an
 1e-8. The author's decision, 2026-12-18: option (c), stop at K0; reversed 2026-12-21 (the
 author, D8).
 
-Next, once the author signs off the open decisions: CK0.5 (needs D10, D11, D12) and, beside it,
-CK1.1 (needs D2, D9). K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
+Next: CK0.5 and, beside it, CK1.1 (their decisions signed off 2026-12-21). K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
 with the side track.
 
 ## How to read this file
@@ -78,20 +77,20 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | --- | --- | --- | --- | --- | --- |
 | D0 | The proposal as the plan of record; the objective's name, folder and IDs | draft 0.1; "NTK preconditioning", `docs/preconditioning/`, milestones K0–K3, tasks `CK<m>.<n>` | – | every task | signed off 2026-12-14: as recommended (draft 0.1 as the plan of record; "NTK preconditioning", `docs/preconditioning/`, milestones K0–K3, tasks `CK<m>.<n>`) |
 | D1 | Testbed | stage 3 (n = 129, K = 64), s = 64, as Phases 5–10 and O0 | – | CK0.3 | signed off 2026-12-14: as recommended (testbed 2D Poisson stage 3 (n = 129, K = 64), s = 64) |
-| D2 | Formulation | the output-space step, opt-in (`GaussNewtonConfig::solve`), primal by default | – | CK1.1 | open (moot 2026-12-18 to 2026-12-21, the stop at K0) |
+| D2 | Formulation | the output-space step, opt-in (`GaussNewtonConfig::solve`), primal by default | – | CK1.1 | signed off 2026-12-21 (the author), as recommended |
 | D3 | Arms | C0p, C0d, C1, C2; C3 if K0 asks | CK0.3 | CK1.2 | signed off 2026-12-16: as recommended by CK0.3, option (a) (arms C0p, C0d and C1; C2 and C3 dropped; C4, Nyström of the whole batch matrix, added only if CK0.4 passes) |
 | D4 | Refresh | T ∈ {10, 50} | CK0.3 | CK1.2 | signed off 2026-12-16: as recommended by CK0.3 (T ∈ {10, 50}, T = 10 the default; CK1.2 logs CG iterations against the preconditioner's age, and D4 is revisited then) |
-| D5 | Settings | full batch on N = 100 subset 0, and GN200 on N = 1,000; μ = 0; draft 0.3: decided at K1's gate with CK1.3's counts (CK1.3 at GN-D's setting, μ = 1e-4) | – | CK2.1 | open (moot 2026-12-18 to 2026-12-21) |
+| D5 | Settings | full batch on N = 100 subset 0, and GN200 on N = 1,000; μ = 0; draft 0.3: decided at K1's gate with CK1.3's counts (CK1.3 at GN-D's setting, μ = 1e-4) | – | CK2.1 | signed off 2026-12-21 (the author), as recommended |
 | D6 | Format and code | HODLR, own code, host f64, ndarray and LAPACK behind `datagen`; dense device apply in 2D | – | CK0.2 | signed off 2026-12-14: as recommended (HODLR, own code, host f64, ndarray and LAPACK behind `datagen`; dense device apply in 2D) |
-| D7 | Budgets, seeds and the success bars | equal time B = 2,952 s, seeds 42–44, the bars of HC1–HC3 as written (draft 0.3: and HC4's) | – | CK2.1 | open (moot 2026-12-18 to 2026-12-21) |
-| D3a | D3 amended (draft 0.3): arms | C0p, C0d, C1 and C4 (ℓ ≤ 200, P's shift the system's c) in K1 now; C5 and C6 by CK1.4 only if CK0.5 passes K0's gate; C2 and C3 stay dropped | the reopening | CK1.2 | open |
-| D4a | D4 amended (draft 0.3): refresh | rebuild when a step's CG count exceeds 1.5 times the first count after the last build in the same decade of λ (no reference yet, no trigger), or at 50 steps; fixed T = 10 logged beside it in CK1.3; revisited at K1's gate | the reopening | CK1.2 | open |
-| D6a | D6 amended (draft 0.3): applying C5 and C6 | a HODLR solve of K̂ + cI on the host in f64, refactored when c changes, once per CG iteration, kept positive definite; implemented on the example side behind `datagen` (nothing in `optim/`, `models/` or `training/` imports `hmatrix/`); C1 and C4 on the device | the reopening | CK1.4 | open |
+| D7 | Budgets, seeds and the success bars | equal time B = 2,952 s, seeds 42–44, the bars of HC1–HC3 as written (draft 0.3: and HC4's) | – | CK2.1 | signed off 2026-12-21 (the author), as recommended |
+| D3a | D3 amended (draft 0.3): arms | C0p, C0d, C1 and C4 (ℓ ≤ 200, P's shift the system's c) in K1 now; C5 and C6 by CK1.4 only if CK0.5 passes K0's gate; C2 and C3 stay dropped | the reopening | CK1.2 | signed off 2026-12-21 (the author), as recommended |
+| D4a | D4 amended (draft 0.3): refresh | rebuild when a step's CG count exceeds 1.5 times the first count after the last build in the same decade of λ (no reference yet, no trigger), or at 50 steps; fixed T = 10 logged beside it in CK1.3; revisited at K1's gate | the reopening | CK1.2 | signed off 2026-12-21 (the author), as recommended |
+| D6a | D6 amended (draft 0.3): applying C5 and C6 | a HODLR solve of K̂ + cI on the host in f64, refactored when c changes, once per CG iteration, kept positive definite; implemented on the example side behind `datagen` (nothing in `optim/`, `models/` or `training/` imports `hmatrix/`); C1 and C4 on the device | the reopening | CK1.4 | signed off 2026-12-21 (the author), as recommended |
 | D8 | Reopening | – | – | CK0.5 | signed off 2026-12-21 (the author): CK0.4's option (c) of 2026-12-18 reversed; C5 and CK0.5 (a hybrid C4 + C5 if the literature suggests it); a path to a measured speed-up asked for (whether K1 starts with C4 beside CK0.5: D9; a refresh rule: D4a); K0's gate rewritten (D10); 2D Poisson, the FNO, deterministic full-batch Gauss–Newton; Navier–Stokes K3 or later |
-| D9 | K1 beside CK0.5, with C4 | yes: CK1.1–CK1.3 start once signed off, needing D2, D3a and D4a but not K0's gate; CK1.3 at GN-D's setting (N = 100 subset 0, full batch, μ = 1e-4, CG cap 50), C4 against C0p and C0d, one seed | the reopening | CK1.1 | open |
-| D10 | K0's gate rewritten | proposal §10: CK0.4's rule with the rival the cheapest of none, C1 and C4 (ℓ ≤ 200), condition 1 against that rival, one construction setting at every B, its products as counted (peel's formula at B = 100), T = 10, worst of 3 seeds; C5 or C6 joins D3 if it serves every case of λ = 1e-5 that needs a preconditioner; λ = 1e-8 reported; K0 closes with CK0.5 either way | the reopening | CK0.5 | open |
-| D11 | The hybrid C6 in CK0.5 | yes, on the same matrices as C5 (the GN runs' kernels share a global leading direction, CK0.3's finding 2) | the reopening | CK0.5 | open |
-| D12 | CK0.5's batch sizes | B = 4, 8, 16 on CK0.4's dense matrices; B = 32 matrix-free through the network's products only if one batch product takes under a minute on the Mac; otherwise CK0.4's extrapolation to B = 100 | the reopening | CK0.5 | open |
+| D9 | K1 beside CK0.5, with C4 | yes: CK1.1–CK1.3 start once signed off, needing D2, D3a and D4a but not K0's gate; CK1.3 at GN-D's setting (N = 100 subset 0, full batch, μ = 1e-4, CG cap 50), C4 against C0p and C0d, one seed | the reopening | CK1.1 | signed off 2026-12-21 (the author), as recommended |
+| D10 | K0's gate rewritten | proposal §10: CK0.4's rule with the rival the cheapest of none, C1 and C4 (ℓ ≤ 200), condition 1 against that rival, one construction setting at every B, its products as counted (peel's formula at B = 100), T = 10, worst of 3 seeds; C5 or C6 joins D3 if it serves every case of λ = 1e-5 that needs a preconditioner; λ = 1e-8 reported; K0 closes with CK0.5 either way | the reopening | CK0.5 | signed off 2026-12-21 (the author), as recommended |
+| D11 | The hybrid C6 in CK0.5 | yes, on the same matrices as C5 (the GN runs' kernels share a global leading direction, CK0.3's finding 2) | the reopening | CK0.5 | signed off 2026-12-21 (the author), as recommended |
+| D12 | CK0.5's batch sizes | B = 4, 8, 16 on CK0.4's dense matrices; B = 32 matrix-free through the network's products only if one batch product takes under a minute on the Mac; otherwise CK0.4's extrapolation to B = 100 | the reopening | CK0.5 | signed off 2026-12-21 (the author), as recommended |
 
 ## K0: Feasibility
 
@@ -105,14 +104,14 @@ starts only if C4 still serves there with ℓ ≤ 200 columns. CK0.4 found it se
 start is D9's). D3's arms go into the proposal's next draft (§5.1, §12) at the
 gate too.
 
-**Gate:** (draft 0.3, D10, open; it replaces the one above) CK0.4's rule (its plan, fixed in
+**Gate:** (draft 0.3, D10, signed off 2026-12-21; it replaces the one above) CK0.4's rule (its plan, fixed in
 2768263) applied to C5 and to C6 in C4's place: the rival the cheapest of none, C1 and C4 at
 ℓ ≤ 200; condition 1 κ(rival)/κ(C5) ≥ 10; one construction setting the same at every B, its
 cost A the batch products counted at each B and, at B = 100, peel's formula at that B's levels
 (or the sampling method's count); T = 10; a randomised construction scored by the worst of 3
 seeds. C5 or C6 joins D3's arms (CK1.4) if it serves every case of λ = 1e-5 that needs a
 preconditioner (where C4 failed on the GN runs); λ = 1e-8 is reported, not required. CK0.5's plan restates the rule before any
-measurement. K0 closes with CK0.5 whatever the verdict; if D9 is signed off, K1 is not held by it. CK0.1's
+measurement. K0 closes with CK0.5 whatever the verdict; K1 is not held by it (D9). CK0.1's
 corrections and D3a's arms go into the proposal's next draft at the gate.
 
 - [x] **CK0.1 Literature check.** (`docs/preconditioning/tasks/CK0.1.md`.) No code.
@@ -182,7 +181,7 @@ corrections and D3a's arms go into the proposal's next draft at the gate.
 
 ## K1: The output-space solve
 
-Beside CK0.5 if D9 is signed off (draft 0.3): CK1.1–CK1.3 then do not wait for K0's gate; CK1.4 does.
+Beside CK0.5 (D9, signed off 2026-12-21): CK1.1–CK1.3 do not wait for K0's gate; CK1.4 does.
 
 **Gate:** the dual step equals the primal step at full CG convergence, at μ = 0 and μ > 0;
 each preconditioner symmetric positive definite; the construction's products counted in

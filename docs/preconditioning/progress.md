@@ -153,3 +153,9 @@ template:
   on Navier–Stokes). Also `docs/README.md`'s row and notes in CK0.4's results and plan.
 - Existing outputs: not touched.
 - Follow-ups: CK0.5 and CK1.1 once their decisions are signed off; K0's gate after CK0.5.
+
+## 2026-12-21: Sign-offs to draft 0.3
+- Done: D2, D5, D7, D3a, D4a, D6a and D9–D12 signed off 2026-12-21 (the author), as
+  recommended; recorded in the roadmap's table and the proposal (§12, revision history).
+- Checks: none (docs only).
+- Follow-ups: CK0.5 and, beside it, CK1.1 (D9) are runnable once this PR merges.
