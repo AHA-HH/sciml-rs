@@ -778,7 +778,11 @@ fn a_sharded_step_equals_the_chunked_step() {
 
 /// Optimisers CO6.1: three chunks on two replicas, the second holding two, so the J_dᵀ sum
 /// is grouped otherwise than `vjp_chunks`' over the three: two steps against `step_chunked`
-/// within f32, at replication CP4.4a's tolerances.
+/// within f32, at replication CP4.4a's tolerances, the Hutchinson diagonal included. Each
+/// step starts both from the chunked run's state (model and optimiser), so that a step's own
+/// rounding is measured: chained runs drift apart, as CG carries the grouping's f32
+/// rounding into θ (2e-6 after the first step) and ‖g‖ falls tenfold (CI, x86: ‖g‖ 1.3e-4
+/// apart at the second step).
 #[test]
 fn three_chunks_on_two_replicas_match_the_chunked_step() {
     let device = Device::default().autodiff();
@@ -793,13 +797,14 @@ fn three_chunks_on_two_replicas_match_the_chunked_step() {
             .with_preconditioner(Preconditioner::HutchinsonDiagonal { probes: 4 })
             .with_adjoint_check_every(1)
     };
-    let (mut one, mut two) = (GaussNewton::new(cfg()), GaussNewton::new(cfg()));
-    let [mut model, mut sharded] = forks(2, &device).try_into().unwrap();
+    let mut one = GaussNewton::new(cfg());
+    let mut model = Mlp::new(&device);
     let peers = [device.clone()];
     for step in 0..2 {
+        let (mut two, sharded) = (one.clone(), model.clone().fork(&device));
         let (next, a) = one.step_chunked(model, &MlpFit, &chunks);
-        let (next_sharded, b) = two.step_sharded(sharded, &[MlpFit, MlpFit], &shards, &peers);
-        (model, sharded) = (next, next_sharded);
+        let (sharded, b) = two.step_sharded(sharded, &[MlpFit, MlpFit], &shards, &peers);
+        model = next;
         let counts = |r: &GnStep| {
             (
                 r.accepted,
@@ -828,11 +833,22 @@ fn three_chunks_on_two_replicas_match_the_chunked_step() {
         );
         let adjoint = (a.adjoint_error.unwrap(), b.adjoint_error.unwrap());
         assert!(adjoint.0 < 1e-3 && adjoint.1 < 1e-3, "{adjoint:?}");
-    }
-    let pa = host(params(&model).to_flat());
-    let scale = pa.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
-    for (x, y) in pa.iter().zip(host(params(&sharded).to_flat())) {
-        assert!((x - y).abs() <= 1e-4 * scale, "{x} vs {y}");
+        let within = |x: Vec<f64>, y: Vec<f64>, what: &str| {
+            let scale = x.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+            for (u, v) in x.iter().zip(&y) {
+                assert!(
+                    (u - v).abs() <= 1e-4 * scale,
+                    "step {step} {what}: {u} vs {v}"
+                );
+            }
+        };
+        within(
+            host(params(&model).to_flat()),
+            host(params(&sharded).to_flat()),
+            "θ",
+        );
+        let diagonal = |gn: &GaussNewton| host(gn.state().diagonal.as_ref().unwrap().1.to_flat());
+        within(diagonal(&one), diagonal(&two), "diagonal");
     }
 }
 

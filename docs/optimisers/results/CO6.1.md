@@ -23,8 +23,12 @@ chunks (`step/tests.rs`, the 1 → 8 → 1 tanh network on 16 points, chunks of 
 Φ and the adjoint check's inner products are summed per replica and then on the host, where
 `step_chunked` takes one device sum (proposal §9), so only they and ρ differ. Three chunks
 on two replicas (7 | 5, 4: the J_dᵀ sum grouped otherwise than `vjp_chunks`') match within
-replication CP4.4a's tolerances (values 1e-4 relative, ρ 1e-3, θ 1e-4 of its largest entry;
-`three_chunks_on_two_replicas_match_the_chunked_step`). On the FNO (`tiny_fno`, one sample
+replication CP4.4a's tolerances (values 1e-4 relative, ρ 1e-3, θ and the Hutchinson diagonal
+1e-4 of their largest entry; `three_chunks_on_two_replicas_match_the_chunked_step`), each step
+from the chunked run's state. Chained runs drift apart: CG carries the regrouping's f32
+rounding into θ (2.3e-6 relative after step 0 on the Mac), and with ‖g‖ falling tenfold the
+gradients' relative gap grows to 1.5e-5, 4.1e-5 and 1.05e-4 over steps 1–3 on the Mac, and
+reached 1.3e-4 at step 1 on CI (x86), which failed the first version of this test (#326). On the FNO (`tiny_fno`, one sample
 per replica), θ, ‖g‖, ‖p‖ and the passes after two steps are bit for bit
 (`tests/gauss_newton_fno.rs`, `a_sharded_fno_step_equals_the_chunked_step`). With no other
 device the step is `step_chunked`, report, θ and state bit for bit
