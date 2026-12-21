@@ -27,9 +27,10 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   identical. Python (fixtures from main, a few still 2.0.0's:
   the feature matrix's header) stays outside CI. "Main's" `neuraloperator` items below are at `a6648ee`.
 - Objective optimisers (L-BFGS and SOAP against Adam and Gauss–Newton, 2D then 3D):
-  proposal docs/design/optimisers.md (draft 0.2, 2026-11-24; D0 and D2 signed off;
-  adds the Burgers replication of PETScML (Zampini et al. 2024) as O1);
-  milestones O0–O5, tasks `CO<m>.<n>`, decisions D0–D14 in docs/optimisers/roadmap.md;
+  proposal docs/design/optimisers.md (draft 0.2, 2026-11-24, the plan of record; D0 and D2
+  signed off; adds the Burgers replication of PETScML (Zampini et al. 2024) as O1; draft 0.3,
+  2026-12-21, adds O6, Gauss–Newton (then L-BFGS) across the VM's two GPUs, §14, D15–D19 open);
+  milestones O0–O6, tasks `CO<m>.<n>`, decisions D0–D19 in docs/optimisers/roadmap.md;
   log docs/optimisers/progress.md; reading notes docs/optimisers/references.md.
   Constraint 1: every existing output, Adam and Gauss–Newton included, stays bit for bit
   identical.
