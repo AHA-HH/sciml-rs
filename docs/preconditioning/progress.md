@@ -213,3 +213,45 @@ template:
 - Follow-ups: CK1.2's roadmap line (the trainer passes the preconditioner through
   `step_chunked_with`; the dual step's passes need their own rule in the step record and
   `ObjectiveEvaluations` before `RunDir::curve` reads a dual run).
+
+## 2026-12-21: CK1.2a C1, C4 and the refresh rule in the optimiser
+- Done: CK1.2 split at its start into CK1.2a (the optimiser) and CK1.2b (the trainer, the run
+  files, the Mac runs). `optim/gauss_newton/output.rs`: C1 (`SineDiagonal`: the per-sample 2D
+  sine basis, CK0.4's, with the batch's mean sine diagonal from Hutchinson probes in sine
+  coordinates) and C4 (`Nystrom`: ℓ sampled columns, W, F, U and Λ as CK0.4's `low_rank`,
+  M = UΛUᵀ + cI) as `OutputPreconditioner`s on the device; `Refresh` (D4a's rule, 1.5 and 50,
+  or every T) and `RefreshState`; `OutputPreconditionerConfig::build`, `OutputState::prepare`.
+  `GaussNewtonConfig::output_preconditioner` and `output_refresh` (the dual solve only); the
+  step builds when none is held or one is due, counts the construction's products (a VJP and a
+  JVP each) in its passes, and the rule takes each step's λ and CG count;
+  `GaussNewton::output_step()` reports age, rebuild and products (`GnStep` unchanged);
+  `GaussNewtonState::output` checkpointed as a trailing section only when present.
+- Tests: both SPD on random vectors at three shifts; C1 exact on a kernel diagonal in the sine
+  basis; C4 equal to K from columns spanning its range, K̂ ≼ K from fewer, and equal to its
+  dense C W⁺ Cᵀ on the same columns (3.4e-4 at c = 1e-2, scaling as 1/c: f32); the rule and T
+  on scripted counts; a dual step counting its construction for C1 and C4; resume bit for bit
+  under D4a's rule for both; a mismatched state refused; old configs load; the refusals.
+- Checks: at 46c3c63 (after the review fixes): `cargo fmt -- --check`, `cargo clippy --no-deps
+  -- -D warnings`, the same with `--examples`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo test` (958 passed, 32 ignored), `cargo doc --no-deps`: all pass. After round 2's
+  findings (the last commit, dual path and tests only): the three clippys, `cargo doc`, the
+  `optim::gauss_newton` tests (54 passed). Not run: datagen and metal (no datagen or
+  backend-specific code; CI's `run-tests-datagen` runs datagen).
+- Decisions: none. Open question for the author: C4's form (CK0.4's measured M = K̂ + cI,
+  implemented, against §5.2's Frangella form; §5.2's correction proposed for K0's gate).
+  Noted: C4 costs ℓ batch products per build here (the proposal's (1 + 1/B)ℓ/2 assumes
+  single-sample VJPs); C1's grid side comes from the trainer.
+- Review: plan review FAIL → fixed (C4 against C W⁺ Cᵀ on the same columns, resume under
+  D4a's rule for both kinds, the roadmap line on `GnStep`); code quality BLOCKED → APPROVE
+  (round 1: `step.rs` at the 1k-line bar and the preconditioner's lifecycle in the step, fixed
+  by `OutputPreconditionerConfig::build` and `OutputState::prepare` in `output.rs`; a state
+  resumed under another config, now refused; round 2 APPROVE, its N1 (C4 rebuilt for a batch
+  of another size), N2 (crate-private internals), N5 (the refusal test checks its message and
+  C1's grid) and N7 done).
+- Existing outputs: unchanged bit for bit: `tests/fno_bit_identity.rs`'s 8 dumps `cmp`-equal to
+  75ea5af's at f7876f1 and at 46c3c63 (debug, each side its own target folder); every
+  existing test passing unedited.
+- Follow-ups: CK1.2b (roadmap; whether mini-batch Gauss–Newton refuses C4, which is built on
+  one batch's outputs); for the CO6.1 fold, the boxes on `GaussNewton`'s config and
+  the held preconditioner could move to the trainer's enum variants; SOAP's `host` helpers
+  to a shared `optim/host.rs`; `ntk_study` on the library's C1 and C4.

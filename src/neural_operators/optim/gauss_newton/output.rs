@@ -39,7 +39,7 @@ impl OutputPreconditionerConfig {
     ///
     /// # Panics
     /// As [`SineDiagonal::build`] or [`Nystrom::build`].
-    pub fn build(
+    pub(super) fn build(
         &self,
         seed: u64,
         like: &Tensor<1>,
@@ -59,7 +59,7 @@ impl OutputPreconditionerConfig {
 
     /// Whether `factors` is of this kind (for C1, on this grid): a state built under another
     /// config is not resumed under this one.
-    pub fn matches(&self, factors: &OutputFactors) -> bool {
+    pub(super) fn matches(&self, factors: &OutputFactors) -> bool {
         match (self, factors) {
             (Self::SineDiagonal { side, .. }, OutputFactors::SineDiagonal(p)) => {
                 p.basis.dims()[0] == *side
@@ -303,6 +303,17 @@ pub enum OutputFactors {
     Nystrom(Nystrom),
 }
 
+impl OutputFactors {
+    /// Whether it applies to a residual of length `m`: C4 is built on one batch's outputs, so a
+    /// batch of another size rebuilds it (one of the same size is the trainer's to judge).
+    fn fits(&self, m: usize) -> bool {
+        match self {
+            OutputFactors::SineDiagonal(p) => m.is_multiple_of(p.basis.dims()[0].pow(2)),
+            OutputFactors::Nystrom(p) => p.basis.dims()[0] == m,
+        }
+    }
+}
+
 impl OutputPreconditioner for OutputFactors {
     fn apply(&self, r: &Tensor<1>, shift: f64) -> Tensor<1> {
         match self {
@@ -323,9 +334,10 @@ pub struct OutputState {
 
 impl OutputState {
     /// Makes `held` the preconditioner `config` asks for at step `step`: built (from
-    /// `kernel`'s products, seeded by `seed`; `like` the residual) when none is held or
-    /// `refresh` says one is due, else kept. Returns what the step does with it.
-    pub fn prepare(
+    /// `kernel`'s products, seeded by `seed`; `like` the residual) when none is held, `refresh`
+    /// says one is due, or the held one does not fit the residual's length; else kept.
+    /// Returns what the step does with it.
+    pub(super) fn prepare(
         held: &mut Option<Box<OutputState>>,
         config: &OutputPreconditionerConfig,
         refresh: &Refresh,
@@ -334,7 +346,11 @@ impl OutputState {
         like: &Tensor<1>,
         kernel: impl FnMut(&Tensor<1>) -> Tensor<1>,
     ) -> OutputStep {
-        if let Some(o) = held.as_deref().filter(|o| !o.refresh.due(refresh, step)) {
+        let [m] = like.dims();
+        let kept = held
+            .as_deref()
+            .filter(|o| o.factors.fits(m) && !o.refresh.due(refresh, step));
+        if let Some(o) = kept {
             return OutputStep {
                 age: step - o.refresh.built_at,
                 rebuilt: false,

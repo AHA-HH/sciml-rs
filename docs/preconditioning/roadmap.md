@@ -43,7 +43,13 @@ CK1.1 (`cg_dual` and the output-space step) done 2026-12-21, in review
 convergence on the tiny FNO (to the finite-difference noise, 5e-4 at λ = 1e-3) and with exact
 products (to f32 rounding); the primal step unchanged bit for bit.
 
-Next: CK0.5 and, beside it, CK1.2 (C1 and C4). K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
+CK1.2 split 2026-12-21 at its start into CK1.2a and CK1.2b. CK1.2a (C1, C4 and D4a's rule in
+the optimiser) done 2026-12-21, in review (`docs/preconditioning/tasks/CK1.2a.md`): both SPD
+and equal to their dense definitions, the rule and T on scripted counts, the construction
+counted in the step's passes, resume bit for bit; the primal step and every existing output
+unchanged. C4's form (CK0.4's M = K̂ + cI, against §5.2's) is an open question to the author.
+
+Next: CK0.5 and, beside it, CK1.2b (the trainer, the run files, the Mac runs). K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
 with the side track.
 
 ## How to read this file
@@ -212,7 +218,8 @@ file, on which D4a and D5 are revisited.
 - **CK1.2 The preconditioners**, split 2026-12-21 at its start (four modules: the optimiser,
   the run files, the trainer and an example, and Mac runs) into CK1.2a and CK1.2b below; the
   text that follows is the task as planned, which the two together meet.
-  - [ ] **CK1.2a C1, C4 and the refresh rule in the optimiser.** In `optim/gauss_newton/` only
+  - [x] **CK1.2a C1, C4 and the refresh rule in the optimiser.** Done 2026-12-21: plan and
+    record `docs/preconditioning/tasks/CK1.2a.md`. In `optim/gauss_newton/` only
     (no model import): C1 (the per-sample 2D sine basis with the batch's mean sine diagonal,
     estimated by Hutchinson probes in sine coordinates; the grid side given by the trainer) and
     C4 (column-sampled Nyström of the whole batch kernel from ℓ columns, P = K̂ + cI as CK0.4
@@ -229,7 +236,9 @@ file, on which D4a and D5 are revisited.
     `ObjectiveEvaluations`' rule for a dual step (below), the construction's products in
     `costs.json`, `train_poisson`'s `GN_SOLVE`, `GN_OUTPUT_PRECONDITIONER`,
     `GN_PRECOND_REFRESH`, run names `_dual_<arm>`, existing run files unchanged; the short Mac
-    run per arm. *Done when:* CK1.2's *Done when* below. *Needs:* CK1.2a. *Machines:* the Mac.
+    run per arm. From CK1.2a: whether mini-batch Gauss–Newton refuses C4 (built on one
+    batch's outputs; a batch of another size rebuilds it, one of the same size would reuse
+    it). *Done when:* CK1.2's *Done when* below. *Needs:* CK1.2a. *Machines:* the Mac.
 
   The task as planned: C1 and C4 (D3a), D4a's refresh rule beside a fixed T, and
   cost counting (proposal §5, §5.5); `train_poisson`'s `GN_SOLVE=dual`,

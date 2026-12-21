@@ -395,20 +395,53 @@ fn a_step_after_save_and_load_with_an_output_preconditioner_equals_one_without()
     }
 }
 
-/// A state holding C4 does not resume under a config that builds C1, or none.
+/// A state holding C4 does not resume under a config that builds C1 or none, nor one holding
+/// C1 on a 3 × 3 grid under C1 on 4 × 4.
 #[test]
 fn a_state_with_another_output_preconditioner_is_refused() {
     let device = Device::default().autodiff();
     let data = linear_data(9, &device);
-    let mut gn = GaussNewton::new(building(OutputPreconditionerConfig::Nystrom { columns: 4 }));
-    let _ = gn.step(tiny_linear(&device), &ExactTanh, &data);
-    let c1 = building(OutputPreconditionerConfig::SineDiagonal { side: 3, probes: 2 });
-    let plain_dual = converged().with_solve(Some(Solve::Dual));
-    for cfg in [c1, plain_dual] {
-        let state = gn.state().clone();
-        let refused = std::panic::catch_unwind(move || GaussNewton::from_state(cfg, state));
-        assert!(refused.is_err());
+    let held = |kind: OutputPreconditionerConfig| {
+        let mut gn = GaussNewton::new(building(kind));
+        let _ = gn.step(tiny_linear(&device), &ExactTanh, &data);
+        gn.state().clone()
+    };
+    let c4 = held(OutputPreconditionerConfig::Nystrom { columns: 4 });
+    let c1 = held(OutputPreconditionerConfig::SineDiagonal { side: 3, probes: 2 });
+    let cases = [
+        (
+            c4.clone(),
+            building(OutputPreconditionerConfig::SineDiagonal { side: 3, probes: 2 }),
+        ),
+        (c4, converged().with_solve(Some(Solve::Dual))),
+        (
+            c1,
+            building(OutputPreconditionerConfig::SineDiagonal { side: 4, probes: 2 }),
+        ),
+    ];
+    for (state, cfg) in cases {
+        let refused = std::panic::catch_unwind(move || GaussNewton::from_state(cfg, state))
+            .expect_err("refused");
+        let message = refused
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| refused.downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        assert!(message.contains("is not the config's"), "{message}");
     }
+}
+
+/// A held C4 built on a batch of 18 outputs is rebuilt for a batch of 12.
+#[test]
+fn a_batch_of_another_size_rebuilds_c4() {
+    let device = Device::default().autodiff();
+    let mut gn = GaussNewton::new(building(OutputPreconditionerConfig::Nystrom { columns: 4 }));
+    let model = gn
+        .step(tiny_linear(&device), &ExactTanh, &linear_data(9, &device))
+        .0;
+    let _ = gn.step(model, &ExactTanh, &linear_data(6, &device));
+    let rebuilt = gn.output_step().expect("a preconditioner is built");
+    assert!(rebuilt.rebuilt && rebuilt.age == 0, "{rebuilt:?}");
 }
 
 /// A config saved before CK1.2a builds no preconditioner; the new fields round-trip.

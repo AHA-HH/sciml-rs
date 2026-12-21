@@ -761,6 +761,8 @@ impl GaussNewton {
                 let report = OutputState::prepare(held, kind, &refresh, step, seed, at.r, kernel);
                 self.output_step = Some(report);
             }
+            // the held one only when the config builds it (`from_state` refuses a held one it
+            // does not), and then `output` is None (asserted above)
             let own = self.state.output.as_deref().map(|o| &o.factors);
             let output = own.map_or(output, |p| Some(p as &dyn OutputPreconditioner));
             solve_dual(&self.config, lambda, &at, output, &cg_cfg, phi_at)
