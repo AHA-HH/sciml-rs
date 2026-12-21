@@ -33,6 +33,43 @@ pub enum OutputPreconditionerConfig {
     },
 }
 
+impl OutputPreconditionerConfig {
+    /// The preconditioner, from `kernel`'s products K v (seeded by `seed`; `like` the residual,
+    /// `[m]`), and the products it took.
+    ///
+    /// # Panics
+    /// As [`SineDiagonal::build`] or [`Nystrom::build`].
+    pub fn build(
+        &self,
+        seed: u64,
+        like: &Tensor<1>,
+        kernel: impl FnMut(&Tensor<1>) -> Tensor<1>,
+    ) -> (OutputFactors, usize) {
+        match *self {
+            OutputPreconditionerConfig::SineDiagonal { side, probes } => (
+                OutputFactors::SineDiagonal(SineDiagonal::build(side, probes, seed, like, kernel)),
+                probes,
+            ),
+            OutputPreconditionerConfig::Nystrom { columns } => (
+                OutputFactors::Nystrom(Nystrom::build(columns, seed, like, kernel)),
+                columns,
+            ),
+        }
+    }
+
+    /// Whether `factors` is of this kind (for C1, on this grid): a state built under another
+    /// config is not resumed under this one.
+    pub fn matches(&self, factors: &OutputFactors) -> bool {
+        match (self, factors) {
+            (Self::SineDiagonal { side, .. }, OutputFactors::SineDiagonal(p)) => {
+                p.basis.dims()[0] == *side
+            }
+            (Self::Nystrom { .. }, OutputFactors::Nystrom(_)) => true,
+            _ => false,
+        }
+    }
+}
+
 /// When the optimiser rebuilds its output-space preconditioner.
 #[derive(Config, Debug, PartialEq)]
 pub enum Refresh {
@@ -200,12 +237,7 @@ impl Nystrom {
             (1..=m).contains(&columns),
             "Nystrom: need 1 <= columns <= {m}"
         );
-        let mut rng = ChaCha8Rng::seed_from_u64(seed);
-        let mut picks: Vec<usize> = (0..m).collect();
-        for i in 0..columns {
-            picks.swap(i, i + (rng.next_u64() % (m - i) as u64) as usize);
-        }
-        picks.truncate(columns);
+        let picks = picked_columns(m, columns, seed);
         let unit = |j: usize| {
             let mut e = vec![0.0; m];
             e[j] = 1.0;
@@ -289,6 +321,39 @@ pub struct OutputState {
     pub refresh: RefreshState,
 }
 
+impl OutputState {
+    /// Makes `held` the preconditioner `config` asks for at step `step`: built (from
+    /// `kernel`'s products, seeded by `seed`; `like` the residual) when none is held or
+    /// `refresh` says one is due, else kept. Returns what the step does with it.
+    pub fn prepare(
+        held: &mut Option<Box<OutputState>>,
+        config: &OutputPreconditionerConfig,
+        refresh: &Refresh,
+        step: u64,
+        seed: u64,
+        like: &Tensor<1>,
+        kernel: impl FnMut(&Tensor<1>) -> Tensor<1>,
+    ) -> OutputStep {
+        if let Some(o) = held.as_deref().filter(|o| !o.refresh.due(refresh, step)) {
+            return OutputStep {
+                age: step - o.refresh.built_at,
+                rebuilt: false,
+                construction_products: 0,
+            };
+        }
+        let (factors, construction_products) = config.build(seed, like, kernel);
+        *held = Some(Box::new(OutputState {
+            factors,
+            refresh: RefreshState::new(step),
+        }));
+        OutputStep {
+            age: 0,
+            rebuilt: true,
+            construction_products,
+        }
+    }
+}
+
 /// What the last step did with the output-space preconditioner, for the step's record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutputStep {
@@ -299,6 +364,18 @@ pub struct OutputStep {
     /// Kernel products the build took (each a VJP and a JVP), counted in the step's passes;
     /// 0 when it did not build.
     pub construction_products: usize,
+}
+
+/// `columns` distinct uniform indices below `m`, drawn by `seed` (a partial Fisher–Yates, as
+/// CK0.4's `nystrom_factor`).
+fn picked_columns(m: usize, columns: usize, seed: u64) -> Vec<usize> {
+    let mut rng = ChaCha8Rng::seed_from_u64(seed);
+    let mut picks: Vec<usize> = (0..m).collect();
+    for i in 0..columns {
+        picks.swap(i, i + (rng.next_u64() % (m - i) as u64) as usize);
+    }
+    picks.truncate(columns);
+    picks
 }
 
 /// S x for x `[m]` read as `[B, s, s]`: S₁ X S₁ per sample (S₁ symmetric, so also Sᵀx).

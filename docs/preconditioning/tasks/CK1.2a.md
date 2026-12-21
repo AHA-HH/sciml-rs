@@ -75,7 +75,9 @@ All in `optim/gauss_newton/` (no model import), plus one visibility in `optim/so
 - **Equal to the dense definition** on a small kernel (B = 2, side 4, m = 32, explicit on the
   host): C1's M⁻¹ against S(diag(d̂) + cI)⁻¹Sᵀ dense, and its estimator exact for a kernel
   diagonal in the sine basis (then (SᵀKSz) ⊙ z is the diagonal for every z); C4's M⁻¹
-  against (F Fᵀ + cI)⁻¹ dense, F from CK0.4's formula on the same columns, 1e-4.
+  against (F Fᵀ + cI)⁻¹ dense, F from CK0.4's formula on the same columns, 1e-3 (the columns
+  and the basis are f32 on the device, and M⁻¹ scales them by 1/c: 3.4e-4 measured at
+  c = 1e-2); and C4 from columns spanning K's range equal to K, from fewer columns K̂ ≼ K.
 - **The rule and T on scripted CG counts** (pure): a new decade sets its reference and does
   not trigger; above 1.5× triggers, exactly 1.5× does not; the age cap; a rebuild clears the
   references; `Every` at T.

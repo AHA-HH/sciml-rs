@@ -218,9 +218,9 @@ file, on which D4a and D5 are revisited.
     C4 (column-sampled Nyström of the whole batch kernel from ℓ columns, P = K̂ + cI as CK0.4
     measured it) as `OutputPreconditioner`s built from the step's kernel products, D4a's
     rebuild rule and a fixed T, owned by `GaussNewton` behind `GaussNewtonConfig` (the dual
-    solve only), the construction's passes counted in the step's, age and rebuilds in
-    `GnStep`, the preconditioner and the rule's state in `GaussNewtonState` (absent: today's
-    bytes). *Done when:* each preconditioner symmetric positive definite on random vectors
+    solve only), the construction's passes counted in the step's, age and rebuilds from
+    `GaussNewton::output_step` (`GnStep` unchanged), the preconditioner and the rule's state in
+    `GaussNewtonState` (absent: today's bytes). *Done when:* each preconditioner symmetric positive definite on random vectors
     and equal to its dense definition on a small kernel; D4a's rule and T on scripted CG
     counts; a dual step with each counting its construction's passes; resume equal to the
     uninterrupted steps; constraint 1 (the dumps, every existing test unedited). *Needs:*

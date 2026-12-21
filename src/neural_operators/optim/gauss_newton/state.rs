@@ -10,9 +10,11 @@
 //!
 //! Then, only when an output-space preconditioner is held (preconditioning CK1.2a; so a state
 //! without one has the bytes it always had): its kind (0 C1, 1 C4), the dtype, its two
-//! tensors (each its rank (u64), dimensions (u64 each) and values as f64: C1's S₁ and d̂, C4's
-//! U and Λ), then the rule's state: the build's step (u64), the stale flag (a byte) and the
-//! references (a count (u64), then per decade its exponent (i64) and CG count (u64)).
+//! tensors as matrices (rows and columns (u64 each), then the values as f64: C1's S₁ and d̂,
+//! C4's U and Λ as `[1, k]`), then the rule's state: the build's step (u64), the stale flag (a
+//! byte) and the references (a count (u64), then per decade its exponent (i64) and CG count
+//! (u64)). The section is found by bytes remaining after the diagonal, so a further optional
+//! section will need a tag of its own (or a new magic).
 
 use std::io;
 
@@ -166,9 +168,7 @@ fn write_output(out: &mut Vec<u8>, o: &OutputState) {
         other => panic!("GaussNewtonState: only f32 and f64 tensors, got {other:?}"),
     });
     for t in [a.clone(), b] {
-        let dims = t.dims();
-        out.extend_from_slice(&(dims.len() as u64).to_le_bytes());
-        for d in dims {
+        for d in t.dims() {
             out.extend_from_slice(&(d as u64).to_le_bytes());
         }
         let values = t.into_data().convert::<f64>().try_to_vec::<f64>();
@@ -188,10 +188,7 @@ fn write_output(out: &mut Vec<u8>, o: &OutputState) {
 
 /// A matrix written by [`write_output`] (a vector comes back as `[1, n]`).
 fn read_matrix(r: &mut LeReader, dtype: DType, device: &Device) -> io::Result<Tensor<2>> {
-    let dims = match r.u64()? {
-        2 => [r.u64()? as usize, r.u64()? as usize],
-        _ => return Err(invalid("bad tensor rank in the Gauss-Newton state")),
-    };
+    let dims = [r.u64()? as usize, r.u64()? as usize];
     let data = TensorData::new(r.f64s(dims[0].saturating_mul(dims[1]))?, dims);
     Ok(Tensor::from_data(data.convert_dtype(dtype), device))
 }

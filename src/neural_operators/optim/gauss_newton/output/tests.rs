@@ -131,6 +131,33 @@ fn c4_recovers_the_kernel_from_its_range_and_stays_below_it() {
     assert!(lowest > -1e-4 * norm, "K − K̂ has eigenvalue {lowest}");
 }
 
+/// C4 from fewer columns than K's rank against its dense definition on the same columns:
+/// K̂ = C W⁺ Cᵀ (W⁺ by W's eigendecomposition, the same cut) and M⁻¹ = (K̂ + cI)⁻¹.
+#[test]
+fn c4_equals_its_dense_definition_on_the_same_columns() {
+    let k = low_rank_kernel();
+    let picks = picked_columns(M, 5, 3);
+    let c = k.select(ndarray::Axis(1), &picks);
+    let (w, v) = symmetric_eigen(c.select(ndarray::Axis(0), &picks));
+    let cut = cut(&w);
+    let pinv = Array1::from_iter(w.iter().map(|&x| if x > cut { 1.0 / x } else { 0.0 }));
+    let dense = c
+        .dot(&v)
+        .dot(&Array2::from_diag(&pinv))
+        .dot(&v.t())
+        .dot(&c.t());
+    let c4 = Nystrom::build(5, 3, &like(), kernel(&k));
+    let r = Array1::from(wave(M, 0.5));
+    for shift in [1e-2, 1.0] {
+        let got = host(c4.apply(&vector(r.to_vec(), &like()), shift));
+        let want = dense_solve(&dense, shift, &r);
+        // f32 columns and basis, amplified by M⁻¹'s 1/c: 3.4e-4 measured at c = 1e-2
+        let error = max_rel(&got, &want);
+        println!("c = {shift}: C4 against C W⁺ Cᵀ {error:.1e}");
+        assert!(error < 1e-3, "c = {shift}: {error}");
+    }
+}
+
 #[test]
 fn the_rule_sets_references_and_triggers_above_its_ratio() {
     let rule = Refresh::D4A;

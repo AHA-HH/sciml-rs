@@ -13,10 +13,7 @@ use rand_chacha::{
 use super::{
     cg::{CgConfig, CgIterate, CgResult, CgStop, cg},
     dual::{OutputPreconditioner, solve_dual},
-    output::{
-        Nystrom, OutputFactors, OutputPreconditionerConfig, OutputState, OutputStep, Refresh,
-        RefreshState, SineDiagonal,
-    },
+    output::{OutputPreconditionerConfig, OutputState, OutputStep, Refresh},
     param_vec::{ParamVec, params, replace, with_params},
     products::{
         LeastSquares, adjoint_error_chunks, concat, jvp_chunks, residual_and_gradient_chunks,
@@ -502,8 +499,9 @@ impl GaussNewton {
     /// # Panics
     /// If λ's bounds or factors are inconsistent, `precond_every` is 0, `chunk_size` is
     /// `Some(0)`, the Hutchinson diagonal is asked for with the output-space solve (it
-    /// preconditions the parameter-space system only), an output preconditioner without it,
-    /// or a refresh period of 0.
+    /// preconditions the parameter-space system only), an output preconditioner without it, an
+    /// output refresh without an output preconditioner, or a refresh with a ratio below 1 (or
+    /// NaN) or a period of 0.
     pub fn new(config: GaussNewtonConfig) -> Self {
         assert!(
             0.0 < config.lambda_min
@@ -532,11 +530,16 @@ impl GaussNewton {
             "GaussNewton: an output preconditioner needs the dual solve"
         );
         assert!(
-            !matches!(
-                config.output_refresh,
-                Some(Refresh::Rule { max_age: 0, .. } | Refresh::Every { steps: 0 })
-            ),
-            "GaussNewton: the refresh period must be positive"
+            config.output_refresh.is_none() || config.output_preconditioner.is_some(),
+            "GaussNewton: an output refresh needs an output preconditioner"
+        );
+        assert!(
+            match config.output_refresh {
+                Some(Refresh::Rule { ratio, max_age }) => ratio >= 1.0 && max_age > 0,
+                Some(Refresh::Every { steps }) => steps > 0,
+                None => true,
+            },
+            "GaussNewton: the refresh needs a ratio >= 1 and a positive period"
         );
         let state = GaussNewtonState {
             lambda: config.lambda_init,
@@ -557,8 +560,9 @@ impl GaussNewton {
     ///
     /// # Panics
     /// As [`new`](Self::new); if the state's λ is not finite or lies outside the config's
-    /// bounds, or its diagonal or output preconditioner is dated after its step count. A state
-    /// from another model panics at the next [`step`](Self::step).
+    /// bounds, its diagonal or output preconditioner is dated after its step count, or it holds
+    /// an output preconditioner the config does not build (none, or another kind or grid). A
+    /// state from another model panics at the next [`step`](Self::step).
     pub fn from_state(config: GaussNewtonConfig, state: GaussNewtonState) -> Self {
         assert!(
             state.lambda.is_finite()
@@ -579,6 +583,13 @@ impl GaussNewton {
                 .as_ref()
                 .is_none_or(|o| o.refresh.built_at <= state.step),
             "GaussNewton::from_state: the output preconditioner is dated after the step count"
+        );
+        assert!(
+            match (&config.output_preconditioner, &state.output) {
+                (None, held) => held.is_none(),
+                (Some(kind), held) => held.as_ref().is_none_or(|o| kind.matches(&o.factors)),
+            },
+            "GaussNewton::from_state: the state's output preconditioner is not the config's"
         );
         Self {
             state,
@@ -742,8 +753,15 @@ impl GaussNewton {
             passes: &passes,
         };
         let solved = if dual {
-            self.build_output_preconditioner(&at);
-            let own = self.state.output.as_ref().map(|o| &o.factors);
+            if let Some(kind) = &self.config.output_preconditioner {
+                let (step, refresh) = (self.state.step, self.refresh());
+                let seed = self.config.seed ^ step.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                let kernel = |v: &Tensor<1>| at.jvp(&at.vjp(v));
+                let held = &mut self.state.output;
+                let report = OutputState::prepare(held, kind, &refresh, step, seed, at.r, kernel);
+                self.output_step = Some(report);
+            }
+            let own = self.state.output.as_deref().map(|o| &o.factors);
             let output = own.map_or(output, |p| Some(p as &dyn OutputPreconditioner));
             solve_dual(&self.config, lambda, &at, output, &cg_cfg, phi_at)
         } else {
@@ -814,56 +832,6 @@ impl GaussNewton {
     /// The config's refresh rule ([`Refresh::D4A`] when unset).
     fn refresh(&self) -> Refresh {
         self.config.output_refresh.clone().unwrap_or(Refresh::D4A)
-    }
-
-    /// Builds the output-space preconditioner the config asks for, from `at`'s kernel
-    /// products K v = J(Jᵀv) (counted in its passes), when none is held or a rebuild is due,
-    /// seeded by the config's seed and the step; notes what this step does with it.
-    fn build_output_preconditioner<M: Module, P: LeastSquares<M>>(&mut self, at: &Point<'_, M, P>) {
-        let Some(kind) = self.config.output_preconditioner.clone() else {
-            return;
-        };
-        let (step, refresh) = (self.state.step, self.refresh());
-        let due = self
-            .state
-            .output
-            .as_ref()
-            .is_none_or(|o| o.refresh.due(&refresh, step));
-        let construction_products = if due {
-            let seed = self.config.seed ^ step.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-            let kernel = |v: &Tensor<1>| at.jvp(&at.vjp(v));
-            let (factors, products) = match kind {
-                OutputPreconditionerConfig::SineDiagonal { side, probes } => (
-                    OutputFactors::SineDiagonal(SineDiagonal::build(
-                        side, probes, seed, at.r, kernel,
-                    )),
-                    probes,
-                ),
-                OutputPreconditionerConfig::Nystrom { columns } => (
-                    OutputFactors::Nystrom(Nystrom::build(columns, seed, at.r, kernel)),
-                    columns,
-                ),
-            };
-            self.state.output = Some(Box::new(OutputState {
-                factors,
-                refresh: RefreshState::new(step),
-            }));
-            products
-        } else {
-            0
-        };
-        let built_at = self
-            .state
-            .output
-            .as_ref()
-            .expect("built above")
-            .refresh
-            .built_at;
-        self.output_step = Some(OutputStep {
-            age: step - built_at,
-            rebuilt: due,
-            construction_products,
-        });
     }
 
     /// The parameter-space solve of a step: (G + (λ + μ)I) p = −g by [`cg`] from the
