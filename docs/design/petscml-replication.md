@@ -1,7 +1,8 @@
 # Replicating PETScML's FNO results and explaining their plateau: design proposal
 
 Draft 0.5, 2026-12-21 (the author's requests of 2026-12-21: P5, experiments on why the
-Navier–Stokes stall happens; D14–D22 open for the author's sign-off, Section 12; Appendix A).
+Navier–Stokes stall happens; D14–D19, D21 and D22 signed off 2026-12-21 (the author), as recommended, D20 open,
+Section 12; Appendix A).
 Draft 0.4, 2026-12-10 (P2's gate). Draft 0.1, 2026-12-03, was signed off by the
 author 2026-12-03: D0–D8 as recommended (Section 12), so this proposal is the plan of record. No convention changes. It turns the author's supervisor meeting of 2026-12 and the author's
 reading of Zampini, Zerbinati, Turkiyyah and Keyes (2024), "PETScML: Second-order solvers for
@@ -456,10 +457,11 @@ D12 (DM-Haiku's replacement, P0's and P1's gates) are in the roadmap's table.
 | D8 | VM priority | P1–P2 before the optimisers objective's CO1.4 |
 | D11 | The zero-output start (H7 by construction), added 2026-12-08 | CP2.5 in P2: the solvers started with the output near zero |
 
-**Open, for the author's sign-off (draft 0.5, 2026-12-21).** The author decided on
+**Draft 0.5's decisions (2026-12-21).** D14–D19, D21 and D22 signed off 2026-12-21 (the
+author), as recommended; D20 open. The author decided on
 2026-12-21: the six requests of Section 5.1 as P5's subject, CP4.4b's seeds 42–44 as their
 baseline, every comparison on the four axes with wall clock, and a cost in GPU-hours and an
-order for every task. These remain open (also in the roadmap's table):
+order for every task. The decisions (also in the roadmap's table):
 
 | ID | Decision | Recommendation |
 | --- | --- | --- |
@@ -469,7 +471,7 @@ order for every task. These remain open (also in the roadmap's table):
 | D17 | GN-fixed's definition and cost | at batch 200 beside LM-200 (GN-200 at the same CG cap), both `GN_CG_MAX_ITERS=20`: λ fixed at λ_u = 1e-8 (λ₀ = λ_min = λ_max, `GN_LAMBDA_FIXED` in CP5.3; `GaussNewton::new` asserts 0 < λ_min, so 1e-8, λ_min's default, needs no crate change and is negligible beside μ), μ = 1e-4 kept, Hutchinson, backtracking over CG's iterates and the acceptance rule as the baseline; a rejected step keeps θ, the next step takes a new batch, five rejections in a row read as the ceiling. About 81 min a step (7 + 4 × 20 = 87 passes at about 56 s, CG at its cap), about 17 steps in 24 h; κ of G + μI by unpreconditioned `lanczos` at about 3 saved points. At the full batch it would cost about 32 h a step (CG at 100). A μ = 0 arm (G singular in its null directions) not run unless GN-fixed shows no ceiling |
 | D18 | The hybrid | AdamW (the baseline's, on its 500-epoch schedule stopped after epoch 10, so its first k epochs are CP4.4b's up to GPU non-determinism; `EPOCHS=10` would halve the rate every 2 epochs; the existing `OPTIMIZER=hybrid` is Adam and Gauss–Newton at batch 10, so it cannot stand in) for k ∈ {1, 10} epochs, then the baseline Gauss–Newton from its weights to 24 h, through CP5.3's saved weights and start; Adam in place of AdamW only if CP5.5 separates them |
 | D19 | GN-200, and CP4.2c | GN-200 at `GN_BATCH_SIZE=200`, `GN_CHUNK` as the baseline's, as P5's mini-batch Gauss–Newton arm; it moves the batch and the sampling noise together, so a deterministic fixed-batch arm, or any further stochastic arm, only if CP5.1 recommends one. CP4.2c folded into P5 as CP5.9, reduced to H5's curvature in their code: its H1 ablation is answered (CP4.2a's δ₀ 10, CP4.2's boundary log) and its H6 seeds dropped |
-| D20 | AdamW-f16 | AdamW only, `MIXED_PRECISION=1` without a loss scale, after a two-epoch probe in each precision; the 24 h run only if f16 is at least 1.3× faster an epoch and the probe's loss is finite; no Gauss–Newton in f16 (Section 1.3) |
+| D20 | AdamW-f16 | AdamW only, `MIXED_PRECISION=1` without a loss scale, after a two-epoch probe in each precision; the 24 h run only if f16 is at least 1.3× faster an epoch and the probe's loss is finite; no Gauss–Newton in f16 (Section 1.3). Open (the author's). Why no Gauss–Newton in f16: our J v is a central finite difference with step ∛ε (`default_rel_step`), whose error is about ε^(2/3) relative: about 2e-5 in f32 but about 1e-2 at f16's ε (2^-10), too coarse for CG's products and ρ; and mixed precision runs on the plain optimiser path only (`TrainingConfig::validate` refuses it with Gauss–Newton or L-BFGS, library CM1.7h) |
 | D21 | Seeds, caps and order | every arm at seed 42 first, to D5's 24 h; seeds 43–44 only for an arm whose stall differs from the baseline's by more than the baseline's spread over 42–44; the order of Section 7.1, GN-200 and Adam first |
 | D22 | P5's premise | P5's runs start once `results/CP4.4.md` reports CP4.4b's runs; if our Gauss–Newton shows no stall there (as on Burgers, 2–6 steps, CP2.4b), the author re-scopes P5 before its runs (H9–H11 then ask why theirs stalls and ours does not, P3-e) |
 
@@ -534,8 +536,10 @@ grid within Section 5's values; P0's timing probe; the Navier–Stokes loader's 
   in f16), Section 5.1 (CP4.4b's six runs as the baseline; H8–H12 and the f16 cost arm, each
   one factor from it), Section 7.1 (the tasks CP5.1–CP5.9, their GPU-hours and order),
   Section 10 (P5 after CP4.4b), Section 11 (the preconditioned loss would be P6), Section 12
-  (D14–D22, open). Then, the same day (the author's request on #322): CP5.10, the runtime
-  figure (Sections 7.1 and 8), and Section 4's note that wall clock across the two code bases
-  is each code's time to a result, not a controlled comparison. Section 2.2's Navier–Stokes column corrected to CP4.2b's re-read of Fig. 3
+  (D14–D22). Section 2.2's Navier–Stokes column corrected to CP4.2b's re-read of Fig. 3
   (2026-12-10: the curves start at 0.568 and stall there, not at 1.0), as CP4.2b's
-  plan asked of the next draft. CP4.2c folded into P5 as CP5.9 (D19). Not signed off.
+  plan asked of the next draft. CP4.2c folded into P5 as CP5.9 (D19). Then, the same day (the
+  author's request on #322): CP5.10, the runtime figure (Sections 7.1 and 8), and Section 4's
+  note that wall clock across the two code bases is each code's time to a result, not a
+  controlled comparison. D14–D19, D21, D22 and CP5.10 signed off 2026-12-21 (the author), as
+  recommended; D20 open (its row gives why Gauss–Newton is left out of f16).

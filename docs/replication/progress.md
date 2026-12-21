@@ -1131,3 +1131,7 @@ template:
   linear, the plateau marked), the existing table and figures unchanged, regenerated for the
   run sets already reported (eleven results files, CP4.4's after #319); proposal §4: wall clock
   across the two code bases is time to a result per code, not a controlled comparison.
+- 2026-12-21, the author: D14–D19, D21, D22 and CP5.10 signed off, as recommended; D20 (AdamW
+  in f16 only) open, its row giving why Gauss–Newton is left out (the finite-difference J v's
+  error about ε^(2/3), about 1e-2 at f16's ε; mixed precision on the plain path only). CP4.2c
+  ticked as folded into CP5.9 (D19); CP5.2 closed unneeded (D15 (a)).
