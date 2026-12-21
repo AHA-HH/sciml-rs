@@ -161,6 +161,6 @@ None. `batch-kernels` and `nystrom` ran 2026-12-16 to 2026-12-18 (paused 2026-12
 
 ## Open questions
 
-1. The verdict (K1 with C4, or stop at K0). **Answered 2026-12-18 (the author): option (c), stop
+1. The verdict (K1 with C4, or stop at K0). **Answered 2026-12-18 (the author; reversed 2026-12-21, D8): option (c), stop
    at K0.** Options and the measurements that
    bear on them in the results' "For the author: the verdict on K1".

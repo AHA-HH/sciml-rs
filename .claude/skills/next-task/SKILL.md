@@ -242,6 +242,10 @@ On the branch:
   new task with *Done when* and *Needs*, or a sentence in the task it belongs to. The
   progress entry's follow-ups name that line;
 - for `operators`, set the task's rows in `feature-matrix.md`;
+- for `operators`, if the task adds, removes or changes a difference from `neuraloperator`
+  (an output, default, option, accepted input, file format, missing feature or bound looser
+  than D3), update its row in `docs/operators/differences.md` in the same PR, with the task
+  and date in *Why*; when it adds a parity test for a row, name the test in *Checked*;
 - append to the objective's `progress.md`, using its template;
 - if the task runs or reports an experiment (training runs, sweeps, studies, timings;
   not unit tests or parity fixtures), add or update its row in `docs/experiments.md`
