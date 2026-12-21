@@ -153,20 +153,6 @@ use burn::module::Module;
 use sciml_rs::neural_operators::{models::fno::FNOConfig, optim::gauss_newton::GnStep};
 use std::time::Instant;
 
-/// rᵢ = (ûᵢ − uᵢ) / ‖uᵢ‖ per sample, as [`RelResidual`], on a batch of any size: the
-/// residual of a chunk.
-struct ChunkResidual;
-
-impl LeastSquares<FNO<4>> for ChunkResidual {
-    type Batch = Batch;
-    fn residual(&self, model: &FNO<4>, batch: &Batch) -> Tensor<1> {
-        let [b, n] = batch.targets.dims();
-        let out = model.forward(batch.inputs.clone()).reshape([b, n]);
-        let norms = batch.targets.clone().powf_scalar(2.0).sum_dim(1).sqrt();
-        ((out - batch.targets.clone()) / norms).reshape([b * n])
-    }
-}
-
 /// Samples `start..start + len` of `batch`.
 fn samples(batch: &Batch, start: usize, len: usize) -> Batch {
     Batch {
@@ -175,9 +161,9 @@ fn samples(batch: &Batch, start: usize, len: usize) -> Batch {
     }
 }
 
-/// Optimisers CO6.1: two steps of `step_sharded` on `tiny_fno` and a fork of it, one sample
-/// each, against `step_chunked` on the two samples: θ and the counts bit for bit (the
-/// products' own checks are `step`'s tests); `FNO<4>` meets the step's bounds.
+/// Optimisers CO6.1: two steps of `step_sharded` on `tiny_fno` and a replica on the same
+/// device, one sample each, against `step_chunked` on the two samples: θ and the counts bit
+/// for bit (the products' own checks are `step`'s tests); `FNO<4>` meets the step's bounds.
 #[test]
 fn a_sharded_fno_step_equals_the_chunked_step() {
     let device = Device::default().autodiff();
@@ -187,13 +173,17 @@ fn a_sharded_fno_step_equals_the_chunked_step() {
     let cfg = GaussNewtonConfig::new().with_adjoint_check_every(1);
     let (mut one, mut two) = (GaussNewton::new(cfg.clone()), GaussNewton::new(cfg));
     let model = tiny_fno(&device);
-    let mut replicas = vec![model.clone().fork(&device), model.clone().fork(&device)];
+    let mut sharded = model.clone().fork(&device);
     let mut model = model.fork(&device);
     for step in 0..2 {
-        let (next, a) = one.step_chunked(model, &ChunkResidual, &chunks);
-        let (next_replicas, b) =
-            two.step_sharded(replicas, &[ChunkResidual, ChunkResidual], &shards);
-        (model, replicas) = (next, next_replicas);
+        let (next, a) = one.step_chunked(model, &RelResidual, &chunks);
+        let (next_sharded, b) = two.step_sharded(
+            sharded,
+            &[RelResidual, RelResidual],
+            &shards,
+            &[device.clone()],
+        );
+        (model, sharded) = (next, next_sharded);
         let counts = |s: &GnStep| {
             (
                 s.accepted,
@@ -205,18 +195,19 @@ fn a_sharded_fno_step_equals_the_chunked_step() {
             )
         };
         assert_eq!(counts(&a), counts(&b), "step {step}");
-        let theta = params(&model).to_flat().into_data();
-        for r in &replicas {
-            assert_eq!(params(r).to_flat().into_data(), theta, "step {step}");
-        }
+        assert_eq!(
+            params(&sharded).to_flat().into_data(),
+            params(&model).to_flat().into_data(),
+            "step {step}"
+        );
     }
 }
 
 /// Optimisers CO6.1 (R11): the host time of a Gauss–Newton step's products on two replicas,
-/// threaded (`step_sharded`), against the same chunks in turn on one thread
-/// (`step_chunked`), on flex: an FNO of width 32, 4 layers and modes 12 at s = 32, a batch of
-/// 16 in two chunks of 8, CG fixed at 10 iterations. Prints the median of three steps of
-/// each, from the same weights; no timing is asserted. By hand, in release:
+/// threaded (`step_sharded`, its replica's fork included), against the same chunks in turn
+/// on one thread (`step_chunked`), on flex: an FNO of width 32, 4 layers and modes 12 at
+/// s = 32, a batch of 16 in two chunks of 8, CG fixed at 10 iterations. Prints the median of
+/// three steps of each, from the same weights; no timing is asserted. By hand, in release:
 /// `cargo test --release --test gauss_newton_fno -- --ignored --nocapture sharded_step_host_time`.
 #[test]
 #[ignore = "a timing, run by hand in release"]
@@ -248,17 +239,15 @@ fn sharded_step_host_time() {
         let mut runs: Vec<(f64, GnStep, Vec<f64>)> = (0..4)
             .map(|_| {
                 let mut gn = GaussNewton::new(cfg());
+                let first = model.clone().fork(&device);
                 let start = Instant::now();
-                let (theta, report) = if sharded {
-                    let replicas = vec![model.clone().fork(&device), model.clone().fork(&device)];
-                    let (models, report) =
-                        gn.step_sharded(replicas, &[ChunkResidual, ChunkResidual], &shards);
-                    (params(&models[0]), report)
+                let (next, report) = if sharded {
+                    let problems = [RelResidual, RelResidual];
+                    gn.step_sharded(first, &problems, &shards, &[device.clone()])
                 } else {
-                    let (next, report) =
-                        gn.step_chunked(model.clone().fork(&device), &ChunkResidual, &chunks);
-                    (params(&next), report)
+                    gn.step_chunked(first, &RelResidual, &chunks)
                 };
+                let theta = params(&next);
                 let seconds = start.elapsed().as_secs_f64();
                 (seconds, report, to_host(theta.to_flat()))
             })

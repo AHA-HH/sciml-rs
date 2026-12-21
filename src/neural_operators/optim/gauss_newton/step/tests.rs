@@ -625,8 +625,8 @@ fn new_rejects_a_chunk_size_of_zero() {
 // --- optimisers CO6.1: the sharded step ---
 
 /// `Mlp::new`'s weights as `n` models with leaves of their own (`fork`), so that no two
-/// share an autodiff graph: the replicas of a sharded step on one device, and the one-device
-/// model they are checked against.
+/// share an autodiff graph: the models a sharded step and the one-device step start from, and
+/// the replicas [`Replicas`] is checked on.
 fn forks(n: usize, device: &Device) -> Vec<Mlp> {
     let model = Mlp::new(device);
     (0..n).map(|_| model.clone().fork(device)).collect()
@@ -716,10 +716,10 @@ fn sharded_products_equal_the_chunked_ones_bit_for_bit() {
     }
 }
 
-/// Optimisers CO6.1 (proposal §9): three steps of `step_sharded` on two replicas, one chunk
-/// each, against `step_chunked` on the two chunks, with the Hutchinson preconditioner (one
-/// estimate reused) and the adjoint check: θ on every replica, g's and p's norms, CG's
-/// outcome, the passes and the state bit for bit; Φ to 1e-5 relative, ρ to 1e-4 and the
+/// Optimisers CO6.1 (proposal §9): three steps of `step_sharded` on two replicas on one
+/// device, one chunk each, against `step_chunked` on the two chunks, with the Hutchinson
+/// preconditioner (one estimate reused) and the adjoint check: θ, g's and p's norms, CG's
+/// outcome, the passes and the state bit for bit; Φ to 1e-6 relative, ρ to 1e-4 and the
 /// adjoint error to 1e-6, as Φ and the adjoint check's inner products are summed per device
 /// and then on the host.
 #[test]
@@ -735,17 +735,18 @@ fn a_sharded_step_equals_the_chunked_step() {
             .with_adjoint_check_every(1)
     };
     let (mut one, mut two) = (GaussNewton::new(cfg()), GaussNewton::new(cfg()));
-    let mut models = forks(3, &device);
-    let mut model = models.remove(0);
-    let mut replicas = models;
+    let [mut model, mut sharded] = forks(2, &device).try_into().unwrap();
+    let peers = [device.clone()];
     let (mut phi, mut rho, mut adjoint) = (0.0_f64, 0.0_f64, 0.0_f64);
     for step in 0..3 {
         let (next, a) = one.step_chunked(model, &MlpFit, &chunks);
-        let (next_replicas, b) = two.step_sharded(replicas, &[MlpFit, MlpFit], &shards);
-        (model, replicas) = (next, next_replicas);
-        for r in &replicas {
-            assert_eq!(values(&params(r)), values(&params(&model)), "step {step}");
-        }
+        let (next_sharded, b) = two.step_sharded(sharded, &[MlpFit, MlpFit], &shards, &peers);
+        (model, sharded) = (next, next_sharded);
+        assert_eq!(
+            values(&params(&sharded)),
+            values(&params(&model)),
+            "step {step}"
+        );
         let exact = |s: &GnStep| {
             (
                 s.grad_norm.to_bits(),
@@ -770,7 +771,7 @@ fn a_sharded_step_equals_the_chunked_step() {
         adjoint = adjoint.max((a.adjoint_error.unwrap() - b.adjoint_error.unwrap()).abs());
     }
     println!("sharded against chunked: Φ {phi:.1e} relative, ρ {rho:.1e}, adjoint {adjoint:.1e}");
-    assert!(phi <= 1e-5, "Φ differs by {phi:e} relative");
+    assert!(phi <= 1e-6, "Φ differs by {phi:e} relative");
     assert!(rho <= 1e-4, "ρ differs by {rho:e}");
     assert!(adjoint <= 1e-6, "the adjoint error differs by {adjoint:e}");
 }
@@ -793,13 +794,12 @@ fn three_chunks_on_two_replicas_match_the_chunked_step() {
             .with_adjoint_check_every(1)
     };
     let (mut one, mut two) = (GaussNewton::new(cfg()), GaussNewton::new(cfg()));
-    let mut models = forks(3, &device);
-    let mut model = models.remove(0);
-    let mut replicas = models;
+    let [mut model, mut sharded] = forks(2, &device).try_into().unwrap();
+    let peers = [device.clone()];
     for step in 0..2 {
         let (next, a) = one.step_chunked(model, &MlpFit, &chunks);
-        let (next_replicas, b) = two.step_sharded(replicas, &[MlpFit, MlpFit], &shards);
-        (model, replicas) = (next, next_replicas);
+        let (next_sharded, b) = two.step_sharded(sharded, &[MlpFit, MlpFit], &shards, &peers);
+        (model, sharded) = (next, next_sharded);
         let counts = |r: &GnStep| {
             (
                 r.accepted,
@@ -831,15 +831,13 @@ fn three_chunks_on_two_replicas_match_the_chunked_step() {
     }
     let pa = host(params(&model).to_flat());
     let scale = pa.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
-    for r in &replicas {
-        assert_eq!(values(&params(r)), values(&params(&replicas[0])));
-    }
-    for (x, y) in pa.iter().zip(host(params(&replicas[0]).to_flat())) {
+    for (x, y) in pa.iter().zip(host(params(&sharded).to_flat())) {
         assert!((x - y).abs() <= 1e-4 * scale, "{x} vs {y}");
     }
 }
 
-/// Optimisers CO6.1 (proposal §14.5): one replica is `step_chunked`, bit for bit.
+/// Optimisers CO6.1 (proposal §14.5): with no other devices `step_sharded` is `step_chunked`,
+/// bit for bit.
 #[test]
 fn one_replica_is_step_chunked() {
     let device = Device::default().autodiff();
@@ -851,11 +849,11 @@ fn one_replica_is_step_chunked() {
             .with_adjoint_check_every(1)
     };
     let (mut one, mut two) = (GaussNewton::new(cfg()), GaussNewton::new(cfg()));
-    let mut models = forks(2, &device);
-    let (a, report_a) = one.step_chunked(models.remove(0), &MlpFit, &chunks);
-    let (b, report_b) = two.step_sharded(models, &[MlpFit], &[chunks]);
+    let [a, b] = forks(2, &device).try_into().unwrap();
+    let (a, report_a) = one.step_chunked(a, &MlpFit, &chunks);
+    let (b, report_b) = two.step_sharded(b, &[MlpFit], &[chunks], &[]);
     assert_eq!(report_a, report_b);
-    assert_eq!(values(&params(&a)), values(&params(&b[0])));
+    assert_eq!(values(&params(&a)), values(&params(&b)));
     assert_eq!(one.state().to_bytes(), two.state().to_bytes());
 }
 
@@ -865,5 +863,10 @@ fn step_sharded_needs_a_chunk_list_per_replica() {
     let device = Device::default().autodiff();
     let data = curve(&device);
     let mut gn = GaussNewton::new(GaussNewtonConfig::new());
-    let _ = gn.step_sharded(forks(2, &device), &[MlpFit, MlpFit], &[vec![data]]);
+    let _ = gn.step_sharded(
+        Mlp::new(&device),
+        &[MlpFit, MlpFit],
+        &[vec![data]],
+        &[device],
+    );
 }

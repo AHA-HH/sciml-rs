@@ -2,18 +2,14 @@
 //! one Gauss–Newton step whose batch products run on several model replicas at once, each on
 //! a host thread of its own, with CG, λ, backtracking and the state on the first replica.
 //!
-//! Only parameter-sized vectors cross between replicas: v for each product, θ + p for each
-//! backtracking trial, the accepted θ, and each replica's J_dᵀ(·), summed onto the first in
-//! replica order. Residuals stay on their replica; Φ and the adjoint check's inner products
-//! come to the host as scalars.
+//! Only parameter-sized vectors cross between replicas: θ to each replica at the step's start,
+//! v for each product, θ + p for each backtracking trial, and each replica's J_dᵀ(·), summed
+//! onto the first in replica order. Residuals stay on their replica; Φ and the adjoint
+//! check's inner products come to the host as scalars.
 
-use std::{panic, thread};
+use std::{iter, panic, thread};
 
-use burn::{
-    module::Module,
-    prelude::*,
-    tensor::{DType, TensorData},
-};
+use burn::{module::Module, prelude::*, tensor::TensorData};
 use rand_chacha::{
     ChaCha8Rng,
     rand_core::{Rng, SeedableRng},
@@ -22,7 +18,10 @@ use rand_chacha::{
 use super::super::{
     cg::{CgConfig, CgStop, cg},
     param_vec::{ParamVec, params, replace, with_params},
-    products::{LeastSquares, concat, default_rel_step, residual_and_gradient_chunks, vjp_chunks},
+    products::{
+        LeastSquares, adjoint_ratio, concat, fd_step, jvp_chunks_at, residual_and_gradient_chunks,
+        vjp_chunks,
+    },
 };
 use super::{
     ADJOINT_CHECK, CG_PRODUCT, GRADIENT, GaussNewton, GnStep, OBJECTIVE, PROBE, Passes,
@@ -40,9 +39,8 @@ pub(super) struct Replicas<'a, M: Module, P: LeastSquares<M>> {
     devices: Vec<Device>,
     /// θ, the first replica's parameters.
     theta: ParamVec,
-    /// h · max(‖θ‖, 1), the central difference's ε times ‖v‖ ([`jvp`](super::super::jvp)):
-    /// one ε for every replica.
-    fd_scale: f64,
+    /// The finite-difference step h, as for [`jvp`](super::super::jvp).
+    rel_step: Option<f64>,
 }
 
 impl<'a, M, P> Replicas<'a, M, P>
@@ -59,15 +57,13 @@ where
         shards: &'a [Vec<P::Batch>],
         rel_step: Option<f64>,
     ) -> Self {
-        let theta = params(&models[0]);
-        let h = rel_step.unwrap_or_else(|| default_rel_step(theta.dtype().unwrap_or(DType::F32)));
         Self {
             models,
             problems,
             shards,
             devices: models.iter().map(|m| params(m).device()).collect(),
-            fd_scale: h * theta.norm().max(1.0),
-            theta,
+            theta: params(&models[0]),
+            rel_step,
         }
     }
 
@@ -98,58 +94,24 @@ where
         (r, sum_on_first(jtr))
     }
 
-    /// The central difference's ε along `v` for every replica, as [`jvp`](super::super::jvp)
-    /// computes it; `None` for v = 0.
-    fn eps(&self, v: &ParamVec) -> Option<f64> {
-        let v_norm = v.norm();
-        (v_norm != 0.0).then(|| self.fd_scale / v_norm)
-    }
-
-    /// Each replica's J_d v, on its device: v sent to every replica, one ε.
+    /// Each replica's J_d v, on its device ([`jvp_on`](Self::jvp_on)).
     // the tests' view of J v: the step consumes it inside `curvature`
     #[cfg(test)]
     pub(super) fn jvp(&self, v: &ParamVec) -> Vec<Tensor<1>> {
-        let eps = self.eps(v);
+        let eps = fd_step(&self.theta, v, self.rel_step);
         self.each(|d| self.jvp_on(d, v, eps))
     }
 
-    /// Replica d's J_d v: [`jvp_chunks`](super::super::products::jvp_chunks) on its chunks
-    /// with the step `eps` given (`None` for v = 0), the same operations in the same order.
+    /// Replica d's J_d v on its device, v sent there, with `eps` the one step every replica
+    /// takes ([`fd_step`] at the first replica's θ).
     fn jvp_on(&self, d: usize, v: &ParamVec, eps: Option<f64>) -> Tensor<1> {
-        let (problem, model, chunks) = (&self.problems[d], &self.models[d], &self.shards[d]);
         let v = v.map(|t| t.to_device(&self.devices[d]));
-        if let Some(exact) = chunks
-            .iter()
-            .map(|c| problem.jvp(model, c, &v).map(|jv| jv.inner()))
-            .collect::<Option<Vec<_>>>()
-        {
-            return concat(exact);
-        }
-        let theta = params(model);
-        let Some(eps) = eps else {
-            let at = replace(model.clone(), &theta, false);
-            let zeros = chunks
-                .iter()
-                .map(|c| problem.residual(&at, c).inner().zeros_like());
-            return concat(zeros.collect());
-        };
-        let plus = replace(model.clone(), &theta.axpy(eps, &v), false);
-        let minus = replace(model.clone(), &theta.axpy(-eps, &v), false);
-        concat(
-            chunks
-                .iter()
-                .map(|c| {
-                    let d =
-                        problem.residual(&plus, c).inner() - problem.residual(&minus, c).inner();
-                    d.div_scalar(2.0 * eps)
-                })
-                .collect(),
-        )
+        jvp_chunks_at(&self.problems[d], &self.models[d], &self.shards[d], &v, eps)
     }
 
     /// Σ_d J_dᵀ(J_d v) on the first replica, each J_d v consumed on its own replica.
     pub(super) fn curvature(&self, v: &ParamVec) -> ParamVec {
-        let eps = self.eps(v);
+        let eps = fd_step(&self.theta, v, self.rel_step);
         sum_on_first(self.each(|d| {
             let jv = self.jvp_on(d, v, eps);
             vjp_chunks(&self.problems[d], &self.models[d], &self.shards[d], &jv)
@@ -211,7 +173,7 @@ where
     /// ⟨u_d, J_d v⟩, ‖u_d‖² and ‖J_d v‖² to the host as scalars and added there, Σ_d J_dᵀ u_d
     /// on the first replica.
     fn adjoint_error(&self, u: &[Tensor<1>], v: &ParamVec) -> f64 {
-        let eps = self.eps(v);
+        let eps = fd_step(&self.theta, v, self.rel_step);
         let (jtu, scalars): (Vec<_>, Vec<_>) = self
             .each(|d| {
                 let jv = self.jvp_on(d, v, eps);
@@ -229,15 +191,7 @@ where
         let [lhs, uu, jvjv] = scalars.into_iter().fold([0.0; 3], |acc, s| {
             [acc[0] + s[0], acc[1] + s[1], acc[2] + s[2]]
         });
-        let rhs = sum_on_first(jtu).dot(v);
-        let (diff, denom) = ((lhs - rhs).abs(), uu.sqrt() * jvjv.sqrt());
-        if denom > 0.0 {
-            diff / denom
-        } else if diff == 0.0 {
-            0.0
-        } else {
-            f64::INFINITY
-        }
+        adjoint_ratio(lhs, sum_on_first(jtu).dot(v), uu.sqrt() * jvjv.sqrt())
     }
 }
 
@@ -252,55 +206,58 @@ fn sum_on_first(parts: Vec<ParamVec>) -> ParamVec {
 }
 
 impl GaussNewton {
-    /// [`step_chunked`](Self::step_chunked) over several replicas of the model (optimisers
-    /// CO6.1; proposal §14.2): `replicas[d]`, its problem `problems[d]` and its chunks
-    /// `shards[d]`, in device order, the shards together the step's batch in order. Each
-    /// product's per-replica work (the residual and gradient, J_d v then J_dᵀ(J_d v), the
-    /// Hutchinson probes' J_dᵀ z_d, Φ's trials, the adjoint check) runs on a host thread of
-    /// its own (D16); CG, λ, backtracking, the warm start, the diagonal and the state stay on
-    /// the first replica (D17). The step is the one-device step on all the chunks up to the
-    /// order of floating-point sums: Φ is summed per replica, then on the host. Its report,
-    /// pass counts (a pass over every chunk of every replica is one pass) and state are the
-    /// one-device step's. Returns the replicas, every one with the new parameters if the step
-    /// was accepted.
+    /// [`step_chunked`](Self::step_chunked) with its products on several devices at once
+    /// (optimisers CO6.1; proposal §14.2): `model` and a replica of it forked onto each of
+    /// `devices` (the devices after the model's, autodiff devices as the model's), replica d
+    /// taking the problem `problems[d]` and the chunks `shards[d]`, the shards together the
+    /// step's batch in order. Each product's per-replica work (the residual and gradient,
+    /// J_d v then J_dᵀ(J_d v), the Hutchinson probes' J_dᵀ z_d, Φ's trials, the adjoint check)
+    /// runs on a host thread of its own (D16); CG, λ, backtracking, the warm start, the
+    /// diagonal and the state stay with `model` (D17). The step is the one-device step on all
+    /// the chunks up to the order of floating-point sums: Φ is summed per replica, then on the
+    /// host. Its report, pass counts (a pass over every chunk of every replica is one pass)
+    /// and state are the one-device step's; the model returned is as
+    /// [`step_chunked`](Self::step_chunked) returns it.
     ///
-    /// One replica is [`step_chunked`](Self::step_chunked) on its chunks, called unchanged
-    /// (§14.5). Each replica's problem decodes on that replica's device; the replicas must
-    /// hold the same parameters, with autodiff leaves of their own ([`Module::fork`]): replicas
-    /// that share leaves share one autodiff graph and its lock, and their threads serialise.
+    /// With no `devices` this is [`step_chunked`](Self::step_chunked), called unchanged
+    /// (§14.5). Each problem decodes on its replica's device. The replicas live for the step:
+    /// forked from `model` at its start (θ sent to each device, fresh autodiff leaves, so the
+    /// replicas' graphs and autodiff's locks are apart), dropped at its end.
     ///
     /// # Panics
-    /// If there are no replicas, `problems` or `shards` is not one per replica, a replica has
-    /// no chunks, or as [`step_chunked`](Self::step_chunked).
+    /// If `problems` or `shards` is not one per replica (one more than `devices`), a replica
+    /// has no chunks, or as [`step_chunked`](Self::step_chunked).
     pub fn step_sharded<M, P>(
         &mut self,
-        replicas: Vec<M>,
+        model: M,
         problems: &[P],
         shards: &[Vec<P::Batch>],
-    ) -> (Vec<M>, GnStep)
+        devices: &[Device],
+    ) -> (M, GnStep)
     where
         M: Module + Sync,
         P: LeastSquares<M> + Sync,
         P::Batch: Sync,
     {
         assert!(
-            !replicas.is_empty(),
-            "GaussNewton::step_sharded: no replicas"
-        );
-        assert!(
-            problems.len() == replicas.len() && shards.len() == replicas.len(),
+            problems.len() == devices.len() + 1 && shards.len() == devices.len() + 1,
             "GaussNewton::step_sharded: one problem and one chunk list per replica"
         );
         assert!(
             shards.iter().all(|chunks| !chunks.is_empty()),
             "GaussNewton::step_sharded: a replica has no chunks"
         );
-        if let ([_], [problem], [chunks]) = (replicas.as_slice(), problems, shards) {
-            let model = replicas.into_iter().next().expect("one replica");
-            let (model, report) = self.step_chunked(model, problem, chunks);
-            return (vec![model], report);
+        if devices.is_empty() {
+            return self.step_chunked(model, &problems[0], &shards[0]);
         }
+        let replicas: Vec<M> = iter::once(model.clone())
+            .chain(devices.iter().map(|d| model.clone().fork(d)))
+            .collect();
         let on = Replicas::new(&replicas, problems, shards, self.config.jvp_rel_step);
+
+        // From here `step_chunked`'s body with the replicas' products in place of the chunks'
+        // (Φ summed per replica, the adjoint check by replica): the body optimisers CO6.5
+        // shares with it once preconditioning CK1.1 has split it into parts.
         let passes = Passes::default();
         let (mu, lambda) = (self.config.weight_decay, self.state.lambda);
         let theta = on.theta.clone();
@@ -339,15 +296,14 @@ impl GaussNewton {
             &cg_cfg,
         );
 
+        // Φ at θ + p, from one forward per chunk with parameters that carry no autodiff.
         let choice = select(&solve.iterates, phi_before, |p| {
             let shifted = theta.axpy(1.0, p);
             let squared = on.squared_residual_at(&shifted);
             passes.add(OBJECTIVE, 1);
             0.5 * squared + 0.5 * mu * shifted.dot(&shifted)
         });
-
-        // From here `step_chunked`'s tail, but for the adjoint check and the replicas'
-        // update: the part to share with it once preconditioning CK1.1 splits that tail out.
+        // m(p) − m(0) = q(p) − ½λ‖p‖²: CG's q includes the damping, the model of Φ does not.
         let (step_norm, predicted_reduction, actual_reduction, rho) = match choice.judged() {
             Some((it, phi)) => {
                 let predicted = it.quadratic - 0.5 * lambda * it.x.dot(&it.x);
@@ -369,13 +325,13 @@ impl GaussNewton {
             on.adjoint_error(&r, &g)
         });
 
-        let (replicas, phi_after, accepted_iteration) = match choice {
-            Selection::Accepted { it, phi } => {
-                let next = theta.axpy(1.0, &it.x);
-                let replicas = replicas.into_iter().map(|m| with_params(m, &next));
-                (replicas.collect(), phi, Some(it.iteration))
-            }
-            Selection::Rejected { .. } => (replicas, phi_before, None),
+        let (model, phi_after, accepted_iteration) = match choice {
+            Selection::Accepted { it, phi } => (
+                with_params(model, &theta.axpy(1.0, &it.x)),
+                phi,
+                Some(it.iteration),
+            ),
+            Selection::Rejected { .. } => (model, phi_before, None),
         };
 
         let report = GnStep {
@@ -404,12 +360,12 @@ impl GaussNewton {
         }
         self.state.lambda = lambda_next;
         self.state.step += 1;
-        (replicas, report)
+        (model, report)
     }
 
-    /// [`preconditioner`](Self::preconditioner) over the replicas: diag(G) re-estimated by
-    /// [`Replicas::hutchinson`], the probes split at the replicas' residual `lengths`, under
-    /// the same rule and seed.
+    /// [`preconditioner`](Self::preconditioner) over the replicas, under the same rule and
+    /// seed: diag(G) re-estimated by [`Replicas::hutchinson`], the probes split at the
+    /// replicas' residual `lengths`.
     fn sharded_preconditioner<M, P>(
         &mut self,
         on: &Replicas<'_, M, P>,
