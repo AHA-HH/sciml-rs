@@ -2258,3 +2258,21 @@ template:
 - FNO: not touched.
 - Matrix: none.
 - Follow-ups: CM5.9a once D16 is signed off and an AMD GPU is accessible.
+
+## 2026-12-21: M5's D15 and D16 signed off; precision as a cost
+- Done: D15 signed off 2026-12-21 (the author): application B first (one binary, no Python),
+  then A (CM5.8a–c); D16 signed off (ROCm 6.4). f16 and TF32 moved into M5 from the
+  replication objective's D20 (the author, 2026-12-21): proposal §10.3 and CM5.10, AdamW on
+  Navier–Stokes and 2D Poisson in three arms per stack against PyTorch, a two-epoch probe
+  before any full run, TF32 switched per run by a `cubek.toml` in `runs/tf32/`, a git-ignored
+  directory inside the checkout (read from CubeK's sources at the pin), `Arm::AdamW` added to
+  `train_poisson` by CM5.10, Gauss–Newton in f16 a known limit; D17 open.
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: D15, D16 signed off; D17 open.
+- Review: an independent fact-check, round 1 four mismatches (`train_poisson` without AdamW,
+  the autotune cache outside the checkout, `fourier_3d.py`'s own optimiser and loss, missing
+  *Machines*) and three smaller points, fixed; round 2 one (this entry), fixed.
+- FNO: not touched.
+- Matrix: none.
+- Follow-ups: CM5.10 after D17, CM5.2 and CM5.3.

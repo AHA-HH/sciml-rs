@@ -140,10 +140,11 @@ run directory; FNO outputs unchanged bit for bit).
 CM2.2f done 2026-12-18 (the UNO's 2D resizes as matrix products, so a 2D UNO trains on every
 backend; FNO outputs unchanged bit for bit).
 M5 added 2026-12-21 at the author's request (proposal draft 0.4, §10.1–10.2): comparisons
-with `neuraloperator` on PyTorch, MLX and NeuralOperators.jl, and one application of the
-library; CM5.1–CM5.8 below. D9–D14 signed off 2026-12-21 (the author), as recommended; D15
-(the application) open. The optional AMD GPU task CM5.9a–b and D16 added 2026-12-21 at the
-author's request.
+with `neuraloperator` on PyTorch, MLX and NeuralOperators.jl, and two applications of the
+library; CM5.1–CM5.10 below. D9–D14 signed off 2026-12-21 (the author), as recommended; D15
+(the application) signed off the same day (B first, then A), D16 (ROCm 6.4) too. The
+optional AMD GPU task CM5.9a–b added 2026-12-21 at the author's request, and CM5.10
+(precision as a cost, moved from the replication objective's D20) with D17 open.
 Next: CM2.3b2, then CM2.2e (VM); CM5.1 is runnable.
 
 ## How to read this file
@@ -189,8 +190,9 @@ The proposal's Section 12. Recorded when the author takes them:
 | D12 | Where M5's code lives | `tools/bench/` (`torch/` with its own lock at `a6648ee`, `tools/parity/train/` left at 2.0.0; `mlx/`, `julia/`, `summarise.py`), outside the crate and CI; Rust benchmarks in `spikes/ops_bench`; the MLX FNO written here | – | CM5.1 | signed off 2026-12-21 (the author), as recommended |
 | D13 | Cross-stack parity | outputs on the crate's weights within D3 on each stack's f32 CPU path where the model is the crate's (torch, MLX; not NeuralOperators.jl), GPU differences reported; trained seed-mean error 4 within 10 % of the crate's before timings are compared; a miss keeps its timings, marked | CM5.1 | CM5.3 | signed off 2026-12-21 (the author), as recommended |
 | D14 | Peak memory | one external per-process sampler per machine for every stack (NVML on cuda, physical footprint on the Mac), ≥ 10 Hz; library-reported peaks beside, not compared | CM5.1 | CM5.2 | signed off 2026-12-21 (the author), as recommended |
-| D15 | M5's application | A: the FNO as the initial guess of the crate's Q1 CG solver, one binary, no Python (proposal §10.2) | – | CM5.8 | open (added 2026-12-21) |
-| D16 | The optional AMD GPU task | add it (CM5.9a–b), waiting on access to an AMD GPU; ROCm 6.4; MLX without an AMD column | – | CM5.9a | open (added 2026-12-21) |
+| D15 | M5's application | A: the FNO as the initial guess of the crate's Q1 CG solver, one binary, no Python (proposal §10.2) | – | CM5.8 | signed off 2026-12-21 (the author): B first (one binary on an HPC system with no Python environment), then A as the second application |
+| D16 | The optional AMD GPU task | add it (CM5.9a–b), waiting on access to an AMD GPU; ROCm 6.4; MLX without an AMD column | – | CM5.9a | signed off 2026-12-21 (the author), as recommended (ROCm 6.4) |
+| D17 | Precision as a cost | `Arm::AdamW` added to `train_poisson` (examples only, AdamW's step schedule); PyTorch's Navier–Stokes arm on Li et al.'s `fourier_3d.py` (`fd7b0ded5370`, MIT) adapted in `tools/bench/torch/` (AdamW, squared relative L², FFTs in f32 under AMP); PyTorch AMP with its dynamic `GradScaler`, the crate's f16 without a loss scale (`LOSS_SCALE=1024` probed only on a non-finite loss); full runs at seed 42 (Poisson 500 epochs, Navier–Stokes the replication's 24 h AdamW budget) | – | CM5.10 | open (added 2026-12-21) |
 
 ## M0: Foundations
 
@@ -1089,14 +1091,16 @@ Methods.
 
 ## M5: Other stacks and an application
 
-Added 2026-12-21 at the author's request (proposal draft 0.4, §10.1–10.2). Part 1 compares
+Added 2026-12-21 at the author's request (proposal draft 0.4, §10.1–10.3). Part 1 compares
 the crate with `neuraloperator` on PyTorch, MLX and NeuralOperators.jl under the proposal's
-fair-comparison rules (D11); part 2 is one application of the library (D15). The Python and
+fair-comparison rules (D11), on an AMD GPU too when one is accessible (CM5.9, optional);
+part 2 is two applications of the library, B then A (D15); part 3 is precision as a cost on
+the A100 (CM5.10, moved from the replication objective's D20). The Python and
 Julia code stays in `tools/bench/`, outside the crate and CI (D12). M5 needs only M1 (D9).
 
 **Gate:** the comparison report (CM5.7) gives every measure on both machines for each stack
-that runs there, or says why not; the application meets its acceptance criterion
-(proposal §10.2) or the report explains the miss; FNO outputs unchanged bit for bit.
+that runs there, or says why not; each application meets its acceptance criterion
+(proposal §10.2) or the report explains the miss; CM5.10's precision report is done; FNO outputs unchanged bit for bit.
 
 - [ ] **CM5.1 The comparison's inventory and protocol.** Each stack's pinned version and what
   it runs where (proposal R8: torch 2.9.0's MPS FFTs and their backward; Reactant.jl on the
@@ -1145,13 +1149,19 @@ that runs there, or says why not; the application meets its acceptance criterion
   per operation (proposal R7); the feature matrix's "Other stacks" rows set. *Done when:*
   every number checked against the records by an agent independent of the writer. *Needs:*
   CM5.6a, CM5.6b. *Sign-off.*
-- [ ] **CM5.8 The application.** As D15 chooses, split into lettered tasks when chosen. For
-  the recommended A: CM5.8a, a warm-start entry for solver C (`pde/poisson/sparse.rs`, behind
-  `datagen`; its cold solve unchanged bit for bit) and the warm start's measured initial
-  relative residual and energy-norm error on the test samples, a go or no-go for CM5.8b
-  (*Sign-off*); CM5.8b, the example that solves the test splits at n = 65, 129 and 257 cold
-  and from the FNO's prediction (one trained run per stage), and its report against the
-  proposal's §10.2 criterion. *Needs:* D15, M1. *Machines:* none for A (the VM for B).
+- **CM5.8 The applications.** D15 (the author, 2026-12-21): B first, then A (proposal §10.2).
+  - [ ] **CM5.8a One binary, no Python (B).** `train_poisson` and `predict_poisson` built on the
+    VM with `--no-default-features --features cuda`, copied to an empty directory and run under
+    `env -i` on one GPU with the driver and NVRTC named; the report against §10.2's criterion
+    for B. *Needs:* D15. *Machines:* the A100 VM, on the author's go.
+  - [ ] **CM5.8b Solver C's warm start (A, part 1).** A warm-start entry for solver C
+    (`pde/poisson/sparse.rs`, behind `datagen`; its cold solve unchanged bit for bit) and the
+    warm start's measured initial relative residual and energy-norm error on the test samples:
+    a go or no-go for CM5.8c. *Needs:* CM5.8a. *Machines:* none (the Mac). *Sign-off.*
+  - [ ] **CM5.8c The solver with the operator (A, part 2).** The example that solves the test
+    splits at n = 65, 129 and 257 cold and from the FNO's prediction (one trained run per
+    stage), and its report against §10.2's criterion for A. *Needs:* CM5.8b and its go.
+    *Machines:* none (the Mac).
 - **CM5.9 (optional) AMD GPUs.** The author's request of 2026-12-21 (D16, proposal §10.1
   "AMD GPUs"). *Needs:* access to an AMD GPU (Linux, ROCm with HIP bindings in
   `cubecl-hip-sys`), besides what each part lists. Split in two:
@@ -1167,3 +1177,16 @@ that runs there, or says why not; the application meets its acceptance criterion
     through Reactant's ROCm backend where it runs; MLX has no AMD backend. *Done when:*
     `results/cm5-9b.md` with every record, and its table in CM5.7's report (or a follow-up if
     CM5.7 is done). *Needs:* CM5.9a, CM5.2–CM5.5. *Machines:* the AMD GPU.
+- [ ] **CM5.10 Precision as a cost on the A100.** Proposal §10.3, moved from the replication
+  objective's D20 (its CP5.8) by the author, 2026-12-21. AdamW on Navier–Stokes
+  (`train_navier_stokes`) and on 2D Poisson at M5's configuration, in the crate's three arms
+  (f32 with TF32 off; TF32 matmuls, FFTs f32, switched by a `cubek.toml` in the working
+  directory `runs/tf32/` inside the checkout; f16 by `MIXED_PRECISION=1`) and PyTorch's three
+  (f32, TF32, AMP with the FFTs in f32) at the same configurations; `Arm::AdamW` added to
+  `train_poisson` (examples only; FNO outputs unchanged bit for bit). A two-epoch probe of every arm; a full run only where an
+  arm is at least 1.3× faster an epoch than its stack's f32 arm with a finite loss. *Done
+  when:* `results/cm5-10.md` gives epoch time, peak memory (D14) and the error reached at
+  equal epochs and equal wall clock for every arm run, the probes of the rest, which kernels
+  ran in TF32 (no convolution in the f32 arm), and Gauss–Newton in f16 recorded as a known
+  limit (no exact J v in Burn). *Needs:* D17, CM5.2 (the sampler), CM5.3 (the torch
+  environment). *Machines:* the A100 VM, on the author's go.

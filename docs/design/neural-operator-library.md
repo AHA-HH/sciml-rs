@@ -2,8 +2,9 @@
 
 Draft 0.4, 2026-12-21: adds milestone M5 (comparisons with other neural-operator stacks, and
 one application of the single-language library; the author's request of 2026-12-21, §10.1–10.2),
-its decisions D9–D14 signed off 2026-12-21 (the author), as recommended, D15 open; an optional
-AMD GPU task and D16 added the same day. Draft 0.3, 2026-12-16: the reference is `neuraloperator` main (D1,
+its decisions D9–D14 and D16 signed off 2026-12-21 (the author), as recommended, D15 signed off
+the same day (application B, then A); an optional AMD GPU task (D16) and precision as a cost
+(§10.3, moved from the replication objective; D17 open) added the same day. Draft 0.3, 2026-12-16: the reference is `neuraloperator` main (D1,
 amended 2026-12-11). Draft 0.2, 2026-12-09, made the M0 gate's corrections; draft 0.1, 2026-11-11, is the plan of
 record since D0, 2026-11-24 (Appendix A). Draft 0.1 was a proposal for review, not a plan: no
 convention changes. It turns the discussion of 2026-11-11 (parity with the PyTorch
@@ -283,9 +284,10 @@ M1 gate: M1 took 25 tasks (8 roadmap lines, 5 of them split) in 15 days (2026-11
 12-09), about 27,800 lines added (`src/` 9,600, `tests/` 8,600, `tools/parity/` 3,000,
 `docs/` 4,900); M0 and M1 together 32 tasks against 2D Phases 9 and 10's 10, so the
 estimate was low by about the splits. M2 is estimated in tasks after splitting.
-M5 (estimate, 2026-12-21): the comparison eight tasks (CM5.1–CM5.7, CM5.6 in two), the application two to
-three (CM5.8, split when D15 is taken). Its A100 time is dominated by the crate: at CM1.8's
-5.97 s per epoch a 500-epoch seed takes about 50 minutes, so the three seeds of the 2D
+M5 (estimate, 2026-12-21): the comparison eight tasks (CM5.1–CM5.7, CM5.6 in two), the applications three
+(CM5.8a–c), precision one (CM5.10), AMD two (CM5.9a–b, optional). Its A100 time is dominated by the crate: at CM1.8's
+5.97 s per epoch (p = 0; `train_poisson`'s default p = 4 ran about 39 s an epoch in CM1.7h,
+so M5 sets p = 0) a 500-epoch seed takes about 50 minutes, so the three seeds of the 2D
 configuration about 2.5 hours, `neuraloperator` 2.0.0's (CM1.8, 0.71 s per epoch) about
 18 minutes.
 
@@ -517,7 +519,8 @@ library is useful; the candidates below are for the author's choice (D15).
   under `env -i`.
 - **B. One binary on an HPC system with no Python environment.** `train_poisson` and
   `predict_poisson` built on the VM (`--no-default-features --features cuda`), copied to an
-  empty directory and run under `env -i` on one GPU with the binary, the data, the NVIDIA
+  empty directory (the binaries still read and write the checkout's `datasets/` and `runs/`,
+  their paths fixed at compile time, so the data stays there) and run under `env -i` on one GPU with the binary, the data, the NVIDIA
   driver and the CUDA toolkit's NVRTC (Burn's cuda backend compiles its kernels at run time
   through cudarc's dynamically loaded `libnvrtc`; two GPUs would also need NCCL, which on the
   VM comes from the Spack environment), each library path named. Without `datagen` the
@@ -553,6 +556,67 @@ candidate that shows what a single language gives beyond deployment (the operato
 inside a solver's loop, with no boundary between them), it is cheap (two tasks, the Mac),
 and its criterion is a measurement. B is the cheap fallback; C, D and E are left for later.
 
+**Decided by the author, 2026-12-21 (D15):** B first (one binary on an HPC system with no
+Python environment), then A as the second application. C, D and E are not planned.
+
+### 10.3 M5: precision as a cost
+
+**Decided by the author, 2026-12-21:** f16 and TF32 move into M5 from the replication
+objective (its D20, which planned AdamW in f16 on Navier–Stokes as CP5.8), as a cost
+comparison on the A100 against PyTorch.
+
+- **Problems.** AdamW on Navier–Stokes (`train_navier_stokes`, `OPTIMIZER=adamw`: Li et al.'s
+  `fourier_3d.py` as `FNO<5>`, batch 10, lr 1e-3 halved every `EPOCHS / 5` epochs) and on 2D
+  Poisson at M5's configuration (§10.1, CM1.8's arm A, p = 0) with AdamW in Adam's place:
+  `train_poisson` does not offer `OPTIMIZER=adamw` today (its plain arms are Adam and
+  `neuralop-adamw`), so CM5.10 adds `Arm::AdamW` to it, an examples-only change that leaves
+  every existing output as it is; the arm brings AdamW's schedule (lr halved every
+  `EPOCHS / 5`), as in the other training examples (D17).
+- **The crate's three arms.** *f32:* TF32 off, the repository's `cubek.toml` as today.
+  *TF32:* CubeK's automatic f32 matmuls in TF32, the spectral contraction and the pointwise
+  layers included (both are matmuls); the FFTs stay f32 (they are not matmuls).
+  *f16:* `MIXED_PRECISION=1` (library CM1.7h: each training forward in f16 on f32 master
+  weights, the spectral layers' FFTs in f32), TF32 off, no loss scale (as replication D20).
+- **PyTorch's arms, the same configurations.** *f32:* `allow_tf32` off for matmul and cuDNN;
+  *TF32:* both on; *AMP:* `torch.autocast` in f16 with a `GradScaler`, TF32 off. Poisson on
+  `neuraloperator`'s FNO configured as the crate's (CM5.3's script); Navier–Stokes on Li et
+  al.'s `fourier_3d.py` (`FNO3d`, commit `fd7b0ded5370` of `neuraloperator/neuraloperator`,
+  formerly `zongyi-li/fourier_neural_operator`, MIT), the model the crate's
+  `examples/train/fourier_3d.rs` reproduces, adapted in `tools/bench/torch/` to the crate's
+  arm (D17): decoupled AdamW and the squared relative L² in place of its coupled-L2 `Adam.py`
+  and `LpLoss`. Under autocast its FFTs would run in f16, and cuFFT's half path takes only
+  power-of-two lengths (the padded time axis is 46), so the AMP arm runs the FFTs in f32,
+  as the crate does.
+- **Probe first.** Two epochs in each arm of each stack; a full run only for an arm at least
+  1.3× faster an epoch than its stack's f32 arm, with a finite loss. Library CM1.7h found
+  no speed-up from f16 at s = 64 on cuda, so the Poisson arms may stop at the probe.
+- **Reported:** seconds an epoch, peak memory (D14's sampler) and the error reached (Poisson's
+  error 4; Navier–Stokes' test relative L²), at equal epochs and at equal wall clock.
+
+**How TF32 is switched per run.** CubeK reads `cubek.toml` (or `burn.toml`'s `[cubek]`
+section) by walking up from the working directory, and with no file its `allow_tf32`
+defaults to true (`cubek-std` 0.4.0-pre.2, `config.rs`), and it takes the nearest file. So a
+TF32 run is the release binary, built in the repository, started from `runs/tf32/`, a
+git-ignored directory inside the checkout that holds its own `cubek.toml` with
+`allow_tf32 = true`. Inside the checkout, CubeCL's autotune cache stays in the repository's
+`target/environment` (it is placed by the outermost `Cargo.toml` above the working directory;
+outside any, it would move to the user cache), and the matmul autotune key includes
+`allow_tf32` (`cubek-matmul`, `tune_key.rs`), so the two arms never share a kernel choice.
+The examples find `datasets/` and `runs/` through `CARGO_MANIFEST_DIR`, fixed at compile
+time. The repository's file stays as it is, every other run keeps TF32 off, and
+constraint 1 holds. The run name has no
+precision tag for TF32, so the arm is recorded beside the run. Two limits: CubeK's
+convolutions keep TF32 whatever the file says (`cubek-convolution`, `problem.rs`), and the
+FNO's pointwise layers are matmuls (`layers/pointwise.rs`), so the task checks that the f32
+arm runs no convolution kernel; and the setting is read once per process.
+
+**Known limit: no Gauss–Newton in f16.** Burn has reverse mode only, so the crate's J v is a
+central finite difference with step ∛ε (`gauss_newton::default_rel_step`), whose error is
+about ε^(2/3) relative: about 2e-5 in f32, and about 1e-2 even with a step tuned to f16's ε
+(2^-10), too coarse for CG's products and the ratio ρ. Today's step is f32's ∛ε (about
+4.9e-3) for every dtype but f64, so in f16 the rounding term alone would be about 0.2. Mixed precision also runs on the plain optimiser path only
+(`TrainingConfig::validate` refuses it with Gauss–Newton or L-BFGS, library CM1.7h).
+
 ## 11. Alternatives considered
 
 - **Adopt `neuraloperator`'s centred weight layout internally:** one layout fewer to convert, but it
@@ -581,8 +645,9 @@ and its criterion is a measurement. B is the cheap fallback; C, D and E are left
 | D12 | Where M5's code lives | `tools/bench/` (`torch/` with its own lock at `a6648ee`, `tools/parity/train/` left at 2.0.0; `mlx/`, `julia/`, `summarise.py`), outside the crate and CI; the Rust benchmarks in `spikes/ops_bench`; the MLX FNO written here, not taken from a GPL port |
 | D13 | Cross-stack parity | outputs on the crate's weights within D3 on each stack's f32 CPU path where the model is the crate's (torch, MLX; not NeuralOperators.jl, whose FNO differs, §10.1), the GPU difference reported; a stack's trained seed-mean error 4 within 10 % of the crate's (CM1.8's rule) before its timings are compared; a stack that misses it keeps its timings in the report, marked with the miss |
 | D14 | Peak memory | one external per-process sampler per machine for every stack (NVML's per-process memory on cuda; the process's physical footprint on the Mac, which includes its Metal buffers), at ≥ 10 Hz; library-reported peaks recorded beside, not compared |
-| D15 | M5's application | A (the FNO as the initial guess of the crate's Q1 CG solver, one binary, no Python), §10.2 |
+| D15 | M5's application | B first, then A (the author, 2026-12-21; recommended A, with B's condition) |
 | D16 | The optional AMD GPU task | add it (CM5.9a–b), waiting on access to an AMD GPU; ROCm 6.4 (the version torch 2.9.0 and Burn's HIP bindings share); MLX without an AMD column |
+| D17 | Precision as a cost (§10.3) | `Arm::AdamW` added to `train_poisson` (examples only, AdamW's step schedule); PyTorch's Navier–Stokes arm on Li et al.'s `fourier_3d.py` at `fd7b0ded5370` (MIT) adapted in `tools/bench/torch/` (AdamW, squared relative L², FFTs in f32 under AMP), not `tools/petscml/`'s GPL wrapper; PyTorch's AMP with its dynamic `GradScaler` (its standard), the crate's f16 without a loss scale, a `LOSS_SCALE=1024` probe added only if the crate's probe loss is not finite; full runs at seed 42: Poisson 500 epochs, Navier–Stokes to the replication's AdamW baseline budget (24 h) |
 
 ## 13. References
 
@@ -621,4 +686,6 @@ arXiv:2312.05225. For M5, read 2026-12-21: NeuralOperators.jl v0.7.5
   (M5's estimate), §8 (R6–R9), §9 (optimisers; 2D solver C), §10, §12 (D9–D15, open) and
   §13. D9–D14 signed off 2026-12-21 (the author), as recommended; D15 open. Amended the same
   day: the optional AMD GPU task (§10.1, CM5.9a–b), R9 and D16, the author's request of
-  2026-12-21. M0–M4 are unchanged.
+  2026-12-21. D15 (B, then A) and D16 (ROCm 6.4) signed off 2026-12-21 (the author). Then
+  §10.3, precision as a cost on the A100 (CM5.10), moved from the replication objective's
+  D20 at the author's decision of 2026-12-21, and D17 (open). M0–M4 are unchanged.
