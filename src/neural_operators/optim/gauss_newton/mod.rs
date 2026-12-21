@@ -16,7 +16,9 @@
 //! - [`GaussNewton`] (T2): one damped Gauss–Newton step on a [`LeastSquares`] problem,
 //!   with ρ, Levenberg–Marquardt damping, backtracking over CG's iterates, a warm start,
 //!   the [`hutchinson_diagonal`] preconditioner, the diagnostics of [`GnStep`], and its
-//!   state as a [`GaussNewtonState`] for checkpoints.
+//!   state as a [`GaussNewtonState`] for checkpoints; since optimisers CO6.1
+//!   [`GaussNewton::step_sharded`], the step's products on several model replicas at once,
+//!   a host thread each.
 //! - [`cg_dual`] and [`OutputPreconditioner`] (preconditioning CK1.1): the same step solved
 //!   in output space, (JJᵀ + cI) y = r − (μ/c)Jθ, behind [`GaussNewtonConfig::solve`]
 //!   ([`Solve`]), with a preconditioner on flattened output vectors.

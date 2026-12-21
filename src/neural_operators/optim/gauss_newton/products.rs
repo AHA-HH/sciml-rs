@@ -231,13 +231,10 @@ pub fn jvp<M: Module, P: LeastSquares<M>>(
         return jv.inner();
     }
     let theta = params(model);
-    let v_norm = v.norm();
-    if v_norm == 0.0 {
+    let Some(eps) = fd_step(&theta, v, rel_step) else {
         let r = problem.residual(&replace(model.clone(), &theta, false), batch);
         return r.inner().zeros_like();
-    }
-    let h = rel_step.unwrap_or_else(|| default_rel_step(theta.dtype().unwrap_or(DType::F32)));
-    let eps = h * theta.norm().max(1.0) / v_norm;
+    };
     let at = |step: f64| {
         let shifted = replace(model.clone(), &theta.axpy(step, v), false);
         problem.residual(&shifted, batch).inner()
@@ -262,6 +259,37 @@ pub(super) fn jvp_chunks<M: Module, P: LeastSquares<M>>(
     if let [batch] = chunks {
         return jvp(problem, model, batch, v, rel_step);
     }
+    jvp_chunks_at(
+        problem,
+        model,
+        chunks,
+        v,
+        fd_step(&params(model), v, rel_step),
+    )
+}
+
+/// [`jvp`]'s central-difference step ε = h · max(‖θ‖, 1) / ‖v‖ at the parameters `theta`
+/// along `v`, h being `rel_step` or else [`default_rel_step`] for θ's dtype; `None` for v = 0.
+pub(super) fn fd_step(theta: &ParamVec, v: &ParamVec, rel_step: Option<f64>) -> Option<f64> {
+    let v_norm = v.norm();
+    if v_norm == 0.0 {
+        return None;
+    }
+    let h = rel_step.unwrap_or_else(|| default_rel_step(theta.dtype().unwrap_or(DType::F32)));
+    Some(h * theta.norm().max(1.0) / v_norm)
+}
+
+/// [`jvp_chunks`] with the step `eps` given ([`fd_step`]; `None` for v = 0) rather than taken
+/// from `model`'s parameters: the sharded step's one ε for every replica (optimisers CO6.1).
+/// An exact J v (every chunk's) is used first, as in [`jvp_chunks`]; one chunk gives
+/// [`jvp`]'s values.
+pub(super) fn jvp_chunks_at<M: Module, P: LeastSquares<M>>(
+    problem: &P,
+    model: &M,
+    chunks: &[P::Batch],
+    v: &ParamVec,
+    eps: Option<f64>,
+) -> Tensor<1> {
     if let Some(exact) = chunks
         .iter()
         .map(|c| problem.jvp(model, c, v).map(|jv| jv.inner()))
@@ -270,16 +298,13 @@ pub(super) fn jvp_chunks<M: Module, P: LeastSquares<M>>(
         return concat(exact);
     }
     let theta = params(model);
-    let v_norm = v.norm();
-    if v_norm == 0.0 {
+    let Some(eps) = eps else {
         let at = replace(model.clone(), &theta, false);
         let zeros = chunks
             .iter()
             .map(|c| problem.residual(&at, c).inner().zeros_like());
         return concat(zeros.collect());
-    }
-    let h = rel_step.unwrap_or_else(|| default_rel_step(theta.dtype().unwrap_or(DType::F32)));
-    let eps = h * theta.norm().max(1.0) / v_norm;
+    };
     let plus = replace(model.clone(), &theta.axpy(eps, v), false);
     let minus = replace(model.clone(), &theta.axpy(-eps, v), false);
     concat(
@@ -333,6 +358,13 @@ pub(super) fn adjoint_error_chunks<M: Module, P: LeastSquares<M>>(
     let rhs = jtu.dot(v);
     let denom = u.powf_scalar(2.0).sum().into_scalar::<f64>().sqrt()
         * jv.powf_scalar(2.0).sum().into_scalar::<f64>().sqrt();
+    adjoint_ratio(lhs, rhs, denom)
+}
+
+/// [`adjoint_error`]'s |⟨u, J v⟩ − ⟨Jᵀu, v⟩| / (‖u‖ ‖J v‖) from `lhs` = ⟨u, J v⟩, `rhs` =
+/// ⟨Jᵀu, v⟩ and `denom` = ‖u‖ ‖J v‖: 0 when the difference and `denom` both vanish, infinity
+/// when only `denom` does.
+pub(super) fn adjoint_ratio(lhs: f64, rhs: f64, denom: f64) -> f64 {
     let diff = (lhs - rhs).abs();
     if denom > 0.0 {
         diff / denom

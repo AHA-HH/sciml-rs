@@ -317,7 +317,11 @@ issues):
   column-sampled Nyström, M = UΛUᵀ + cI) built by `GaussNewton` from its own kernel products
   for `GaussNewtonConfig::output_preconditioner`, rebuilt by `output_refresh` (`Refresh::D4A`
   or every T), counted in the step's passes, reported by `GaussNewton::output_step`, held in
-  `GaussNewtonState::output` (a trailing section of its bytes only when present). Its FNO tests are in
+  `GaussNewtonState::output` (a trailing section of its bytes only when present); since
+  optimisers CO6.1 `step/sharded.rs`: `GaussNewton::step_sharded` (the model and a replica
+  forked onto each other device, one problem and one chunk list each; each product's
+  per-replica work on a scoped thread, CG and the state with the model; no other device is
+  `step_chunked`; the primal solve only, `Solve::Dual` refused until CO6.5). Its FNO tests are in
   `tests/gauss_newton_fno.rs` (helpers in `tests/gauss_newton_common/`), and the f64
   ones are `#[ignore]`d in `tests/gauss_newton_f64.rs` (flex's f64 rfft uses f32
   twiddles).
