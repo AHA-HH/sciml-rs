@@ -140,3 +140,28 @@ None.
 
 ## Open questions
 None.
+
+## Outcome (2026-12-21)
+Done as planned, with these departures, all from the code-quality review (APPROVE with
+findings, no blockers; report
+`docs/code-quality/thermo-nuclear-review-2026-12-21-optimisers-co6-1.md` in the main
+checkout):
+- **One model in and out** (finding 5): `step_sharded(model, problems, shards, devices) ->
+  (M, GnStep)`, `devices` the devices after the model's. The step forks a replica onto each
+  at its start (θ sent there, fresh autodiff leaves) and drops them at its end, so replicas
+  can neither drift apart nor share leaves; no `devices` is `step_chunked`. CO6.2a's trainer
+  keeps one model, as one-device Gauss–Newton does.
+- **The products' pieces shared, not copied** (finding 2, part of 3): `products.rs` gains
+  `fd_step` (ε), `jvp_chunks_at` (J v with ε given) and `adjoint_ratio`; `jvp`, `jvp_chunks`
+  and `adjoint_error_chunks` call them, the same operations in the same order (the dumps
+  below). `step.rs`'s helpers (the preconditioner's rule, the probe draw) stay repeated in
+  `sharded.rs`, as `step.rs` is where preconditioning CK1.1 works; the step's body is
+  repeated too (§14.5). Both fold onto CK1.1's shared parts in the new roadmap task CO6.5.
+- `RelResidual` (`tests/gauss_newton_common/`) reads its sizes from the batch, replacing a
+  copy for chunks (finding 7); test 2's Φ bound is the plan's 1e-6 (finding 6; measured
+  6.3e-8).
+- Metal: not run (the Mac's disk at 13 GB free, the coordinator's request to build only
+  what the checks need); no tensor operation is new.
+
+Results: `docs/optimisers/results/CO6.1.md`. Constraint 1: `fno_bit_identity` in release on
+`10a7fc6` and on `main` (`877ba10`, a second worktree): all 8 dumps `cmp`-equal.

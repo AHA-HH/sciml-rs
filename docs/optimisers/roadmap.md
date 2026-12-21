@@ -88,7 +88,11 @@ variable set; every dump equal to `main`'s. Next in the examples, CO1.10. CO1.10
 examples' tidy is done; next for O4, CO4.1 when the VM is free. 2026-12-21: draft 0.3 adds O6
 (second-order optimisers across GPUs, the author's request of 2026-12-21; proposal §14):
 CO6.1, CO6.2a, CO6.2b, CO6.3, CO6.4; D15–D19 signed off 2026-12-21 (the author), as
-recommended, so CO6.1 is runnable; nothing in O0–O5 changes.
+recommended, so CO6.1 is runnable; nothing in O0–O5 changes. CO6.1 done 2026-12-21:
+`GaussNewton::step_sharded`, a step's products on replicas (one problem and one chunk list
+each), a scoped thread per replica, bit for bit `step_chunked` on one chunk per replica on
+flex; `step_chunked` unchanged. Next for O6, CO6.2a; CO6.5 (its tail on preconditioning
+CK1.1's shared step parts) once CK1.1 merges.
 
 ## How to read this file
 
@@ -546,7 +550,7 @@ either.
 **Gate:** Gauss–Newton's step measured on one and two A100s on Navier–Stokes and 2D
 Poisson, one-device outputs bit for bit unchanged; L-BFGS's closure as well if D18 is taken.
 
-- [ ] **CO6.1 The sharded Gauss–Newton step.** In `optim/gauss_newton/` only (generic over
+- [x] **CO6.1 The sharded Gauss–Newton step.** (`docs/optimisers/results/CO6.1.md`) In `optim/gauss_newton/` only (generic over
   any Burn `Module`, nothing from `models/` or `training/`): a step over D model replicas,
   each with a shard of the step's chunks (proposal §14.2): per device r_d, J_d v and J_dᵀ u_d
   on a host thread of its own (D16); only parameter-sized vectors between devices, CG, λ,
@@ -568,7 +572,9 @@ Poisson, one-device outputs bit for bit unchanged; L-BFGS's closure as well if D
   own copy of the batch; plain Gauss–Newton leaves `TrainingConfig::one_device_only`, the
   Hybrid arm (`adam_epochs`), L-BFGS and SOAP stay; the trainer's second-order branch takes
   replicas for Gauss–Newton; the metrics forward and evaluation on the first device;
-  checkpoints from the first device as Phase 9 T2's. *Done when:* a test that the Hybrid arm
+  checkpoints from the first device as Phase 9 T2's; one `GridResidual` per device, its
+  decoder on that device (CO6.1's `step_sharded(model, problems, shards, devices)` takes a
+  problem per replica and forks the replicas itself). *Done when:* a test that the Hybrid arm
   with replicas is still refused; a flex run with two replicas on one device, resumed, bit
   for bit against the uninterrupted two-replica run; constraint 1 shown (the dumps).
   *Needs:* CO6.1; no other open PR on `training/` (changes there are serial). *Machines:*
@@ -601,3 +607,10 @@ Poisson, one-device outputs bit for bit unchanged; L-BFGS's closure as well if D
   full batch at s = 64, appended to `docs/optimisers/results/CO6.3.md`; constraint 1 shown.
   *Needs:* CO6.3, D18; no other open PR on `training/`. *Machines:* the Mac; the VM. About
   300 lines, `training/`.
+- [ ] **CO6.5 The sharded step on the shared step parts.** From CO6.1 (2026-12-21):
+  `step/sharded.rs` repeats `step_chunked`'s tail (ρ, λ's next value, the report, the state)
+  and its preconditioner's staleness rule, as `step_chunked` stayed unchanged; preconditioning
+  CK1.1 splits that tail out of `step_chunked`. Move `step_sharded` onto those parts. *Done
+  when:* no repeated tail; CO6.1's tests unedited and passing; constraint 1 shown (the
+  dumps). *Needs:* CO6.1, preconditioning CK1.1. *Machines:* the Mac. About 100 lines,
+  `optim/gauss_newton/`.

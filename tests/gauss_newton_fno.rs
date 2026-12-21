@@ -181,7 +181,7 @@ fn a_sharded_fno_step_equals_the_chunked_step() {
             sharded,
             &[RelResidual, RelResidual],
             &shards,
-            &[device.clone()],
+            std::slice::from_ref(&device),
         );
         (model, sharded) = (next, next_sharded);
         let counts = |s: &GnStep| {
@@ -243,7 +243,7 @@ fn sharded_step_host_time() {
                 let start = Instant::now();
                 let (next, report) = if sharded {
                     let problems = [RelResidual, RelResidual];
-                    gn.step_sharded(first, &problems, &shards, &[device.clone()])
+                    gn.step_sharded(first, &problems, &shards, std::slice::from_ref(&device))
                 } else {
                     gn.step_chunked(first, &RelResidual, &chunks)
                 };
