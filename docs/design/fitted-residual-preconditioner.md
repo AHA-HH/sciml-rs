@@ -680,9 +680,9 @@ alternatives as well as against nothing: Mpod, Mspan, C1 and the exact map.
 
 ### 15.9 Shared code with the NTK objective
 
-The NTK objective owns `hmatrix/` and reopens beside this track (2026-12-21). Its new arm C5
-also builds on `hmatrix/`; C5 is not yet in that objective's documents, so the list below
-names only what this track would add.
+The NTK objective owns `hmatrix/` and reopened beside this track (2026-12-21). Its new arm C5,
+a hierarchical matrix of the whole batch kernel (`docs/design/ntk-preconditioning.md` §5.1,
+CK0.5), also builds on `hmatrix/`. The list below names what this track would add.
 
 - **CF0.3 adds nothing to `src/`.** Its matrices are dense on the host, inside the example, as
   `fit_study`'s; the shifted solve is built from `Hodlr::from_parts` there, and Mprobe uses the
