@@ -1126,3 +1126,8 @@ template:
   advisories applied (the CG cap as implicit damping, LM-200 reused from GN-200 when CG ≤ 20).
 - Existing outputs: not touched.
 - Follow-ups: D14–D22's sign-off; CP4.4b's results (D22).
+- 2026-12-21, the author (on #322): CP5.10 added, the runtime figure in `replication_plots`
+  (`<stem>_time.png`: best-so-far test metric and training loss against wall clock in hours,
+  linear, the plateau marked), the existing table and figures unchanged, regenerated for the
+  run sets already reported (eleven results files, CP4.4's after #319); proposal §4: wall clock
+  across the two code bases is time to a result per code, not a controlled comparison.

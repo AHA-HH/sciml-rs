@@ -190,6 +190,11 @@ library's solver interface (`createSolver`).
   and code bases; also the output norm ‖ŷ‖ / ‖y‖ on the test set per step, which shows
   whether the model sits near the zero output. Its thresholds are D5.
 - **Best-so-far and final** test metric, as PETScML report the former.
+- **Wall clock across the two code bases** (the author, 2026-12-21) is each code's time to a
+  result, not a controlled comparison of the methods: the libraries (PETSc with PyTorch or JAX
+  against Burn), the precision (f64 against f32) and the solvers' internals differ. Every
+  report that sets the two side by side on wall clock says so. Within one code base, wall
+  clock compares arms of that code.
 
 ## 5. The plateau: hypotheses and tests
 
@@ -320,6 +325,7 @@ Its tasks (roadmap, P5) and their cost on the VM's two A100s, a run capped at D5
 | Task | What | Code | GPU-hours, seed 42 | Seeds 43–44, if D21 asks |
 | --- | --- | --- | --- | --- |
 | CP5.1 | The reading: stochastic and deterministic second-order methods (H12), `docs/replication/references.md` | none | 0 | – |
+| CP5.10 | The runtime figure (the author, 2026-12-21): `replication_plots` draws `<stem>_time.png`, the best-so-far test metric and the training loss against wall clock in hours (linear), each run's plateau marked; the existing table and two figures unchanged; regenerated for every run set already reported and used by every P5 report. Numbered last, taken before P5's VM runs | Rust, one example | 0 | – |
 | CP5.2 | Adam on Navier–Stokes, the named code task: `Arm::Adam` in `train_navier_stokes`'s `plain_arms`, with AdamW's step schedule and `TIME_BUDGET_S`. Needed only if D15 is (b); under (a), the recommendation, Adam runs as AdamW at `WEIGHT_DECAY=0` with no code, and CP5.2 closes unneeded | Rust, examples | 0 | – |
 | CP5.3 | The fixed damping, the warm start and κ: `GN_LAMBDA_FIXED` (λ₀ = λ_min = λ_max); a run's weights saved at named epochs, a Gauss–Newton run started from them (D17, D18); an unpreconditioned `lanczos` of G + μI at saved weights on Navier–Stokes (H10's κ) | Rust, examples only | 0 | – |
 | CP5.4 | H11, H12: GN-200 | none | 24 | 48 |
@@ -339,7 +345,7 @@ The GPUs share one host, so a run's seconds depend on the other GPU's load (CP4.
 GPUs: **GN-200 (CP5.4) on one GPU, Adam (CP5.5) on the other.** GN-200 is first because it
 needs no code, runs CP4.4b's exact build, answers H11 and H12's arm together, and its many
 short steps show a stall within hours (per epoch on the test metric, per step on the batch Φ); Adam is beside it because AdamW's seeds are
-the baseline it pairs with and it too needs no code. Meanwhile, on the Mac, CP5.1 and CP5.3.
+the baseline it pairs with and it too needs no code. Meanwhile, on the Mac, CP5.10 (so every P5 report has the runtime figure from its first run), CP5.1 and CP5.3.
 Then GN-fixed (CP5.6) and Hybrid-1 (CP5.7), then Hybrid-10 and GN-μ0, then AdamW-f16
 (CP5.8) and their curvature (CP5.9). Seeds 43–44 last, only for an arm whose stall differs
 from the baseline's by more than the baseline's own spread across seeds 42–44.
@@ -352,7 +358,9 @@ from the baseline's by more than the baseline's own spread across seeds 42–44.
   plotting example reads both code bases. PETScML is installed, not copied into the repo
   (GPL v3). Outside CI; the README states versions and how to run.
 - **Plots:** one example over run directories from both code bases, the four axes,
-  best-so-far curves as PETScML draws them.
+  best-so-far curves as PETScML draws them; since CP5.10 (the author, 2026-12-21) also a
+  runtime figure, the best-so-far test metric and the training loss against wall clock in
+  hours, each run's plateau (D5) marked.
 - **P3 (if needed):** trust-region and line-search globalisations for our Gauss–Newton
   step, beside the LM damping, as new configuration variants that leave today's path and
   its outputs unchanged; Steihaug–Toint CG on the existing `cg`. Their exact form is P3's
@@ -526,6 +534,8 @@ grid within Section 5's values; P0's timing probe; the Navier–Stokes loader's 
   in f16), Section 5.1 (CP4.4b's six runs as the baseline; H8–H12 and the f16 cost arm, each
   one factor from it), Section 7.1 (the tasks CP5.1–CP5.9, their GPU-hours and order),
   Section 10 (P5 after CP4.4b), Section 11 (the preconditioned loss would be P6), Section 12
-  (D14–D22, open). Section 2.2's Navier–Stokes column corrected to CP4.2b's re-read of Fig. 3
+  (D14–D22, open). Then, the same day (the author's request on #322): CP5.10, the runtime
+  figure (Sections 7.1 and 8), and Section 4's note that wall clock across the two code bases
+  is each code's time to a result, not a controlled comparison. Section 2.2's Navier–Stokes column corrected to CP4.2b's re-read of Fig. 3
   (2026-12-10: the curves start at 0.568 and stall there, not at 1.0), as CP4.2b's
   plan asked of the next draft. CP4.2c folded into P5 as CP5.9 (D19). Not signed off.
