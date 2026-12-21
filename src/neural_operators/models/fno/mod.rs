@@ -5,25 +5,32 @@ use burn::{
     Tensor,
     module::{Module, Param},
     nn::{Linear, conv::Conv1d},
-    tensor::{DType, Device, FloatDType, Int, activation::tanh, ops::PadMode},
+    tensor::ops::PadMode,
 };
 
 use crate::neural_operators::layers::{
     channel_mlp::ChannelMlp,
-    embedding::coordinate_channels,
+    domain_padding::{crop_ranges, domain_pads, total_scaling},
+    embedding::{append_coordinates, coord_channels},
+    layout::{to_channels_first, to_channels_last},
     norm::Norm,
-    pointwise::{conv1x1, linear_cf},
-    resample::resample,
+    pointwise::linear_cf,
+    resample::{resample, scaled, scaled_extents},
     skip::Skip,
     spectral_convolution::SpectralConv,
 };
 
+mod block;
 mod config;
 /// The FNO's nonlinearity, [`FNOConfig::activation`]; defined in
 /// [`layers::activation`](crate::neural_operators::layers::activation).
 pub use crate::neural_operators::layers::activation::Activation;
-use config::coord_channels;
-pub use config::{BlockMlpConfig, FNOConfig, PositionalEmbedding};
+/// The FNO's coordinate channels, [`FNOConfig::positional_embedding`]; defined in
+/// [`layers::embedding`](crate::neural_operators::layers::embedding).
+pub use crate::neural_operators::layers::embedding::PositionalEmbedding;
+pub use block::FNOBlock;
+use block::{BlockRef, FnoSkip};
+pub use config::{BlockMlpConfig, FNOConfig};
 
 /// A Fourier Neural Operator on rank-`R` channels-last tensors `[B, s_1..s_D, C]`
 /// (CONVENTIONS §1): lifting `fc0`, [`FNOConfig::n_layers`] Fourier layers, projection
@@ -80,16 +87,14 @@ pub struct FNO<const R: usize> {
 impl<const R: usize> FNO<R> {
     /// The zeros `(lo, hi)` before and after each axis of a `[B, C, spatial..]` tensor
     /// (none on the first two): CONVENTIONS §3's `(0, p)` plus 2.0.0's domain padding,
-    /// `round(f · s)` on both ends.
+    /// `round(f · s)` on both ends ([`domain_pads`]).
     fn pads(&self, dims: [usize; R]) -> [(usize, usize); R] {
-        core::array::from_fn(|i| {
-            if i < 2 {
-                return (0, 0);
-            }
-            let f = self.domain_padding.get(i - 2).copied().unwrap_or(0.0);
-            let d = (f * dims[i] as f64).round_ties_even() as usize;
-            (d, d + self.padding)
-        })
+        let d = if self.domain_padding.is_empty() {
+            [0; R]
+        } else {
+            domain_pads(dims, &self.domain_padding)
+        };
+        core::array::from_fn(|i| (d[i], d[i] + if i < 2 { 0 } else { self.padding }))
     }
 
     /// `x` with `pads[i]` zeros before and after axis `i`.
@@ -102,57 +107,24 @@ impl<const R: usize> FNO<R> {
     /// `r` the product of the axis's scaling factors (half to even, as 2.0.0's unpad); the
     /// rest keeps the extent the layers give the domain-padded input, so CONVENTIONS §3's
     /// `p` changes no extent, with or without scaling. Without scaling: `d..d + s`.
-    fn crop_ranges(
-        &self,
-        dims: [usize; R],
-        pads: [(usize, usize); R],
-    ) -> [core::ops::Range<usize>; R] {
-        core::array::from_fn(|i| {
+    fn crop(&self, dims: [usize; R], pads: [(usize, usize); R]) -> [core::ops::Range<usize>; R] {
+        let extents = core::array::from_fn(|i| {
             if i < 2 {
-                return 0..dims[i];
+                dims[i]
+            } else {
+                self.scaled_extent(dims[i] + 2 * pads[i].0, i - 2)
             }
-            let d = pads[i].0;
-            let r: f64 = self.scaling.iter().map(|f| f[i - 2]).product();
-            let lo = (d as f64 * r).round_ties_even() as usize;
-            lo..self.scaled_extent(dims[i] + 2 * d, i - 2) - lo
-        })
+        });
+        crop_ranges(
+            extents,
+            pads.map(|(lo, _)| lo),
+            &total_scaling(&self.scaling, R - 2),
+        )
     }
 
     /// Extent `n` of spatial axis `a` after every layer's scaling, `round(n · r)` per layer.
     fn scaled_extent(&self, n: usize, a: usize) -> usize {
-        self.scaling
-            .iter()
-            .fold(n, |n, f| (n as f64 * f[a]).round_ties_even() as usize)
-    }
-
-    /// The coordinate channels of CONVENTIONS §2 for a channels-last `[B, s_1..s_D, C]`
-    /// tensor of shape `dims`: returns `[B, s_1..s_D, D]` in `dtype` on `device`, the
-    /// same value in every batch row. Each channel is one `arange` along its axis,
-    /// divided by `n - 1` and broadcast over the other axes.
-    ///
-    /// Channels-last so that `forward` concatenates it with the input before its one
-    /// permute: a channels-first concatenation after the permute was observed to zero
-    /// some grid entries on the Metal backend.
-    ///
-    /// Values match the old loaders' f64 `linspace` rounded to `dtype` to
-    /// within 1 ulp at 1.0 (the B2 contract); bit for bit under correctly
-    /// rounded division while `n - 1` is exact in `dtype` (`n <= 2^24` for
-    /// f32), as on flex.
-    ///
-    /// Built from scratch, so it is a constant: never tracked by autodiff.
-    fn grid_cl(dims: [usize; R], dtype: DType, device: &Device) -> Tensor<R> {
-        let lines = (1..R - 1).rev().map(|axis| {
-            let n = dims[axis];
-            let coords =
-                Tensor::<1, Int>::arange(0..n as i64, device).cast(FloatDType::from(dtype));
-            let coords = if n > 1 {
-                coords.div_scalar((n - 1) as f64)
-            } else {
-                coords // [0], as linspace(0, 1, 1); avoids 0 / 0
-            };
-            (axis, coords)
-        });
-        coordinate_channels(dims, R - 1, lines)
+        self.scaling.iter().fold(n, |n, f| scaled(n, f[a]))
     }
 
     /// The configured nonlinearity ([`FNOConfig::activation`]).
@@ -262,15 +234,7 @@ impl<const R: usize> FNO<R> {
              the model generates the grid coordinates, so inputs must not include them",
             dims[R - 1]
         );
-        // [B, s.., C] ++ [B, s.., D] -> [B, s.., C + D]
-        let (dtype, device) = (x.dtype(), x.device());
-        let x = match &self.positional_embedding {
-            None => Tensor::cat(vec![x, Self::grid_cl(dims, dtype, &device)], R - 1),
-            Some(PositionalEmbedding::GridNd(grid)) => {
-                Tensor::cat(vec![x, grid.grid(dims, R - 1, dtype, &device)], R - 1)
-            }
-            Some(PositionalEmbedding::Disabled) => x,
-        };
+        let x = append_coordinates(x, self.positional_embedding.as_ref());
 
         let mut x = linear_cf(&self.fc0, to_channels_first(x));
         for layer in &self.lifting_out {
@@ -287,7 +251,7 @@ impl<const R: usize> FNO<R> {
         x = self.layers_to(x, embedding, shapes);
 
         if padded {
-            x = x.slice(self.crop_ranges(dims, pads));
+            x = x.slice(self.crop(dims, pads));
         }
 
         let x = self.activate(linear_cf(&self.fc1, x));
@@ -328,147 +292,43 @@ impl<const R: usize> FNO<R> {
             let out: Vec<usize> = match (shapes.get(idx).copied().flatten(), self.scaling.get(idx))
             {
                 (Some(shape), _) => shape.to_vec(),
-                (_, Some(factors)) => dims[2..]
-                    .iter()
-                    .zip(factors)
-                    .map(|(&s, r)| (s as f64 * r).round_ties_even() as usize)
-                    .collect(),
+                (_, Some(factors)) => scaled_extents(&dims[2..], factors),
                 _ => dims[2..].to_vec(),
             };
-            x = if self.preactivation {
-                self.pre_block(idx, x, embedding, &out)
+            x = self.block(idx).forward(x, embedding, &out);
+        }
+        x
+    }
+
+    /// Fourier layer `idx`'s parts, borrowed from the flat lists.
+    fn block(&self, idx: usize) -> BlockRef<'_, R> {
+        let inner = idx + 1 < self.conv.len();
+        BlockRef {
+            conv: &self.conv[idx],
+            conv_bias: self.conv_biases.get(idx),
+            // `init` builds one list or neither; indexing keeps a length mismatch a panic.
+            fno_skip: if !self.fno_skips.is_empty() {
+                Some(FnoSkip::Configured(&self.fno_skips[idx]))
+            } else if !self.w.is_empty() {
+                Some(FnoSkip::Original(&self.w[idx]))
             } else {
-                self.post_block(idx, x, embedding, &out)
-            };
-        }
-        x
-    }
-
-    /// Layer `idx`, 2.0.0's `forward_with_postactivation`, its output on the spatial extents
-    /// `out`. With every option absent: `act(conv(x) + w(x))`, the activation skipped after
-    /// the last layer.
-    fn post_block(
-        &self,
-        idx: usize,
-        x: Tensor<R>,
-        embedding: Option<&Tensor<1>>,
-        out: &[usize],
-    ) -> Tensor<R> {
-        let last = idx + 1 == self.conv.len();
-        let mlp_skip = self.channel_mlp_skip(idx, &x, out);
-        let x_fno = self.norm(2 * idx, self.spectral(idx, x.clone(), out), embedding);
-        let mut x = plus(x_fno, self.fno_skip(idx, x).map(|s| resample(s, out)));
-        if !last {
-            x = self.activate(x);
-        }
-        x = self.norm(2 * idx + 1, self.channel_mlp(idx, x, mlp_skip), embedding);
-        if !last && self.repeat_activation {
-            x = self.activate(x);
-        }
-        x
-    }
-
-    /// Layer `idx`, 2.0.0's `forward_with_preactivation`, its output on the extents `out`.
-    fn pre_block(
-        &self,
-        idx: usize,
-        x: Tensor<R>,
-        embedding: Option<&Tensor<1>>,
-        out: &[usize],
-    ) -> Tensor<R> {
-        let last = idx + 1 == self.conv.len();
-        let x = self.norm(2 * idx, self.activate(x), embedding);
-        let mlp_skip = self.channel_mlp_skip(idx, &x, out);
-        let x_fno = self.spectral(idx, x.clone(), out);
-        let mut x = plus(x_fno, self.fno_skip(idx, x).map(|s| resample(s, out)));
-        if !last {
-            x = self.activate(x);
-        }
-        let x = self.norm(2 * idx + 1, x, embedding);
-        self.channel_mlp(idx, x, mlp_skip)
-    }
-
-    /// Layer `idx`'s spectral convolution of `x` (`[B, W, s..]`) onto the extents `out`:
-    /// `tanh` first with [`FNOConfig::tanh_stabilizer`], the bias after with
-    /// [`FNOConfig::conv_bias`], as in 2.0.0's `FNOBlocks`; the convolution alone with neither.
-    fn spectral(&self, idx: usize, x: Tensor<R>, out: &[usize]) -> Tensor<R> {
-        let x = if self.tanh_stabilizer { tanh(x) } else { x };
-        let y = self.conv[idx].forward_to(x, out);
-        match self.conv_biases.get(idx) {
-            Some(bias) => {
-                let mut shape = [1; R];
-                shape[1] = bias.dims()[0];
-                y + bias.val().reshape(shape)
-            }
-            None => y,
+                None
+            },
+            channel_mlp: self.channel_mlp.get(idx),
+            channel_mlp_skip: self.channel_mlp_skips.get(idx),
+            norms: (!self.norms.is_empty())
+                .then(|| [&self.norms[2 * idx], &self.norms[2 * idx + 1]]),
+            resize: resample,
+            activation: &self.activation,
+            tanh_stabilizer: self.tanh_stabilizer,
+            preactivation: self.preactivation,
+            activate: inner,
+            activate_again: inner && self.repeat_activation,
         }
     }
-
-    /// Layer `idx`'s FNO skip: the configured one, the original `w`, or none when
-    /// [`SkipKind::Disabled`].
-    fn fno_skip(&self, idx: usize, x: Tensor<R>) -> Option<Tensor<R>> {
-        // `init` builds one list or neither; indexing keeps a length mismatch a panic.
-        if !self.fno_skips.is_empty() {
-            Some(self.fno_skips[idx].forward(x))
-        } else if !self.w.is_empty() {
-            Some(conv1x1(&self.w[idx], x))
-        } else {
-            None
-        }
-    }
-
-    /// Layer `idx`'s channel-MLP skip of `x`, resampled onto the extents `out`, if it has one.
-    fn channel_mlp_skip(&self, idx: usize, x: &Tensor<R>, out: &[usize]) -> Option<Tensor<R>> {
-        self.channel_mlp_skips
-            .get(idx)
-            .map(|skip| resample(skip.forward(x.clone()), out))
-    }
-
-    /// Layer `idx`'s channel MLP plus its skip, or `x` unchanged without an MLP.
-    fn channel_mlp(&self, idx: usize, x: Tensor<R>, skip: Option<Tensor<R>>) -> Tensor<R> {
-        let Some(mlp) = self.channel_mlp.get(idx) else {
-            return x;
-        };
-        plus(mlp.forward(x), skip)
-    }
-
-    /// Norm `k` (two per layer), or `x` unchanged without a norm.
-    fn norm(&self, k: usize, x: Tensor<R>, embedding: Option<&Tensor<1>>) -> Tensor<R> {
-        match self.norms.get(k) {
-            Some(norm) => norm.forward(x, embedding),
-            None => x,
-        }
-    }
-}
-
-/// `x + skip`, or `x` without a skip.
-fn plus<const R: usize>(x: Tensor<R>, skip: Option<Tensor<R>>) -> Tensor<R> {
-    match skip {
-        Some(skip) => x + skip,
-        None => x,
-    }
-}
-
-/// `[B, s.., C] -> [B, C, s..]` (CONVENTIONS §1).
-pub(crate) fn to_channels_first<const R: usize>(x: Tensor<R>) -> Tensor<R> {
-    x.permute(core::array::from_fn::<usize, R, _>(|i| match i {
-        0 => 0,
-        1 => R - 1,
-        i => i - 1,
-    }))
-}
-
-/// `[B, C, s..] -> [B, s.., C]` (CONVENTIONS §1), the inverse of [`to_channels_first`].
-pub(crate) fn to_channels_last<const R: usize>(x: Tensor<R>) -> Tensor<R> {
-    x.permute(core::array::from_fn::<usize, R, _>(|i| match i {
-        0 => 0,
-        i if i == R - 1 => 1,
-        i => i + 1,
-    }))
 }
 
 mod spectral_layers;
-pub use spectral_layers::SpectralLayers;
 
 #[cfg(test)]
 mod tests;

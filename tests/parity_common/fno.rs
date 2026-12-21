@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use burn::{
-    module::{ModuleVisitor, Param},
+    module::{Module, ModuleVisitor, Param},
     prelude::*,
     tensor::Gradients,
 };
@@ -114,14 +114,7 @@ impl Case {
     /// The crate's configuration: 2.0.0's counts per corner (CM1.2), `K − K/2` on a
     /// non-last axis; on the last `n // 2 + 1` used, and `max_n_modes` as stored.
     pub fn config(&self) -> FNOConfig {
-        let d = self.n_modes.len();
-        let corners = |counts: &[usize], last: fn(usize) -> usize| -> Vec<usize> {
-            let (rest, &[k]) = counts.split_at(d - 1) else {
-                unreachable!("split_at(d - 1) leaves one count")
-            };
-            rest.iter().map(|k| k - k / 2).chain([last(k)]).collect()
-        };
-        let config = FNOConfig::new(corners(self.n_modes, |k| k / 2 + 1), self.data, self.out)
+        let config = FNOConfig::new(used_modes(self.n_modes), self.data, self.out)
             .with_hidden_channels(self.hidden)
             .with_n_layers(self.n_layers)
             .with_max_modes(self.max_n_modes.map(|m| corners(m, |k| k)));
@@ -129,23 +122,42 @@ impl Case {
     }
 }
 
+/// 2.0.0's `n_modes` as the crate's modes per corner, the last axis `n // 2 + 1`.
+pub fn used_modes(n_modes: &[usize]) -> Vec<usize> {
+    corners(n_modes, |k| k / 2 + 1)
+}
+
+/// 2.0.0's `counts` per corner, `K − K/2` on a non-last axis; `last` of the last one.
+fn corners(counts: &[usize], last: fn(usize) -> usize) -> Vec<usize> {
+    let (rest, &[k]) = counts.split_at(counts.len() - 1) else {
+        unreachable!("split_at(len - 1) leaves one count")
+    };
+    rest.iter().map(|k| k - k / 2).chain([last(k)]).collect()
+}
+
 /// The conversions of the opened fixture for its load: each layer's centred weight to
 /// corners (`fno_blocks.convs.<l>.weight.corner<c>`; separable with a leading axis of 1), or
 /// a factorised weight's mode rows to corner order (library CM2.1b), and its bias
-/// `(W, 1, …)` to `[W]`.
-fn convert(fixture: &mut Fixture, config: &FNOConfig, d: usize) -> Vec<Conversion> {
+/// `(W, 1, …)` to `[W]`. `blocks` is the 2.0.0 name of the `FNOBlocks`, `"fno_blocks"` in an
+/// `FNO`.
+pub fn convert(
+    fixture: &mut Fixture,
+    config: &FNOConfig,
+    d: usize,
+    blocks: &str,
+) -> Vec<Conversion> {
     let mut converted = Vec::new();
     for l in 0..config.n_layers {
         if let Some(f) = config.factorization {
             for p in factorized_params(f, d + 2) {
                 if let Some(axis) = p.mode_axis {
-                    let name = format!("fno_blocks.convs.{l}.{}", p.name);
+                    let name = format!("{blocks}.convs.{l}.{}", p.name);
                     let a = fixture.array(&format!("param.{name}"));
                     converted.push(Conversion::whole(&name, to_corners(&a, axis)));
                 }
             }
         } else {
-            let name = format!("fno_blocks.convs.{l}.weight.tensor");
+            let name = format!("{blocks}.convs.{l}.weight.tensor");
             let mut weight = fixture.array(&format!("param.{name}"));
             if config.separable == Some(true) {
                 weight = weight.insert_axis(Axis(0));
@@ -153,11 +165,11 @@ fn convert(fixture: &mut Fixture, config: &FNOConfig, d: usize) -> Vec<Conversio
             let parts = centred_to_corners(weight, d)
                 .into_iter()
                 .enumerate()
-                .map(|(c, a)| (format!("fno_blocks.convs.{l}.weight.corner{c}"), a))
+                .map(|(c, a)| (format!("{blocks}.convs.{l}.weight.corner{c}"), a))
                 .collect();
             converted.push(Conversion { from: name, parts });
         }
-        let name = format!("fno_blocks.convs.{l}.bias");
+        let name = format!("{blocks}.convs.{l}.bias");
         let bias = fixture.array(&format!("param.{name}"));
         let bias: ArrayD<f64> = bias.flatten().to_owned().into_dyn();
         converted.push(Conversion::whole(&name, bias));
@@ -169,6 +181,13 @@ fn convert(fixture: &mut Fixture, config: &FNOConfig, d: usize) -> Vec<Conversio
 /// factorised layer's parameters under Burn's variant name (library CM2.1b).
 fn map(config: &FNOConfig, d: usize) -> Vec<MapEntry> {
     let mut m = lift_project(config, "");
+    m.extend(layers(config, d));
+    m
+}
+
+/// [`map`]'s Fourier layers: the convolutions with their biases, then the block parts.
+pub fn layers(config: &FNOConfig, d: usize) -> Vec<MapEntry> {
+    let mut m = Vec::new();
     let complex = |m: &mut Vec<MapEntry>, from: String, to: String| {
         let from = leak(from);
         m.push((from, leak(format!("{to}.re")), Take::Re));
@@ -219,7 +238,7 @@ pub fn load<const R: usize>(case: &Case, precision: Precision, device: &Device) 
     let mut fixture = Fixture::open_as(case.stem, precision);
     Load {
         map: map(&config, d),
-        converted: convert(&mut fixture, &config, d),
+        converted: convert(&mut fixture, &config, d, "fno_blocks"),
         fno: config.init::<R>(device),
         fixture,
         output_shape: case.output_shape,
@@ -282,31 +301,59 @@ impl ModuleVisitor for GradsByPath<'_> {
 }
 
 /// Asserts a factorised `case` (library CM2.1b) in `precision` within D3: the output, and
-/// the gradient of `Σ probe · output` with respect to every 2.0.0 parameter, taken from the
-/// crate's parameter of the map back to 2.0.0's layout (a complex one from its two parts, a
-/// transposed one transposed back, a factor's mode rows back to centred order). Prints
-/// and returns the largest gradient error. `device` is the plain device; the test runs on
-/// its autodiff device.
+/// every parameter's gradient ([`check_gradients`]). Returns the largest gradient error.
+/// `device` is the plain device; the test runs on its autodiff device.
 ///
 /// # Panics
-/// If the case is not factorised, a parameter has no gradient, or an error exceeds D3.
+/// If the case is not factorised, or as [`check_gradients`].
 pub fn check_with_gradients<const R: usize>(
     case: &Case,
     precision: Precision,
     device: &Device,
 ) -> f64 {
     let config = case.config();
-    assert!(
-        config.factorization.is_some(),
-        "{}: not factorised",
-        case.stem
-    );
+    let modes = factor_modes(&config, R, "fno_blocks");
     let load = load::<R>(case, precision, &device.clone().autodiff());
     let map = load.map.clone();
     let (y, mut fixture, fno) = load.run_with_model();
+    let name = format!("{}_{}", case.stem, precision.suffix());
+    check_gradients(&name, precision, &fno, y, &mut fixture, &map, &modes)
+}
+
+/// The mode axis of each converted factor of a factorised `config`, by its 2.0.0 name under
+/// `blocks`.
+///
+/// # Panics
+/// If `config` is not factorised.
+pub fn factor_modes(config: &FNOConfig, r: usize, blocks: &str) -> BTreeMap<String, usize> {
+    let factorization = config.factorization.expect("not factorised");
+    (0..config.n_layers)
+        .flat_map(|l| {
+            factorized_params(factorization, r)
+                .into_iter()
+                .filter_map(move |p| Some((format!("{blocks}.convs.{l}.{}", p.name), p.mode_axis?)))
+        })
+        .collect()
+}
+
+/// Asserts within D3 the output `y` of `model` and the gradient of `Σ probe · y` with respect
+/// to every 2.0.0 parameter, taken from the crate's parameter of the `map` back to 2.0.0's
+/// layout (a complex one from its two parts, a transposed one transposed back, a factor's mode
+/// rows, `modes`, back to centred order). Prints and returns the largest gradient error.
+///
+/// # Panics
+/// If a parameter has no gradient, or an error exceeds D3.
+pub fn check_gradients<const R: usize, M: Module>(
+    name: &str,
+    precision: Precision,
+    model: &M,
+    y: Tensor<R>,
+    fixture: &mut Fixture,
+    map: &[MapEntry],
+    modes: &BTreeMap<String, usize>,
+) -> f64 {
     let output_err = rel_max_error(y.clone(), &fixture.output());
     let d3 = precision.d3();
-    let name = format!("{}_{}", case.stem, precision.suffix());
     assert!(
         output_err <= d3,
         "{name} output: {output_err:.3e} > {d3:.0e}"
@@ -319,7 +366,7 @@ pub fn check_with_gradients<const R: usize>(
         path: Vec::new(),
         found: BTreeMap::new(),
     };
-    fno.visit(&mut by_path);
+    model.visit(&mut by_path);
     let grad = |to: &str| -> ArrayD<f64> {
         by_path
             .found
@@ -327,19 +374,8 @@ pub fn check_with_gradients<const R: usize>(
             .unwrap_or_else(|| panic!("{name}: no gradient at `{to}`"))
             .clone()
     };
-    // The mode axis of each converted factor, by 2.0.0 name: rolled back to centred order.
-    let factorization = config.factorization.expect("checked above");
-    let modes: BTreeMap<String, usize> = (0..config.n_layers)
-        .flat_map(|l| {
-            factorized_params(factorization, R)
-                .into_iter()
-                .filter_map(move |p| {
-                    Some((format!("fno_blocks.convs.{l}.{}", p.name), p.mode_axis?))
-                })
-        })
-        .collect();
     let mut parts: BTreeMap<&str, Vec<(&str, Take)>> = BTreeMap::new();
-    for &(from, to, take) in &map {
+    for &(from, to, take) in map {
         parts.entry(from).or_default().push((to, take));
     }
     let mut worst = 0.0_f64;

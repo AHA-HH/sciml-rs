@@ -1,0 +1,43 @@
+{
+  "config": "fno_block_widths_post1d",
+  "model": "FNOBlocksRun",
+  "kwargs": {
+    "conv_module": "SpectralConv",
+    "in_channels": 3,
+    "out_channels": 5,
+    "n_modes": [
+      8
+    ],
+    "resolution_scaling_factor": [
+      [
+        1.5
+      ]
+    ],
+    "channel_mlp_skip": "linear"
+  },
+  "dtype": "f32",
+  "weight_seed": 0,
+  "input_seed": 1,
+  "input_shape": [
+    2,
+    3,
+    20
+  ],
+  "n_params_real": 212,
+  "param_prefix": "param.",
+  "complex_params": [
+    "fno_blocks.convs.0.weight.tensor"
+  ],
+  "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
+  "mode": "eval, torch.no_grad, CPU",
+  "versions": {
+    "python": "3.12.12",
+    "neuraloperator": "2.0.0 (git a6648eeeb60fe0837f2d7d021517a945a159a0c8)",
+    "torch": "2.9.0",
+    "tensorly": "0.9.0",
+    "tensorly-torch": "0.5.0",
+    "torch-harmonics": "0.7.4",
+    "numpy": "2.3.4"
+  },
+  "platform": "Darwin arm64"
+}

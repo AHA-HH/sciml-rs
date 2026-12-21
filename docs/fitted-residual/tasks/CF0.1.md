@@ -146,7 +146,7 @@ None.
 ## Open questions
 
 1. *Two statements of proposal §5.2* (corrections, for sign-off; CF0.1's acceptance does not
-   depend on them).
+   depend on them). Signed off by the author 2026-12-16 with CF0.2; applied in draft 0.3.
    (a) "The structure is determined by counting from about 400 labels": the count is
    necessary, not sufficient. The coarsest blocks need as many pairs, with independent inputs,
    as they have columns: about 8,000 at n = 129 and 2,000 at n = 65. The forcings span at most

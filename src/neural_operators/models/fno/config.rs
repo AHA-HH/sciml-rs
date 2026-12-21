@@ -7,16 +7,20 @@
 
 use burn::{
     config::Config,
-    nn::{Initializer, LinearConfig, conv::Conv1dConfig},
-    tensor::Device,
+    module::Param,
+    nn::{
+        Initializer, LinearConfig,
+        conv::{Conv1d, Conv1dConfig},
+    },
+    tensor::{Device, Tensor},
 };
 
-use super::FNO;
+use super::{FNO, FNOBlock};
 use crate::neural_operators::layers::{
     activation::Activation,
-    channel_mlp::ChannelMlpConfig,
-    embedding::GridEmbeddingNd,
-    norm::NormKind,
+    channel_mlp::{ChannelMlp, ChannelMlpConfig},
+    embedding::{GridEmbeddingNd, PositionalEmbedding, coord_channels},
+    norm::{Norm, NormKind},
     skip::{Skip, SkipKind},
     spectral_convolution::{BlockPrecision, Factorization, SpectralConv, SpectralInit},
 };
@@ -134,7 +138,8 @@ pub struct FNOConfig {
     /// 2.0.0's `resolution_scaling_factor`, one factor per spatial axis for each layer
     /// (`n_layers` × `D`): layer `l` maps extent `s` to `round(s · r)` (half to even), its
     /// convolution by [`SpectralConv::forward_to`], its skips by
-    /// [`resample`](crate::neural_operators::layers::resample::resample). Domain padding `d` is cropped as `round(d · r)` per side, `r` the product
+    /// [`resample`](crate::neural_operators::layers::resample::resample) (an [`FNOBlock`]'s by
+    /// `resample_separable`, library CM2.2f). Domain padding `d` is cropped as `round(d · r)` per side, `r` the product
     /// of the axis's factors over the layers, as 2.0.0; CONVENTIONS §3's [`FNOConfig::padding`]
     /// changes no extent (library CM1.5d). Scaling with
     /// [`FNOConfig::domain_padding`] works only in a one-layer FNO (as 2.0.0, whose crop fails
@@ -165,17 +170,6 @@ pub struct FNOConfig {
     /// [`FNOConfig::hidden_channels`]; only with that norm ([`FNOConfig::init`] panics
     /// otherwise, where main ignores it). `None` is 1.
     pub norm_groups: Option<usize>,
-}
-
-/// The FNO's coordinate channels other than CONVENTIONS §2's grid
-/// ([`FNOConfig::positional_embedding`], library CM1.4).
-#[derive(Config, Debug)]
-pub enum PositionalEmbedding {
-    /// 2.0.0's `GridEmbeddingND`, its boundaries one per spatial axis: `D` channels in axis
-    /// order, `j / s` on `[0, 1)` for [`GridEmbeddingNd::unit`] (2.0.0's `"grid"`).
-    GridNd(GridEmbeddingNd),
-    /// None (2.0.0's `positional_embedding=None`): `fc0` takes the `C` data channels only.
-    Disabled,
 }
 
 impl FNOConfig {
@@ -226,160 +220,38 @@ impl FNOConfig {
     /// [`NormKind::Group`] or does not divide the width.
     /// Modes that do not fit the grid panic later, in [`FNO::forward`].
     pub fn init<const R: usize>(&self, device: &Device) -> FNO<R> {
-        assert_eq!(
-            self.modes.len() + 2,
-            R,
-            "FNO<{R}> needs {} modes, config has {}",
-            R - 2,
-            self.modes.len()
-        );
-
-        if let Some(PositionalEmbedding::GridNd(grid)) = &self.positional_embedding {
-            assert_eq!(
-                grid.boundaries.len(),
-                R - 2,
-                "the grid needs {} axes",
-                R - 2
-            );
-        }
-        if let Some(fractions) = &self.domain_padding {
-            assert_eq!(
-                fractions.len(),
-                R - 2,
-                "domain_padding needs {} axes",
-                R - 2
-            );
-        }
-        // As 2.0.0, which builds no `DomainPadding` unless the fractions sum above 0.
-        let domain_padding = self
-            .domain_padding
-            .clone()
-            .filter(|f| f.iter().sum::<f64>() > 0.0)
-            .unwrap_or_default();
-        if let Some(factors) = &self.resolution_scaling_factor {
-            assert!(
-                factors.len() == self.n_layers
-                    && factors
-                        .iter()
-                        .all(|f| f.len() == R - 2 && f.iter().all(|&r| r > 0.0)),
-                "resolution_scaling_factor needs {} layers of {} positive factors",
-                self.n_layers,
-                R - 2
-            );
-            // 2.0.0 crops by one layer's factor: its unpad lookup fails with several layers.
-            let scales = factors.iter().flatten().any(|&r| r != 1.0);
-            assert!(
-                domain_padding.is_empty() || !scales || self.n_layers == 1,
-                "domain_padding with resolution_scaling_factor needs a one-layer FNO (as 2.0.0)"
-            );
-        }
+        self.validate(R - 2);
         let coord_channels = coord_channels(self.positional_embedding.as_ref(), R - 2);
         let width = self.hidden_channels;
-        // Python's `int(r · W)`, truncated, as 2.0.0.
-        let ratio_width = |r: f64| (r * width as f64) as usize;
         let lifting = self
             .lifting_channel_ratio
-            .map(ratio_width)
+            .map(|r| self.ratio_width(r))
             .filter(|&l| l > 0);
-        let projection = self.projection_channel_ratio.map_or(128, ratio_width);
-        assert!(projection > 0, "the projection ratio gives a width of 0");
-        fn layers<T>(n: usize, build: impl Fn() -> T) -> Vec<T> {
-            (0..n).map(|_| build()).collect()
+        let projection = self.projection_width();
+        let n = self.n_layers;
+        // `n` parts, or none when `build` gives none.
+        fn each<T>(n: usize, build: impl Fn() -> Option<T>) -> Vec<T> {
+            (0..n).filter_map(|_| build()).collect()
         }
-        assert!(
-            self.rank.is_none() || self.factorization.is_some(),
-            "rank is set without a factorization"
-        );
-        let kernel = self.conv_bias_kernel.unwrap_or(1);
-        assert!(
-            kernel == 1 || matches!(self.fno_skip, Some(SkipKind::Linear)),
-            "conv_bias_kernel needs fno_skip = Some(Linear)"
-        );
-        assert!(
-            self.norm_groups.is_none() || self.norm.is_some(),
-            "norm_groups needs a group norm, not None"
-        );
-        let stored = self.max_modes.as_deref().unwrap_or(&self.modes);
-        let init = self.spectral_init.clone().unwrap_or_default();
-        // Empty for no kind, and for `SkipKind::Disabled`, which builds no skip.
-        let skips = |kind: Option<&SkipKind>| match kind {
-            Some(kind) => (0..self.n_layers)
-                .filter_map(|_| kind.init(width, width, device))
-                .collect(),
-            None => Vec::new(),
-        };
 
+        // The spectral weights are drawn here, in this order. Burn draws the other parameters at
+        // their first use, so the forward's order of use fixes theirs.
         FNO {
             fc0: LinearConfig::new(
                 self.data_channels + coord_channels,
                 lifting.unwrap_or(self.hidden_channels),
             )
             .init(device),
-
-            conv: (0..self.n_layers)
-                .map(|_| {
-                    let conv = match (self.factorization, self.separable == Some(true)) {
-                        (Some(_), true) => panic!("a factorised separable weight is not supported"),
-                        (Some(f), false) => SpectralConv::<R>::new_factorized(
-                            device,
-                            width,
-                            width,
-                            stored,
-                            f,
-                            self.rank.unwrap_or(1.0),
-                        ),
-                        (None, true) => {
-                            SpectralConv::<R>::new_separable(device, width, stored, init.clone())
-                        }
-                        (None, false) => SpectralConv::<R>::new_with_init(
-                            device,
-                            width,
-                            width,
-                            stored,
-                            init.clone(),
-                        ),
-                    };
-                    let conv = conv.with_precision(self.fno_block_precision.clone());
-                    match self.max_modes {
-                        Some(_) => conv.with_modes(&self.modes),
-                        None => conv,
-                    }
-                })
-                .collect(),
-
-            w: match self.fno_skip {
-                Some(_) => Vec::new(),
-                None => layers(self.n_layers, || {
-                    Conv1dConfig::new(width, width, 1).init(device)
-                }),
-            },
-
+            conv: each(n, || Some(self.init_conv(width, width, device))),
+            w: each(n, || self.init_original_skip(width, width, device)),
             fc1: LinearConfig::new(self.hidden_channels, projection).init(device),
             fc2: LinearConfig::new(projection, self.out_channels).init(device),
             padding: self.padding.unwrap_or(0),
             activation: self.activation.clone().unwrap_or(Activation::Relu),
-            fno_skips: match kernel {
-                1 => skips(self.fno_skip.as_ref()),
-                k => layers(self.n_layers, || Skip::local(width, width, k, device)),
-            },
-            channel_mlp: match &self.channel_mlp {
-                Some(mlp) => {
-                    let hidden = (width as f64 * mlp.expansion).round_ties_even() as usize;
-                    layers(self.n_layers, || {
-                        ChannelMlpConfig::new(width, width, hidden)
-                            .with_dropout(mlp.dropout.unwrap_or(0.0))
-                            .init(device)
-                    })
-                }
-                None => Vec::new(),
-            },
-            channel_mlp_skips: skips(self.channel_mlp.as_ref().and_then(|m| m.skip.as_ref())),
-            norms: match &self.norm {
-                Some(kind) => layers(2 * self.n_layers, || {
-                    kind.init_grouped(width, self.norm_groups, device)
-                }),
-                None => Vec::new(),
-            },
+            fno_skips: each(n, || self.init_fno_skip(width, width, device)),
+            channel_mlp: each(n, || self.init_channel_mlp(width, device)),
+            channel_mlp_skips: each(n, || self.init_channel_mlp_skip(width, width, device)),
+            norms: each(2 * n, || self.init_norm(width, device)),
             preactivation: self.preactivation.unwrap_or(false),
             repeat_activation: self.fno_skip.is_some()
                 || self.channel_mlp.is_some()
@@ -388,26 +260,223 @@ impl FNOConfig {
                 .map(|l| vec![LinearConfig::new(l, width).init(device)])
                 .unwrap_or_default(),
             positional_embedding: self.positional_embedding.clone(),
-            conv_biases: match self.conv_bias {
-                // 2.0.0's `init_std="auto"`, √(2 / (in + out)), times a standard normal.
-                Some(true) => layers(self.n_layers, || {
-                    let std = (2.0 / (2 * width) as f64).sqrt();
-                    Initializer::Normal { mean: 0.0, std }.init([width], device)
-                }),
-                _ => Vec::new(),
-            },
+            conv_biases: each(n, || self.init_conv_bias(width, width, device)),
             tanh_stabilizer: self.tanh_stabilizer == Some(true),
-            domain_padding,
+            domain_padding: self.nonzero_domain_padding(),
             scaling: self.resolution_scaling_factor.clone().unwrap_or_default(),
         }
     }
-}
 
-/// The coordinate channels `embedding` appends in `d` spatial dimensions: `d`, or 0 when
-/// [`PositionalEmbedding::Disabled`].
-pub(super) fn coord_channels(embedding: Option<&PositionalEmbedding>, d: usize) -> usize {
-    match embedding {
-        Some(PositionalEmbedding::Disabled) => 0,
-        None | Some(PositionalEmbedding::GridNd(_)) => d,
+    /// Builds one Fourier layer from `in_channels` to `out_channels` on `device` with these
+    /// block options and modes, main's `FNOBlocks(in, out, n_layers=1)` (library CM2.2b). The
+    /// options of the whole model (its widths, layer count, lifting, projection, embedding,
+    /// padding and scaling) are checked but not used: the caller gives
+    /// [`FNOBlock::forward_to`] the output's extents.
+    ///
+    /// A pre-activation block's first norm has `in_channels` channels, as it runs on the input;
+    /// main builds it with `out_channels`, and its group and batch norms then fail when the two
+    /// differ.
+    ///
+    /// # Panics
+    /// As [`FNOConfig::init`] for the block options; if `in_channels != out_channels` with
+    /// [`FNOConfig::separable`] or a skip that keeps the width (the identity or soft gating;
+    /// [`BlockMlpConfig::skip`]'s default is soft gating); if [`FNOConfig::norm_groups`]
+    /// does not divide a norm's channels; or if the norm is [`NormKind::AdaIn`]
+    /// ([`FNOBlock::forward_to`] takes no embedding, as main's `UNO` gives none).
+    pub fn init_block<const R: usize>(
+        &self,
+        in_channels: usize,
+        out_channels: usize,
+        device: &Device,
+    ) -> FNOBlock<R> {
+        self.validate(R - 2);
+        assert!(
+            !matches!(self.norm, Some(NormKind::AdaIn { .. })),
+            "a block of its own takes no AdaIN embedding"
+        );
+        let preactivation = self.preactivation == Some(true);
+        let first_norm = if preactivation {
+            in_channels
+        } else {
+            out_channels
+        };
+        FNOBlock {
+            conv: self.init_conv(in_channels, out_channels, device),
+            conv_bias: self.init_conv_bias(in_channels, out_channels, device),
+            fno_skip: self
+                .init_original_skip(in_channels, out_channels, device)
+                .map(Skip::Linear)
+                .or_else(|| self.init_fno_skip(in_channels, out_channels, device)),
+            channel_mlp: self.init_channel_mlp(out_channels, device),
+            channel_mlp_skip: self.init_channel_mlp_skip(in_channels, out_channels, device),
+            norms: self
+                .init_norm(first_norm, device)
+                .zip(self.init_norm(out_channels, device))
+                .map(<[Norm; 2]>::from),
+            activation: self.activation.clone().unwrap_or(Activation::Relu),
+            tanh_stabilizer: self.tanh_stabilizer == Some(true),
+            preactivation,
+        }
+    }
+
+    // One layer's parts, from `i` to `o` channels, after `validate`; `None` where the options
+    // ask for none.
+
+    /// The spectral convolution.
+    ///
+    /// # Panics
+    /// If it is separable and `i != o`; as [`SpectralConv::new_factorized`] and
+    /// [`SpectralConv::with_modes`].
+    fn init_conv<const R: usize>(&self, i: usize, o: usize, device: &Device) -> SpectralConv<R> {
+        let stored = self.max_modes.as_deref().unwrap_or(&self.modes);
+        let init = self.spectral_init.clone().unwrap_or_default();
+        // `validate` rejects a factorisation with `separable`.
+        let conv = match self.factorization {
+            Some(f) => {
+                SpectralConv::new_factorized(device, i, o, stored, f, self.rank.unwrap_or(1.0))
+            }
+            None if self.separable == Some(true) => {
+                assert_eq!(i, o, "a separable convolution keeps the width");
+                SpectralConv::new_separable(device, i, stored, init)
+            }
+            None => SpectralConv::new_with_init(device, i, o, stored, init),
+        };
+        let conv = conv.with_precision(self.fno_block_precision.clone());
+        match self.max_modes {
+            Some(_) => conv.with_modes(&self.modes),
+            None => conv,
+        }
+    }
+
+    /// The convolution's bias, `[o]`: 2.0.0's `init_std="auto"`, √(2 / (in + out)), times a
+    /// standard normal.
+    fn init_conv_bias(&self, i: usize, o: usize, device: &Device) -> Option<Param<Tensor<1>>> {
+        (self.conv_bias == Some(true)).then(|| {
+            let std = (2.0 / (i + o) as f64).sqrt();
+            Initializer::Normal { mean: 0.0, std }.init([o], device)
+        })
+    }
+
+    /// The original block's skip, a pointwise convolution with bias, when none is configured.
+    fn init_original_skip(&self, i: usize, o: usize, device: &Device) -> Option<Conv1d> {
+        (self.fno_skip.is_none()).then(|| Conv1dConfig::new(i, o, 1).init(device))
+    }
+
+    /// The configured FNO skip ([`FNOConfig::fno_skip`], [`FNOConfig::conv_bias_kernel`]).
+    fn init_fno_skip<const R: usize>(
+        &self,
+        i: usize,
+        o: usize,
+        device: &Device,
+    ) -> Option<Skip<R>> {
+        match self.conv_bias_kernel.unwrap_or(1) {
+            1 => self.fno_skip.as_ref()?.init(i, o, device),
+            k => Some(Skip::local(i, o, k, device)),
+        }
+    }
+
+    /// The channel MLP, on the layer's output width `o`.
+    fn init_channel_mlp(&self, o: usize, device: &Device) -> Option<ChannelMlp> {
+        let mlp = self.channel_mlp.as_ref()?;
+        let hidden = (o as f64 * mlp.expansion).round_ties_even() as usize;
+        Some(
+            ChannelMlpConfig::new(o, o, hidden)
+                .with_dropout(mlp.dropout.unwrap_or(0.0))
+                .init(device),
+        )
+    }
+
+    /// The channel MLP's skip, from the layer's input to its output.
+    fn init_channel_mlp_skip<const R: usize>(
+        &self,
+        i: usize,
+        o: usize,
+        device: &Device,
+    ) -> Option<Skip<R>> {
+        self.channel_mlp.as_ref()?.skip.as_ref()?.init(i, o, device)
+    }
+
+    /// One of the layer's two norms.
+    fn init_norm(&self, channels: usize, device: &Device) -> Option<Norm> {
+        let kind = self.norm.as_ref()?;
+        Some(kind.init_grouped(channels, self.norm_groups, device))
+    }
+
+    /// The option checks of [`FNOConfig::init`] and [`FNOConfig::init_block`] for `d` spatial axes, before any weight is
+    /// drawn. The layers check their own arguments (`init`'s Panics lists both).
+    ///
+    /// # Panics
+    /// On the first rule broken.
+    fn validate(&self, d: usize) {
+        assert_eq!(
+            self.modes.len(),
+            d,
+            "FNO<{}> needs {d} modes, config has {}",
+            d + 2,
+            self.modes.len()
+        );
+        if let Some(PositionalEmbedding::GridNd(grid)) = &self.positional_embedding {
+            assert_eq!(grid.boundaries.len(), d, "the grid needs {d} axes");
+        }
+        if let Some(fractions) = &self.domain_padding {
+            assert_eq!(fractions.len(), d, "domain_padding needs {d} axes");
+        }
+        if let Some(factors) = &self.resolution_scaling_factor {
+            assert!(
+                factors.len() == self.n_layers
+                    && factors
+                        .iter()
+                        .all(|f| f.len() == d && f.iter().all(|&r| r > 0.0)),
+                "resolution_scaling_factor needs {} layers of {d} positive factors",
+                self.n_layers
+            );
+            // 2.0.0 crops by one layer's factor: its unpad lookup fails with several layers.
+            let scales = factors.iter().flatten().any(|&r| r != 1.0);
+            assert!(
+                self.nonzero_domain_padding().is_empty() || !scales || self.n_layers == 1,
+                "domain_padding with resolution_scaling_factor needs a one-layer FNO (as 2.0.0)"
+            );
+        }
+        assert!(
+            self.projection_width() > 0,
+            "the projection ratio gives a width of 0"
+        );
+        assert!(
+            self.rank.is_none() || self.factorization.is_some(),
+            "rank is set without a factorization"
+        );
+        assert!(
+            self.conv_bias_kernel.unwrap_or(1) == 1
+                || matches!(self.fno_skip, Some(SkipKind::Linear)),
+            "conv_bias_kernel needs fno_skip = Some(Linear)"
+        );
+        assert!(
+            self.norm_groups.is_none() || self.norm.is_some(),
+            "norm_groups needs a group norm, not None"
+        );
+        assert!(
+            self.factorization.is_none() || self.separable != Some(true),
+            "a factorised separable weight is not supported"
+        );
+    }
+
+    /// [`FNOConfig::domain_padding`], empty when unset or when the fractions do not sum above
+    /// 0: 2.0.0 then builds no `DomainPadding`.
+    fn nonzero_domain_padding(&self) -> Vec<f64> {
+        self.domain_padding
+            .clone()
+            .filter(|f| f.iter().sum::<f64>() > 0.0)
+            .unwrap_or_default()
+    }
+
+    /// `⌊r · W⌋`: Python's `int(r · W)`, truncated, as 2.0.0.
+    fn ratio_width(&self, r: f64) -> usize {
+        (r * self.hidden_channels as f64) as usize
+    }
+
+    /// The projection's hidden width ([`FNOConfig::projection_channel_ratio`]).
+    fn projection_width(&self) -> usize {
+        self.projection_channel_ratio
+            .map_or(128, |r| self.ratio_width(r))
     }
 }

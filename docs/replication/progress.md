@@ -1017,3 +1017,91 @@ template:
   curvature on Navier–Stokes moved to CP4.2c, parked until the author decides the stall belongs
   in the paper. CP4.2b done.
 - Follow-ups: CP4.2c (parked); the proposal's §2.1 correction in its next draft.
+
+## 2026-12-14: CP4.5 The driver's harness
+- Done: plan and record `docs/replication/tasks/CP4.5.md`. `tools/petscml/petscml_run.py`, the
+  drivers' harness (P1's F2, CP4.1's F2, CP2.3's F1–F2): the layout writer and monitor, the
+  oracle rule, TR's trial log, the solver table `SECOND_ORDER` with a configure hook per solver
+  (F4), the builders with explicit parameters, `start_petscml` and `train`; `burgers_fno.py`
+  down from 1,007 to 527 lines, `curvature.py` and `navier_stokes_fno.py` on the harness, the
+  latter importing no JAX module. B1: one `--start <spec>` (`Start`: `init:<seed>[:<init>[:<c>]]`
+  or `<file>.npz`) in place of `--init`, `--fc2-scale` and the file `--start`, run names
+  unchanged; `parse_args`' checks seven to six (P1's F5). F3: `vm_env.sh`, sourced by every
+  queue (`drive`, `DRY_RUN=1`); the five flag variables gone. F6 (`Init`), F7 (`Run.saves`),
+  P2's F4 (`curvature.py`'s `--solver` from the table, TR-H and LS-H too) and F5
+  (`Trial.no_solve`).
+- Tests: 66 pass (the run-name forms of every old flag set, `Start`'s refusals, the table,
+  the default draw's hash literal unchanged, the writer fixture, no JAX in the Navier–Stokes
+  driver).
+- Checks: ruff format clean, ruff check as `main`; `bash -n`; the fixture's Rust reader. On
+  the Mac (CPU, PETSc 3.25.6), `main` against the branch: every queue's 119 driver calls
+  resolved identically (fake interpreter); every Burgers solver path, `curvature.py` both
+  modes, `init_survey.py` and Navier–Stokes REF identical but for wall times. On
+  the VM (2026-12-16, GPU 0, 3 steps, 20 / 10 samples; `runs/2d_ns_petscml_harness_check/`),
+  Navier–Stokes TR-GN, LS-GN and L-BFGS: `main` against the branch 2 of 537 values differ
+  (TR-GN's `step_norm` at steps 0 and 1, 1 ulp each); `main` against itself 7 (LS-GN's
+  `step_norm` and the `alpha` computed from it, L-BFGS's `step_norm`, 1–2 ulp); every other
+  value, TR-GN's PETSc log (but for the run directory's path) and `peak_gpu_memory` identical. Caveat: `main`'s two TR-GN runs agreed, so that TR-GN's
+  difference is the GPU's round-off is inferred from the other two solvers. Pending: none.
+- Decisions: the seed stays inside `init:<seed>` specs (the author, 2026-12-15). The roadmap
+  box stays unticked until the Navier–Stokes TR-GN, LS-GN and L-BFGS comparison has run (the
+  author, 2026-12-15). That comparison accepted as passed (the author, 2026-12-16, option A).
+- Review: plan review FAIL (the Navier–Stokes comparison pending), then PASS once it had run
+  (2026-12-16, wording fixed); code quality APPROVE with findings: F3, F4, F11, F12 fixed; F1 (the trial log
+  through five signatures), F2 (`Start`'s two kinds in one type, the seed twice), F6–F10 left
+  (PR text). Report `docs/code-quality/thermo-nuclear-review-2026-12-14-replication-cp4-5.md`
+  (git-ignored).
+- Existing outputs: unchanged bit for bit on the Mac; on the VM but for TR-GN's `step_norm`
+  (above, accepted); no crate file.
+- Follow-ups: the next Burgers run on the VM compares `peak_gpu_memory` with an earlier one's
+  (its import order changed too; only Navier–Stokes' was checked); `runs/curve.rs:640`'s comment
+  calls the writer `burgers_fno.py`'s, now `petscml_run.py`'s (a crate task's).
+
+## 2026-12-18: CP4.4 Our Navier–Stokes runs (started, draft)
+- Done: plan `docs/replication/tasks/CP4.4.md`; the memory probe of our Gauss–Newton step
+  (`docs/replication/cp4_4_probe.sh`; the author's go of 2026-12-16 covers the probe only),
+  `results/CP4.4.md`. On one A100, f32: batch 10 and 20 peak at 32,500 MiB, 40 and 50 at 50,450 and
+  51,494 MiB; 100 reached 80,450 of 81,920 MiB without a step in 600 s (slow: step 0 at 100
+  between about 630 and 890 s; not shown out of memory, but no margin). A pass costs 0.26–0.33 s per
+  sample at any batch, so about 280 s at the full batch. The Mac smoke of the Gauss–Newton arm
+  on `FNO<5>` (its first run) passed.
+- Tests: none (no crate change).
+- Checks: the probe script against stand-ins on the Mac; `bash -n`.
+- Decisions: D7 proposed (the plan's Q1: the full batch accumulated over chunks of 50, a code
+  sub-task first; or mini-batch 50 now); AdamW's length asked ahead of the runs (Q2).
+- Review: plan review PASS (2026-12-18; its advisories fixed); code-quality review skipped (docs
+  and a script). The numbers checked against the run files by an independent agent.
+- Existing outputs: not touched.
+- Follow-ups: CP4.4's split into CP4.4a and CP4.4b if D7 is A.
+- 2026-12-18, the author: D7 signed off, "A, the full batch accumulated over chunks of 50";
+  CP4.4 split into CP4.4a (the chunked residual, the Mac) and CP4.4b (the runs, at a new go
+  after CP4.4a). AdamW: "the 500-epoch schedule, stopped at D5's 24 h". Follow-ups: CP4.4a,
+  CP4.4b (roadmap).
+
+## 2026-12-18: CP4.4a The chunked Gauss–Newton residual
+- Done: plan `docs/replication/tasks/CP4.4a.md`. `optim/gauss_newton/`: the products over
+  chunks (`vjp_chunks`, `jvp_chunks`, `residual_and_gradient_chunks`, `adjoint_error_chunks`;
+  one chunk is the old function), `GaussNewton::step_chunked` (`step` is it with one chunk),
+  `GaussNewtonConfig::chunk_size` (`None` by default; old configs load). `training/gn.rs`:
+  `GridResidual::with_samples` (the weights' B of the whole batch), `train_epoch_gn` splits a
+  batch larger than `chunk_size` and weights the chunks' metrics. `GN_CHUNK` in the training
+  examples (D7: `GN_CHUNK=50` for CP4.4b).
+- Tests: the chunked step against the whole one (f32: counts and λ equal, values 1e-4, ρ 1e-3;
+  `tests/gauss_newton_chunked_f64.rs`, f64: 1e-9), the chunked residual and epoch in
+  `training/gn.rs`, the config without `chunk_size`, `chunk_size` 0 rejected. The existing
+  Gauss–Newton tests unedited.
+- Checks: fmt, clippy (lib, examples, all targets), `cargo doc`, `cargo test` pass; the 8
+  `fno_bit_identity` dumps identical to `main`'s; the Navier–Stokes smoke at `GN_CHUNK=2`
+  equals the unchunked step (`runs/2d_ns_gauss_newton_chunk_smoke/`). No `datagen` build (no
+  `datagen` code touched). A shared `CARGO_TARGET_DIR` across worktrees ran another
+  worktree's build; every check here was rerun in this worktree's own target directory.
+- Decisions: none new (D7 of 2026-12-18).
+- Review: plan review FAIL (8 new rustdoc warnings), fixed; second review FAIL (the epoch
+  test did not compare λ), fixed; third review PASS
+  (2026-12-18); code
+  quality APPROVE with findings: F2 (one shift per chunked J v), F8, F9, the doc links fixed;
+  F1, F3–F7, F10, F11 left (PR text). Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-18-replication-cp4-4a.md` (git-ignored).
+- Existing outputs: unchanged bit for bit (the dumps; the unchunked path calls the old
+  functions). New Gauss–Newton runs' `train_cfg.json` gain `"chunk_size": null`.
+- Follow-ups: CP4.4b (roadmap), at the author's go.

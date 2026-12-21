@@ -722,3 +722,35 @@ template:
 - 2D: unchanged (no code).
 - Follow-ups: CL5.1f (the roadmap line: s = 64, and the perfect learner's error 5 in
   `predict_poisson3d`).
+
+## 2026-12-19: CL5.1f Laplace baseline at s = 64
+- Done: `metrics::poisson::laplace_floor_errors` (a perfect learner's errors, prediction
+  R u), and `predict_poisson3d` prints its error 5 after a Laplace run's report beside the
+  run's (printed only; `errors.json` unchanged, its record shared with 2D). The baseline at
+  s = 64 on the VM (A100, commit `e496078`; seeds 42, 44 on GPU 0 and 43 on GPU 1,
+  2026-12-18 14:09 to 2026-12-19 08:09 UTC; the author's go 2026-12-16): n = 65, p = 0,
+  D4's model, 500 epochs of Adam. Error 4 2.55e-2 [2.40e-2–2.69e-2], 1.33× s = 32's: error 2
+  falls 7.5× to 1.84e-3 but error 3 nearly doubles (1.27e-2 to 2.41e-2; train MSE at the end
+  3.7× s = 32's). Error 5 relative RMS 1.32e-2 (0.40× s = 32's), max ratio 4.09e-2; the floor's
+  1.07e-3 is 7–9 % of it, so the "ablation warranted" verdict (0.47–0.56) is the model's at
+  s = 64, where at s = 32 it was the transfer's. About 32,000 s a run (64 s per epoch), as
+  CL4.2's s = 64 Poisson runs. Plan `docs/laplace3d/tasks/CL5.1f.md`, results
+  `docs/laplace3d/results/cl5-1f.md`.
+- Tests: `laplace_floor_is_the_round_trip_on_the_boundary` (P R u summed face by face with
+  the CC weights, 1e-12; error 3 zero; error 4 equal to error 2 bit for bit). Per run: error 2
+  against the sidecar (1.3e-14, tolerance 1e-12) and mean error 3 against `metrics.csv`
+  (≤ 4.6e-8, tolerance 1e-5); `gpu_parity` 9/9 on cuda before the runs.
+- Checks: see the PR (fmt, the CI clippy jobs, `cargo clippy --all-targets`, `cargo doc`,
+  `cargo test` 898 passed, rerun 2026-12-18 in the worktree's own build folder;
+  `cargo test --features datagen` 1,052 passed in the shared one, not rerun). Not run: metal
+  tests, `gpu_parity` on the Mac (no backend code). Pending: none.
+- Decisions: the author's go for s = 64, 2026-12-16 (CL5.1e Q2).
+- Review: plan review PASS, advisories (the doc's "separates" against "read against";
+  unguarded divisions in the printed line). Code quality APPROVE with F1 (a third switch on
+  `set.problem` in `predict_poisson3d`'s main) and F2 (the floor line's last ratio divides by
+  the run's error 4), left so that the code merged is the VM's binary.
+- 2D: unchanged bit for bit: no existing function edited, no record changed; `main`'s and
+  this branch's `predict_poisson3d` write byte-identical `errors.json` on CL5.1e's seed 42 run
+  (each built in its own folder).
+- Follow-ups: the roadmap's CL5.1f line (F1, F2; the L5 gate's questions: its learning grid,
+  and a hard-constraint task).

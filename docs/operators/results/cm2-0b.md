@@ -41,10 +41,11 @@ so the commit is read from the install's `direct_url.json`.
 | `spectral_conv2d_backward_f32` | `generate.py` | within D3 | 1.424e-7 (`output`) | #702, as the f64 file (finding 1) |
 | `fno_lift_project2d_linear_{f32,f64}`, `fno1d_group_skips_f32` | `generate.py` | not producible; frozen at 2.0.0 | – | Main removed the linear lifting (CM2.0a fact 2, question 3 (a)); on `fixtures.FROZEN`, skipped and named at main |
 | `galore_{f32,f64}`, `galore_complex_{f32,f64}` | `generate_galore.py` | frozen at 2.0.0 | – | The author's decision B; the script imports the module main deleted, and is not run at main |
-| `fno2d_{half,mixed}_f32`, `spectral_conv1d_{half,mixed}_f32` | `generate_precision.py` | **not run** (cuda); still 2.0.0's | – | Moved to CM2.0b2 (the author, 2026-12-15). They go through #702's inverse, so may change in their last digits |
+| `spectral_conv1d_{half,mixed}_f32` | `generate_precision.py` (cuda; CM2.0b2, 2026-12-16) | bit for bit | 0 | – |
+| `fno2d_{half,mixed}_f32` | as above | within D3 (f16: 2e-4) | 2.707e-5, 2.215e-5 (`output`) | #702: with it off, bit for bit. See "The cuda fixtures" |
 
 Totals: 139 `.npz` files; 128 regenerated at main (123 bit for bit, 1 within D3, 4 changed),
-7 frozen, 4 cuda moved to CM2.0b2. Of the 4 changed, 3 (`spectral_conv2d_odd_extent_{f32,f64}`,
+7 frozen, 4 cuda regenerated in CM2.0b2 (2 bit for bit, 2 within D3). Of the 4 changed, 3 (`spectral_conv2d_odd_extent_{f32,f64}`,
 `fno3d_scaling_f32`) are committed at 2.0.0 in this task, on `fixtures.FROZEN` as "kept at
 2.0.0, regenerated at main in CM2.0c" (skipped and named at main), so the two tests that read
 them pass unedited until CM2.0c edits them (question 1 (c), the author's request of
@@ -72,6 +73,49 @@ inverts in the input's dtype, so against 2.0.0 its f64 output was already f32-li
 the reference. Nothing to change in the crate; CM2.0c, which takes #702, should record it
 beside question 6 (main's default differs from 2.0.0 and from `False` by f32 rounding under
 `norm="backward"`).
+
+## The cuda fixtures (CM2.0b2)
+
+2026-12-16, the GPU VM (A100 80GB PCIe, GPU 1, driver 610.57.04), Python 3.12.9, torch
+2.9.0+cu128. The environment at main is `tools/parity/uv.lock` with torch's cu128 build of the
+same version (the recipe in `generate_precision.py`'s docstring); it differs from
+`tools/parity/train`'s (2.0.0, untouched) in two packages, `neuraloperator` and `setuptools`
+(79.0.1 for 84.2.1). Pins: `tasks/CM2.0b2.md`.
+
+1. **Control at 2.0.0**, in `tools/parity/train`'s environment on the same GPU: `--check`
+   finds the four committed files and sidecars the same, bit for bit. So what follows is
+   `neuraloperator`'s, not the machine's.
+2. **At main**: the four files written, then `--check`: the same.
+3. **Against 2.0.0**: `spectral_conv1d_{half,mixed}` bit for bit. `fno2d_{half,mixed}` differ in
+   `output` alone, by 2.707e-5 and 2.215e-5; inputs, parameters and `output_full` (the model in
+   `"full"`) are bit for bit.
+4. **Trace**: the four rebuilt at main with `enforce_hermitian_symmetry=False` on every layer:
+   2.0.0's files bit for bit. So #702's inverse is the whole difference.
+
+So #702 does change the 2D files. The likely mechanism is f16 rounding: in `half` and `mixed`
+the spectrum is `chalf`, and main's split inverse (`ifftn` on the leading axis, then `irfft`)
+stores a `chalf` tensor between its stages, where `irfftn` is one call. The switch also turns
+off the zeroing of the zeroth and Nyquist bins' imaginary parts; that alone changes nothing in
+1D, where there is no leading axis to split off, and with the split nothing in f32
+(`output_full`). The two were not separated in 2D. The change is smaller than the precision's
+own error, which stays about where it was:
+
+| Fixture | Main's error from its own f32 | 2.0.0's |
+| --- | --- | --- |
+| `spectral_conv1d_half` | 8.26e-4 | 8.26e-4 |
+| `spectral_conv1d_mixed` | 8.33e-4 | 8.33e-4 |
+| `fno2d_half` | 4.75e-5 | 4.46e-5 |
+| `fno2d_mixed` | 4.90e-5 | 4.76e-5 |
+
+`tests/parity_precision.rs`, unedited, on the new files: 4 passed, 0 failed on each backend.
+D3's metric (bounds: the layer 2e-3, the FNO 2e-4):
+
+| Fixture | Flex | Metal (M2 Pro) | cuda (A100) | Flex on 2.0.0's file (CM1.7g) |
+| --- | --- | --- | --- | --- |
+| `spectral_conv1d_half` | 9.6e-4 | 7.2e-4 | 7.2e-4 | 9.6e-4 |
+| `spectral_conv1d_mixed` | 7.2e-4 | 6.6e-4 | 7.9e-4 | 7.2e-4 |
+| `fno2d_half` | 5.3e-5 | 5.4e-5 | 5.4e-5 | 5.7e-5 |
+| `fno2d_mixed` | 3.4e-5 | 3.3e-5 | 3.5e-5 | 3.8e-5 |
 
 ## Parity tests against the new fixtures
 

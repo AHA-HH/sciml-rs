@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::neural_operators::{
-    models::fno::SpectralLayers,
+    models::operator::SpectralLayers,
     training::{
         config::{IncrementalConfig, IncrementalModesConfig, IncrementalResolutionConfig},
         incremental::{IncrementalAlgorithm, IncrementalModes},
