@@ -1,7 +1,8 @@
 # A hierarchical inverse fitted from labels to precondition the residual loss (side track): design proposal
 
-Draft 0.4, 2026-12-21 (**reopened by the author**: the main form is now a fitted map as a
-metric on the data loss, Section 15; D10 (i) reversed; D11–D19 open; Appendix A). Draft 0.3,
+Draft 0.5, 2026-12-21 (**reopened by the author**: the main form is now a fitted map as a
+metric on the data loss, Section 15; D10 (i) reversed; D11–D16, D18 and D19 signed off the same
+day, D17 open; Appendix A). Draft 0.3,
 2026-12-16, closed the track at F0 with a negative result for the residual form (Section 14).
 Draft 0.1, 2026-12-11, was signed off by the author 2026-12-14 as the plan of record: D0, D1,
 D4 and D7 as recommended, D9 changed (Section 12). D4's route and D10 signed off 2026-12-16;
@@ -298,7 +299,8 @@ D0, D1, D4 and D7 signed off by the author 2026-12-14, as recommended; D9 signed
 day with a change (its row); D4's route and D10 signed off 2026-12-16;
 D2, D3, D5 and D6 are moot with the residual form (withdrawn 2026-12-21); D8 stays open for
 the metric form's F2 budget and seeds. D10 (i) reversed by the author 2026-12-21;
-D11–D19, the metric form's, are open, each with a recommendation below. The roadmap's table
+of the metric form's D11–D19, D11–D16, D18 and D19 are signed off 2026-12-21 (the author), as
+recommended; D17 is open, its row with the cost of making designed probes an F0b arm now. The roadmap's table
 (`docs/fitted-residual/roadmap.md`) records each when it is taken, and D10, the new decision
 D9's change calls for.
 
@@ -320,7 +322,7 @@ D9's change calls for.
 | D14 | Off the labels' span | the span Q at a relative singular-value tolerance τ, swept over {1e-2, 1e-4, 1e-6} in CF0.3 and chosen so that τ^(−α) does not exceed the exact metric's largest eigenvalue (a smaller τ weights near-noise directions inside the span, CF0.2's failure again); Mspan with a constant tail c continuing the on-span spectrum, and the control c = 1; Mfit damped, (ĜĜᵀ + δI)^(−α/2), with its own extrapolation and δ set from the on-span spectrum; CF0.2's Jacobi tail a control |
 | D15 | Where to linearise | Poisson: one fixed fit from all training pairs, before training, no refresh; nonlinear maps: the best linear fit, fixed; refitting α from K only if F0b finds the best α differs between runs |
 | D16 | F0b's bars | HM1 (a)–(c) and HM2 as in Section 15.7: against M0, C1, Mpod, Mspan and the exact map, at λ = 1e-5 and 1e-8, on all three runs, with Section 15.7's shift convention; M scaled to 1 on the lowest sine mode |
-| D17 | Sampling arms | `fit_then_compress` on each run's training pairs in CF0.3, beside the bar arms Mpod and Mspan; designed probes (`peel` on solver-labelled forcings) and the symmetric fit in CF0.4, only if CF0.3's gate asks (Section 15.8) |
+| D17 | Sampling arms | `fit_then_compress` on each run's training pairs in CF0.3, beside the bar arms Mpod and Mspan; designed probes (`peel` on solver-labelled forcings) and the symmetric fit in CF0.4, only if CF0.3's gate asks (Section 15.8) |. Cost of making designed probes an F0b arm now (Mprobe in CF0.3): `peel` takes 2(k + p)·levels + leaf products, with leaves of 64 and 4 levels at s = 32, 6 at s = 64 (CK0.3's counts: 192 and 256 at k = p = 8); at CF0.2's rank 20 with oversampling 10, 304 at s = 32 and 424 at s = 64. Each product is one solver-labelled forcing (a random forcing moved to the CGL grid by T_uc, one `CollocationSolver` solve at n = 129, back by T_cu), the same solves of which CF0.3 already makes 4,096 for the dense G at s = 64; given that G the products are G Ω, so the added Mac time is minutes, not hours (an estimate, not measured). The labels are extra to the training set; on Poisson a probe costs what a training label costs. The code is the real cost: `peel` is symmetric-only, so in CF0.3 it runs on (G + Gᵀ)/2, its error bounded by G's measured asymmetry, with nothing added to `src/`; a nonsymmetric `peel` (products with G and Gᵀ, about twice the count) or Levitt and Martinsson's HSS construction (about 3k products with each, 120 at k = 20, but no HSS format in `hmatrix/`) is new `src/` code, a task of its own (D18). Either way the arm then tests the construction, not a fit from data.
 | D18 | Shared code | F0b adds nothing to `src/`; CF0.4's symmetric fit and nonsymmetric `peel` go in `hmatrix/` (the NTK objective's module), the latter shared with its C5 if C5 needs it; a HODLR Cholesky or shifted solve planned by whichever task needs it first, with the owner |
 | D19 | Testbed and priority (D1 and D9 for the metric form) | the learning grid, s = 32 and 64, CK0.3's three runs and four samples plus a new one-epoch Adam run (stage 3, s = 64, seed 42); F0b on the Mac now, beside the NTK objective's reopening (the measurements are counts, not timings, so the two need not take turns); F2 on the VM at the author's go |
 
@@ -691,3 +693,5 @@ names only what this track would add.
   map as a metric on the data loss (Section 15). The residual form's F1–F3 and HB2–HB3
   withdrawn. Decisions D11–D19 added, open. D2, D3, D5 and D6 moot with the residual form;
   D8 open for F2's budget and seeds.
+- Draft 0.5, 2026-12-21: the author's sign-offs, D11–D16, D18 and D19 as recommended; D17 open,
+  its row given the cost of designed probes as an F0b arm now; no other change.

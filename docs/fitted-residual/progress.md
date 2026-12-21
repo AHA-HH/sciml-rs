@@ -114,3 +114,16 @@ template:
   per-sample scaling, the s = 64 system, the gate's bar arms, τ) → fixed.
 - Existing outputs: not touched.
 - Follow-ups: D11–D19 for the author's sign-off before CF0.3.
+
+## 2026-12-21: Sign-offs of the reopening
+- Done: D11–D16, D18 and D19 signed off by the author 2026-12-21, as recommended; the proposal
+  at draft 0.5; this roadmap's table. D17 stays open: the author is weighing whether designed
+  probes, the linear-complexity sampling the reopening names first, are an F0b arm from the
+  start; D17's row now gives that cost (304 and 424 solver-labelled products at s = 32 and 64
+  with rank 20, minutes of Mac time on the dense G; a symmetrised `peel` needs no `src/` code,
+  a nonsymmetric one or an HSS construction does).
+- Tests: none (docs).
+- Checks: none (docs).
+- Decisions: D11–D16, D18, D19 signed off; D17 open.
+- Existing outputs: not touched.
+- Follow-ups: D17, then CF0.3.
