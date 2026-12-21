@@ -233,12 +233,14 @@ template:
   under D4a's rule for both; a mismatched state refused; old configs load; the refusals.
 - Checks: at 46c3c63 (after the review fixes): `cargo fmt -- --check`, `cargo clippy --no-deps
   -- -D warnings`, the same with `--examples`, `cargo clippy --all-targets -- -D warnings`,
-  `cargo test` (958 passed, 32 ignored), `cargo doc --no-deps`: all pass. After round 2's
+  `cargo test` (958 passed, 32 ignored), `cargo doc --no-deps`: all pass. On the final code
+  commit 9a447c4: fmt, `cargo test` (959 passed, 0 failed, 32 ignored). After round 2's
   findings (the last commit, dual path and tests only): the three clippys, `cargo doc`, the
   `optim::gauss_newton` tests (54 passed). Not run: datagen and metal (no datagen or
   backend-specific code; CI's `run-tests-datagen` runs datagen).
-- Decisions: none. Open question for the author: C4's form (CK0.4's measured M = K̂ + cI,
-  implemented, against §5.2's Frangella form; §5.2's correction proposed for K0's gate).
+- Decisions: C4's form, decided 2026-12-21 (the author): CK0.4's M = K̂ + cI, M⁻¹ =
+  U(Λ + c)⁻¹Uᵀ + c⁻¹(I − UUᵀ), as implemented; §5.2's Frangella form corrected at K0's gate
+  (the roadmap's K0 gate line).
   Noted: C4 costs ℓ batch products per build here (the proposal's (1 + 1/B)ℓ/2 assumes
   single-sample VJPs); C1's grid side comes from the trainer.
 - Review: plan review FAIL → fixed (C4 against C W⁺ Cᵀ on the same columns, resume under
@@ -249,7 +251,7 @@ template:
   of another size), N2 (crate-private internals), N5 (the refusal test checks its message and
   C1's grid) and N7 done).
 - Existing outputs: unchanged bit for bit: `tests/fno_bit_identity.rs`'s 8 dumps `cmp`-equal to
-  75ea5af's at f7876f1 and at 46c3c63 (debug, each side its own target folder); every
+  75ea5af's at f7876f1, 46c3c63 and 9a447c4 (debug, each side its own target folder); every
   existing test passing unedited.
 - Follow-ups: CK1.2b (roadmap; whether mini-batch Gauss–Newton refuses C4, which is built on
   one batch's outputs); for the CO6.1 fold, the boxes on `GaussNewton`'s config and
