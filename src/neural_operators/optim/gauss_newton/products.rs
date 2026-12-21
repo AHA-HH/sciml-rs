@@ -70,14 +70,58 @@ pub fn vjp<M: Module, P: LeastSquares<M>>(
     batch: &P::Batch,
     u: &Tensor<1>,
 ) -> ParamVec {
-    let r = problem.residual(model, batch);
-    assert!(
-        r.is_tracked(),
-        "vjp: the residual is not tracked; put the model on an autodiff device with parameters that require gradients"
+    vjp_chunks(problem, model, std::slice::from_ref(batch), u)
+}
+
+/// [`vjp`] over a batch given as `chunks` (replication CP4.4a): the residual is the
+/// chunks' residuals concatenated in order, and Jᵀu the sum over the chunks of one forward
+/// and one backward each, u split at the chunks' residual lengths, so only one chunk's graph
+/// is held at a time. One chunk is [`vjp`] itself: no split and no sum.
+///
+/// # Panics
+/// If `chunks` is empty, or as [`vjp`] (u's length against the chunks' residuals together).
+pub(super) fn vjp_chunks<M: Module, P: LeastSquares<M>>(
+    problem: &P,
+    model: &M,
+    chunks: &[P::Batch],
+    u: &Tensor<1>,
+) -> ParamVec {
+    let mut offset = 0;
+    let mut sum: Option<ParamVec> = None;
+    for chunk in chunks {
+        let r = problem.residual(model, chunk);
+        assert!(
+            r.is_tracked(),
+            "vjp: the residual is not tracked; put the model on an autodiff device with parameters that require gradients"
+        );
+        let [len] = r.dims();
+        let u = match chunks.len() {
+            1 => {
+                assert_eq!(r.dims(), u.dims(), "vjp: u must have the residual's length");
+                u.clone()
+            }
+            _ => {
+                assert!(
+                    offset + len <= u.dims()[0],
+                    "vjp: u must have the residual's length"
+                );
+                u.clone().narrow(0, offset, len)
+            }
+        };
+        offset += len;
+        let u = u.inner().to_device(&r.device());
+        let part = backward_to_params(r, u, model);
+        sum = Some(match sum {
+            Some(s) => s.axpy(1.0, &part),
+            None => part,
+        });
+    }
+    assert_eq!(
+        offset,
+        u.dims()[0],
+        "vjp: u must have the residual's length"
     );
-    assert_eq!(r.dims(), u.dims(), "vjp: u must have the residual's length");
-    let u = u.clone().inner().to_device(&r.device());
-    backward_to_params(r, u, model)
+    sum.expect("vjp: no chunks")
 }
 
 /// r(θ), `[m]` without autodiff, and the gradient Jᵀr, from one forward and one backward
@@ -85,19 +129,57 @@ pub fn vjp<M: Module, P: LeastSquares<M>>(
 ///
 /// # Panics
 /// As [`vjp`].
+// the tests' oracle since the step takes chunks (replication CP4.4a)
+#[cfg(test)]
 pub(super) fn residual_and_gradient<M: Module, P: LeastSquares<M>>(
     problem: &P,
     model: &M,
     batch: &P::Batch,
 ) -> (Tensor<1>, ParamVec) {
-    let r = problem.residual(model, batch);
-    assert!(
-        r.is_tracked(),
-        "residual_and_gradient: the residual is not tracked; put the model on an autodiff device with parameters that require gradients"
-    );
-    let value = r.clone().inner();
-    let seed = r.clone().detach();
-    (value, backward_to_params(r, seed, model))
+    residual_and_gradient_chunks(problem, model, std::slice::from_ref(batch))
+}
+
+/// [`residual_and_gradient`] over `chunks` (replication CP4.4a): r the chunks' residuals
+/// concatenated, Jᵀr the sum of each chunk's, one forward and one backward per chunk.
+///
+/// # Panics
+/// If `chunks` is empty, or as [`vjp`].
+pub(super) fn residual_and_gradient_chunks<M: Module, P: LeastSquares<M>>(
+    problem: &P,
+    model: &M,
+    chunks: &[P::Batch],
+) -> (Tensor<1>, ParamVec) {
+    let mut values = Vec::with_capacity(chunks.len());
+    let mut sum: Option<ParamVec> = None;
+    for chunk in chunks {
+        let r = problem.residual(model, chunk);
+        assert!(
+            r.is_tracked(),
+            "residual_and_gradient: the residual is not tracked; put the model on an autodiff device with parameters that require gradients"
+        );
+        values.push(r.clone().inner());
+        let seed = r.clone().detach();
+        let part = backward_to_params(r, seed, model);
+        sum = Some(match sum {
+            Some(s) => s.axpy(1.0, &part),
+            None => part,
+        });
+    }
+    (
+        concat(values),
+        sum.expect("residual_and_gradient: no chunks"),
+    )
+}
+
+/// The tensors joined in order; one is returned as it is.
+///
+/// # Panics
+/// If `parts` is empty.
+pub(super) fn concat(mut parts: Vec<Tensor<1>>) -> Tensor<1> {
+    match parts.len() {
+        1 => parts.pop().expect("one part"),
+        _ => Tensor::cat(parts, 0),
+    }
 }
 
 /// Jᵀu by one backward of Σ r ⊙ u (u constant), collected per parameter of `model`.
@@ -163,6 +245,54 @@ pub fn jvp<M: Module, P: LeastSquares<M>>(
     (at(eps) - at(-eps)).div_scalar(2.0 * eps)
 }
 
+/// [`jvp`] over `chunks` (replication CP4.4a): each chunk's J v, concatenated in order.
+/// θ, the step ε (which depends on θ and v only) and the two shifted models are made once
+/// for all chunks; one chunk is exactly [`jvp`].
+///
+/// # Panics
+/// If `chunks` is empty, or as [`jvp`].
+pub(super) fn jvp_chunks<M: Module, P: LeastSquares<M>>(
+    problem: &P,
+    model: &M,
+    chunks: &[P::Batch],
+    v: &ParamVec,
+    rel_step: Option<f64>,
+) -> Tensor<1> {
+    assert!(!chunks.is_empty(), "jvp_chunks: no chunks");
+    if let [batch] = chunks {
+        return jvp(problem, model, batch, v, rel_step);
+    }
+    if let Some(exact) = chunks
+        .iter()
+        .map(|c| problem.jvp(model, c, v).map(|jv| jv.inner()))
+        .collect::<Option<Vec<_>>>()
+    {
+        return concat(exact);
+    }
+    let theta = params(model);
+    let v_norm = v.norm();
+    if v_norm == 0.0 {
+        let at = replace(model.clone(), &theta, false);
+        let zeros = chunks
+            .iter()
+            .map(|c| problem.residual(&at, c).inner().zeros_like());
+        return concat(zeros.collect());
+    }
+    let h = rel_step.unwrap_or_else(|| default_rel_step(theta.dtype().unwrap_or(DType::F32)));
+    let eps = h * theta.norm().max(1.0) / v_norm;
+    let plus = replace(model.clone(), &theta.axpy(eps, v), false);
+    let minus = replace(model.clone(), &theta.axpy(-eps, v), false);
+    concat(
+        chunks
+            .iter()
+            .map(|c| {
+                let d = problem.residual(&plus, c).inner() - problem.residual(&minus, c).inner();
+                d.div_scalar(2.0 * eps)
+            })
+            .collect(),
+    )
+}
+
 /// |⟨u, J v⟩ − ⟨Jᵀu, v⟩| / (‖u‖ ‖J v‖): how far [`jvp`] (relative step `rel_step`, as
 /// there) is from the adjoint of [`vjp`]. Zero up to rounding for an exact J v; for a finite-difference J v it
 /// measures the difference noise along v. Returns 0 when both inner products vanish
@@ -180,8 +310,24 @@ pub fn adjoint_error<M: Module, P: LeastSquares<M>>(
     v: &ParamVec,
     rel_step: Option<f64>,
 ) -> f64 {
-    let jv = jvp(problem, model, batch, v, rel_step);
-    let jtu = vjp(problem, model, batch, u);
+    adjoint_error_chunks(problem, model, std::slice::from_ref(batch), u, v, rel_step)
+}
+
+/// [`adjoint_error`] over `chunks` (replication CP4.4a), with [`jvp_chunks`] and
+/// [`vjp_chunks`].
+///
+/// # Panics
+/// As [`vjp_chunks`] and [`jvp_chunks`].
+pub(super) fn adjoint_error_chunks<M: Module, P: LeastSquares<M>>(
+    problem: &P,
+    model: &M,
+    chunks: &[P::Batch],
+    u: &Tensor<1>,
+    v: &ParamVec,
+    rel_step: Option<f64>,
+) -> f64 {
+    let jv = jvp_chunks(problem, model, chunks, v, rel_step);
+    let jtu = vjp_chunks(problem, model, chunks, u);
     let u = u.clone().inner();
     let lhs = (u.clone() * jv.clone()).sum().into_scalar::<f64>();
     let rhs = jtu.dot(v);

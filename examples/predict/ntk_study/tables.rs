@@ -39,11 +39,11 @@ pub fn tables(out: &Path, dirs: &[PathBuf]) {
     println!("wrote {}", out.display());
 }
 
-fn sci(x: f64) -> String {
+pub fn sci(x: f64) -> String {
     format!("{x:.2e}")
 }
 
-fn count(x: f64) -> String {
+pub fn count(x: f64) -> String {
     format!("{x:.0}")
 }
 
@@ -56,7 +56,7 @@ fn largest(values: impl IntoIterator<Item = f64>) -> f64 {
 }
 
 /// The geometric mean of `values` and, if they differ, their range.
-fn summary(values: impl IntoIterator<Item = f64>, show: impl Fn(f64) -> String) -> String {
+pub fn summary(values: impl IntoIterator<Item = f64>, show: impl Fn(f64) -> String) -> String {
     let values: Vec<f64> = values.into_iter().collect();
     let lo = values.iter().copied().fold(f64::INFINITY, f64::min);
     let hi = largest(values.iter().copied());
@@ -72,7 +72,7 @@ fn summary(values: impl IntoIterator<Item = f64>, show: impl Fn(f64) -> String) 
 }
 
 /// A Markdown table; `columns` and every row are cells already joined by " | ".
-fn table(title: &str, text: &str, columns: &str, rows: Vec<String>) -> String {
+pub fn table(title: &str, text: &str, columns: &str, rows: Vec<String>) -> String {
     let rule = " --- |".repeat(columns.split(" | ").count());
     let mut md = format!("\n### {title}\n\n");
     if !text.is_empty() {
@@ -94,7 +94,7 @@ fn each(measured: &Measured, row: impl Fn(&Kernels, &Store) -> String) -> Vec<St
 }
 
 /// Columns of one measure per λ.
-fn per_lambda(what: &str) -> String {
+pub fn per_lambda(what: &str) -> String {
     LAMBDAS.map(|l| format!("{what}, λ = {l:e}")).join(" | ")
 }
 

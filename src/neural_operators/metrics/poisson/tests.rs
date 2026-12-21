@@ -833,6 +833,50 @@ fn laplace_errors_2_to_4_are_poissons() {
     assert_ne!(bits(&p.boundary_rel_rms), bits(&l.boundary_rel_rms));
 }
 
+// a perfect learner's error 5 is ‖P R u − u‖ over ‖u‖ on the six faces, summed directly
+#[test]
+fn laplace_floor_is_the_round_trip_on_the_boundary() {
+    let (count, n, s) = (2, 9, 5);
+    // rough up to ∂Ω, so s does not resolve it and the floor is far from 0
+    let u = Array4::from_shape_fn((count, n, n, n), |(k, i, j, l)| noise3(k, i, j, l));
+    let transfers = Transfers::with_s(n, s);
+    let e = laplace_floor_errors(u.view(), &transfers);
+
+    let w = clencurt(n);
+    let r = cheb_to_uniform(n, s);
+    let p = uniform_to_cheb(s, n, TRANSFER_DEGREE);
+    let last = n - 1;
+    for k in 0..count {
+        let ui = u.index_axis(Axis(0), k);
+        let round_trip = transfer3_direct(&p, transfer3_direct(&r, ui).view());
+        let (mut diff_sq, mut g_sq, mut max_diff, mut max_g) = (0.0, 0.0, 0.0_f64, 0.0_f64);
+        for a in 0..n {
+            for b in 0..n {
+                for at in [
+                    [0, a, b],
+                    [last, a, b],
+                    [a, 0, b],
+                    [a, last, b],
+                    [a, b, 0],
+                    [a, b, last],
+                ] {
+                    let (g, d) = (ui[at], round_trip[at] - ui[at]);
+                    diff_sq += w[a] * w[b] * d * d;
+                    g_sq += w[a] * w[b] * g * g;
+                    max_diff = max_diff.max(d.abs());
+                    max_g = max_g.max(g.abs());
+                }
+            }
+        }
+        let rms = (diff_sq / g_sq).sqrt();
+        assert!(rms > 0.1, "the data must not be resolved: {rms:e}");
+        assert_rel(e.boundary_rel_rms[k], rms, 1e-12, "rms");
+        assert_rel(e.boundary_max_ratio[k], max_diff / max_g, 1e-12, "ratio");
+        assert_eq!(e.model[k], 0.0);
+        assert_eq!(e.total[k].to_bits(), e.transfer[k].to_bits());
+    }
+}
+
 // a Laplace run's evaluation is the 3D one but for the quoted error 1
 #[test]
 fn evaluate_laplace_3d_differs_only_in_error1() {

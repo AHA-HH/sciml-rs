@@ -13,9 +13,15 @@ use rand_chacha::{
 use super::{
     cg::{CgConfig, CgIterate, CgStop, cg},
     param_vec::{ParamVec, params, replace, with_params},
-    products::{LeastSquares, adjoint_error, jvp, residual_and_gradient, vjp},
+    products::{
+        LeastSquares, adjoint_error_chunks, concat, jvp_chunks, residual_and_gradient_chunks,
+        vjp_chunks,
+    },
     state::GaussNewtonState,
 };
+// the tests' (`use super::*`), from before the chunked forms
+#[cfg(test)]
+use super::products::{jvp, vjp};
 
 /// The preconditioner of the CG solve.
 #[derive(Config, Debug, PartialEq)]
@@ -69,7 +75,7 @@ pub struct GaussNewtonConfig {
     /// The next step's CG starts from this times the previous CG solution.
     #[config(default = 0.95)]
     pub warm_start_decay: f64,
-    /// The relative step h of the finite-difference J v ([`jvp`]); `None` takes
+    /// The relative step h of the finite-difference J v ([`jvp`](super::jvp)); `None` takes
     /// [`default_rel_step`](super::default_rel_step) for the parameters' dtype.
     pub jvp_rel_step: Option<f64>,
     /// The CG preconditioner.
@@ -81,12 +87,17 @@ pub struct GaussNewtonConfig {
     /// The diagonal preconditioner is re-estimated every this many steps (≥ 1).
     #[config(default = 10)]
     pub precond_every: usize,
-    /// [`adjoint_error`] is computed every this many steps; 0 never.
+    /// [`adjoint_error`](super::adjoint_error) is computed every this many steps; 0 never.
     #[config(default = 0)]
     pub adjoint_check_every: usize,
     /// Seed of the Hutchinson probes; probe draws depend on (seed, step) only.
     #[config(default = 0)]
     pub seed: u64,
+    /// Samples per chunk (replication CP4.4a, D7): the trainer splits each step's batch into
+    /// chunks of this many samples and takes [`GaussNewton::step_chunked`], so one chunk's
+    /// graph is held at a time; `None` (the default, and every config saved before it) takes
+    /// the batch whole. The optimiser itself takes whatever chunks it is given.
+    pub chunk_size: Option<usize>,
 }
 
 /// What one [`GaussNewton::step`] did. Φ(θ) = ½‖r(θ)‖² + ½μ‖θ‖², always on the step's
@@ -126,7 +137,7 @@ pub struct GnStep {
     pub cg_stop: CgStop,
     /// The extreme Ritz values (θ_min, θ_max) of the (preconditioned) damped curvature.
     pub ritz: Option<(f64, f64)>,
-    /// [`adjoint_error`] with u = r and v = g, on the steps it is checked.
+    /// [`adjoint_error`](super::adjoint_error) with u = r and v = g, on the steps it is checked.
     pub adjoint_error: Option<f64>,
     /// Forward passes this step, counting each J v as two (finite differences; a problem
     /// with an exact J v is over-counted).
@@ -330,7 +341,8 @@ impl GaussNewton {
     /// A fresh optimiser: λ = `lambda_init`, step 0, no warm start.
     ///
     /// # Panics
-    /// If λ's bounds or factors are inconsistent, or `precond_every` is 0.
+    /// If λ's bounds or factors are inconsistent, `precond_every` is 0, or `chunk_size` is
+    /// `Some(0)`.
     pub fn new(config: GaussNewtonConfig) -> Self {
         assert!(
             0.0 < config.lambda_min
@@ -345,6 +357,10 @@ impl GaussNewton {
         assert!(
             config.precond_every >= 1,
             "GaussNewton: precond_every must be >= 1"
+        );
+        assert!(
+            config.chunk_size != Some(0),
+            "GaussNewton: chunk_size must be positive"
         );
         let state = GaussNewtonState {
             lambda: config.lambda_init,
@@ -423,7 +439,7 @@ impl GaussNewton {
     /// `model` must be on an autodiff device with parameters that require gradients.
     ///
     /// # Panics
-    /// If the residual is not tracked ([`vjp`]), or if the model's parameters no longer
+    /// If the residual is not tracked ([`vjp`](super::vjp)), or if the model's parameters no longer
     /// match the warm start's or the diagonal's.
     pub fn step<M: Module, P: LeastSquares<M>>(
         &mut self,
@@ -431,22 +447,42 @@ impl GaussNewton {
         problem: &P,
         batch: &P::Batch,
     ) -> (M, GnStep) {
+        self.step_chunked(model, problem, std::slice::from_ref(batch))
+    }
+
+    /// [`step`](Self::step) on the batch given as `chunks`, in order (replication CP4.4a,
+    /// D7): the residual is the chunks' residuals concatenated, and every Jacobian product
+    /// and Φ evaluation goes chunk by chunk, so one chunk's graph is held at a time. The
+    /// step is the whole batch's up to floating-point summation order; the passes count the
+    /// whole batch's (a pass over every chunk is one pass). One chunk is [`step`](Self::step).
+    ///
+    /// The chunks' residuals must be weighted for the whole batch (`problem` knows its size).
+    ///
+    /// # Panics
+    /// If `chunks` is empty, or as [`step`](Self::step).
+    pub fn step_chunked<M: Module, P: LeastSquares<M>>(
+        &mut self,
+        model: M,
+        problem: &P,
+        chunks: &[P::Batch],
+    ) -> (M, GnStep) {
+        assert!(!chunks.is_empty(), "GaussNewton::step_chunked: no chunks");
         let passes = Passes::default();
         let (mu, lambda) = (self.config.weight_decay, self.state.lambda);
         let theta = params(&model);
 
-        let (r, jtr) = residual_and_gradient(problem, &model, batch);
+        let (r, jtr) = residual_and_gradient_chunks(problem, &model, chunks);
         passes.add(GRADIENT, 1);
         let phi_before = 0.5 * squared_norm(&r) + 0.5 * mu * theta.dot(&theta);
         let g = jtr.axpy(mu, &theta);
 
-        let precond = self.preconditioner(problem, &model, batch, r.dims()[0], &passes);
+        let precond = self.preconditioner(problem, &model, chunks, r.dims()[0], &passes);
         let cfg = &self.config;
         let damping = lambda + mu;
         let curvature = |v: &ParamVec| {
-            let jv = jvp(problem, &model, batch, v, cfg.jvp_rel_step);
+            let jv = jvp_chunks(problem, &model, chunks, v, cfg.jvp_rel_step);
             passes.add(CG_PRODUCT, 1);
-            vjp(problem, &model, batch, &jv).axpy(damping, v)
+            vjp_chunks(problem, &model, chunks, &jv).axpy(damping, v)
         };
         let warm = self
             .state
@@ -470,11 +506,17 @@ impl GaussNewton {
         // Φ at θ + p, from one forward with parameters that carry no autodiff.
         let choice = select(&solve.iterates, phi_before, |p| {
             let shifted = theta.axpy(1.0, p);
-            let r = problem.residual(&replace(model.clone(), &shifted, false), batch);
+            let at = replace(model.clone(), &shifted, false);
+            let r = concat(
+                chunks
+                    .iter()
+                    .map(|c| problem.residual(&at, c).inner())
+                    .collect(),
+            );
             passes.add(OBJECTIVE, 1);
             #[cfg(test)]
             OBJECTIVES.with(|c| c.set(c.get() + 1));
-            0.5 * squared_norm(&r.inner()) + 0.5 * mu * shifted.dot(&shifted)
+            0.5 * squared_norm(&r) + 0.5 * mu * shifted.dot(&shifted)
         });
         // m(p) − m(0) = q(p) − ½λ‖p‖²: CG's q includes the damping, the model of Φ does not.
         let (step_norm, predicted_reduction, actual_reduction, rho) = match choice.judged() {
@@ -495,7 +537,7 @@ impl GaussNewton {
                 .is_multiple_of(cfg.adjoint_check_every as u64))
         .then(|| {
             passes.add(ADJOINT_CHECK, 1);
-            adjoint_error(problem, &model, batch, &r, &g, cfg.jvp_rel_step)
+            adjoint_error_chunks(problem, &model, chunks, &r, &g, cfg.jvp_rel_step)
         });
 
         let (model, phi_after, accepted_iteration) = match choice {
@@ -544,7 +586,7 @@ impl GaussNewton {
         &mut self,
         problem: &P,
         model: &M,
-        batch: &P::Batch,
+        chunks: &[P::Batch],
         m: usize,
         passes: &Passes,
     ) -> Option<ParamVec> {
@@ -560,7 +602,7 @@ impl GaussNewton {
             .is_none_or(|(at, _)| step.saturating_sub(*at) >= cfg.precond_every as u64);
         if stale {
             let seed = cfg.seed ^ step.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-            let d = hutchinson_diagonal(problem, model, batch, m, probes, seed);
+            let d = hutchinson_chunks(problem, model, chunks, m, probes, seed);
             passes.add(PROBE, probes);
             self.state.diagonal = Some((step, d));
         }
@@ -578,16 +620,29 @@ fn squared_norm(t: &Tensor<1>) -> f64 {
 /// Hutchinson's estimate of diag(G) = diag(JᵀJ): the mean of (Jᵀz)² over `probes`
 /// Rademacher vectors z ∈ {−1, 1}^m, `m` the residual's length, drawn from
 /// `ChaCha8Rng::seed_from_u64(seed)`. Unbiased, since E[(Jᵀz)ₖ²] = Σᵢ Jᵢₖ²; each entry's
-/// variance is 2[(Σᵢ Jᵢₖ²)² − Σᵢ Jᵢₖ⁴] / probes. One [`vjp`] per probe.
+/// variance is 2[(Σᵢ Jᵢₖ²)² − Σᵢ Jᵢₖ⁴] / probes. One [`vjp`](super::vjp) per probe.
 ///
-/// `model` must be on an autodiff device, as for [`vjp`].
+/// `model` must be on an autodiff device, as for [`vjp`](super::vjp).
 ///
 /// # Panics
-/// If `probes` is 0, or as [`vjp`].
+/// If `probes` is 0, or as [`vjp`](super::vjp).
 pub fn hutchinson_diagonal<M: Module, P: LeastSquares<M>>(
     problem: &P,
     model: &M,
     batch: &P::Batch,
+    m: usize,
+    probes: usize,
+    seed: u64,
+) -> ParamVec {
+    hutchinson_chunks(problem, model, std::slice::from_ref(batch), m, probes, seed)
+}
+
+/// [`hutchinson_diagonal`] over `chunks` (replication CP4.4a): each z drawn at the full
+/// residual length `m`, as for the whole batch, and Jᵀz by [`vjp_chunks`].
+fn hutchinson_chunks<M: Module, P: LeastSquares<M>>(
+    problem: &P,
+    model: &M,
+    chunks: &[P::Batch],
     m: usize,
     probes: usize,
     seed: u64,
@@ -604,7 +659,7 @@ pub fn hutchinson_diagonal<M: Module, P: LeastSquares<M>>(
             .collect();
         let data = TensorData::new(z, [m]).convert_dtype(dtype);
         let z = Tensor::<1>::from_data(data, &device);
-        let jtz = vjp(problem, model, batch, &z);
+        let jtz = vjp_chunks(problem, model, chunks, &z);
         sum = sum.axpy(1.0, &jtz.mul(&jtz));
     }
     sum.scale(1.0 / probes as f64)

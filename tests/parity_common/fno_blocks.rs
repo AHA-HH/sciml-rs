@@ -240,7 +240,7 @@ pub const WIDTHS_GROUP_3D: WidthsCase = WidthsCase {
 
 /// The map of the FNO's layer 0 with the paths of an `FNOBlock`, which holds single parts where
 /// the FNO holds lists.
-fn block_map(config: &FNOConfig, d: usize) -> Vec<MapEntry> {
+pub fn block_map(config: &FNOConfig, d: usize) -> Vec<MapEntry> {
     let block_path = |path: &str| {
         for (list, part) in [
             ("conv.0.", "conv."),
@@ -273,7 +273,7 @@ pub fn check_widths<const R: usize>(case: &WidthsCase, device: &Device) -> f64 {
     let (i, o) = case.channels;
     let mut block = config.init_block::<R>(i, o, device);
     let mut fixture = Fixture::open_as(case.stem, Precision::F32);
-    let converted = fno::convert(&mut fixture, &config, d);
+    let converted = fno::convert(&mut fixture, &config, d, "fno_blocks");
     load_into(&mut block, &mut fixture, &block_map(&config, d), &converted);
     let out = fixture.output().shape()[2..].to_vec();
     let y = block.forward_to(fixture.input::<R>(device), &out);

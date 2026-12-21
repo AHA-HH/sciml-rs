@@ -1,0 +1,29 @@
+{
+  "config": "diff_conv2d_zeros",
+  "dtype": "f64",
+  "layer": "FiniteDifferenceConvolution",
+  "kwargs": {
+    "in_channels": 2,
+    "out_channels": 3,
+    "n_dim": 2,
+    "padding": "zeros"
+  },
+  "grid_width": 0.1,
+  "input_shape": [
+    2,
+    2,
+    9,
+    11
+  ],
+  "seeds": {
+    "weights": 7,
+    "input": 8
+  },
+  "versions": {
+    "python": "3.12.12",
+    "neuraloperator": "2.0.0 (git a6648eeeb60fe0837f2d7d021517a945a159a0c8)",
+    "torch": "2.9.0",
+    "numpy": "2.3.4"
+  },
+  "platform": "Darwin arm64"
+}

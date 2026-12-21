@@ -1,0 +1,125 @@
+{
+  "config": "uno2d_tucker",
+  "model": "UNO",
+  "kwargs": {
+    "lifting_channels": 8,
+    "projection_channels": 8,
+    "channel_mlp_skip": "linear",
+    "in_channels": 1,
+    "out_channels": 1,
+    "hidden_channels": 4,
+    "n_layers": 4,
+    "uno_out_channels": [
+      4,
+      6,
+      6,
+      4
+    ],
+    "uno_n_modes": [
+      [
+        6,
+        4
+      ],
+      [
+        6,
+        4
+      ],
+      [
+        6,
+        4
+      ],
+      [
+        6,
+        4
+      ]
+    ],
+    "uno_scalings": [
+      [
+        1,
+        1
+      ],
+      [
+        0.5,
+        0.5
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "factorization": "tucker",
+    "rank": 0.5
+  },
+  "dtype": "f32",
+  "weight_seed": 0,
+  "input_seed": 1,
+  "probe_seed": 2,
+  "input_shape": [
+    2,
+    1,
+    16,
+    14
+  ],
+  "ranks": [
+    [
+      3,
+      3,
+      4,
+      2
+    ],
+    [
+      3,
+      5,
+      5,
+      2
+    ],
+    [
+      9,
+      5,
+      5,
+      2
+    ],
+    [
+      8,
+      3,
+      5,
+      2
+    ]
+  ],
+  "n_params_real": 3319,
+  "param_prefix": "param.",
+  "grad_prefix": "grad.",
+  "gradient": "d sum(probe * output) / d parameter, per real part (view_as_real)",
+  "complex_params": [
+    "fno_blocks.0.convs.0.weight.core",
+    "fno_blocks.0.convs.0.weight.factors.factor_0",
+    "fno_blocks.0.convs.0.weight.factors.factor_1",
+    "fno_blocks.0.convs.0.weight.factors.factor_2",
+    "fno_blocks.0.convs.0.weight.factors.factor_3",
+    "fno_blocks.1.convs.0.weight.core",
+    "fno_blocks.1.convs.0.weight.factors.factor_0",
+    "fno_blocks.1.convs.0.weight.factors.factor_1",
+    "fno_blocks.1.convs.0.weight.factors.factor_2",
+    "fno_blocks.1.convs.0.weight.factors.factor_3",
+    "fno_blocks.2.convs.0.weight.core",
+    "fno_blocks.2.convs.0.weight.factors.factor_0",
+    "fno_blocks.2.convs.0.weight.factors.factor_1",
+    "fno_blocks.2.convs.0.weight.factors.factor_2",
+    "fno_blocks.2.convs.0.weight.factors.factor_3",
+    "fno_blocks.3.convs.0.weight.core",
+    "fno_blocks.3.convs.0.weight.factors.factor_0",
+    "fno_blocks.3.convs.0.weight.factors.factor_1",
+    "fno_blocks.3.convs.0.weight.factors.factor_2",
+    "fno_blocks.3.convs.0.weight.factors.factor_3"
+  ],
+  "complex_layout": "trailing axis of 2: (real, imag), torch.view_as_real",
+  "mode": "train mode (no dropout or norm in the layer), CPU, deterministic algorithms",
+  "versions": {
+    "torch": "2.9.0",
+    "tensorly": "0.9.0"
+  }
+}

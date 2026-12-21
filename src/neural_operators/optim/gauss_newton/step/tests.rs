@@ -532,3 +532,89 @@ fn state_rejects_bad_bytes() {
     assert!(GaussNewtonState::from_bytes(&long, &device).is_err());
     assert!(GaussNewtonState::from_bytes(b"SCIMLCK1", &device).is_err());
 }
+
+/// Rows `start..start + len` of `data`.
+fn rows(data: &Data, start: usize, len: usize) -> Data {
+    Data {
+        x: data.x.clone().narrow(0, start, len),
+        y: data.y.clone().narrow(0, start, len),
+    }
+}
+
+/// `a` and `b` agree to `tol` relative (absolute below 1).
+fn close(a: f64, b: f64, tol: f64) -> bool {
+    (a - b).abs() <= tol * a.abs().max(b.abs()).max(1.0)
+}
+
+/// Replication CP4.4a: a step over chunks of the batch is the step over the whole batch, up
+/// to f32 summation order: every count equal, the values to 1e-4 relative and ρ (a ratio of
+/// differences of nearly equal Φ) to 1e-3, for two steps (the second from the first's warm
+/// start), with the Hutchinson preconditioner and the adjoint check, on unequal chunks. The
+/// same in f64 to round-off: `tests/gauss_newton_chunked_f64.rs`.
+#[test]
+fn a_chunked_step_equals_the_whole_batch_step() {
+    let device = Device::default().autodiff();
+    let data = curve(&device);
+    let chunks = [rows(&data, 0, 7), rows(&data, 7, 5), rows(&data, 12, 4)];
+    let cfg = || {
+        GaussNewtonConfig::new()
+            .with_preconditioner(Preconditioner::HutchinsonDiagonal { probes: 4 })
+            .with_adjoint_check_every(1)
+    };
+    let (mut whole, mut chunked) = (GaussNewton::new(cfg()), GaussNewton::new(cfg()));
+    let (mut a, mut b) = (Mlp::new(&device), Mlp::new(&device));
+    for step in 0..2 {
+        let (next_a, ra) = whole.step(a, &MlpFit, &data);
+        let (next_b, rb) = chunked.step_chunked(b, &MlpFit, &chunks);
+        (a, b) = (next_a, next_b);
+        let counts = |r: &GnStep| {
+            (
+                r.accepted,
+                r.accepted_iteration,
+                r.cg_iterations,
+                r.cg_stop,
+                r.forward_passes,
+                r.backward_passes,
+            )
+        };
+        assert_eq!(counts(&ra), counts(&rb), "step {step}");
+        for (name, x, y) in [
+            ("phi_before", ra.phi_before, rb.phi_before),
+            ("phi_after", ra.phi_after, rb.phi_after),
+            ("grad_norm", ra.grad_norm, rb.grad_norm),
+            ("step_norm", ra.step_norm, rb.step_norm),
+        ] {
+            assert!(close(x, y, 1e-4), "step {step} {name}: {x} vs {y}");
+        }
+        assert!(
+            (ra.rho - rb.rho).abs() <= 1e-3,
+            "step {step}: ρ {} vs {}",
+            ra.rho,
+            rb.rho
+        );
+        assert_eq!(ra.lambda_next, rb.lambda_next, "step {step}");
+        let adjoint = (ra.adjoint_error.unwrap(), rb.adjoint_error.unwrap());
+        assert!(adjoint.0 < 1e-3 && adjoint.1 < 1e-3, "{adjoint:?}");
+    }
+    let (pa, pb) = (host(params(&a).to_flat()), host(params(&b).to_flat()));
+    let scale = pa.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
+    for (x, y) in pa.iter().zip(&pb) {
+        assert!((x - y).abs() <= 1e-4 * scale, "{x} vs {y}");
+    }
+}
+
+/// Replication CP4.4a: a config saved before `chunk_size` existed loads unchunked.
+#[test]
+fn a_config_without_chunk_size_loads() {
+    let saved = GaussNewtonConfig::new().with_cg_max_iters(7).to_string();
+    let old = saved.replace("\"chunk_size\": null", "\"unused\": null");
+    assert_ne!(saved, old, "the saved config names chunk_size: {saved}");
+    let cfg = GaussNewtonConfig::load_binary(old.as_bytes()).unwrap();
+    assert_eq!((cfg.chunk_size, cfg.cg_max_iters), (None, 7));
+}
+
+#[test]
+#[should_panic(expected = "chunk_size")]
+fn new_rejects_a_chunk_size_of_zero() {
+    let _ = GaussNewton::new(GaussNewtonConfig::new().with_chunk_size(Some(0)));
+}

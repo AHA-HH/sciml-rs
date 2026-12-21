@@ -10,6 +10,9 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   normalisation, mode truncation and initialisation. Never change a convention in code;
   propose the change in the PR description and bump `CONVENTION_VERSION` there.
 - Cite conventions in doc comments as `CONVENTIONS §n`.
+- `docs/experiments.md` (2026-12-21): every experiment of every objective, one table each
+  in completion order, and the Queue of planned ones; `/next-task` and `/milestone-gate`
+  keep it current in the same PR.
 - Docs are organised by objective (`docs/README.md`, 2026-11-11): design documents in
   `docs/design/`, one folder per objective. Phase and milestone numbers restart per
   objective, so name the objective with the number ("2D Phase 10 T3", "3D CL2.1").
@@ -161,13 +164,18 @@ issues):
   `-D warnings` rejects an undocumented public item.
 
 ## Layout
-- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNO; since library CM1.9b2 `config.rs`: FNOConfig, `BlockMlpConfig`, `PositionalEmbedding`, `init`; since library CM2.2b `block.rs`: `BlockRef`, one layer's forward on borrowed parts, and `FNOBlock` (`FNOConfig::init_block`), one block that owns them, with its own widths; `Activation` (ReLU, or GELU since optimisers CO1.1) re-exported from `layers/activation.rs`; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
-  since library CM0.8 `spectral_layers.rs`: `SpectralLayers` (`set_layer_modes`,
-  `layer_spectral_weights`), the FNO's incremental hooks, and `FNO::with_layer_modes`),
+- `src/neural_operators/`: `models/fno/` (`mod.rs`: FNO; since library CM1.9b2 `config.rs`: FNOConfig, `BlockMlpConfig`, `init`; `PositionalEmbedding` re-exported from `layers/embedding.rs` since CM2.3b1; since library CM2.2b `block.rs`: `BlockRef`, one layer's forward on borrowed parts, and `FNOBlock` (`FNOConfig::init_block`), one block that owns them, with its own widths; `Activation` (ReLU, or GELU since optimisers CO1.1) re-exported from `layers/activation.rs`; tests in `tests/{reference,padding,grid,checkpoint,activation}.rs`;
+  since library CM0.8 `spectral_layers.rs`: the FNO's `SpectralLayers` (`set_layer_modes`,
+  `layer_spectral_weights`; the trait in `models/operator.rs` since CM2.2d), the incremental
+  hooks, and `FNO::with_layer_modes`),
+  `models/uno/` (library CM2.2c: main's `UNO`, a stack of `FNOBlock`s with horizontal skips;
+  `config.rs`: `UNOConfig`, flat, each layer a one-layer `FNOConfig`; parity `tests/parity_uno.rs`;
+  since CM2.2d kind `"uno"`, `Operator for UNO<R>`, `train_poisson`'s `MODEL=uno`, `predict_poisson`),
   `models/operator.rs` (library CM0.3, D4: `Operator`, the trait every model implements for
   the training stack, with associated `Config`, `Input` and `Output` (its name is the config's
   `OperatorConfig::KIND`; `NAME` retired in CM0.7; `OperatorConfig` here since CM0.8, and
-  one defaulted hook `spectral_layers_mut`, `None` but on the FNO);
+  one defaulted hook `spectral_layers_mut`, `None` but on the FNO; since CM2.2d the trait
+  `SpectralLayers` here, and the UNO's impl);
   `GridOperator<R>`, rank-R tensors in and out, which `training/`, `runs` and
   `predict_host` are generic over; since CM0.6 the generic names only: `train::<FNO<R>, …>`,
   `build_components`, `RunDir::load_model`, `checkpoint_of`, `OperatorCheckpoint<M>`),
@@ -205,9 +213,20 @@ issues):
   `tanh_stabilizer`, and main's whole `FNO` in `tests/parity_fno*.rs`; since
   CM2.0d main's `conv_bias_kernel` (`skip::Skip::local`, 1D to 3D) and `norm_groups`; since CM1.5b
   `domain_padding`, `resolution_scaling_factor`, `FNO::forward_with_output_shape`,
-  `SpectralConv::forward_to` and `layers/resample.rs`, main's `resample`; since CM2.4a
+  `SpectralConv::forward_to` and `layers/resample.rs`, main's `resample` (since CM2.2f also
+  `resample_separable`, the 2D resize as matrix products with a GPU backward, the UNO's and
+  `FNOBlock`'s; the FNO keeps `resample`); since CM2.4a
   `layers/fourier_continuation.rs`: `FourierContinuation` (main's `FCLegendre`, `FCGram`;
-  the Gram matrices vendored in `layers/fcgram_matrices/`), parity in `tests/parity_losses*.rs`), `losses/` (LpLoss; since library CM1.6a main's
+  the Gram matrices vendored in `layers/fcgram_matrices/`), parity in `tests/parity_losses*.rs`;
+  since CM2.3a `layers/differential_conv.rs` (`FiniteDiffConvConfig`, `FiniteDiffConv`, main's
+  `FiniteDifferenceConvolution`, 1D–3D, `ConvPadding`) and `layers/disco.rs`
+  (`EquidistantDiscoConv2dConfig`, `EquidistantDiscoConv2d`, main's equidistant DISCO convolution,
+  piecewise-linear basis, its filter computed in the layer's precision as torch's), the shared
+  `pointwise::{conv_nd, torch_conv_weight}`, parity `tests/parity_local_conv*.rs` from
+  `tools/parity/generate_local_conv.py`; since CM2.3b1 the models' shared code: `layers/domain_padding.rs`
+  (`domain_pads`, `total_scaling`, `crop_ranges`), `layers/layout.rs` (`to_channels_first`, `to_channels_last`) and in
+  `layers/embedding.rs` `PositionalEmbedding`, `append_coordinates`, `coord_channels` and
+  CONVENTIONS §2's grid `grid_cl`), `losses/` (LpLoss; since library CM1.6a main's
   `differentiation::FiniteDiff`, `sobolev::SobolevLoss` (H1, Hdiv) and
   `pointwise::{PointwiseQuantileLoss, mse_loss}`; since CM1.6b `meta_losses`:
   `WeightedSumLoss`, `FieldwiseAggregatorLoss`, `SoftAdapt`, `Relobralo`; since CM2.5
@@ -541,7 +560,7 @@ An exact test filter needs the full module path:
   `wgpu`. `Device::default()` picks CUDA > Metal > ROCm > Vulkan > wgpu > Flex;
   `BURN_DEVICE` overrides at runtime. `rocm`/`vulkan` are disabled, and `ndarray` is
   unusable (no FFT). Building with no backend feature is a `compile_error!`.
-- Metal: a channels-first `cat` after a permute zeroed grid entries, so `FNO::grid_cl`
+- Metal: a channels-first `cat` after a permute zeroed grid entries, so `layers::embedding::grid_cl`
   builds the grid channels-last (regression test in `models/fno/tests/grid.rs`).
 - `device_loader(&data, &device, batch_size, shuffle)` uploads a split once and batches it
   on `device`: pass the `.autodiff()` device for training, or no gradients flow. The trainer
@@ -651,7 +670,10 @@ than trusting prose when checking how an API behaves.
   Kᵢⱼ = JᵢJⱼᵀ of trained Poisson runs, then HODLR ranks and κ under C1, C2, C3 and Nyström; both
   commands resume. `cargo run --release --features datagen --example ntk_study -- kernels
   <out_dir> <s> runs/<run_dir> ...`, then `... -- tables <out.md> <out_dir>/<run>_s<s> ...`
-  (modules in `examples/predict/ntk_study/`)
+  (modules in `examples/predict/ntk_study/`). Since CK0.4 the batch matrix of 16 samples at s = 32
+  and the rule on C4 (Nyström of the whole batch): `... -- batch-kernels <out_dir> runs/<run_dir> ...`
+  (the cross-sample blocks and `residual.npy`), then `... -- nystrom <out.md> <out_dir>/<run>_s32 ...`
+  (2.9 GB at B = 16; both resume)
 - Resolution study (errors 3 and 4 of a Poisson run on finer grids at the run's K, weights
   unchanged, normalisers refit on that n's `_train` split):
   `cargo run --release --example poisson_resolution [--features metal] -- runs/<run_dir> <n> [<n> ...]`

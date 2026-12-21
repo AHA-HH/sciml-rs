@@ -1,5 +1,6 @@
 //! Maps along one axis of a tensor: a host matrix uploaded for a contraction, and the
-//! contraction (`FourierContinuation::extend`, `MatrixDiff`; library CM2.4b).
+//! contraction (`FourierContinuation::extend`, `MatrixDiff`; library CM2.4b; `resample_separable`,
+//! CM2.2f).
 
 use burn::{Tensor, prelude::Device, tensor::TensorData};
 use ndarray::Array2;
