@@ -306,7 +306,12 @@ issues):
   one damped step, ρ on the same batch, backtracking over CG's iterates, λ from ρ;
   `GaussNewtonConfig`, `GnStep` diagnostics, `GaussNewtonState` (owned state, bytes for checkpoints))
   and `hutchinson_diagonal` (the `Preconditioner::HutchinsonDiagonal`); since T6 `lanczos`
-  (every Ritz value, full reorthogonalisation). Its FNO tests are in
+  (every Ritz value, full reorthogonalisation); since preconditioning CK1.1 `dual.rs`: the
+  step solved in output space, (JJᵀ + cI) y = r − (μ/c)Jθ, p = −Jᵀy − (μ/c)θ, behind
+  `GaussNewtonConfig::solve` (`Option<Solve>`, `None` the primal), `cg_dual` (CG on `[m]`
+  tensors; `cg`'s loop `pcg` generic over `CgVector`), the `OutputPreconditioner` trait
+  (M⁻¹r for a shift c on flattened outputs) passed by `GaussNewton::step_chunked_with`;
+  the step shares its tail (`Point`, `Solved`) between the two solves. Its FNO tests are in
   `tests/gauss_newton_fno.rs` (helpers in `tests/gauss_newton_common/`), and the f64
   ones are `#[ignore]`d in `tests/gauss_newton_f64.rs` (flex's f64 rfft uses f32
   twiddles).
