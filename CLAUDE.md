@@ -38,16 +38,20 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   identical.
 - Objective replication (PETScML's FNO results, Burgers 1D then Navier–Stokes, for REF,
   TR-GN, LS-GN and L-BFGS in their own library, and why their second-order solvers
-  plateau): proposal docs/design/petscml-replication.md (draft 0.4, 2026-12-10; P0 closed 2026-12-07, P1 and P2 2026-12-10; D0–D8
-  signed off 2026-12-03); milestones P0–P4, tasks `CP<m>.<n>`, decisions in
+  plateau): proposal docs/design/petscml-replication.md (draft 0.5, 2026-12-21; active: P0–P2
+  closed, P4 open with CP4.4b's runs (#319), P5 added 2026-12-21, why the Navier–Stokes stall
+  happens, D14–D22 signed off or decided 2026-12-21 (f16 to the library's M5); D0–D8 signed off 2026-12-03); milestones P0–P5, tasks `CP<m>.<n>`, decisions in
   docs/replication/roadmap.md; log docs/replication/progress.md. Python in
   `tools/petscml/` (GPL-3.0, outside the crate and CI). Constraint 1: every existing output
   stays bit for bit identical.
 - Objective NTK preconditioning (a hierarchical-matrix preconditioner of Gauss–Newton's
   output-space solve, the FNO's empirical NTK, on 2D Poisson; main line): proposal
-  docs/design/ntk-preconditioning.md (draft 0.2, 2026-12-14; D0, D1 and D6 signed off
-  2026-12-14, D3 and D4 2026-12-16); milestones K0–K3, tasks `CK<m>.<n>`, decisions D0–D7 in
-  docs/preconditioning/roadmap.md; log docs/preconditioning/progress.md. Owns the shared
+  docs/design/ntk-preconditioning.md (draft 0.3, 2026-12-21; D0, D1 and D6 signed off
+  2026-12-14, D3 and D4 2026-12-16; stopped at K0 2026-12-18, reopened 2026-12-21 by the
+  author, D8: C5, a hierarchical matrix of the whole batch kernel, in CK0.5; K1 beside it
+  with C4, D9; D2–D12 signed off 2026-12-21; K3 planned on Navier–Stokes, the stall, D13,
+  if K1's gate shows a speed-up, D14–D18 signed off 2026-12-21; K4 the optional successor); milestones K0–K4, tasks
+  `CK<m>.<n>`, decisions D0–D18 in docs/preconditioning/roadmap.md; log docs/preconditioning/progress.md. Owns the shared
   `hmatrix/` (CK0.2). Constraint 1: every existing output stays bit for bit identical.
 - Objective fitted residual preconditioner (a hierarchical map fitted from data pairs; side
   track to NTK preconditioning): proposal docs/design/fitted-residual-preconditioner.md

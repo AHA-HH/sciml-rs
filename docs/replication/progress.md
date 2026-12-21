@@ -1105,3 +1105,39 @@ template:
 - Existing outputs: unchanged bit for bit (the dumps; the unchunked path calls the old
   functions). New Gauss–Newton runs' `train_cfg.json` gain `"chunk_size": null`.
 - Follow-ups: CP4.4b (roadmap), at the author's go.
+
+## 2026-12-21: P5 planned (proposal draft 0.5)
+- Done: the author's requests of 2026-12-21, experiments on why the Navier–Stokes stall
+  happens, added as milestone P5 (D14): proposal draft 0.5 (§5.1 H8–H12 and the f16 cost arm,
+  each one factor from CP4.4b's six runs, the baseline; §7.1 the tasks, their GPU-hours, about
+  210 at seed 42, and their order; §2.2's Navier–Stokes column corrected to CP4.2b's re-read of
+  Fig. 3); roadmap P5, CP5.1–CP5.9; CP4.2c folded into CP5.9 (D19). Recommended first: GN-200
+  and Adam, no code, on the day CP4.4b frees the GPUs; CP5.1 and CP5.3 on the Mac meanwhile.
+- Tests: none (docs only).
+- Checks: none run (docs only; CI's changes job skips the Rust checks).
+- Decisions: the author, 2026-12-21: the six requests as P5's subject, CP4.4b's seeds 42–44
+  as the baseline, the four axes with wall clock, GPU-hours and an order per task. Open:
+  D14–D22.
+- Review: an independent check of the numbers and file references (8 findings, fixed: the
+  Ritz values' matrix, λ_min's assert, the baseline's chunk, citations); reviewer FAIL (GN-fixed
+  measured on the wrong matrix and about 32 h a step at the full batch), fixed: GN-fixed at batch
+  200 beside LM-200, CG ≤ 20, κ by unpreconditioned `lanczos`; advisories applied (R7, D14
+  extends D1, the H11/H12 confound, the hybrid's prefix on the axes); re-review PASS (2026-12-21), its
+  advisories applied (the CG cap as implicit damping, LM-200 reused from GN-200 when CG ≤ 20).
+- Existing outputs: not touched.
+- Follow-ups: D14–D22's sign-off; CP4.4b's results (D22).
+- 2026-12-21, the author (on #322): CP5.10 added, the runtime figure in `replication_plots`
+  (`<stem>_time.png`: best-so-far test metric and training loss against wall clock in hours,
+  linear, the plateau marked), the existing table and figures unchanged, regenerated for the
+  run sets already reported (eleven results files, CP4.4's after #319); proposal §4: wall clock
+  across the two code bases is time to a result per code, not a controlled comparison.
+- 2026-12-21, the author: D14–D19, D21, D22 and CP5.10 signed off, as recommended; D20 (AdamW
+  in f16 only) open, its row giving why Gauss–Newton is left out (the finite-difference J v's
+  error about ε^(2/3), about 1e-2 at f16's ε; mixed precision on the plain path only). CP4.2c
+  ticked as folded into CP5.9 (D19); CP5.2 closed unneeded (D15 (a)).
+- 2026-12-21, the author: D20 decided, "f16 and TF32 move to the library's M5 (#320) as cost
+  comparisons; P5 stays on the stall". CP5.8 removed; P5's GPU-hours about 185 at seed 42
+  (about 340 more for seeds 43–44); the order without AdamW-f16. Gauss–Newton in f16 recorded
+  as a known limit (exact forward-mode J v or a double backward needed, which Burn
+  0.23.0-pre.2 lacks; central differences err by about ε^(2/3), about 1e-2 in f16). Every
+  draft 0.5 decision now signed off or decided.
