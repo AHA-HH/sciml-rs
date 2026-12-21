@@ -665,5 +665,7 @@ fn hutchinson_chunks<M: Module, P: LeastSquares<M>>(
     sum.scale(1.0 / probes as f64)
 }
 
+mod sharded;
+
 #[cfg(test)]
 mod tests;

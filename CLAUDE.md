@@ -306,7 +306,10 @@ issues):
   one damped step, ρ on the same batch, backtracking over CG's iterates, λ from ρ;
   `GaussNewtonConfig`, `GnStep` diagnostics, `GaussNewtonState` (owned state, bytes for checkpoints))
   and `hutchinson_diagonal` (the `Preconditioner::HutchinsonDiagonal`); since T6 `lanczos`
-  (every Ritz value, full reorthogonalisation). Its FNO tests are in
+  (every Ritz value, full reorthogonalisation); since optimisers CO6.1 `step/sharded.rs`:
+  `GaussNewton::step_sharded` (replicas, one problem and one chunk list each; each product's
+  per-replica work on a scoped thread, CG and the state on the first; one replica is
+  `step_chunked`; replicas need leaves of their own, `fork`). Its FNO tests are in
   `tests/gauss_newton_fno.rs` (helpers in `tests/gauss_newton_common/`), and the f64
   ones are `#[ignore]`d in `tests/gauss_newton_f64.rs` (flex's f64 rfft uses f32
   twiddles).
