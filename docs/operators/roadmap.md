@@ -139,7 +139,10 @@ main's UNO Darcy example, and `predict_poisson`; a UNO run trains, resumes and i
 run directory; FNO outputs unchanged bit for bit).
 CM2.2f done 2026-12-18 (the UNO's 2D resizes as matrix products, so a 2D UNO trains on every
 backend; FNO outputs unchanged bit for bit).
-Next: CM2.3b2, then CM2.2e (VM).
+CM2.2e done 2026-12-21 (the UNO's benchmark run: on 2D Poisson at the Phase 5 baseline, mean
+error 4 2.1× lower than the FNO's with 0.59× the parameters, at 1.89× the time per epoch; one seed).
+With it CM2.2.
+Next: CM2.3b2.
 
 ## How to read this file
 
@@ -885,10 +888,15 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     Done 2026-12-18: plan `docs/operators/tasks/CM2.2d.md`. Follow-up, from its Mac run: a
     `--resume` of a run that already finished panics in `train_and_save`'s `save_weights` (the
     weights file exists); `examples/train/common/run.rs`, every training example and model.
-  - [ ] **CM2.2e The UNO's benchmark run** (proposal §6.4). 2D Poisson at the Phase 5 baseline's
+  - [x] **CM2.2e The UNO's benchmark run** (proposal §6.4). 2D Poisson at the Phase 5 baseline's
     data, epochs and seed, beside the FNO. *Done when:* the report gives both models' five errors,
     parameters and seconds per epoch. *Needs:* CM2.2d, CM2.2f. *Machines:* the A100 VM, on the
     author's go.
+    Done 2026-12-21: plan `docs/operators/tasks/CM2.2e.md`; report `docs/operators/results/cm2-2e.md`
+    (one seed, A100, cuda; the FNO rerun at the same commit): error 4 UNO 4.66e-3, FNO 9.76e-3;
+    1,405,761 against 2,368,001 parameters; 10.09 against 5.34 s/epoch. Follow-up, not a task
+    until the author asks: the UNO's spread over seeds, and the share of its epoch spent building
+    the resize matrices on the host (CM2.2f's note on caching them).
   - [x] **CM2.2f A 2D resize with a GPU backward for the UNO's skips.** Answer (b) of
     `tasks/CM2.2c.md`'s question 1, the author 2026-12-18: Burn's GPU backends have no bicubic
     interpolation backward, so a 2D UNO that changes the resolution trains on Flex only. The 2D

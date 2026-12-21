@@ -10,6 +10,9 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   normalisation, mode truncation and initialisation. Never change a convention in code;
   propose the change in the PR description and bump `CONVENTION_VERSION` there.
 - Cite conventions in doc comments as `CONVENTIONS §n`.
+- `docs/experiments.md` (2026-12-21): every experiment of every objective, one table each
+  in completion order, and the Queue of planned ones; `/next-task` and `/milestone-gate`
+  keep it current in the same PR.
 - Docs are organised by objective (`docs/README.md`, 2026-11-11): design documents in
   `docs/design/`, one folder per objective. Phase and milestone numbers restart per
   objective, so name the objective with the number ("2D Phase 10 T3", "3D CL2.1").
@@ -669,7 +672,10 @@ than trusting prose when checking how an API behaves.
   Kᵢⱼ = JᵢJⱼᵀ of trained Poisson runs, then HODLR ranks and κ under C1, C2, C3 and Nyström; both
   commands resume. `cargo run --release --features datagen --example ntk_study -- kernels
   <out_dir> <s> runs/<run_dir> ...`, then `... -- tables <out.md> <out_dir>/<run>_s<s> ...`
-  (modules in `examples/predict/ntk_study/`)
+  (modules in `examples/predict/ntk_study/`). Since CK0.4 the batch matrix of 16 samples at s = 32
+  and the rule on C4 (Nyström of the whole batch): `... -- batch-kernels <out_dir> runs/<run_dir> ...`
+  (the cross-sample blocks and `residual.npy`), then `... -- nystrom <out.md> <out_dir>/<run>_s32 ...`
+  (2.9 GB at B = 16; both resume)
 - Resolution study (errors 3 and 4 of a Poisson run on finer grids at the run's K, weights
   unchanged, normalisers refit on that n's `_train` split):
   `cargo run --release --example poisson_resolution [--features metal] -- runs/<run_dir> <n> [<n> ...]`
