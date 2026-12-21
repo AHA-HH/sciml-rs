@@ -312,7 +312,11 @@ issues):
   tensors; `cg`'s loop `pcg` generic over `CgVector`), the `OutputPreconditioner` trait
   (M⁻¹r for a shift c on flattened outputs) passed by `GaussNewton::step_chunked_with`;
   the step shares its tail (`Point`, `Solved`, `Outcome`) between the two solves (its
-  tests in `step/tests/dual.rs`). Its FNO tests are in
+  tests in `step/tests/dual.rs`); since optimisers CO6.1 `step/sharded.rs`:
+  `GaussNewton::step_sharded` (the model and a replica forked onto each other device, one
+  problem and one chunk list each; each product's per-replica work on a scoped thread, CG
+  and the state with the model; no other device is `step_chunked`; the primal solve only,
+  `Solve::Dual` refused until CO6.5). Its FNO tests are in
   `tests/gauss_newton_fno.rs` (helpers in `tests/gauss_newton_common/`), and the f64
   ones are `#[ignore]`d in `tests/gauss_newton_f64.rs` (flex's f64 rfft uses f32
   twiddles).
