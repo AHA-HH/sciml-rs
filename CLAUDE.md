@@ -46,14 +46,15 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   2026-12-14, D3 and D4 2026-12-16); milestones K0–K3, tasks `CK<m>.<n>`, decisions D0–D7 in
   docs/preconditioning/roadmap.md; log docs/preconditioning/progress.md. Owns the shared
   `hmatrix/` (CK0.2). Constraint 1: every existing output stays bit for bit identical.
-- Objective fitted residual preconditioner (a hierarchical inverse fitted from labels to
-  precondition a PDE residual loss; side track to NTK preconditioning): proposal
-  docs/design/fitted-residual-preconditioner.md (draft 0.3). Closed at F0 2026-12-16 (the
-  author), a negative result: a HODLR matrix fitted to at most 250 labels does not precondition
-  the residual (docs/fitted-residual/results/CF0.2.md); F1–F3 not started, `hmatrix/` stays;
-  milestones F0–F3, tasks `CF<m>.<n>`, decisions D0–D10 in docs/fitted-residual/roadmap.md;
-  log docs/fitted-residual/progress.md. Constraint 1: every existing output stays bit for
-  bit identical.
+- Objective fitted residual preconditioner (a hierarchical map fitted from data pairs; side
+  track to NTK preconditioning): proposal docs/design/fitted-residual-preconditioner.md
+  (draft 0.4, 2026-12-21). Reopened 2026-12-21 (the author): the main form is now a fitted map
+  as a change of metric on the data loss (§15; D10 (i) reversed). The residual form closed at
+  F0 2026-12-16 with a negative result (docs/fitted-residual/results/CF0.2.md), its F1–F3
+  withdrawn. Next F0b (CF0.3, the metric study, Mac, no trainer code), after D11–D19 (open);
+  milestones F0, F0b, F1–F3, tasks `CF<m>.<n>`, decisions D0–D19 in
+  docs/fitted-residual/roadmap.md; log docs/fitted-residual/progress.md. Builds on the shared
+  `hmatrix/` (`fit.rs`). Constraint 1: every existing output stays bit for bit identical.
 - Objective 2D (everything below; phases in docs/poisson2d/).
 - Current phase: none planned after Phase 10. Candidates: an optimiser comparison
   (L-BFGS, SOAP; more GN seeds at μ = 0 and a long Adam run, post-Phase 10) and the 3D
