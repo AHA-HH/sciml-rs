@@ -68,9 +68,16 @@ code under review), so runs 3 and 4 include that fork.
   is that load's. The two-A100 speed-up is CO6.3's (D19), and cuda's concurrent issue from
   two threads is first exercised by CO6.2b's two-device step.
 
+## Metal
+
+Run 2026-12-21 at `5f468d1`, on the author's go, after the merge of preconditioning CK1.1:
+`cargo test --features metal` with the lib's `optim::gauss_newton` tests (46 passed), with
+`tests/gauss_newton_fno.rs` (7 passed, the timing ignored) and with `gpu_parity` (9
+passed). Metal has one device, so the two replicas share it, as on flex. Every bit-for-bit
+assertion holds on Metal, unchanged, the concurrent issue from two threads included; in
+`a_sharded_step_equals_the_chunked_step` Φ 4.8e-8 relative, ρ 1.4e-7 and the adjoint error
+1.2e-7 apart, within the same bounds. No test or tolerance was changed.
+
 ## What was not run
 
-- Metal: the new tests were not run with `--features metal` (the Mac's disk, 13 GB free at
-  the time, kept for the lanes' builds); no tensor operation is new, only their issue from
-  two threads.
 - cuda: none on the Mac; CO6.2b (the VM).

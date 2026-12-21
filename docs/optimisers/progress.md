@@ -938,8 +938,9 @@ template:
 - Checks: fmt, clippy (lib, examples, all targets), `cargo test`, `cargo doc` (this Mac,
   flex); the timing in release, four runs: threaded 1.17–2.12× faster than serial, θ bit
   for bit, so the threads do not serialise on Burn's autodiff locks (R11), not a speed-up
-  estimate (one CPU, load 32–55). `datagen` not run (no `datagen` code); metal not run (the
-  Mac's disk; no new tensor operation).
+  estimate (one CPU, load 32–55). `datagen` not run (no `datagen` code); metal on the
+  author's go at `5f468d1`: the `optim::gauss_newton` tests, `tests/gauss_newton_fno.rs` and
+  `gpu_parity` passed, bit for bit as on flex (both replicas on Metal's one device).
 - Decisions: none.
 - Review: plan review (in the PR); code quality APPROVE with findings, no blockers: one
   model in and out (the step forks its replicas), the products' pieces shared, the Φ bound

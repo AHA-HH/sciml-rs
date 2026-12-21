@@ -160,8 +160,9 @@ checkout):
 - `RelResidual` (`tests/gauss_newton_common/`) reads its sizes from the batch, replacing a
   copy for chunks (finding 7); test 2's Φ bound is the plan's 1e-6 (finding 6; measured
   6.3e-8).
-- Metal: not run (the Mac's disk at 13 GB free, the coordinator's request to build only
-  what the checks need); no tensor operation is new.
+- Metal: first deferred (the Mac's disk); then run on the author's go at `5f468d1`: the
+  `optim::gauss_newton` tests (46), `tests/gauss_newton_fno.rs` (7) and `gpu_parity` (9)
+  passed, the bit-for-bit assertions included, both replicas on Metal's one device.
 
 - After CI (2026-12-21): test 3 starts each step from the chunked run's state (chained runs
   drifted past 1e-4 on x86, the results doc); then `origin/main` merged (preconditioning
