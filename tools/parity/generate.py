@@ -19,6 +19,7 @@ from neuralop.layers.spectral_convolution import SpectralConv
 from neuralop.layers.normalization_layers import AdaIN, InstanceNorm
 from neuralop.layers.skip_connections import skip_connection
 from neuralop.models import FNO, UNO
+from neuralop.models.local_no import LocalNO
 
 import fixtures
 from fixtures import DTYPES, MAX_PARAMS, PREFIX, platform_name, versions
@@ -268,6 +269,17 @@ CONFIGS = {
     "uno2d_skips": (UNO, dict(UNO_SMALL, in_channels=1, out_channels=1, hidden_channels=4, n_layers=5, uno_out_channels=[4, 6, 6, 4, 4], uno_n_modes=[[6, 4], [4, 4], [4, 4], [4, 4], [6, 4]], uno_scalings=[[1, 1], [0.5, 0.75], [1, 1], [1.5, 1], [1, 2]], horizontal_skips_map={2: 0, 4: 0, 3: 1}, norm="group_norm", norm_groups=2, domain_padding=[0.2, 0.1]), (2, 1, 15, 13)),
     "uno2d_pre": (UNO, dict(UNO_SMALL, in_channels=2, out_channels=3, hidden_channels=4, n_layers=4, uno_out_channels=[4, 5, 5, 4], uno_n_modes=[[6, 4]] * 4, uno_scalings=[[1, 1], [0.5, 0.5], [1, 1], [2, 2]], norm="instance_norm", preactivation=True, horizontal_skip="soft-gating", non_linearity=torch.tanh), (2, 2, 16, 14)),
     "uno3d": (UNO, dict(UNO_SMALL, in_channels=2, out_channels=1, hidden_channels=4, n_layers=3, uno_out_channels=[4, 4, 4], uno_n_modes=[[4, 4, 4]] * 3, uno_scalings=[[1, 1, 1], [0.5, 1, 0.75], [2, 1, 1.5]], norm="group_norm", norm_groups=2, domain_padding=[0.25, 0, 0.1], positional_embedding=None), (2, 2, 8, 6, 9)),
+    # CM2.3b2: main's `LocalNO`. Its defaults (DISCO and differential layers on every layer,
+    # periodic padding), small; then a layer of each off, unmixed derivatives, zero padding, a
+    # group norm, a channel MLP, domain padding and an input off `default_in_shape`; a scaled
+    # layer; and 1D and 3D, differential layers only.
+    "localno2d": (LocalNO, dict(n_modes=(4, 4), in_channels=1, out_channels=1, hidden_channels=4, default_in_shape=(16, 16), n_layers=2), (2, 1, 16, 16)),
+    "localno2d_mixed": (LocalNO, dict(n_modes=(4, 4), in_channels=2, out_channels=1, hidden_channels=4, default_in_shape=(16, 16), n_layers=3, disco_layers=[True, False, True], diff_layers=[False, True, True], disco_kernel_shape=[3, 4], radius_cutoff=0.3, mix_derivatives=False, conv_padding_mode="zeros", norm="group_norm", norm_groups=2, use_channel_mlp=True, domain_padding=[0.1, 0.2]), (2, 2, 18, 20)),
+    # A scaled layer, without domain padding: main's `LocalNO` hands its per-layer factors to
+    # `DomainPadding` unconverted, which then fails on `round` of a list.
+    "localno2d_scaled": (LocalNO, dict(n_modes=(4, 4), in_channels=1, out_channels=1, hidden_channels=4, default_in_shape=(16, 16), n_layers=3, resolution_scaling_factor=[[1, 1], [0.5, 0.5], [2, 2]]), (2, 1, 16, 16)),
+    "localno1d": (LocalNO, dict(n_modes=(8,), in_channels=1, out_channels=1, hidden_channels=4, default_in_shape=(32,), n_layers=2, disco_layers=False, conv_padding_mode="replicate"), (2, 1, 32)),
+    "localno3d": (LocalNO, dict(n_modes=(4, 4, 4), in_channels=2, out_channels=1, hidden_channels=4, default_in_shape=(8, 6, 9), n_layers=2, disco_layers=False, fin_diff_kernel_size=5, norm="group_norm", norm_groups=2, positional_embedding=None), (2, 2, 8, 6, 9)),
     "grid_embedding2d": (GridEmbeddingND, dict(in_channels=3, dim=2, grid_boundaries=BOUNDARIES), (2, 3, 6, 5)),
     "sinusoidal_transformer": (SinusoidalEmbedding, dict(in_channels=3, num_frequencies=4), (2, 10, 3)),
     "sinusoidal_nerf": (SinusoidalEmbedding, dict(in_channels=3, num_frequencies=4, embedding_type="nerf"), (2, 10, 3)),
@@ -292,6 +304,8 @@ SWEEPS |= {n for n in CONFIGS if "_conv_bias_" in n} | {"fno2d_norm_groups"}
 SWEEPS |= {"fno2d_odd_extent", "fno3d_scaling_hermitian"}
 # CM2.2c's: the UNO.
 SWEEPS |= {n for n in CONFIGS if n.startswith("uno")}
+# And the LocalNO (CM2.3b2).
+SWEEPS |= {n for n in CONFIGS if n.startswith("localno")}
 REDRAW = {"soft_gating2d", "group_norm3d"} | {n for n in CONFIGS if n.startswith("fno_block")} | SWEEPS
 # f32 only: the legacy layer computes its spectrum in `cfloat` and returns f32 (no bias to
 # promote it), so an f64 reference would be f32-accurate, and torch refuses a norm with f64

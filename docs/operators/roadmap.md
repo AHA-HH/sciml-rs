@@ -148,7 +148,9 @@ library; CM5.1–CM5.10 below. D9–D14 signed off 2026-12-21 (the author), as r
 (the application) signed off the same day (B first, then A), D16 (ROCm 6.4) too. The
 optional AMD GPU task CM5.9a–b added 2026-12-21 at the author's request, and CM5.10
 (precision as a cost, moved from the replication objective's D20); D17 signed off 2026-12-21 (the author), as recommended.
-Next: CM2.3b2; CM5.1 is runnable.
+CM2.3b2 done 2026-12-21 (main's `LocalNO` 1D–3D within D3 of main, gradients against main's
+f64 evaluation, the author's answer (a); FNO outputs unchanged bit for bit).
+Next: CM5.1 is runnable; CM2.3c and CM2.3d wait for the author.
 
 ## How to read this file
 
@@ -955,7 +957,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     edited; FNO outputs unchanged bit for bit. *Needs:* CM2.3a, CM2.2c. Split from CM2.3b
     2026-12-18 (the author's go for the step as its own PR). Done 2026-12-18
     (`tasks/CM2.3b1.md`).
-  - [ ] **CM2.3b2 The LocalNO.** `models/local_no/`: the config, the block forward through
+  - [x] **CM2.3b2 The LocalNO.** `models/local_no/`: the config, the block forward through
     `BlockRef`'s local term, the model. *Done when:* main's `LocalNO` in 2D (DISCO and differential
     layers, a layer of each off, a group norm, a channel MLP, a factorised weight) and in 1D and 3D
     (differential layers only) within D3 in f32, and the gradients of one; its feature-matrix rows
@@ -965,10 +967,21 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     `grid_cl`'s tests moved beside it in `layers/embedding.rs`; the FNO's `pad_spatial` inlined;
     and (its second round, R1) one representation of "no domain padding" for the FNO and the UNO
     (`Option<Vec<f64>>`, `Some` only when a fraction is non-zero) before the LocalNO adds a third.
+    Done 2026-12-21 (`tasks/CM2.3b2.md`): 1D–3D within D3 of main in f32, the gradients
+    against main's f64 evaluation (the author's answer (a), 2026-12-18, for gradient fixtures
+    from then on). Of the review follow-ups above, R1 is half met: the LocalNO stores its
+    domain padding as the UNO does (`Option<Vec<f64>>`, unfiltered: zero pads change nothing), so
+    two contracts remain, the FNO's and the models'; the LocalNO takes the coordinate option as
+    the UNO (F4) and needs neither F5 nor F8, so these move to CM2.3c (code review 2026-12-18).
   - [ ] **CM2.3c The LocalNO in the stack.** Kind `"localno"` in the registry, `train_poisson` and
     `predict_poisson` on a LocalNO, as CM2.2d for the UNO. *Done when:* a LocalNO run trains,
     resumes, reloads and is scored from its run directory; FNO outputs unchanged bit for bit.
-    *Needs:* CM2.3b2. Not taken until the author asks.
+    *Needs:* CM2.3b2. Not taken until the author asks. With it, CM2.3b1's review follow-ups
+    F4, F5, F8 and R1 (the CM2.3b2 line above), and CM2.3b2's (code quality, 2026-12-18): F2,
+    the local terms behind an opaque hook that `local_no/` implements, so `block.rs` only adds
+    tensors (with F8, the DISCO term's rank cast); F3, one model shell for the UNO and the
+    LocalNO (lifting, coordinates, domain padding, crop, projection); F4, one home for a
+    block's norms (`FNOBlock`'s, so the LocalNO's own `norms` goes).
   - [ ] **CM2.3d The other DISCO convolutions.** Main's unstructured `DiscreteContinuousConv2d`,
     the two transposes and the Morlet and Zernike bases. *Done when:* each within D3 of main.
     *Needs:* CM2.3a. Not taken until the author asks.

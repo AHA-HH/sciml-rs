@@ -186,6 +186,10 @@ issues):
   `models/uno/` (library CM2.2c: main's `UNO`, a stack of `FNOBlock`s with horizontal skips;
   `config.rs`: `UNOConfig`, flat, each layer a one-layer `FNOConfig`; parity `tests/parity_uno.rs`;
   since CM2.2d kind `"uno"`, `Operator for UNO<R>`, `train_poisson`'s `MODEL=uno`, `predict_poisson`),
+  `models/local_no/` (library CM2.3b2: main's `LocalNO`, `LocalNOBlock`s of an `FNOBlock`, its norms
+  and the local terms, a finite-difference and a DISCO convolution run by `BlockRef`'s `LocalTerms`;
+  `config.rs`: `LocalNOConfig`, flat, each block a one-layer `FNOConfig`; parity
+  `tests/parity_local_no.rs`),
   `models/operator.rs` (library CM0.3, D4: `Operator`, the trait every model implements for
   the training stack, with associated `Config`, `Input` and `Output` (its name is the config's
   `OperatorConfig::KIND`; `NAME` retired in CM0.7; `OperatorConfig` here since CM0.8, and
