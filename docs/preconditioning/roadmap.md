@@ -47,7 +47,8 @@ CK1.2 split 2026-12-21 at its start into CK1.2a and CK1.2b. CK1.2a (C1, C4 and D
 the optimiser) done 2026-12-21, in review (`docs/preconditioning/tasks/CK1.2a.md`): both SPD
 and equal to their dense definitions, the rule and T on scripted counts, the construction
 counted in the step's passes, resume bit for bit; the primal step and every existing output
-unchanged. C4's form (CK0.4's M = K̂ + cI, against §5.2's) is an open question to the author.
+unchanged. C4's form: CK0.4's M = K̂ + cI, as implemented, decided 2026-12-21 (the author);
+§5.2 corrected at K0's gate.
 
 Next: CK0.5 and, beside it, CK1.2b (the trainer, the run files, the Mac runs). K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
 with the side track.
@@ -131,7 +132,9 @@ cost A the batch products counted at each B and, at B = 100, peel's formula at t
 seeds. C5 or C6 joins D3's arms (CK1.4) if it serves every case of λ = 1e-5 that needs a
 preconditioner (where C4 failed on the GN runs); λ = 1e-8 is reported, not required. CK0.5's plan restates the rule before any
 measurement. K0 closes with CK0.5 whatever the verdict; K1 is not held by it (D9). CK0.1's
-corrections and D3a's arms go into the proposal's next draft at the gate.
+corrections and D3a's arms go into the proposal's next draft at the gate, and so does §5.2's
+C4: M = K̂ + cI, M⁻¹ = U(Λ + c)⁻¹Uᵀ + c⁻¹(I − UUᵀ), as CK0.4 measured it, in place of the
+Frangella form (the author's decision 2026-12-21, CK1.2a's question 1).
 
 - [x] **CK0.1 Literature check.** (`docs/preconditioning/tasks/CK0.1.md`.) No code.
   Proposal §2.3, and any preconditioned dual Gauss–Newton method or NTK analysis for neural operators; the side track's §2.2 (its

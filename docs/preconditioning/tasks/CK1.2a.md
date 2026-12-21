@@ -116,6 +116,7 @@ None.
 
 ## Open questions
 
-1. C4's form (for the author; relayed 2026-12-21). §5.2 writes P⁻¹ = (λ_ℓ + c)U(Λ + c)⁻¹Uᵀ +
+1. C4's form. Answered 2026-12-21 (the author): keep CK0.4's form, M = K̂ + cI, as
+   implemented; §5.2 corrected at K0's gate (the roadmap's K0 gate line). The question was: §5.2 writes P⁻¹ = (λ_ℓ + c)U(Λ + c)⁻¹Uᵀ +
    (I − UUᵀ) (Frangella et al.); CK0.4 measured, and D3a names, M = K̂ + cI, M⁻¹ = U(Λ + c)⁻¹Uᵀ
    + c⁻¹(I − UUᵀ). Implemented: CK0.4's; recommended: §5.2 corrected at K0's gate.
