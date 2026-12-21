@@ -44,8 +44,8 @@ pub struct GaussNewtonState {
     /// The current diag(G) estimate and the step it was made at, if any.
     pub diagonal: Option<(u64, ParamVec)>,
     /// The output-space preconditioner the optimiser built and the rule's state, if any
-    /// (preconditioning CK1.2a).
-    pub output: Option<OutputState>,
+    /// (preconditioning CK1.2a; boxed: its tensors would make every state large).
+    pub output: Option<Box<OutputState>>,
 }
 
 impl GaussNewtonState {
@@ -92,7 +92,7 @@ impl GaussNewtonState {
         let output = if r.is_empty() {
             None
         } else {
-            Some(read_output(&mut r, device)?)
+            Some(Box::new(read_output(&mut r, device)?))
         };
         r.finish()?;
         Ok(Self {

@@ -181,7 +181,9 @@ pub struct GnStep {
 /// learning rate. With [`Solve::Dual`] the same step is solved in output space.
 #[derive(Clone, Debug)]
 pub struct GaussNewton {
-    config: GaussNewtonConfig,
+    /// Boxed (preconditioning CK1.2a): inline, its output-preconditioner fields made the
+    /// trainer's `SecondOrder` enum lopsided.
+    config: Box<GaussNewtonConfig>,
     state: GaussNewtonState,
     /// What the last step did with the output-space preconditioner ([`output_step`]).
     ///
@@ -544,7 +546,7 @@ impl GaussNewton {
             output: None,
         };
         Self {
-            config,
+            config: Box::new(config),
             state,
             output_step: None,
         }
@@ -842,10 +844,10 @@ impl GaussNewton {
                     columns,
                 ),
             };
-            self.state.output = Some(OutputState {
+            self.state.output = Some(Box::new(OutputState {
                 factors,
                 refresh: RefreshState::new(step),
-            });
+            }));
             products
         } else {
             0

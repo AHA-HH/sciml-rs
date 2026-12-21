@@ -62,7 +62,9 @@ All in `optim/gauss_newton/` (no model import), plus one visibility in `optim/so
 - **`state.rs`:** `GaussNewtonState::output: Option<OutputState>` (the preconditioner and the
   rule's state), written as a trailing section only when present, so existing states' bytes
   and checkpoints are unchanged; read when bytes remain.
-- **`soap/mod.rs`:** `host::symmetric_eigen` visible to the crate (no other change).
+- **`soap/mod.rs`:** `host` and its `read`, `write`, `symmetric_eigen` visible to the crate (no
+  other change).
+- **`utils/bytes.rs`:** `LeReader::is_empty`, so the state reads its optional trailing section.
 - **`mod.rs`**, **`CLAUDE.md`** (Layout).
 - Conventions: none. Dependencies: none.
 

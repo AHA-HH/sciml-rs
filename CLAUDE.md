@@ -312,7 +312,12 @@ issues):
   tensors; `cg`'s loop `pcg` generic over `CgVector`), the `OutputPreconditioner` trait
   (M⁻¹r for a shift c on flattened outputs) passed by `GaussNewton::step_chunked_with`;
   the step shares its tail (`Point`, `Solved`, `Outcome`) between the two solves (its
-  tests in `step/tests/dual.rs`). Its FNO tests are in
+  tests in `step/tests/dual.rs`); since CK1.2a `output.rs`: C1 (`SineDiagonal`, the per-sample
+  sine basis with the batch's mean sine diagonal from Hutchinson probes) and C4 (`Nystrom`,
+  column-sampled Nyström, M = UΛUᵀ + cI) built by `GaussNewton` from its own kernel products
+  for `GaussNewtonConfig::output_preconditioner`, rebuilt by `output_refresh` (`Refresh::D4A`
+  or every T), counted in the step's passes, reported by `GaussNewton::output_step`, held in
+  `GaussNewtonState::output` (a trailing section of its bytes only when present). Its FNO tests are in
   `tests/gauss_newton_fno.rs` (helpers in `tests/gauss_newton_common/`), and the f64
   ones are `#[ignore]`d in `tests/gauss_newton_f64.rs` (flex's f64 rfft uses f32
   twiddles).

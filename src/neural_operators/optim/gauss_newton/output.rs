@@ -335,7 +335,7 @@ fn vector(values: Vec<f64>, like: &Tensor<1>) -> Tensor<1> {
 
 /// A `[1, 1]` matrix on `like`'s device and dtype: the template SOAP's `write` takes.
 fn like_matrix(like: &Tensor<1>) -> Tensor<2> {
-    like.clone().slice([0..1]).reshape([1, 1])
+    like.clone().narrow(0, 0, 1).reshape([1, 1])
 }
 
 /// (A + Aᵀ)/2: the host matrices come from f32 kernel products, symmetric only to rounding.
