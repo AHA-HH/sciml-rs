@@ -295,3 +295,137 @@ fn new_rejects_the_hutchinson_diagonal_with_the_dual_solve() {
             .with_preconditioner(Preconditioner::HutchinsonDiagonal { probes: 4 }),
     );
 }
+
+// --- Preconditioning CK1.2a: the preconditioners the optimiser builds ---
+
+/// The dual config with the optimiser building `kind` (μ = 0.1, CG to 1e-6).
+fn building(kind: OutputPreconditionerConfig) -> GaussNewtonConfig {
+    converged()
+        .with_weight_decay(0.1)
+        .with_solve(Some(Solve::Dual))
+        .with_output_preconditioner(Some(kind))
+}
+
+/// CK1.1's passes of a dual step at μ > 0 whose final CG iterate is taken, plus `products`
+/// kernel products (3, 1) of a build.
+fn dual_passes(s: &GnStep, products: usize) -> (usize, usize) {
+    assert_eq!(s.accepted_iteration, Some(s.cg_iterations), "{s:?}");
+    let forward = 1 + 2 + 3 * s.cg_iterations + 1 + 1 + 2 + 3 * products;
+    (forward, 1 + s.cg_iterations + 1 + products)
+}
+
+/// C1 (side 3 on 18 outputs: B = 2) and C4: the building step counts its products, the next
+/// reuses the preconditioner, and `output_step` reports both.
+#[test]
+fn a_dual_step_counts_its_preconditioners_construction() {
+    let device = Device::default().autodiff();
+    let data = linear_data(9, &device);
+    for (kind, products) in [
+        (
+            OutputPreconditionerConfig::SineDiagonal { side: 3, probes: 4 },
+            4,
+        ),
+        (OutputPreconditionerConfig::Nystrom { columns: 5 }, 5),
+    ] {
+        let mut gn = GaussNewton::new(building(kind.clone()));
+        assert_eq!(gn.output_step(), None);
+        let (model, first) = gn.step(tiny_linear(&device), &ExactTanh, &data);
+        let built = OutputStep {
+            age: 0,
+            rebuilt: true,
+            construction_products: products,
+        };
+        assert_eq!(gn.output_step(), Some(built), "{kind:?}");
+        let passes = (first.forward_passes, first.backward_passes);
+        assert_eq!(passes, dual_passes(&first, products), "{kind:?}");
+        let (_, second) = gn.step(model, &ExactTanh, &data);
+        let reused = OutputStep {
+            age: 1,
+            rebuilt: false,
+            construction_products: 0,
+        };
+        assert_eq!(gn.output_step(), Some(reused), "{kind:?}");
+        let passes = (second.forward_passes, second.backward_passes);
+        assert_eq!(passes, dual_passes(&second, 0), "{kind:?}");
+        assert!(first.accepted && second.accepted, "{kind:?}");
+    }
+}
+
+/// A step after the state's round trip through its bytes equals the uninterrupted one, with
+/// C4 held and rebuilt every 2 steps (the third step reuses the second's build).
+#[test]
+fn a_step_after_save_and_load_with_an_output_preconditioner_equals_one_without() {
+    let device = Device::default().autodiff();
+    let data = linear_data(9, &device);
+    let cfg = || {
+        building(OutputPreconditionerConfig::Nystrom { columns: 6 })
+            .with_output_refresh(Some(Refresh::Every { steps: 2 }))
+    };
+    let mut gn = GaussNewton::new(cfg());
+    let mut model = tiny_linear(&device);
+    for _ in 0..3 {
+        model = gn.step(model, &ExactTanh, &data).0;
+    }
+    let bytes = gn.state().to_bytes();
+    let state = GaussNewtonState::from_bytes(&bytes, &device.clone().inner()).unwrap();
+    assert_eq!(state.to_bytes(), bytes);
+    let mut resumed = GaussNewton::from_state(cfg(), state);
+    let (a, report_a) = gn.step(model.clone(), &ExactTanh, &data);
+    let (b, report_b) = resumed.step(model, &ExactTanh, &data);
+    assert_eq!(report_a, report_b);
+    assert_eq!(gn.output_step(), resumed.output_step());
+    assert_eq!(
+        params(&a).to_flat().into_data(),
+        params(&b).to_flat().into_data()
+    );
+    assert_eq!(gn.state().to_bytes(), resumed.state().to_bytes());
+}
+
+/// A config saved before CK1.2a builds no preconditioner; the new fields round-trip.
+#[test]
+fn a_config_without_the_output_preconditioner_loads() {
+    let saved = GaussNewtonConfig::new().with_cg_max_iters(7).to_string();
+    let old = saved
+        .replace("\"output_preconditioner\": null", "\"unused\": null")
+        .replace("\"output_refresh\": null", "\"unused2\": null");
+    assert!(!old.contains("output_"), "{old}");
+    let cfg = GaussNewtonConfig::load_binary(old.as_bytes()).unwrap();
+    assert_eq!(
+        (cfg.output_preconditioner, cfg.output_refresh),
+        (None, None)
+    );
+    let new = building(OutputPreconditionerConfig::SineDiagonal {
+        side: 4,
+        probes: 10,
+    })
+    .with_output_refresh(Some(Refresh::Every { steps: 10 }));
+    let back = GaussNewtonConfig::load_binary(new.to_string().as_bytes()).unwrap();
+    assert_eq!(back.output_preconditioner, new.output_preconditioner);
+    assert_eq!(back.output_refresh, new.output_refresh);
+}
+
+#[test]
+#[should_panic(expected = "an output preconditioner needs the dual solve")]
+fn new_rejects_an_output_preconditioner_with_the_primal_solve() {
+    let _ = GaussNewton::new(
+        GaussNewtonConfig::new()
+            .with_output_preconditioner(Some(OutputPreconditionerConfig::Nystrom { columns: 4 })),
+    );
+}
+
+#[test]
+#[should_panic(expected = "builds its own output preconditioner")]
+fn a_given_preconditioner_and_a_built_one_are_refused_together() {
+    let device = Device::default().autodiff();
+    let data = linear_data(3, &device);
+    let jacobi = Jacobi {
+        diagonal: vec![1.0; 6],
+    };
+    let _ = GaussNewton::new(building(OutputPreconditionerConfig::Nystrom { columns: 2 }))
+        .step_chunked_with(
+            tiny_linear(&device),
+            &ExactTanh,
+            std::slice::from_ref(&data),
+            Some(&jacobi),
+        );
+}
