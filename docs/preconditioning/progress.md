@@ -171,3 +171,32 @@ template:
 - Decisions: D13 recorded (the author's request); D14–D18 open.
 - Sign-offs: D14–D18 signed off 2026-12-21 (the author), as recommended; every decision of
   draft 0.3 is now signed off.
+
+## 2026-12-21: CK1.1 `cg_dual` and the step
+- Done: `optim/gauss_newton/dual.rs`: `cg_dual` (CG on flattened `[m]` output tensors, from 0),
+  the `OutputPreconditioner` trait (M⁻¹r for a shift c), and the output-space solve, d =
+  r − (μ/c)Jθ, (JJᵀ + cI) y = d, p = −Jᵀy − (μ/c)θ (one VJP per candidate `select` tries),
+  m(p) − m(0) from one JVP of the judged step. `GaussNewtonConfig::solve: Option<Solve>`
+  (`None`, every older config, the primal; `Some(Solve::Dual)`), and
+  `GaussNewton::step_chunked_with(…, output)` for the preconditioner. `cg`'s loop is now
+  `pcg`, generic over the vector (`CgVector`: `ParamVec`, `Tensor<1>`); `step_chunked`
+  shares its tail between the two solves (`Point`, `Candidate`, `Solved`).
+- Tests: with an exact J v (`Linear(3, 2)`, tanh), the dual step equals the primal one at
+  m = 6 and 12, λ = 1 and 1e-3, μ = 0 and 0.1, to 8.9e-5 of the step (f32 rounding times κ)
+  and ρ, Φ to 4e-6; on the tiny FNO (finite-difference J v) at λ = 1 and 1e-3, μ = 0 and 1e-2,
+  to 5.2e-4 of the step and Φ to 7e-4 (the differences' noise, at λ = 1e-3); `cg_dual` against a
+  known solution, with Jacobi and the exact inverse (one iteration); the exact-inverse
+  preconditioner in the step (one iteration, the same step); an old config loads as primal;
+  `None` and `Some(Solve::Primal)` the same step; a preconditioner with the primal solve panics.
+- Checks: ran `cargo fmt -- --check`, `cargo clippy --no-deps -- -D warnings`, the same with
+  `--examples`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (943 passed, 32
+  ignored), `cargo doc --no-deps`: all pass. Not run: the datagen clippy and tests (no datagen
+  code changed, and the Mac's disk was at 13–17 GB with four lanes building; CI's
+  `run-tests-datagen` runs them) and metal (no backend-specific operation).
+- Decisions: none (D2, D9 signed off 2026-12-21). Interpretation: `solve` is an `Option`, as
+  Burn's `Config` derive gives no serde default and old configs must load.
+- Review: REVIEW
+- Existing outputs: BITS
+- Follow-ups: CK1.2's roadmap line (the trainer passes the preconditioner through
+  `step_chunked_with`; the dual step's passes need their own rule in the step record and
+  `ObjectiveEvaluations` before `RunDir::curve` reads a dual run).
