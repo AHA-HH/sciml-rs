@@ -401,14 +401,34 @@ fn gauss_newton(seed: u64, lit: &GnLiterals) -> GaussNewtonConfig {
     );
     let chunk_size = env_var::<usize>("GN_CHUNK");
     assert!(chunk_size != Some(0), "GN_CHUNK must be positive");
-    GaussNewtonConfig::new()
+    let cfg = GaussNewtonConfig::new()
         .with_chunk_size(chunk_size)
         .with_cg_max_iters(cg_max_iters)
         .with_lambda_init(lit.lambda_init)
         .with_weight_decay(weight_decay)
         .with_preconditioner(preconditioner)
         .with_adjoint_check_every(lit.adjoint_check_every)
-        .with_seed(seed)
+        .with_seed(seed);
+    fixed_lambda(cfg, env_var("GN_LAMBDA_FIXED"))
+}
+
+/// `cfg` with its damping fixed at `lambda` (`GN_LAMBDA_FIXED`, replication CP5.3, D17): λ₀,
+/// λ_min and λ_max all λ, so `GaussNewton` clamps every raise and lowering back to λ, while ρ
+/// is still computed and logged; a rejected step keeps θ, as at any λ. `None` leaves `cfg`.
+///
+/// # Panics
+/// If `lambda` is not finite and positive.
+fn fixed_lambda(cfg: GaussNewtonConfig, lambda: Option<f64>) -> GaussNewtonConfig {
+    let Some(lambda) = lambda else {
+        return cfg;
+    };
+    assert!(
+        lambda.is_finite() && lambda > 0.0,
+        "GN_LAMBDA_FIXED must be a finite number > 0, got {lambda}"
+    );
+    cfg.with_lambda_init(lambda)
+        .with_lambda_min(lambda)
+        .with_lambda_max(lambda)
 }
 
 /// `train_cfg` and `model_cfg` with the incremental training the `INCREMENTAL*` variables
@@ -482,4 +502,48 @@ pub(super) fn option_tags(train_cfg: &TrainingConfig) -> String {
         ""
     };
     format!("{incr}{mixed}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sciml_rs::neural_operators::optim::gauss_newton::GaussNewton;
+
+    /// `GN_LAMBDA_FIXED` pins λ₀, λ_min and λ_max and nothing else; unset, the config is
+    /// today's; `GaussNewton` takes it and starts at λ.
+    #[test]
+    fn fixed_lambda_pins_the_damping() {
+        let base = GaussNewtonConfig::new()
+            .with_lambda_init(1.0)
+            .with_weight_decay(1e-4)
+            .with_seed(7);
+        assert_eq!(
+            fixed_lambda(base.clone(), None).to_string(),
+            base.to_string()
+        );
+
+        let fixed = fixed_lambda(base.clone(), Some(1e-8));
+        assert_eq!(
+            (fixed.lambda_init, fixed.lambda_min, fixed.lambda_max),
+            (1e-8, 1e-8, 1e-8)
+        );
+        let others = fixed
+            .clone()
+            .with_lambda_init(base.lambda_init)
+            .with_lambda_min(base.lambda_min)
+            .with_lambda_max(base.lambda_max);
+        assert_eq!(others.to_string(), base.to_string());
+        assert_eq!(GaussNewton::new(fixed).lambda(), 1e-8);
+    }
+
+    /// A λ that is not finite and positive is refused by name.
+    #[test]
+    fn fixed_lambda_refuses_a_bad_value() {
+        for bad in [0.0, -1e-8, f64::NAN, f64::INFINITY] {
+            let refused = std::panic::catch_unwind(|| {
+                fixed_lambda(GaussNewtonConfig::new(), Some(bad));
+            });
+            assert!(refused.is_err(), "GN_LAMBDA_FIXED = {bad} accepted");
+        }
+    }
 }

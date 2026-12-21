@@ -3,11 +3,11 @@
 //! trains it and writes its weights and `costs.json`.
 
 use super::config::{Arm, option_tags};
-use burn::{config::Config, tensor::Device};
+use burn::{config::Config, module::Module, tensor::Device};
 use sciml_rs::neural_operators::{
     data::{dataset::OperatorDataset, loaders::common::Normalizers},
     models::operator::{GridOperator, Operator},
-    runs::{OperatorCheckpoint, RunCosts, RunDir},
+    runs::{EpochMetrics, OperatorCheckpoint, RunCosts, RunDir, load_weights},
     training::{
         config::TrainingConfig,
         data_parallel::replicas,
@@ -15,14 +15,15 @@ use sciml_rs::neural_operators::{
     },
     utils::backend::{backend_features, git_commit},
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// A new run in `runs/` of the repository, its configs saved there before training (so
 /// `--resume` can read them, and `train_components` appends each epoch's row of
 /// `metrics.csv` to it), as a [`Session`] with no checkpoint. Its name: `stem`, then
 /// `_seed<n>` for a seed other than the default, the example's own `tags`, the [`Arm`]'s tag
-/// and the options' (`_incr`, `_mixed`); then `RunDir::create`'s stamp. The commit is read
+/// and the options' (`_incr`, `_mixed`), and `_init` when `INIT_WEIGHTS` names the weights it
+/// starts from ([`Session::init_weights`]); then `RunDir::create`'s stamp. The commit is read
 /// first, before any data loads: the checkout may move during the run (CO0.4).
 ///
 /// `train_cfg`, the final config, is checked by [`TrainingConfig::validate`] first, so a
@@ -31,7 +32,8 @@ use std::time::Instant;
 /// ([`TrainingConfig::without_unused_adam_settings`], optimisers CO1.8).
 ///
 /// # Panics
-/// With `validate`'s message; if the directory or a config cannot be written.
+/// With `validate`'s message; as [`init_weights`]; if the directory or a config cannot be
+/// written.
 pub fn create_run<M: Operator, C: Config>(
     stem: &str,
     tags: &str,
@@ -41,6 +43,7 @@ pub fn create_run<M: Operator, C: Config>(
 ) -> Session<M, C> {
     let git_commit = git_commit();
     train_cfg.validate().unwrap_or_else(|e| panic!("{e}"));
+    let init_weights = init_weights(std::env::var("INIT_WEIGHTS").ok());
     let train_cfg = train_cfg.without_unused_adam_settings();
     let seed_tag = if train_cfg.seed == TrainingConfig::new().seed {
         String::new()
@@ -48,9 +51,10 @@ pub fn create_run<M: Operator, C: Config>(
         format!("_seed{}", train_cfg.seed)
     };
     let name = format!(
-        "{stem}{seed_tag}{tags}{}{}",
+        "{stem}{seed_tag}{tags}{}{}{}",
         Arm::of(&train_cfg).tag(),
-        option_tags(&train_cfg)
+        option_tags(&train_cfg),
+        if init_weights.is_some() { "_init" } else { "" }
     );
     let run = RunDir::create(&Path::new(env!("CARGO_MANIFEST_DIR")).join("runs"), &name)
         .unwrap_or_else(|e| panic!("could not create the run directory: {e}"));
@@ -62,8 +66,25 @@ pub fn create_run<M: Operator, C: Config>(
         train_cfg,
         data_cfg,
         resume: None,
+        init_weights,
         git_commit,
     }
+}
+
+/// `INIT_WEIGHTS` (`var`, replication CP5.3, D18): the weights file a new run starts from in
+/// place of its seed's draw, as [`RunDir::save_epoch_weights`] or `save_weights` writes them
+/// (read by `load_weights` in [`train_and_save`]); `None` when unset.
+///
+/// # Panics
+/// If it is set to a path that is not a file.
+fn init_weights(var: Option<String>) -> Option<PathBuf> {
+    let path = PathBuf::from(var?);
+    assert!(
+        path.is_file(),
+        "INIT_WEIGHTS must name a weights file, got {}",
+        path.display()
+    );
+    Some(path)
 }
 
 /// Epochs between checkpoints; the last epoch is always checkpointed (Phase 9 P2).
@@ -81,6 +102,10 @@ pub struct Session<M: Operator, C> {
     pub data_cfg: C,
     /// The checkpoint it resumes from; `None` for a new run.
     pub resume: Option<OperatorCheckpoint<M>>,
+    /// The weights a new run starts from in place of its seed's draw (`INIT_WEIGHTS`,
+    /// replication CP5.3); `None` for the draw, and for a resumed run, whose checkpoint holds
+    /// its model.
+    pub init_weights: Option<PathBuf>,
     /// The commit the session started from (`costs.json`'s `git_commit`).
     pub git_commit: String,
 }
@@ -157,6 +182,7 @@ fn reopen<M: Operator, C: Config>(dir: &str, device: &Device) -> Session<M, C> {
         train_cfg,
         data_cfg,
         resume: Some(ck),
+        init_weights: None,
         git_commit,
     }
 }
@@ -203,13 +229,18 @@ impl Data {
 /// `costs.json` ([`passes`], [`initial_eval_time_s`]), prints "run written to" and the path,
 /// and returns the run.
 ///
+/// A new run with [`Session::init_weights`] starts from those weights in place of its seed's
+/// draw (the seed still sets the shuffle and Gauss–Newton's probes), so its `initial.json` is
+/// theirs. `SAVE_EPOCHS` ([`save_epochs`]) writes the weights after each epoch it names
+/// ([`save_named_epoch`]; replication CP5.3).
+///
 /// The recorded training time includes building the model, optimiser and loaders, so it is
 /// slightly above the "total training time" the trainer prints from its own clock; after a
 /// resume it adds the earlier sessions' time up to the checkpoint.
 ///
 /// # Panics
-/// As `build_components`, `train_components` and [`passes`], or if a file cannot be
-/// written.
+/// As `build_components`, `train_components`, [`save_epochs`] and [`passes`]; if the initial
+/// weights do not load; or if a file cannot be written.
 pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
     session: Session<M, C>,
     data: Data,
@@ -222,9 +253,14 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
         model_cfg,
         train_cfg,
         resume,
+        init_weights,
         git_commit,
         ..
     } = session;
+    let named = save_epochs(
+        std::env::var("SAVE_EPOCHS").ok().as_deref(),
+        train_cfg.epochs,
+    );
     let Data {
         train,
         test,
@@ -248,6 +284,18 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
     let mut components =
         build_components::<M, R, RM1, _>(&model_cfg, &train_cfg, train, test, device);
     components.replicas = replicas;
+    if let Some(path) = &init_weights {
+        println!("starting from the weights in {}", path.display());
+        components.model = load_weights(components.model, path)
+            .unwrap_or_else(|e| panic!("could not load INIT_WEIGHTS: {e}"));
+    }
+    let mut also = also;
+    let observe: &mut EpochObserver<'_, M> = &mut |m: &EpochMetrics, model: &M| {
+        save_named_epoch(&run, &named, m.epoch, model);
+        if let Some(also) = also.as_mut() {
+            also(m, model);
+        }
+    };
     let (model, _) = train_components(
         components,
         normalizers.as_ref().map(|n| &n.y),
@@ -255,7 +303,7 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
         &run,
         Some(CHECKPOINT_EVERY),
         resume,
-        also,
+        Some(observe),
     );
     let training_time_s = prior_time_s + train_start.elapsed().as_secs_f64();
 
@@ -297,6 +345,49 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
     run.save_costs(&costs).expect("could not save costs.json");
     println!("run written to {}", run.path().display());
     run
+}
+
+/// The epochs `SAVE_EPOCHS` (`var`, e.g. `1,10`) names (replication CP5.3, D18), each the
+/// number of epochs trained, 1 to the run's `epochs`, so `k` is `metrics.csv`'s epoch k − 1;
+/// empty when unset.
+///
+/// # Panics
+/// If an entry is not a number, or is 0 or above `epochs` (it would never be saved).
+fn save_epochs(var: Option<&str>, epochs: usize) -> Vec<usize> {
+    let Some(var) = var else {
+        return Vec::new();
+    };
+    var.split(',')
+        .map(|k| {
+            let k: usize = k
+                .trim()
+                .parse()
+                .unwrap_or_else(|e| panic!("SAVE_EPOCHS has {k:?}: {e}"));
+            assert!(
+                (1..=epochs).contains(&k),
+                "SAVE_EPOCHS counts epochs trained, 1 to {epochs}, got {k}"
+            );
+            k
+        })
+        .collect()
+}
+
+/// After the epoch `epoch` (zero-based, as `metrics.csv`'s), writes `model`'s weights to the
+/// run if `named` ([`save_epochs`]) holds `epoch + 1`, and prints where once the file is
+/// whole ([`RunDir::save_epoch_weights`]). A failed write warns and training goes on, as a
+/// failed `metrics.csv` row does.
+fn save_named_epoch(run: &RunDir, named: &[usize], epoch: usize, model: &impl Module) {
+    let trained = epoch + 1;
+    if !named.contains(&trained) {
+        return;
+    }
+    match run.save_epoch_weights(trained, model) {
+        Ok(path) => println!(
+            "weights after epoch {trained} written to {}",
+            path.display()
+        ),
+        Err(e) => eprintln!("warning: could not write the weights after epoch {trained} ({e})"),
+    }
 }
 
 /// The optimisation steps and the forward and backward passes of a run trained on `n_train`
@@ -368,4 +459,78 @@ fn initial_eval_time_s(run: &RunDir, fresh: bool) -> f64 {
     }
     .and_then(|p| p.eval_time_s)
     .unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sciml_rs::neural_operators::models::fno::{FNO, FNOConfig};
+    use std::panic::catch_unwind;
+
+    /// A fresh, empty directory under the system temp dir, unique to `test` and this process.
+    fn fresh_root(test: &str) -> std::path::PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("sciml_rs_common_{test}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        root
+    }
+
+    /// `SAVE_EPOCHS` lists epochs trained, 1 to the run's epochs; unset, none.
+    #[test]
+    fn save_epochs_parses_a_bounded_list() {
+        assert!(save_epochs(None, 5).is_empty());
+        assert_eq!(save_epochs(Some("1, 5"), 5), [1, 5]);
+        assert_eq!(save_epochs(Some("10,1"), 500), [10, 1]);
+        for bad in ["0", "6", "x", "", "1,,2"] {
+            assert!(
+                catch_unwind(|| save_epochs(Some(bad), 5)).is_err(),
+                "SAVE_EPOCHS = {bad:?} accepted"
+            );
+        }
+    }
+
+    /// The observer writes the weights after exactly the named epochs, numbered by the epochs
+    /// trained (`metrics.csv`'s epoch + 1).
+    #[test]
+    fn save_named_epoch_writes_only_the_named_epochs() {
+        let root = fresh_root("save_named_epoch");
+        let run = RunDir::create(&root, "t").unwrap();
+        let model: FNO<3> = FNOConfig::new(vec![2], 1, 1)
+            .with_hidden_channels(2)
+            .with_n_layers(1)
+            .init::<3>(&Device::default());
+        for epoch in 0..4 {
+            save_named_epoch(&run, &[1, 3], epoch, &model);
+        }
+        let mut written: Vec<String> = std::fs::read_dir(run.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        written.sort();
+        assert_eq!(
+            written,
+            ["model_weights_epoch1.bpk", "model_weights_epoch3.bpk"]
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// `INIT_WEIGHTS` names a file; unset, none; a path that is not a file panics before a
+    /// run directory is made.
+    #[test]
+    fn init_weights_needs_a_file() {
+        let root = fresh_root("init_weights");
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("w.bpk");
+        std::fs::write(&file, b"").unwrap();
+        assert_eq!(init_weights(None), None);
+        assert_eq!(
+            init_weights(Some(file.display().to_string())),
+            Some(file.clone())
+        );
+        for bad in [root.join("missing.bpk"), root.clone()] {
+            let bad = bad.display().to_string();
+            assert!(catch_unwind(|| init_weights(Some(bad.clone()))).is_err());
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }
