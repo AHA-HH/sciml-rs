@@ -2242,3 +2242,19 @@ template:
 - FNO: not touched.
 - Matrix: none.
 - Follow-ups: CM5.1 is runnable; D15 before CM5.8.
+
+## 2026-12-21: M5's optional AMD GPU task
+- Done: CM5.9a–b (optional) and D16 added at the author's request of 2026-12-21: enable and
+  check the crate's `rocm` backend, then M5's comparison on an AMD GPU, waiting on access to
+  one; proposal §10.1 "AMD GPUs", R9, D16 and the draft 0.4 entry. Read from Burn's sources at
+  the pin (`burn-rocm`, `cubecl-hip` and `cubecl-hip-sys` 7.14.6085001: HIP loaded at run time,
+  ROCm 6.4.0 to 7.14, Linux) and by plain HTTP (torch 2.9.0's ROCm 6.3 and 6.4 wheels, x86_64;
+  Reactant.jl's ROCm backend; MLX without AMD support).
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: D16 open; D15 open.
+- Review: an independent fact-check of every quoted fact against Burn's sources and the
+  projects' pages; one mismatch (CLAUDE.md's decision range) fixed.
+- FNO: not touched.
+- Matrix: none.
+- Follow-ups: CM5.9a once D16 is signed off and an AMD GPU is accessible.

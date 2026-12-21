@@ -23,8 +23,8 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   docs/design/neural-operator-library.md (draft 0.4, 2026-12-21, M5 added; draft 0.3 the reference at main; D0, draft 0.1 as the
   plan, signed off 2026-11-24), development wireframes in its §4;
   milestones M0–M5 (M5, added 2026-12-21: comparisons with `neuraloperator` on PyTorch, MLX
-  and NeuralOperators.jl, code in `tools/bench/` outside CI, and one application; D9–D14
-  signed off 2026-12-21, D15 open), tasks `CM<m>.<n>`, decisions D0–D15 in docs/operators/roadmap.md; feature matrix docs/operators/feature-matrix.md; log
+  and NeuralOperators.jl, code in `tools/bench/` outside CI, and one application, and an optional AMD GPU task waiting on hardware; D9–D14
+  signed off 2026-12-21, D15 and D16 open), tasks `CM<m>.<n>`, decisions D0–D16 in docs/operators/roadmap.md; feature matrix docs/operators/feature-matrix.md; log
   docs/operators/progress.md. Constraint 1: every existing FNO output stays bit for bit
   identical. Python (fixtures from main, a few still 2.0.0's:
   the feature matrix's header) stays outside CI. "Main's" `neuraloperator` items below are at `a6648ee`.

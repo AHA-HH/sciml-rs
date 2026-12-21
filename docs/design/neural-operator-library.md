@@ -2,7 +2,8 @@
 
 Draft 0.4, 2026-12-21: adds milestone M5 (comparisons with other neural-operator stacks, and
 one application of the single-language library; the author's request of 2026-12-21, §10.1–10.2),
-its decisions D9–D14 signed off 2026-12-21 (the author), as recommended, D15 open. Draft 0.3, 2026-12-16: the reference is `neuraloperator` main (D1,
+its decisions D9–D14 signed off 2026-12-21 (the author), as recommended, D15 open; an optional
+AMD GPU task and D16 added the same day. Draft 0.3, 2026-12-16: the reference is `neuraloperator` main (D1,
 amended 2026-12-11). Draft 0.2, 2026-12-09, made the M0 gate's corrections; draft 0.1, 2026-11-11, is the plan of
 record since D0, 2026-11-24 (Appendix A). Draft 0.1 was a proposal for review, not a plan: no
 convention changes. It turns the discussion of 2026-11-11 (parity with the PyTorch
@@ -312,6 +313,9 @@ configuration about 2.5 hours, `neuraloperator` 2.0.0's (CM1.8, 0.71 s per epoch
 - **R8 (M5):** a stack may not run the FNO on a device: torch's MPS FFTs and their backward,
   Reactant.jl on an Apple GPU, MLX's CUDA backend on the VM's aarch64 Linux. CM5.1 checks
   each; a stack that cannot run on a device is reported as such, on the CPU where it can.
+- **R9 (M5, optional AMD task):** the crate's `rocm` backend has never been built or run here
+  (no AMD GPU); Burn's HIP path may fail on the FFTs or the fusion kernels as Metal's once did
+  (`tests/gpu_parity.rs`). Met by the parity and `gpu_parity` checks before any timing.
 
 ## 9. Relation to the other objectives
 
@@ -443,6 +447,31 @@ CM5.6's A100 runs also give the comparable per-process memory figure CM1.8b lack
    Reactant's `@compile` on the GPU (its documented route) and plain Lux on the CPU. A
    compiled mode (`torch.compile`, `mx.compile`) is a second row, never mixed into the first.
 
+**AMD GPUs (optional; the author's request of 2026-12-21, D16).** The same configurations and
+operation benchmarks on an AMD GPU, once one is accessible; nothing else in M5 waits on it.
+What it needs, read 2026-12-21 from Burn's sources at the pin and the projects' pages:
+
+- **The crate.** `rocm` is not a feature today: `Cargo.toml` says "ROCm and Vulkan are not
+  offered either: there is no hardware to test them on" (the feature was commented out on
+  2026-10-01 and removed in 2D Phase 4s T1). Burn `0.23.0-pre.2` has a `rocm` feature
+  (`burn-rocm`, on `cubecl` `=0.12.0-pre.2` with `hip`), passed to `burn-signal`, so the FFTs
+  are offered on it. Enabling it means a `rocm = ["burn/rocm"]` feature, the backend in
+  `lib.rs`'s no-backend `compile_error!` and in `utils::backend_features`, and CLAUDE.md's
+  backend line; nothing changes for the other backends (constraint 1).
+- **ROCm.** `cubecl-hip-sys` 7.14.6085001 loads the HIP libraries (`amdhip64`, `hiprtc`) at
+  run time, so a build needs no ROCm; at run time it needs Linux and a ROCm whose HIP version
+  it has bindings for: 6.4.0–6.4.3, 7.0.x, 7.1.1, 7.2.1–7.2.4 or 7.14 (older bindings
+  deprecated; the version is read from `hipconfig` at build time, else the newest).
+- **GPUs.** CubeCL's AMD architecture table (`cubecl-ir` `amd.rs`) knows GCN5 (`gfx900`…),
+  CDNA (`gfx908`, `gfx90a`, `gfx94*`) and RDNA1–4 (`gfx101*`, `gfx103*`, `gfx11*`,
+  `gfx120*`), with WMMA on RDNA3 and RDNA4.
+- **The other stacks.** torch 2.9.0 has ROCm 6.3 and 6.4 wheels, x86_64 Linux only
+  (`download.pytorch.org/whl/rocm6.4`), so ROCm 6.4 serves both torch and Burn; Reactant.jl
+  documents AMD GPUs (`set_default_backend("rocm")`), so NeuralOperators.jl can run there;
+  MLX has no AMD backend (Apple silicon, CUDA and CPU), so it has no AMD column.
+- **Precision.** Rule 1 holds: whether CubeK's matmuls or torch's hipBLASLt use a reduced
+  f32 mode on the GPU (CDNA3's `xf32`) is checked, and turned off, before any timing.
+
 **Where the code lives** (D12). `tools/bench/`, outside the crate and CI: `torch/` (its own
 uv lock at `a6648ee` with `tools/parity`'s pins; the operation benchmarks, and a training
 script adapted from `tools/parity/train/train_poisson.py` with `torch.mps.synchronize` on the
@@ -553,6 +582,7 @@ and its criterion is a measurement. B is the cheap fallback; C, D and E are left
 | D13 | Cross-stack parity | outputs on the crate's weights within D3 on each stack's f32 CPU path where the model is the crate's (torch, MLX; not NeuralOperators.jl, whose FNO differs, §10.1), the GPU difference reported; a stack's trained seed-mean error 4 within 10 % of the crate's (CM1.8's rule) before its timings are compared; a stack that misses it keeps its timings in the report, marked with the miss |
 | D14 | Peak memory | one external per-process sampler per machine for every stack (NVML's per-process memory on cuda; the process's physical footprint on the Mac, which includes its Metal buffers), at ≥ 10 Hz; library-reported peaks recorded beside, not compared |
 | D15 | M5's application | A (the FNO as the initial guess of the crate's Q1 CG solver, one binary, no Python), §10.2 |
+| D16 | The optional AMD GPU task | add it (CM5.9a–b), waiting on access to an AMD GPU; ROCm 6.4 (the version torch 2.9.0 and Burn's HIP bindings share); MLX without an AMD column |
 
 ## 13. References
 
@@ -588,5 +618,7 @@ arXiv:2312.05225. For M5, read 2026-12-21: NeuralOperators.jl v0.7.5
 - **Draft 0.4 (2026-12-21).** Milestone M5, the author's request of 2026-12-21: comparisons
   with `neuraloperator` on PyTorch, MLX and NeuralOperators.jl (§10.1), and one application of
   the library (§10.2, candidates A–E). Changed: the header, §1.2, §1.3, §4.2's diagram, §7
-  (M5's estimate), §8 (R6–R8), §9 (optimisers; 2D solver C), §10, §12 (D9–D15, open) and
-  §13. D9–D14 signed off 2026-12-21 (the author), as recommended; D15 open. M0–M4 are unchanged.
+  (M5's estimate), §8 (R6–R9), §9 (optimisers; 2D solver C), §10, §12 (D9–D15, open) and
+  §13. D9–D14 signed off 2026-12-21 (the author), as recommended; D15 open. Amended the same
+  day: the optional AMD GPU task (§10.1, CM5.9a–b), R9 and D16, the author's request of
+  2026-12-21. M0–M4 are unchanged.

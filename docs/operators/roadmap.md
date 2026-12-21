@@ -142,7 +142,8 @@ backend; FNO outputs unchanged bit for bit).
 M5 added 2026-12-21 at the author's request (proposal draft 0.4, §10.1–10.2): comparisons
 with `neuraloperator` on PyTorch, MLX and NeuralOperators.jl, and one application of the
 library; CM5.1–CM5.8 below. D9–D14 signed off 2026-12-21 (the author), as recommended; D15
-(the application) open.
+(the application) open. The optional AMD GPU task CM5.9a–b and D16 added 2026-12-21 at the
+author's request.
 Next: CM2.3b2, then CM2.2e (VM); CM5.1 is runnable.
 
 ## How to read this file
@@ -189,6 +190,7 @@ The proposal's Section 12. Recorded when the author takes them:
 | D13 | Cross-stack parity | outputs on the crate's weights within D3 on each stack's f32 CPU path where the model is the crate's (torch, MLX; not NeuralOperators.jl), GPU differences reported; trained seed-mean error 4 within 10 % of the crate's before timings are compared; a miss keeps its timings, marked | CM5.1 | CM5.3 | signed off 2026-12-21 (the author), as recommended |
 | D14 | Peak memory | one external per-process sampler per machine for every stack (NVML on cuda, physical footprint on the Mac), ≥ 10 Hz; library-reported peaks beside, not compared | CM5.1 | CM5.2 | signed off 2026-12-21 (the author), as recommended |
 | D15 | M5's application | A: the FNO as the initial guess of the crate's Q1 CG solver, one binary, no Python (proposal §10.2) | – | CM5.8 | open (added 2026-12-21) |
+| D16 | The optional AMD GPU task | add it (CM5.9a–b), waiting on access to an AMD GPU; ROCm 6.4; MLX without an AMD column | – | CM5.9a | open (added 2026-12-21) |
 
 ## M0: Foundations
 
@@ -1150,3 +1152,18 @@ that runs there, or says why not; the application meets its acceptance criterion
   (*Sign-off*); CM5.8b, the example that solves the test splits at n = 65, 129 and 257 cold
   and from the FNO's prediction (one trained run per stage), and its report against the
   proposal's §10.2 criterion. *Needs:* D15, M1. *Machines:* none for A (the VM for B).
+- **CM5.9 (optional) AMD GPUs.** The author's request of 2026-12-21 (D16, proposal §10.1
+  "AMD GPUs"). *Needs:* access to an AMD GPU (Linux, ROCm with HIP bindings in
+  `cubecl-hip-sys`), besides what each part lists. Split in two:
+  - [ ] **CM5.9a The `rocm` backend.** The `rocm` feature (`burn/rocm`), the no-backend
+    `compile_error!`, `backend_features`, CLAUDE.md's backend line; on the AMD GPU the parity
+    tests and `tests/gpu_parity.rs` (its 2D replay check) with `--features rocm`, and the
+    matmul precision checked (rule 1). *Done when:* clippy and the tests with the feature on
+    the machine; the parity tests within their tolerances or each miss recorded; FNO outputs
+    unchanged bit for bit on the other backends. *Needs:* D16, an AMD GPU. *Machines:* the AMD
+    GPU.
+  - [ ] **CM5.9b The comparison on the AMD GPU.** D10's configurations and the operation
+    benchmarks under D11: the crate on `rocm`, torch 2.9.0's ROCm 6.4 build, NeuralOperators.jl
+    through Reactant's ROCm backend where it runs; MLX has no AMD backend. *Done when:*
+    `results/cm5-9b.md` with every record, and its table in CM5.7's report (or a follow-up if
+    CM5.7 is done). *Needs:* CM5.9a, CM5.2–CM5.5. *Machines:* the AMD GPU.
