@@ -29,7 +29,8 @@ pub use crate::neural_operators::layers::activation::Activation;
 /// [`layers::embedding`](crate::neural_operators::layers::embedding).
 pub use crate::neural_operators::layers::embedding::PositionalEmbedding;
 pub use block::FNOBlock;
-pub(in crate::neural_operators::models) use block::{BlockRef, FnoSkip, LocalTerms};
+use block::FnoSkip;
+pub(in crate::neural_operators::models) use block::{BlockRef, LocalTerms};
 pub use config::{BlockMlpConfig, FNOConfig};
 
 /// A Fourier Neural Operator on rank-`R` channels-last tensors `[B, s_1..s_D, C]`

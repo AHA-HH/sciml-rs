@@ -35,7 +35,7 @@ pub struct LocalNO<const R: usize> {
     /// [`LocalNOConfig::positional_embedding`].
     #[module(skip)]
     positional_embedding: Option<PositionalEmbedding>,
-    /// [`LocalNOConfig::domain_padding`], `None` when unset or all zero.
+    /// [`LocalNOConfig::domain_padding`].
     #[module(skip)]
     domain_padding: Option<Vec<f64>>,
     /// [`LocalNOConfig::resolution_scaling_factor`], empty when unset.
@@ -104,9 +104,9 @@ impl<const R: usize> LocalNOBlock<R> {
     /// `[B, W, s..]` → `[B, W, out..]`; `last` for the model's last layer, after which main
     /// activates only a post-activation block with a channel MLP.
     fn forward(&self, x: Tensor<R>, last: bool, out: &[usize]) -> Tensor<R> {
-        let b = &self.block;
+        let base = self.block.block_ref();
         let (activate, activate_again) =
-            activations(b.preactivation, b.channel_mlp.is_some(), last);
+            activations(base.preactivation, base.channel_mlp.is_some(), last);
         BlockRef {
             norms: [self.norms.first(), self.norms.get(1)],
             local: Some(LocalTerms {
@@ -116,7 +116,7 @@ impl<const R: usize> LocalNOBlock<R> {
             }),
             activate,
             activate_again,
-            ..b.block_ref()
+            ..base
         }
         .forward(x, None, out)
     }

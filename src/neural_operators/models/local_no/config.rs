@@ -205,7 +205,7 @@ impl LocalNOConfig {
     }
 
     /// A block as a one-layer FNO, without norms (the LocalNO builds its own), whose options
-    /// [`FNOConfig::init_block`] reads.
+    /// [`FNOConfig::init_block`] reads. The grid and the padding are only checked there.
     fn layer_config(&self) -> FNOConfig {
         FNOConfig::new(self.modes.clone(), self.data_channels, self.out_channels)
             .with_n_layers(1)
@@ -220,6 +220,8 @@ impl LocalNOConfig {
             .with_separable(Some(self.separable))
             .with_factorization(self.factorization)
             .with_rank(self.rank)
+            .with_positional_embedding(self.positional_embedding.clone())
+            .with_domain_padding(self.domain_padding.clone())
     }
 
     /// The checks of [`LocalNOConfig::init`] for `d` spatial axes that no layer makes itself.
@@ -252,12 +254,6 @@ impl LocalNOConfig {
             !matches!(self.norm, Some(NormKind::AdaIn { .. })),
             "a LocalNO takes no AdaIN embedding"
         );
-        if let Some(PositionalEmbedding::GridNd(grid)) = &self.positional_embedding {
-            assert_eq!(grid.boundaries.len(), d, "the grid needs {d} axes");
-        }
-        if let Some(fractions) = &self.domain_padding {
-            assert_eq!(fractions.len(), d, "domain_padding needs {d} axes");
-        }
         if let Some(factors) = &self.resolution_scaling_factor {
             assert!(
                 factors.len() == n

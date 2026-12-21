@@ -43,7 +43,8 @@ pub(in crate::neural_operators::models) struct BlockRef<'a, const R: usize> {
     /// The block's norms: the first after the convolution (before it with
     /// [`FNOConfig::preactivation`]), the second after the channel MLP (before it).
     pub norms: [Option<&'a Norm>; 2],
-    /// The local terms added to the convolution, a `LocalNO` block's; `None` in an FNO's.
+    /// A `LocalNO` block's local terms, added to the convolution (to the skip with
+    /// [`FNOConfig::preactivation`]); `None` in an FNO's.
     pub local: Option<LocalTerms<'a, R>>,
     /// The skips' and local terms' resize onto the output's extents (library CM2.2f):
     /// [`resample`] in the FNO's layers (their bits), [`resample_separable`] in an [`FNOBlock`]
@@ -93,10 +94,8 @@ impl<const R: usize> BlockRef<'_, R> {
         let mlp_skip = self.channel_mlp_skip(&x, out);
         let input = self.stabilised(x.clone());
         let mut x_fno = self.spectral(input.clone(), out);
-        if let Some(local) = &self.local {
-            for term in local.terms(&input).into_iter().flatten() {
-                x_fno = x_fno + (self.resize)(term, out);
-            }
+        for term in self.local_terms(&input) {
+            x_fno = x_fno + (self.resize)(term, out);
         }
         let x_fno = self.norm(0, x_fno, embedding);
         let mut x = plus(x_fno, self.fno_skip(x).map(|s| (self.resize)(s, out)));
@@ -124,11 +123,7 @@ impl<const R: usize> BlockRef<'_, R> {
         let x_fno = self.spectral(self.stabilised(x.clone()), out);
         let skip = self.fno_skip(x.clone()).map(|s| {
             // Main adds the local terms of the unstabilised input to the skip, not alone.
-            let terms = self
-                .local
-                .as_ref()
-                .map_or([None, None], |local| local.terms(&x));
-            let s = terms.into_iter().flatten().fold(s, |s, t| s + t);
+            let s = self.local_terms(&x).fold(s, |s, t| s + t);
             (self.resize)(s, out)
         });
         let mut x = plus(x_fno, skip);
@@ -151,6 +146,12 @@ impl<const R: usize> BlockRef<'_, R> {
             }
             None => y,
         }
+    }
+
+    /// The local terms of `x` (`[B, C, s..]`), on `x`'s extents; none without [`Self::local`].
+    fn local_terms(&self, x: &Tensor<R>) -> impl Iterator<Item = Tensor<R>> {
+        let terms = (self.local.as_ref()).map_or([None, None], |local| local.terms(x));
+        terms.into_iter().flatten()
     }
 
     /// `tanh(x)` with [`FNOConfig::tanh_stabilizer`], else `x`: the convolution's input.
@@ -234,17 +235,17 @@ fn plus<const R: usize>(x: Tensor<R>, skip: Option<Tensor<R>>) -> Tensor<R> {
 /// change and the kept modes fill its last axis (library CM2.0c).
 #[derive(Module, Debug)]
 pub struct FNOBlock<const R: usize> {
-    pub(in crate::neural_operators::models) conv: SpectralConv<R>,
-    pub(in crate::neural_operators::models) conv_bias: Option<Param<Tensor<1>>>,
+    pub(super) conv: SpectralConv<R>,
+    pub(super) conv_bias: Option<Param<Tensor<1>>>,
     /// The configured skip, or the original block's as a [`Skip::Linear`] with a bias.
-    pub(in crate::neural_operators::models) fno_skip: Option<Skip<R>>,
-    pub(in crate::neural_operators::models) channel_mlp: Option<ChannelMlp>,
-    pub(in crate::neural_operators::models) channel_mlp_skip: Option<Skip<R>>,
-    pub(in crate::neural_operators::models) norms: Option<[Norm; 2]>,
+    pub(super) fno_skip: Option<Skip<R>>,
+    pub(super) channel_mlp: Option<ChannelMlp>,
+    pub(super) channel_mlp_skip: Option<Skip<R>>,
+    pub(super) norms: Option<[Norm; 2]>,
     #[module(skip)]
-    pub(in crate::neural_operators::models) activation: Activation,
-    pub(in crate::neural_operators::models) tanh_stabilizer: bool,
-    pub(in crate::neural_operators::models) preactivation: bool,
+    pub(super) activation: Activation,
+    pub(super) tanh_stabilizer: bool,
+    pub(super) preactivation: bool,
 }
 
 impl<const R: usize> FNOBlock<R> {

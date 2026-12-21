@@ -272,8 +272,7 @@ CONFIGS = {
     # CM2.3b2: main's `LocalNO`. Its defaults (DISCO and differential layers on every layer,
     # periodic padding), small; then a layer of each off, unmixed derivatives, zero padding, a
     # group norm, a channel MLP, domain padding and an input off `default_in_shape`; a scaled
-    # layer; and 1D and
-    # 3D, differential layers only.
+    # layer; and 1D and 3D, differential layers only.
     "localno2d": (LocalNO, dict(n_modes=(4, 4), in_channels=1, out_channels=1, hidden_channels=4, default_in_shape=(16, 16), n_layers=2), (2, 1, 16, 16)),
     "localno2d_mixed": (LocalNO, dict(n_modes=(4, 4), in_channels=2, out_channels=1, hidden_channels=4, default_in_shape=(16, 16), n_layers=3, disco_layers=[True, False, True], diff_layers=[False, True, True], disco_kernel_shape=[3, 4], radius_cutoff=0.3, mix_derivatives=False, conv_padding_mode="zeros", norm="group_norm", norm_groups=2, use_channel_mlp=True, domain_padding=[0.1, 0.2]), (2, 2, 18, 20)),
     # A scaled layer, without domain padding: main's `LocalNO` hands its per-layer factors to
