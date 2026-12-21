@@ -90,3 +90,52 @@ template:
   review not run.
 - Existing outputs: not touched. `hmatrix/`, with `fit`, stays.
 - Follow-ups: four small ones for `hmatrix/`, in the gate report's Section 4.
+
+## 2026-12-21: The reopening (the metric form)
+- Done: the author reopened the track, reversing D10 (i): the main form is a fitted map as a
+  change of metric on the data loss. The proposal is at draft 0.4 (Section 15: the four
+  questions answered, the arms, HM1–HM3, F0b and the redefined F1–F3, the shared code); this
+  roadmap (F0b with CF0.3 and CF0.4; the residual form's F1–F3 withdrawn); root `CLAUDE.md` and
+  `docs/README.md`.
+- Found (analysis, no runs): on the map itself the data loss is already optimal on the output
+  side; a metric from the map helps only by flattening the FNO kernel's output-side decay,
+  which Phase 10 T6 puts at a power 2.1–3.4 of the inverse Laplacian on the Adam run (steeper
+  on the Gauss–Newton runs), so power 2 (‖Ĝ⁻¹e‖²) or more rather than 1. Such a metric is
+  block diagonal like the NTK objective's C1, which CK0.3 found limited by the cross-sample
+  blocks; F0b measures that first.
+- Tests: none (docs).
+- Checks: none (docs; CI's changes job skips the Rust checks).
+- Decisions: D10 (i) reversed by the author 2026-12-21; D11–D19 open, with recommendations;
+  D2, D3, D5 and D6 moot with the residual form; D8 open for F2's budget and seeds.
+- Review: fact check of every quoted number and reference: 9 mismatches (T6's p range is the
+  Adam run's; CK0.3's kernels already decoded; citations) → fixed. Review against the proposal:
+  3 blocking (Mfit equal to Mspan by construction; HM1 compared different damped systems; M_α
+  on the wrong side) and 10 should-fix → fixed → 5 should-fix (the fast-solve check, the
+  per-sample scaling, the s = 64 system, the gate's bar arms, τ) → fixed.
+- Existing outputs: not touched.
+- Follow-ups: D11–D19 for the author's sign-off before CF0.3.
+
+## 2026-12-21: Sign-offs of the reopening
+- Done: D11–D16, D18 and D19 signed off by the author 2026-12-21, as recommended; the proposal
+  at draft 0.5; this roadmap's table. D17 stays open: the author is weighing whether designed
+  probes, the linear-complexity sampling the reopening names first, are an F0b arm from the
+  start; D17's row now gives that cost (304 and 424 solver-labelled products at s = 32 and 64
+  with rank 20, minutes of Mac time on the dense G; a symmetrised `peel` needs no `src/` code,
+  a nonsymmetric one or an HSS construction does).
+- Tests: none (docs).
+- Checks: none (docs).
+- Decisions: D11–D16, D18, D19 signed off; D17 open.
+- Existing outputs: not touched.
+- Follow-ups: D17, then CF0.3.
+
+## 2026-12-21: D17
+- Done: D17 signed off by the author 2026-12-21, changed from the recommendation: designed
+  probes are an F0b arm from the start (Mprobe in CF0.3), built by the existing symmetric `peel`
+  on (G + Gᵀ)/2 with no `src/` change, G's measured asymmetry its error bound. CF0.4 is the
+  symmetric fit only; a nonsymmetric `peel` or HSS construction is a later task of its own
+  (D18). The proposal at draft 0.6; the roadmap's F0b tasks and gate updated.
+- Tests: none (docs).
+- Checks: none (docs).
+- Decisions: D17 signed off as changed; every decision of the reopening is now signed off.
+- Existing outputs: not touched.
+- Follow-ups: CF0.3, after this PR merges.
