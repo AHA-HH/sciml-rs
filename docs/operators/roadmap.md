@@ -147,7 +147,7 @@ with `neuraloperator` on PyTorch, MLX and NeuralOperators.jl, and two applicatio
 library; CM5.1–CM5.10 below. D9–D14 signed off 2026-12-21 (the author), as recommended; D15
 (the application) signed off the same day (B first, then A), D16 (ROCm 6.4) too. The
 optional AMD GPU task CM5.9a–b added 2026-12-21 at the author's request, and CM5.10
-(precision as a cost, moved from the replication objective's D20) with D17 open.
+(precision as a cost, moved from the replication objective's D20); D17 signed off 2026-12-21 (the author), as recommended.
 Next: CM2.3b2; CM5.1 is runnable.
 
 ## How to read this file
@@ -195,7 +195,7 @@ The proposal's Section 12. Recorded when the author takes them:
 | D14 | Peak memory | one external per-process sampler per machine for every stack (NVML on cuda, physical footprint on the Mac), ≥ 10 Hz; library-reported peaks beside, not compared | CM5.1 | CM5.2 | signed off 2026-12-21 (the author), as recommended |
 | D15 | M5's application | A: the FNO as the initial guess of the crate's Q1 CG solver, one binary, no Python (proposal §10.2) | – | CM5.8 | signed off 2026-12-21 (the author): B first (one binary on an HPC system with no Python environment), then A as the second application |
 | D16 | The optional AMD GPU task | add it (CM5.9a–b), waiting on access to an AMD GPU; ROCm 6.4; MLX without an AMD column | – | CM5.9a | signed off 2026-12-21 (the author), as recommended (ROCm 6.4) |
-| D17 | Precision as a cost | `Arm::AdamW` added to `train_poisson` (examples only, AdamW's step schedule); PyTorch's Navier–Stokes arm on Li et al.'s `fourier_3d.py` (`fd7b0ded5370`, MIT) adapted in `tools/bench/torch/` (AdamW, squared relative L², FFTs in f32 under AMP); PyTorch AMP with its dynamic `GradScaler`, the crate's f16 without a loss scale (`LOSS_SCALE=1024` probed only on a non-finite loss); full runs at seed 42 (Poisson 500 epochs, Navier–Stokes the replication's 24 h AdamW budget) | – | CM5.10 | open (added 2026-12-21) |
+| D17 | Precision as a cost | `Arm::AdamW` added to `train_poisson` (examples only, AdamW's step schedule); PyTorch's Navier–Stokes arm on Li et al.'s `fourier_3d.py` (`fd7b0ded5370`, MIT) adapted in `tools/bench/torch/` (AdamW, squared relative L², FFTs in f32 under AMP); PyTorch AMP with its dynamic `GradScaler`, the crate's f16 without a loss scale (`LOSS_SCALE=1024` probed only on a non-finite loss); full runs at seed 42 (Poisson 500 epochs, Navier–Stokes the replication's 24 h AdamW budget) | – | CM5.10 | signed off 2026-12-21 (the author), as recommended |
 
 ## M0: Foundations
 

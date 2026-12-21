@@ -4,7 +4,8 @@ Draft 0.4, 2026-12-21: adds milestone M5 (comparisons with other neural-operator
 one application of the single-language library; the author's request of 2026-12-21, §10.1–10.2),
 its decisions D9–D14 and D16 signed off 2026-12-21 (the author), as recommended, D15 signed off
 the same day (application B, then A); an optional AMD GPU task (D16) and precision as a cost
-(§10.3, moved from the replication objective; D17 open) added the same day. Draft 0.3, 2026-12-16: the reference is `neuraloperator` main (D1,
+(§10.3, moved from the replication objective; D17 signed off the same day, as recommended)
+added the same day. Draft 0.3, 2026-12-16: the reference is `neuraloperator` main (D1,
 amended 2026-12-11). Draft 0.2, 2026-12-09, made the M0 gate's corrections; draft 0.1, 2026-11-11, is the plan of
 record since D0, 2026-11-24 (Appendix A). Draft 0.1 was a proposal for review, not a plan: no
 convention changes. It turns the discussion of 2026-11-11 (parity with the PyTorch
@@ -688,4 +689,4 @@ arXiv:2312.05225. For M5, read 2026-12-21: NeuralOperators.jl v0.7.5
   day: the optional AMD GPU task (§10.1, CM5.9a–b), R9 and D16, the author's request of
   2026-12-21. D15 (B, then A) and D16 (ROCm 6.4) signed off 2026-12-21 (the author). Then
   §10.3, precision as a cost on the A100 (CM5.10), moved from the replication objective's
-  D20 at the author's decision of 2026-12-21, and D17 (open). M0–M4 are unchanged.
+  D20 at the author's decision of 2026-12-21, and D17, signed off 2026-12-21 (the author), as recommended. M0–M4 are unchanged.

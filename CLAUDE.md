@@ -28,7 +28,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   milestones M0–M5 (M5, added 2026-12-21: comparisons with `neuraloperator` on PyTorch, MLX
   and NeuralOperators.jl, code in `tools/bench/` outside CI, and two applications (one binary, then the FNO in the Q1 CG solver), an optional AMD GPU task
   waiting on hardware, and f16/TF32 as a cost on the A100 (CM5.10, from replication D20);
-  D9–D16 signed off 2026-12-21, D17 open), tasks `CM<m>.<n>`, decisions D0–D17 in docs/operators/roadmap.md; feature matrix docs/operators/feature-matrix.md; log
+  D9–D17 signed off 2026-12-21), tasks `CM<m>.<n>`, decisions D0–D17 in docs/operators/roadmap.md; feature matrix docs/operators/feature-matrix.md; log
   docs/operators/progress.md. Constraint 1: every existing FNO output stays bit for bit
   identical. Python (fixtures from main, a few still 2.0.0's:
   the feature matrix's header) stays outside CI. "Main's" `neuraloperator` items below are at `a6648ee`.

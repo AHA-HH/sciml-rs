@@ -2297,3 +2297,18 @@ template:
 - Matrix: the `UNO` row (the benchmark).
 - Follow-ups: the UNO's spread over seeds and the cost of its host-built resize matrices (the
   roadmap's CM2.2e line), neither a task until the author asks.
+
+## 2026-12-21: M5's D17 signed off
+- Done: D17 signed off 2026-12-21 (the author), as recommended: `Arm::AdamW` added to
+  `train_poisson` by CM5.10 (AdamW's step schedule); PyTorch's Navier–Stokes arm on Li et al.'s
+  `fourier_3d.py` at `fd7b0ded5370` adapted in `tools/bench/torch/`; PyTorch's AMP with its
+  dynamic `GradScaler`, the crate's f16 without a loss scale (a `LOSS_SCALE=1024` probe only on
+  a non-finite loss); full runs at seed 42 (Poisson 500 epochs, Navier–Stokes the replication's
+  24 h AdamW budget). Every M5 decision, D9–D17, is now signed off.
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: D17 signed off.
+- Review: none (records the author's decision).
+- FNO: not touched.
+- Matrix: none.
+- Follow-ups: CM5.1 runnable; CM5.10 after CM5.2 and CM5.3.
