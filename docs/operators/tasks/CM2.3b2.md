@@ -160,3 +160,21 @@ Next, on resume:
 4. The code-quality review round 2 (`-r2`).
 5. The progress entry, then the PR (`target/pr-cm2-3b2.md`): the merge commit carries the review
    fixes; question: the CM2.3b1 follow-ups F4, F5, F8 and R1's rest moved to CM2.3c.
+
+## Resumed 2026-12-21
+
+From the pushed `416bab8`, in a new worktree (the original one was removed). `origin/main` `877ba10` merged (#304, #309, #315–#325):
+conflicts in the roadmap's status lines and the feature matrix's `UNO` and `LocalNO` rows only,
+resolved by keeping both sides. With #304 the task also updates `differences.md` (LA32 and the
+other `LocalNO` rows) and, with #324, `experiments.md`'s Queue (CM2.3c's line); CM2.3b2 runs no
+experiment.
+
+Code-quality round 2 (`thermo-nuclear-review-2026-12-21-operators-cm2-3b2-r2.md`, local): APPROVE
+with findings, grade B+; round 1's blockers and F5–F7, F10, F11 hold. Fixed at `01217dc`: N1 (the
+`domain_padding` doc), N2 (`FNOBlock`'s nine fields back to `pub(super)`, the LocalNO reading its
+options through `block_ref`; `FnoSkip` stays visible to `models`, since `BlockRef`'s struct
+update from `local_no/` needs every field visible: narrowed, it fails `private_interfaces`),
+N3 (the grid and the padding checked by `init_block`, as the UNO's), N4 (one
+`BlockRef::local_terms`), N5 (`BlockRef::local`'s doc), N6 (a comment in `generate.py`). Left: N7
+(with `F64_GRADIENTS` the f32 backward still runs and is dropped; harmless). Round 1's F2 (with
+F8), F3 and F4 are in CM2.3c's roadmap line.
