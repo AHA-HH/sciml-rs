@@ -10,6 +10,9 @@
 //! - `model_weights_epoch<k>.bpk`: the model after k epochs, for each k a training example's
 //!   `SAVE_EPOCHS` names (replication CP5.3; [`RunDir::save_epoch_weights`], read by
 //!   [`load_weights`]);
+//! - `init_weights.json`: the weights file a run started from in place of its seed's draw, a
+//!   training example's `INIT_WEIGHTS` (replication CP5.3; [`RunDir::save_init_weights`]);
+//!   such runs only;
 //! - `costs.json` ([`RunCosts`]): Poisson runs since Phase 5 T4;
 //! - `checkpoint.bin` ([`OperatorCheckpoint`]): the latest checkpoint, Poisson runs since Phase 9
 //!   T1, replaced every k epochs and after the last;
@@ -94,6 +97,7 @@ const GN_STEPS_CSV: &str = "gn_steps.csv";
 const LBFGS_STEPS_CSV: &str = "lbfgs_steps.csv";
 const STEPS_CSV: &str = "steps.csv";
 const INITIAL_JSON: &str = "initial.json";
+const INIT_WEIGHTS_JSON: &str = "init_weights.json";
 const PLOTS_PNG: &str = "plots.png";
 const X_NORMALIZER: &str = "x_normalizer.json";
 const Y_NORMALIZER: &str = "y_normalizer.json";
@@ -458,6 +462,24 @@ mod tests {
             .unwrap();
         assert!(load_weights(model_config().init::<4>(&device), &deeper_path).is_err());
         assert!(load_weights(deeper.init::<4>(&device), &path).is_err());
+
+        // a resumed run re-trains the epochs after its checkpoint: the file is replaced
+        let retrained: FNO<4> = model_config().init::<4>(&device);
+        assert_eq!(run.save_epoch_weights(3, &retrained).unwrap(), path);
+        let reloaded = load_weights(model_config().init::<4>(&device), &path).unwrap();
+        assert_eq!(out(&reloaded), out(&retrained));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// `init_weights.json` holds the source as given, only for a run started from it.
+    #[test]
+    fn init_weights_round_trip() {
+        let root = fresh_root("init_weights");
+        let run = RunDir::create(&root, "test_fno").unwrap();
+        assert_eq!(run.init_weights().unwrap(), None);
+        let source = Path::new("runs/prefix_1/model_weights_epoch10.bpk");
+        run.save_init_weights(source).unwrap();
+        assert_eq!(run.init_weights().unwrap().as_deref(), Some(source));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

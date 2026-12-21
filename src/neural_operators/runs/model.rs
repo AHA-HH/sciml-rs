@@ -13,7 +13,10 @@ use burn::{
     tensor::Device,
 };
 
-use super::{DATA_CFG, MODEL_CFG, RunDir, TRAIN_CFG, WEIGHTS_STEM, X_NORMALIZER, Y_NORMALIZER};
+use super::{
+    DATA_CFG, INIT_WEIGHTS_JSON, MODEL_CFG, RunDir, TRAIN_CFG, WEIGHTS_STEM, X_NORMALIZER,
+    Y_NORMALIZER,
+};
 use crate::neural_operators::{
     data::{
         loaders::common::Normalizers,
@@ -67,6 +70,8 @@ impl RunDir {
     /// Writes the model's weights after `epochs` epochs of training to
     /// `model_weights_epoch<epochs>.bpk`, beside the final `model_weights.bpk`, and returns its
     /// path (replication CP5.3: a training example's `SAVE_EPOCHS`). [`load_weights`] reads it.
+    /// An existing file is replaced, as a resumed run re-trains the epochs after its
+    /// checkpoint; the write is atomic, so a crash leaves the old file or the new one.
     ///
     /// # Errors
     /// If the file can't be written.
@@ -79,8 +84,28 @@ impl RunDir {
             .path
             .join(format!("{WEIGHTS_STEM}_epoch{epochs}"))
             .with_extension("bpk");
-        model.save_into(&mut BurnpackStore::from_file(&path))?;
+        model.save_into(&mut BurnpackStore::from_file(&path).overwrite(true))?;
         Ok(path)
+    }
+
+    /// Writes `init_weights.json`: `source`, the weights file the run starts from in place of
+    /// its seed's draw (replication CP5.3: a training example's `INIT_WEIGHTS`), as given.
+    ///
+    /// # Errors
+    /// If the file can't be written.
+    pub fn save_init_weights(&self, source: &Path) -> io::Result<()> {
+        InitWeights::new(source.display().to_string()).save(self.path.join(INIT_WEIGHTS_JSON))
+    }
+
+    /// The weights file the run started from, from `init_weights.json`; `None` for a run that
+    /// started from its seed's draw, which has no such file.
+    ///
+    /// # Errors
+    /// If the file exists but can't be read or parsed.
+    pub fn init_weights(&self) -> Result<Option<PathBuf>, Box<dyn Error>> {
+        Ok(self
+            .optional_config::<InitWeights>(INIT_WEIGHTS_JSON)?
+            .map(|w| PathBuf::from(w.path)))
     }
 
     /// Loads the run's model, an `M`: the architecture from `model_cfg.json` (as
@@ -147,6 +172,13 @@ impl RunDir {
             y: UnitGaussianNormalizer::from_record(&y),
         }))
     }
+}
+
+/// `init_weights.json`: where a run's starting weights came from (replication CP5.3).
+#[derive(Config, Debug)]
+struct InitWeights {
+    /// The weights file, as the run was given it.
+    path: String,
 }
 
 /// `model` with every parameter read from the weights file at `path` (`model_weights.bpk`, or

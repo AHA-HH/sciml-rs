@@ -80,7 +80,8 @@ the rejected step); `runs/{mod,model}.rs`; `examples/predict/poisson_conditionin
 3. `runs/`: `save_epoch_weights` writes `model_weights_epoch<k>.bpk`, which loads back bit for
    bit.
 4. `navier_stokes_conditioning`: G + μI over two chunks equals it over the whole batch (f32
-   summation order); Lanczos on it gives Ritz values ≥ μ.
+   summation order), and μ v is added once, not per chunk. (A check that the Ritz values are
+   ≥ μ was dropped: with μ = 1e-4 the finite-difference J v's f32 noise can exceed μ.)
 5. Constraint 1: the `fno_bit_identity` dumps on a `main` worktree (`877ba10`) and on the branch,
    `cmp`'d; a short `train_navier_stokes` run of each arm with none of the variables set
    (AdamW 5 epochs, Gauss–Newton 1 epoch at `GN_CHUNK=2`; `N_TRAIN=4 N_TEST=2`, Flex) on both,
