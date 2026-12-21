@@ -127,3 +127,15 @@ template:
 - Decisions: D11–D16, D18, D19 signed off; D17 open.
 - Existing outputs: not touched.
 - Follow-ups: D17, then CF0.3.
+
+## 2026-12-21: D17
+- Done: D17 signed off by the author 2026-12-21, changed from the recommendation: designed
+  probes are an F0b arm from the start (Mprobe in CF0.3), built by the existing symmetric `peel`
+  on (G + Gᵀ)/2 with no `src/` change, G's measured asymmetry its error bound. CF0.4 is the
+  symmetric fit only; a nonsymmetric `peel` or HSS construction is a later task of its own
+  (D18). The proposal at draft 0.6; the roadmap's F0b tasks and gate updated.
+- Tests: none (docs).
+- Checks: none (docs).
+- Decisions: D17 signed off as changed; every decision of the reopening is now signed off.
+- Existing outputs: not touched.
+- Follow-ups: CF0.3, after this PR merges.

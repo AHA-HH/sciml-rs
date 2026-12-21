@@ -48,13 +48,14 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   `hmatrix/` (CK0.2). Constraint 1: every existing output stays bit for bit identical.
 - Objective fitted residual preconditioner (a hierarchical map fitted from data pairs; side
   track to NTK preconditioning): proposal docs/design/fitted-residual-preconditioner.md
-  (draft 0.5, 2026-12-21). Reopened 2026-12-21 (the author): the main form is now a fitted map
-  as a change of metric on the data loss (§15; D10 (i) reversed). The residual form closed at
-  F0 2026-12-16 with a negative result (docs/fitted-residual/results/CF0.2.md), its F1–F3
-  withdrawn. Next F0b (CF0.3, the metric study, Mac, no trainer code), after D17 (open; D11–D16, D18, D19 signed off 2026-12-21);
-  milestones F0, F0b, F1–F3, tasks `CF<m>.<n>`, decisions D0–D19 in
-  docs/fitted-residual/roadmap.md; log docs/fitted-residual/progress.md. Builds on the shared
-  `hmatrix/` (`fit.rs`). Constraint 1: every existing output stays bit for bit identical.
+  (draft 0.6, 2026-12-21). Reopened 2026-12-21 (the author): the main form is now a fitted
+  map as a change of metric on the data loss (§15; D10 (i) reversed). The residual form
+  closed at F0 2026-12-16 with a negative result (docs/fitted-residual/results/CF0.2.md), its
+  F1–F3 withdrawn. Next F0b (CF0.3, the metric study, Mac, no trainer code), with designed
+  probes an arm (D17); D11–D19 signed off 2026-12-21; milestones F0, F0b, F1–F3, tasks
+  `CF<m>.<n>`, decisions D0–D19 in docs/fitted-residual/roadmap.md; log
+  docs/fitted-residual/progress.md. Builds on the shared `hmatrix/` (`fit.rs`). Constraint 1:
+  every existing output stays bit for bit identical.
 - Objective 2D (everything below; phases in docs/poisson2d/).
 - Current phase: none planned after Phase 10. Candidates: an optimiser comparison
   (L-BFGS, SOAP; more GN seeds at μ = 0 and a long Adam run, post-Phase 10) and the 3D

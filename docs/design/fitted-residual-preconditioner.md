@@ -1,8 +1,8 @@
 # A hierarchical inverse fitted from labels to precondition the residual loss (side track): design proposal
 
-Draft 0.5, 2026-12-21 (**reopened by the author**: the main form is now a fitted map as a
-metric on the data loss, Section 15; D10 (i) reversed; D11–D16, D18 and D19 signed off the same
-day, D17 open; Appendix A). Draft 0.3,
+Draft 0.6, 2026-12-21 (**reopened by the author**: the main form is now a fitted map as a
+metric on the data loss, Section 15; D10 (i) reversed; D11–D19 signed off the same day, D17
+changed from the recommendation; Appendix A). Draft 0.3,
 2026-12-16, closed the track at F0 with a negative result for the residual form (Section 14).
 Draft 0.1, 2026-12-11, was signed off by the author 2026-12-14 as the plan of record: D0, D1,
 D4 and D7 as recommended, D9 changed (Section 12). D4's route and D10 signed off 2026-12-16;
@@ -299,8 +299,8 @@ D0, D1, D4 and D7 signed off by the author 2026-12-14, as recommended; D9 signed
 day with a change (its row); D4's route and D10 signed off 2026-12-16;
 D2, D3, D5 and D6 are moot with the residual form (withdrawn 2026-12-21); D8 stays open for
 the metric form's F2 budget and seeds. D10 (i) reversed by the author 2026-12-21;
-of the metric form's D11–D19, D11–D16, D18 and D19 are signed off 2026-12-21 (the author), as
-recommended; D17 is open, its row with the cost of making designed probes an F0b arm now. The roadmap's table
+the metric form's D11–D19 are signed off 2026-12-21 (the author): D11–D16, D18 and D19 as
+recommended, D17 changed (designed probes an F0b arm from the start; its row). The roadmap's table
 (`docs/fitted-residual/roadmap.md`) records each when it is taken, and D10, the new decision
 D9's change calls for.
 
@@ -322,7 +322,7 @@ D9's change calls for.
 | D14 | Off the labels' span | the span Q at a relative singular-value tolerance τ, swept over {1e-2, 1e-4, 1e-6} in CF0.3 and chosen so that τ^(−α) does not exceed the exact metric's largest eigenvalue (a smaller τ weights near-noise directions inside the span, CF0.2's failure again); Mspan with a constant tail c continuing the on-span spectrum, and the control c = 1; Mfit damped, (ĜĜᵀ + δI)^(−α/2), with its own extrapolation and δ set from the on-span spectrum; CF0.2's Jacobi tail a control |
 | D15 | Where to linearise | Poisson: one fixed fit from all training pairs, before training, no refresh; nonlinear maps: the best linear fit, fixed; refitting α from K only if F0b finds the best α differs between runs |
 | D16 | F0b's bars | HM1 (a)–(c) and HM2 as in Section 15.7: against M0, C1, Mpod, Mspan and the exact map, at λ = 1e-5 and 1e-8, on all three runs, with Section 15.7's shift convention; M scaled to 1 on the lowest sine mode |
-| D17 | Sampling arms | `fit_then_compress` on each run's training pairs in CF0.3, beside the bar arms Mpod and Mspan; designed probes (`peel` on solver-labelled forcings) and the symmetric fit in CF0.4, only if CF0.3's gate asks (Section 15.8) |. Cost of making designed probes an F0b arm now (Mprobe in CF0.3): `peel` takes 2(k + p)·levels + leaf products, with leaves of 64 and 4 levels at s = 32, 6 at s = 64 (CK0.3's counts: 192 and 256 at k = p = 8); at CF0.2's rank 20 with oversampling 10, 304 at s = 32 and 424 at s = 64. Each product is one solver-labelled forcing (a random forcing moved to the CGL grid by T_uc, one `CollocationSolver` solve at n = 129, back by T_cu), the same solves of which CF0.3 already makes 4,096 for the dense G at s = 64; given that G the products are G Ω, so the added Mac time is minutes, not hours (an estimate, not measured). The labels are extra to the training set; on Poisson a probe costs what a training label costs. The code is the real cost: `peel` is symmetric-only, so in CF0.3 it runs on (G + Gᵀ)/2, its error bounded by G's measured asymmetry, with nothing added to `src/`; a nonsymmetric `peel` (products with G and Gᵀ, about twice the count) or Levitt and Martinsson's HSS construction (about 3k products with each, 120 at k = 20, but no HSS format in `hmatrix/`) is new `src/` code, a task of its own (D18). Either way the arm then tests the construction, not a fit from data.
+| D17 | Sampling arms | `fit_then_compress` on each run's training pairs in CF0.3, beside the bar arms Mpod and Mspan; designed probes (`peel` on solver-labelled forcings) and the symmetric fit in CF0.4, only if CF0.3's gate asks (Section 15.8). Cost of making designed probes an F0b arm now (Mprobe in CF0.3): `peel` takes 2(k + p)·levels + leaf products, with leaves of 64 and 4 levels at s = 32, 6 at s = 64 (CK0.3's counts: 192 and 256 at k = p = 8); at CF0.2's rank 20 with oversampling 10, 304 at s = 32 and 424 at s = 64. Each product is one solver-labelled forcing (a random forcing moved to the CGL grid by T_uc, one `CollocationSolver` solve at n = 129, back by T_cu), the same solves of which CF0.3 already makes 4,096 for the dense G at s = 64; given that G the products are G Ω, so the added Mac time is minutes, not hours (an estimate, not measured). The labels are extra to the training set; on Poisson a probe costs what a training label costs. The code is the real cost: `peel` is symmetric-only, so in CF0.3 it runs on (G + Gᵀ)/2, its error bounded by G's measured asymmetry, with nothing added to `src/`; a nonsymmetric `peel` (products with G and Gᵀ, about twice the count) or Levitt and Martinsson's HSS construction (about 3k products with each, 120 at k = 20, but no HSS format in `hmatrix/`) is new `src/` code, a task of its own (D18). Either way the arm then tests the construction, not a fit from data.. Decided 2026-12-21 (the author), changed: designed probes an F0b arm from the start, by the existing `peel` on (G + Gᵀ)/2 (§15.1, §15.6) |
 | D18 | Shared code | F0b adds nothing to `src/`; CF0.4's symmetric fit and nonsymmetric `peel` go in `hmatrix/` (the NTK objective's module), the latter shared with its C5 if C5 needs it; a HODLR Cholesky or shifted solve planned by whichever task needs it first, with the owner |
 | D19 | Testbed and priority (D1 and D9 for the metric form) | the learning grid, s = 32 and 64, CK0.3's three runs and four samples plus a new one-epoch Adam run (stage 3, s = 64, seed 42); F0b on the Mac now, beside the NTK objective's reopening (the measurements are counts, not timings, so the two need not take turns); F2 on the VM at the author's go |
 
@@ -385,6 +385,10 @@ The author, 2026-12-21:
   F1–F3 follow from it. The shared `hmatrix/` (`fit.rs`) stays the code base.
 - Designed probes and a symmetric fit stay as candidate arms. D10 (ii) stands as a finding:
   fixed smooth labels do not stand in for designed probes.
+- D17, the author, 2026-12-21: designed probes are an F0b arm from the start, built by the
+  existing symmetric `peel` on (G + Gᵀ)/2 with no change to `src/`, G's measured asymmetry
+  reported as its error bound. A nonsymmetric `peel` or an HSS construction is a later task of
+  its own (D18). The symmetric fit stays a candidate arm (CF0.4).
 
 The residual form of Sections 4–5 (the preconditioned PDE residual) stays closed: HB1 failed.
 HB2 and HB3 are withdrawn with it, and so are its F1–F3 (Section 10, never started).
@@ -559,7 +563,7 @@ F0's gate report, Section 7).
 - **From the training pairs:** `fit_then_compress` (D4) on the learning grid's cluster tree.
   No method with guarantees fits a hierarchical matrix from fixed smooth pairs (the NTK
   objective's CK0.1, Question (ii); D10 (ii)).
-- **Designed probes (candidate arm):** choose the forcings, label them with the solver (on
+- **Designed probes (an F0b arm, D17):** choose the forcings, label them with the solver (on
   Poisson `CollocationSolver`; in general, the cost of making labels), and build Ĝ by
   `peel`. That takes 2(k + p)·levels + leaf-size products (CK0.2's count), a few hundred at
   s = 64. This is the classical construction and the case the linear-complexity randomized
@@ -568,7 +572,10 @@ F0's gate report, Section 7).
   matrix. G on the learning grid is symmetric only up to the transfers (F0b measures it;
   CF0.2 measured L_h⁻¹'s at 6.2e-6 at n = 129 and 3.9e-5 at n = 65, Clenshaw–Curtis weighted on
   the CGL interior), so a nonsymmetric peel would need products with Gᵀ too: the adjoint
-  solve.
+  solve. In F0b (D17) the existing `peel` runs on (G + Gᵀ)/2, 304 products at s = 32 and 424 at
+  s = 64 (rank 20, oversampling 10), and ‖G − Gᵀ‖/2 is reported as the bound on what that
+  costs. A nonsymmetric `peel` or Levitt and Martinsson's HSS construction is a later task of
+  its own, planned only if that bound limits the arm.
 - **Symmetric fit (candidate arm):** a fit constrained to Ĝ = Ĝᵀ, which α = 1 needs. CF0.2
   bounds what symmetry adds for a dense matrix: the undetermined part falls from 0.11 to
   0.095 at 250 labels. With all 1,000 labels, F0b measures it again.
@@ -594,7 +601,7 @@ grid asks).
 | Mspan_α | F U⁺ on the labels' span (tolerance τ), tail c; control c = 1 | the pairs | no structure; a bar |
 | Mfit_α | `fit_then_compress` Ĝ, damped, its own extrapolation off the span | the pairs | the idea |
 | Msym_1 | a symmetric fit, α = 1 | the pairs | candidate (CF0.4) |
-| Mprobe_α | `peel` on designed, solver-labelled forcings | chosen labels | candidate (CF0.4) |
+| Mprobe_α | `peel` of (G + Gᵀ)/2 on designed, solver-labelled forcings, damped as Mfit | 304 or 424 chosen labels | the classical construction (CF0.3, D17) |
 | C1 | the measured sine diagonal of K (the NTK objective's arm) | probes of K | the θ-dependent reference |
 
 Shift convention: with CK0.3's shift Bλ, an arm as a preconditioner is measured on
@@ -606,12 +613,13 @@ blocks `ntk_study` writes there; CF0.3 reports M0's counts on them before judgin
 
 - **HM1 (F0b, the Gauss–Newton solve).** (a) Mex_α at its best α, as a preconditioner, needs
   at most half of M0's CG iterations and fewer than C1's, on all three runs: on the 4-sample
-  matrix at s = 32 and on the 2-sample matrices at s = 64. (b) At s = 64, Mfit_α comes within
-  2× of Mex_α's count and needs at most half of Mspan_α's and of Mpod_α's. (c) V1's changed
-  system, for Mex_α at its best α (and for Mfit_α where (b) is judged): its converged damped
+  matrix at s = 32 and on the 2-sample matrices at s = 64. (b) At s = 64, Mfit_α or Mprobe_α
+  comes within 2× of Mex_α's count and needs at most half of Mspan_α's and of Mpod_α's; each is
+  judged on its own. (c) V1's changed system, for Mex_α at its best α (and for Mfit_α and
+  Mprobe_α where (b) is judged): its converged damped
   step leaves a linearised L² error ‖e + JΔθ‖ no larger than M0's step does, at the same λ.
   A bar arm (Mspan or Mpod) *passes* when it meets (a)'s bar in Mex's place and (c); it does
-  *as well as Mfit* when its count is within 2× of Mfit's.
+  *as well as* Mfit or Mprobe when its count is within 2× of theirs.
 - **HM2 (F0b, gradient descent).** Linearised gradient descent on Φ_M from the runs' actual
   errors, each arm at its own stable step 1/λ_max, for a fixed budget of steps: Mex_α and
   Mfit_α reach at most half of M0's L² error after the same number of steps.
@@ -636,7 +644,9 @@ alternatives as well as against nothing: Mpod, Mspan, C1 and the exact map.
       weights only). Its cosine schedule is compressed into the one epoch, so it is close to
       but not the baseline's first epoch.
     - p fitted per sample from K's sine diagonal.
-    - For each arm of Section 15.7 except the candidates, by Section 15.7's shift convention:
+    - Mprobe: `peel` of (G + Gᵀ)/2 from 304 and 424 designed products (D17), with
+      ‖G − Gᵀ‖/2 as its error bound.
+    - For each arm of Section 15.7 except Msym, by Section 15.7's shift convention:
       κ and CG counts as a preconditioner; V1's counts and step quality. CK0.3's kernels are of
       `GridResidual`'s decoded, per-sample-relative residual, in physical units, so M applies
       to them directly, the 1/‖u_i‖ weights already in K.
@@ -645,16 +655,19 @@ alternatives as well as against nothing: Mpod, Mspan, C1 and the exact map.
       eigenvalue (D14).
     - The shifted `Hodlr::solve` check (Section 15.6).
     - *Gate:*
-      - HM1 (a), (b), (c) and HM2 → F1 with Mfit.
-      - HM1 (a) and (c), and Mspan or Mpod does as well as Mfit → F1 with that arm: no
-        hierarchical matrix is needed, and CF0.4 is not run.
+      - HM1 (a), (b), (c) and HM2 → F1 with Mfit or Mprobe, whichever passes (b) with the
+        lower count; Mprobe in training means labelling its probes once before the run.
+      - HM1 (a) and (c), and Mspan or Mpod does as well as Mfit or Mprobe → F1 with that
+        arm: no hierarchical matrix is needed, and CF0.4 is not run.
       - HM1 (a) and (c) without (b), and neither bar arm passes → CF0.4, then the gate again.
+        If Mprobe misses (b) by no more than its asymmetry bound explains, the nonsymmetric
+        `peel` or HSS task is proposed instead (D18).
       - HM1 passes and HM2 fails → F1 for Gauss–Newton only, at the author's decision.
       - HM1 (a) fails and HM2 passes → F1 for Adam only, at the author's decision.
       - HM1 (a) and HM2 both fail → the form fails on Poisson whatever the fit, and the track
         closes again.
-  - **CF0.4 Designed probes and the symmetric fit (only if CF0.3's gate asks).** Mprobe_α and
-    Msym_1 in the same study.
+  - **CF0.4 The symmetric fit (only if CF0.3's gate asks).** Msym_1 in the same study; the
+    symmetric fit in `hmatrix/fit.rs`.
 - **F1, the metric in training.**
   - CF1.1 `TrainLoss::DataMetric` (V1) with M or R as a dense device matrix, its identity
     test (M = I equals `SquaredRelL2` to 1e-6 in f32) and constraint 1.
@@ -671,10 +684,12 @@ The NTK objective owns `hmatrix/` and reopens beside this track (2026-12-21). It
 also builds on `hmatrix/`; C5 is not yet in that objective's documents, so the list below
 names only what this track would add.
 
-- **F0b adds nothing to `src/`.** Its matrices are dense on the host, inside the example, as
-  `fit_study`'s; the shifted solve is built from `Hodlr::from_parts` there.
-- **CF0.4 would add to `hmatrix/`** a symmetric fit (`fit.rs`) and a nonsymmetric `peel`
-  (products with A and Aᵀ). The nonsymmetric `peel` is the one C5 might also need.
+- **CF0.3 adds nothing to `src/`.** Its matrices are dense on the host, inside the example, as
+  `fit_study`'s; the shifted solve is built from `Hodlr::from_parts` there, and Mprobe uses the
+  existing `peel` on (G + Gᵀ)/2 (D17).
+- **CF0.4 would add to `hmatrix/`** a symmetric fit (`fit.rs`).
+- **A later task of its own** (D17, D18) would add a nonsymmetric `peel` (products with A and
+  Aᵀ) or an HSS construction; the nonsymmetric `peel` is the one C5 might also need.
 - **F1 adds none in 2D** (dense device apply). A HODLR Cholesky (a factor of Ĝ⁻¹ for α = 1 in
   `LeastSquares`) and a shifted `Hodlr::solve` in `src/` are named here for the record and
   planned by whichever task needs them first, in coordination with the owner (D18).
@@ -695,3 +710,7 @@ names only what this track would add.
   D8 open for F2's budget and seeds.
 - Draft 0.5, 2026-12-21: the author's sign-offs, D11–D16, D18 and D19 as recommended; D17 open,
   its row given the cost of designed probes as an F0b arm now; no other change.
+- Draft 0.6, 2026-12-21: D17 signed off by the author, changed: designed probes are an F0b
+  arm from the start (Mprobe, the existing symmetric `peel` on (G + Gᵀ)/2, G's asymmetry as its
+  error bound); CF0.4 is the symmetric fit only; a nonsymmetric `peel` or HSS construction is a
+  later task of its own. §15.1, §15.6–§15.9 updated.
