@@ -17,6 +17,9 @@ objective with the number ("2D Phase 10 T3", "3D L2").
 | NTK preconditioning (a hierarchical preconditioner for Gauss–Newton's output-space solve; main line) | [`design/ntk-preconditioning.md`](design/ntk-preconditioning.md) (draft 0.3) | [`preconditioning/`](preconditioning/): `roadmap.md`, `progress.md`, later `tasks/`, `results/`, `results.md` and `gates/` | D0, D1 and D6 signed off 2026-12-14, D3 and D4 2026-12-16; stopped at K0 2026-12-18, reopened 2026-12-21 (the author, D8); K0 open until CK0.5 |
 | Fitted residual preconditioner (a hierarchical inverse fitted from labels for the residual loss; side track) | [`design/fitted-residual-preconditioner.md`](design/fitted-residual-preconditioner.md) (draft 0.3) | [`fitted-residual/`](fitted-residual/): `roadmap.md`, `progress.md`, `tasks/`, `results/`, `gates/` | closed at F0 2026-12-16, a negative result: [`results/CF0.2.md`](fitted-residual/results/CF0.2.md) |
 
+[`experiments.md`](experiments.md) indexes every experiment of every objective (one table
+each, in completion order, with links to the results) and the queue of planned ones.
+
 Other folders: `code-quality/` holds repository-wide reviews.
 
 ## Layout of an objective
