@@ -610,7 +610,9 @@ Poisson, one-device outputs bit for bit unchanged; L-BFGS's closure as well if D
 - [ ] **CO6.5 The sharded step on the shared step parts.** From CO6.1 (2026-12-21):
   `step/sharded.rs` repeats `step_chunked`'s tail (ρ, λ's next value, the report, the state)
   and its preconditioner's staleness rule, as `step_chunked` stayed unchanged; preconditioning
-  CK1.1 splits that tail out of `step_chunked`. Move `step_sharded` onto those parts. *Done
+  CK1.1 splits that tail out of `step_chunked` (merged 2026-12-21, #328; `step_sharded` takes
+  its `Outcome` since the merge, and refuses `Solve::Dual`). Move `step_sharded` onto those
+  parts, the output-space solve sharded too or its refusal kept by the author's choice. *Done
   when:* no repeated tail; CO6.1's tests unedited and passing; constraint 1 shown (the
   dumps). *Needs:* CO6.1, preconditioning CK1.1. *Machines:* the Mac. About 100 lines,
   `optim/gauss_newton/`.

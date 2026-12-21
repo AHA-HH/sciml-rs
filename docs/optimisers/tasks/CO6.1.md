@@ -163,5 +163,10 @@ checkout):
 - Metal: not run (the Mac's disk at 13 GB free, the coordinator's request to build only
   what the checks need); no tensor operation is new.
 
+- After CI (2026-12-21): test 3 starts each step from the chunked run's state (chained runs
+  drifted past 1e-4 on x86, the results doc); then `origin/main` merged (preconditioning
+  CK1.1, #328): the tail takes `Selection::outcome` and `Outcome`, and `step_sharded`
+  refuses `Solve::Dual` (`step_sharded_refuses_the_output_space_solve`) until CO6.5.
+
 Results: `docs/optimisers/results/CO6.1.md`. Constraint 1: `fno_bit_identity` in release on
 `10a7fc6` and on `main` (`877ba10`, a second worktree): all 8 dumps `cmp`-equal.
