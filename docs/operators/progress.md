@@ -2337,8 +2337,8 @@ template:
   `5903aaa` (every fixture `same`); neither generator nor fixture changed since but a comment
   (N6), so not rerun (the parity environment is gone). No datagen code touched.
 - Decisions: CM2.3a's questions 2–4 (the author, 2026-12-18, (a) each) and this task's question 1
-  (a) (2026-12-18) applied. For sign-off: CM2.3b1's review follow-ups F4, F5, F8 and R1's rest
-  moved to CM2.3c.
+  (a) (2026-12-18) applied. CM2.3b1's review follow-ups F4, F5, F8 and R1's rest, and this
+  task's F2 (with F8), F3 and F4, moved to CM2.3c: signed off 2026-12-21 (the author), yes.
 - Review: plan review PASS (advisories: the activation and AdaIN tests, added; the generators'
   `--check`s, run). Code quality round 1 BLOCKED (B−): blockers 1 (the `BlockRef` copied) and 2 (a
   third "no domain padding" contract) fixed at `47c7a6b` with F5–F7, F10, F11. Round 2 APPROVE with

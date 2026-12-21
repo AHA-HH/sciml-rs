@@ -178,3 +178,6 @@ N3 (the grid and the padding checked by `init_block`, as the UNO's), N4 (one
 `BlockRef::local_terms`), N5 (`BlockRef::local`'s doc), N6 (a comment in `generate.py`). Left: N7
 (with `F64_GRADIENTS` the f32 backward still runs and is dropped; harmless). Round 1's F2 (with
 F8), F3 and F4 are in CM2.3c's roadmap line.
+
+Question 2 (the PR's question 1): the CM2.3b1 follow-ups F4, F5, F8 and R1's rest moved to
+CM2.3c, with this task's F2 (with F8), F3 and F4. **Answered yes, the author, 2026-12-21:** CM2.3b1's review follow-ups F4, F5, F8 and R1's rest, and CM2.3b2's F2 (with F8), F3 and F4, move to CM2.3c, as its roadmap line records.
