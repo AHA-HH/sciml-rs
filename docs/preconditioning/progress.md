@@ -130,3 +130,26 @@ template:
 - Existing outputs: not touched (`src/` unchanged; CK0.3's commands as they were).
 - Follow-ups: K0's gate and the objective's close (roadmap, Next); CG's last iteration at the cap and an
   explicit "C4 fails at the cap" in `rule.rs` (the PR's notes), if the code is reused in K1.
+
+## 2026-12-21: Reopening (proposal draft 0.3)
+- Done: the author reopened the objective 2026-12-21 (D8), reversing CK0.4's option (c) of
+  2026-12-18. `docs/design/ntk-preconditioning.md` at draft 0.3: Section 0 (K0's findings, the
+  reopening), HC4, §2.4 (where the replication's Navier–Stokes stall connects), arms C4–C6
+  (C5 a hierarchical matrix of the whole batch kernel over samples and grid points, C6 C4 plus
+  a hierarchical remainder), §5.5 (K1 beside CK0.5 with C4, a refresh rule driven by CG's
+  counts), K0's gate rewritten. Roadmap: CK0.5 (C5 and C6, Mac), CK1.3 (the first training runs
+  with a preconditioner, VM), CK1.4 (C5 and C6 in the trainer, only if CK0.5 passes).
+- Tests: none (docs only).
+- Checks: none run (docs only; CI's changes job skips the Rust checks). Numbers and file
+  references checked against the repository by an independent agent; the amendment reviewed
+  against the proposal.
+- Decisions: D8 signed off 2026-12-21 (the author). Open for sign-off: D2, D5, D7 (no longer
+  moot); D3a, D4a, D6a (D3, D4 and D6 amended); D9–D12.
+- Review: fact check (six errors fixed: the Navier–Stokes CG counts, C5's tolerance at batch
+  scale, two section references, an arXiv id, peel's count at B = 100) and a review against
+  the proposal (no blocking items; ten should-fix fixed: D8's scope against D9, the gate's
+  construction term, C5's SPD and its place in the trainer, the refresh rule per λ-decade,
+  CK1.3's cap and bound, stale draft-0.2 text, the superseded gate line, the Woodbury side
+  on Navier–Stokes). Also `docs/README.md`'s row and notes in CK0.4's results and plan.
+- Existing outputs: not touched.
+- Follow-ups: CK0.5 and CK1.1 once their decisions are signed off; K0's gate after CK0.5.

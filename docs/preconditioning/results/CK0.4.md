@@ -101,7 +101,8 @@ C1 is the rival only where it is cheaper than no preconditioner (Adam, λ = 1e-5
 
 ## For the author: the verdict on K1
 
-**Decided 2026-12-18 (the author): option (c), stop at K0.** The objective closes at K0 with a
+**Decided 2026-12-18 (the author): option (c), stop at K0** (reversed 2026-12-21, the author,
+D8: the proposal's draft 0.3 reopens the objective). The objective closes at K0 with a
 negative result; K1–K3 are not started, and `hmatrix/` stays, shared with the fitted residual
 preconditioner. The options as they were put:
 
