@@ -2229,3 +2229,16 @@ template:
 - FNO: not touched.
 - Matrix: none (CM5.1 adds the "Other stacks" section).
 - Follow-ups: CM5.1 once D9–D12 are signed off.
+
+## 2026-12-21: M5 decisions D9–D14 signed off
+- Done: D9–D14 signed off 2026-12-21 (the author), as recommended: M5 beside M2 and M3 (VM runs
+  after CM2.2e), its configurations, the nine fair-comparison rules, `tools/bench/` and
+  `spikes/ops_bench`, cross-stack parity, the per-process memory sampler. Recorded in the
+  roadmap's decisions table and the proposal's draft 0.4 entry. D15 (the application) open.
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: D9–D14 signed off; D15 open.
+- Review: none (records the author's decisions).
+- FNO: not touched.
+- Matrix: none.
+- Follow-ups: CM5.1 is runnable; D15 before CM5.8.

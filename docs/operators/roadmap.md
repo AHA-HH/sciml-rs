@@ -141,8 +141,9 @@ CM2.2f done 2026-12-18 (the UNO's 2D resizes as matrix products, so a 2D UNO tra
 backend; FNO outputs unchanged bit for bit).
 M5 added 2026-12-21 at the author's request (proposal draft 0.4, §10.1–10.2): comparisons
 with `neuraloperator` on PyTorch, MLX and NeuralOperators.jl, and one application of the
-library; CM5.1–CM5.8 below, D9–D15 open for the author's sign-off.
-Next: CM2.3b2, then CM2.2e (VM); CM5.1 once D9–D12 are signed off.
+library; CM5.1–CM5.8 below. D9–D14 signed off 2026-12-21 (the author), as recommended; D15
+(the application) open.
+Next: CM2.3b2, then CM2.2e (VM); CM5.1 is runnable.
 
 ## How to read this file
 
@@ -181,12 +182,12 @@ The proposal's Section 12. Recorded when the author takes them:
 | D6 | Order of M2 and M3 | at the M1 gate; default M2 first | M1 gate | CM2.1, CM3.1 | signed off 2026-12-09 (M1 gate, Q2): M2 first, as recommended; CM3.1's spike may run beside M2 on a waiver; within M2 CM1.9a, CM2.1b, CM1.9b, CM0.8, CM2.2, CM2.6, CM2.7, then CM2.3 last |
 | D7 | Training-parity hardware | one A100 on the VM | – | CM1.8 | signed off 2026-11-27: as recommended, one A100 on the VM |
 | D8 | Fixture size | tiny models, under about 1 MB per fixture | CM0.2 | CM0.2 | signed off 2026-11-24: as recommended (tiny models, P ≲ 10⁴, under about 1 MB per fixture) |
-| D9 | M5's place | beside M2 and M3 (needs only M1); CM5.1 at once, the VM runs after CM2.2e on the author's go; making the crate fastest not M5's aim | – | CM5.1 | open (added 2026-12-21) |
-| D10 | M5's configurations | 2D Poisson at CM1.8's arm A on every stack (required); 1D Burgers at `train_burgers`'s default (optional); operation benchmarks at the proposal's §10.1 shapes | – | CM5.1 | open (added 2026-12-21) |
-| D11 | Fair-comparison rules | the proposal's §10.1, nine rules | – | CM5.1 | open (added 2026-12-21) |
-| D12 | Where M5's code lives | `tools/bench/` (`torch/` with its own lock at `a6648ee`, `tools/parity/train/` left at 2.0.0; `mlx/`, `julia/`, `summarise.py`), outside the crate and CI; Rust benchmarks in `spikes/ops_bench`; the MLX FNO written here | – | CM5.1 | open (added 2026-12-21) |
-| D13 | Cross-stack parity | outputs on the crate's weights within D3 on each stack's f32 CPU path where the model is the crate's (torch, MLX; not NeuralOperators.jl), GPU differences reported; trained seed-mean error 4 within 10 % of the crate's before timings are compared; a miss keeps its timings, marked | CM5.1 | CM5.3 | open (added 2026-12-21) |
-| D14 | Peak memory | one external per-process sampler per machine for every stack (NVML on cuda, physical footprint on the Mac), ≥ 10 Hz; library-reported peaks beside, not compared | CM5.1 | CM5.2 | open (added 2026-12-21) |
+| D9 | M5's place | beside M2 and M3 (needs only M1); CM5.1 at once, the VM runs after CM2.2e on the author's go; making the crate fastest not M5's aim | – | CM5.1 | signed off 2026-12-21 (the author), as recommended |
+| D10 | M5's configurations | 2D Poisson at CM1.8's arm A on every stack (required); 1D Burgers at `train_burgers`'s default (optional); operation benchmarks at the proposal's §10.1 shapes | – | CM5.1 | signed off 2026-12-21 (the author), as recommended |
+| D11 | Fair-comparison rules | the proposal's §10.1, nine rules | – | CM5.1 | signed off 2026-12-21 (the author), as recommended |
+| D12 | Where M5's code lives | `tools/bench/` (`torch/` with its own lock at `a6648ee`, `tools/parity/train/` left at 2.0.0; `mlx/`, `julia/`, `summarise.py`), outside the crate and CI; Rust benchmarks in `spikes/ops_bench`; the MLX FNO written here | – | CM5.1 | signed off 2026-12-21 (the author), as recommended |
+| D13 | Cross-stack parity | outputs on the crate's weights within D3 on each stack's f32 CPU path where the model is the crate's (torch, MLX; not NeuralOperators.jl), GPU differences reported; trained seed-mean error 4 within 10 % of the crate's before timings are compared; a miss keeps its timings, marked | CM5.1 | CM5.3 | signed off 2026-12-21 (the author), as recommended |
+| D14 | Peak memory | one external per-process sampler per machine for every stack (NVML on cuda, physical footprint on the Mac), ≥ 10 Hz; library-reported peaks beside, not compared | CM5.1 | CM5.2 | signed off 2026-12-21 (the author), as recommended |
 | D15 | M5's application | A: the FNO as the initial guess of the crate's Q1 CG solver, one binary, no Python (proposal §10.2) | – | CM5.8 | open (added 2026-12-21) |
 
 ## M0: Foundations

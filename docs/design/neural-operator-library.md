@@ -2,7 +2,7 @@
 
 Draft 0.4, 2026-12-21: adds milestone M5 (comparisons with other neural-operator stacks, and
 one application of the single-language library; the author's request of 2026-12-21, §10.1–10.2),
-its decisions D9–D15 open. Draft 0.3, 2026-12-16: the reference is `neuraloperator` main (D1,
+its decisions D9–D14 signed off 2026-12-21 (the author), as recommended, D15 open. Draft 0.3, 2026-12-16: the reference is `neuraloperator` main (D1,
 amended 2026-12-11). Draft 0.2, 2026-12-09, made the M0 gate's corrections; draft 0.1, 2026-11-11, is the plan of
 record since D0, 2026-11-24 (Appendix A). Draft 0.1 was a proposal for review, not a plan: no
 convention changes. It turns the discussion of 2026-11-11 (parity with the PyTorch
@@ -589,4 +589,4 @@ arXiv:2312.05225. For M5, read 2026-12-21: NeuralOperators.jl v0.7.5
   with `neuraloperator` on PyTorch, MLX and NeuralOperators.jl (§10.1), and one application of
   the library (§10.2, candidates A–E). Changed: the header, §1.2, §1.3, §4.2's diagram, §7
   (M5's estimate), §8 (R6–R8), §9 (optimisers; 2D solver C), §10, §12 (D9–D15, open) and
-  §13. M0–M4 are unchanged.
+  §13. D9–D14 signed off 2026-12-21 (the author), as recommended; D15 open. M0–M4 are unchanged.
