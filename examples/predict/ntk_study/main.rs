@@ -12,12 +12,22 @@
 //!   One VJP per grid point and sample. Needs stage 3 in `datasets/poisson/`.
 //! - `cargo run … --example ntk_study -- tables <out.md> <kernel_dir> ...`: the tables.
 //!
+//! and for CK0.4 (docs/preconditioning/tasks/CK0.4.md), C4, Nyström of the whole B-sample
+//! matrix, against its columns as B grows to 16, at s = 32:
+//! - `cargo run … --example ntk_study -- batch-kernels <out_dir> <run_dir> ...`: the blocks
+//!   between 16 samples (a rerun, or CK0.3's blocks put there, are kept) and the residuals.
+//! - `cargo run … --example ntk_study -- nystrom <out.md> <kernel_dir> ...`: the tables and the
+//!   verdict. Needs 2.9 GB at B = 16.
+//!
 //! K is the f64 Gram of the f32 gradients, not a sequence of products J(Jᵀv): the
 //! finite-difference J v's error, times the largest eigenvalue, would hide the small ones.
 
+mod columns;
 mod kernels;
 mod linalg;
 mod measure;
+mod rule;
+mod system;
 mod tables;
 
 use std::path::{Path, PathBuf};
@@ -49,22 +59,29 @@ const TOLERANCES: [f64; 2] = [1e-1, 1e-2];
 /// Seed of the probes and of the Nyström columns.
 const SEED: u64 = 0;
 
+/// The threads of a Gram or a matrix-vector product: ndarray's run on one here.
+const THREADS: usize = 4;
+
+/// CK0.4: the batch sizes, nested, and their grid.
+const BATCHES: [usize; 3] = [4, 8, 16];
+const BATCH_GRID: usize = 32;
+
 /// Bλ for each of [`LAMBDAS`].
 fn shifts() -> Vec<f64> {
     LAMBDAS.iter().map(|l| B * l).collect()
 }
 
-/// The cross-sample blocks (i, j), i < j, formed at grid s.
-fn cross_pairs(s: usize) -> Vec<(usize, usize)> {
-    (1..SAMPLES)
+/// The cross-sample blocks (i, j), i < j, formed at grid s between `samples` samples.
+fn cross_pairs(s: usize, samples: usize) -> Vec<(usize, usize)> {
+    (1..samples)
         .flat_map(|j| (0..j).map(move |i| (i, j)))
         .filter(|&(i, _)| i == 0 || s < FEW_CROSS_FROM)
         .collect()
 }
 
 fn main() {
-    let usage =
-        "usage: ntk_study kernels <out_dir> <s> <run_dir> ... | tables <out.md> <kernel_dir> ...";
+    let usage = "usage: ntk_study kernels <out_dir> <s> <run_dir> ... | tables <out.md> <kernel_dir> ... \
+         | batch-kernels <out_dir> <run_dir> ... | nystrom <out.md> <kernel_dir> ...";
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["kernels", out, s, ref runs @ ..] if !runs.is_empty() => {
@@ -72,12 +89,25 @@ fn main() {
             let device = Device::default().autodiff();
             println!("device {device:?}");
             for run in runs {
-                kernels::kernels(Path::new(out), s, Path::new(run), &device);
+                kernels::kernels(Path::new(out), s, SAMPLES, Path::new(run), &device);
+            }
+        }
+        ["batch-kernels", out, ref runs @ ..] if !runs.is_empty() => {
+            let device = Device::default().autodiff();
+            println!("device {device:?}");
+            for run in runs {
+                let (out, run) = (Path::new(out), Path::new(run));
+                kernels::residuals(out, BATCH_GRID, BATCHES[BATCHES.len() - 1], run, &device);
+                kernels::kernels(out, BATCH_GRID, BATCHES[BATCHES.len() - 1], run, &device);
             }
         }
         ["tables", out, ref dirs @ ..] if !dirs.is_empty() => {
             let dirs: Vec<PathBuf> = dirs.iter().map(PathBuf::from).collect();
             tables::tables(Path::new(out), &dirs);
+        }
+        ["nystrom", out, ref dirs @ ..] if !dirs.is_empty() => {
+            let dirs: Vec<PathBuf> = dirs.iter().map(PathBuf::from).collect();
+            columns::nystrom(Path::new(out), &dirs);
         }
         _ => panic!("{usage}"),
     }

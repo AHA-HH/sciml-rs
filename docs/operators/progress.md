@@ -2276,3 +2276,24 @@ template:
 - FNO: not touched.
 - Matrix: none.
 - Follow-ups: CM5.10 after D17, CM5.2 and CM5.3.
+
+## 2026-12-21: CM2.2e The UNO's benchmark run
+- Done: main's UNO (`MODEL=uno`, CM2.2d's preset) and the FNO trained one after the other on 2D
+  Poisson at the Phase 5 baseline (`train_poisson -- 0 129 64 42`, 500 epochs) on one A100 (GPU 0,
+  cuda, commit `2744b98`), each scored by `predict_poisson`; script `docs/operators/cm2_2e_runs.sh`;
+  report `docs/operators/results/cm2-2e.md`; runs in `runs/2d_poisson_uno_benchmark/` (Mac). The
+  FNO was rerun at this commit, not quoted from Phase 5, whose 1.7 s/epoch is the Burn fork's
+  (the plan's decision).
+- Result: mean error 4 UNO 4.658e-3, FNO 9.761e-3 (2.10× lower); parameters 1,405,761 against
+  2,368,001; s/epoch 10.09 against 5.34 (1.89×); training 5123 s against 2738 s. The UNO passes the
+  FNO's final error at epoch 245 (2523 s). Error 2 2.455e-5 for both; error 5 below the 0.1
+  boundary threshold for both. The FNO matches CM1.8's arm A seed 42 (9.858e-3, 5.97 s/epoch).
+- Tests: none (no code change); both runs' `predict_poisson` cross-checks passed.
+- Checks: `bash -n` on the script; the report's numbers checked against the run files by an
+  independent agent. CI's `changes` job skips (docs and a script only).
+- Decisions: none.
+- Review: plan review; code quality not run (docs and a run script only).
+- FNO: not touched (no code change).
+- Matrix: the `UNO` row (the benchmark).
+- Follow-ups: the UNO's spread over seeds and the cost of its host-built resize matrices (the
+  roadmap's CM2.2e line), neither a task until the author asks.
