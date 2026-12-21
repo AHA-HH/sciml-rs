@@ -73,7 +73,10 @@ report's numbers.
 
 ## Pending runs
 
-- `cm2_2e_runs.sh` on the VM, GPU 0, tmux `cm2-2e`, log `~/sciml-rs/logs/cm2-2e.log`.
+None. `cm2_2e_runs.sh` ran on the VM, GPU 0, from 2026-12-19 13:22 (tmux `cm2-2e`, log
+`~/sciml-rs/logs/cm2-2e.log`); both runs, the predict logs and the log were copied to the Mac's
+`runs/2d_poisson_uno_benchmark/` without `checkpoint.bin` (checksums matched). Report
+`docs/operators/results/cm2-2e.md`.
 
 ## Open questions
 
