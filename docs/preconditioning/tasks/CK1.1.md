@@ -44,8 +44,8 @@ All in `optim/gauss_newton/` (generic over any Burn `Module`; still nothing from
 `training/` or `hmatrix/`), plus one test appended to `tests/gauss_newton_fno.rs`.
 
 - **`cg.rs`:** the CG loop made generic over the vector (`CgVector`, a crate-private trait
-  with `dot`, `axpy`, `zeros_like` and `norm`, implemented for `ParamVec` by its own methods
-  and for `Tensor<1>`), with the preconditioner a closure; `cg` keeps its signature, its
+  with `dot`, `axpy`, `zeros_like` and a default `norm` (√dot, as `ParamVec::norm`),
+  implemented for `ParamVec` by its own methods and for `Tensor<1>`), with the preconditioner a closure; `cg` keeps its signature, its
   checks and its diagonal preconditioner and calls the generic loop with the same operations
   in the same order. `CgIterate<V = ParamVec>` and `CgResult<V = ParamVec>`: the default
   keeps every existing use.
@@ -88,8 +88,8 @@ All in `optim/gauss_newton/` (generic over any Burn `Module`; still nothing from
 
 ## Tests that prove it
 
-- **The dual step equals the primal step, exact products** (`step/tests.rs`, beside the
-  primal step's tests and their fixtures): r = tanh(Wx + b) − y on a `Linear(3, 2)` (8 parameters) with an exact J v (`LeastSquares::jvp`: the forward
+- **The dual step equals the primal step, exact products** (`step/tests/dual.rs`, a child of the
+  primal step's tests, on their fixtures): r = tanh(Wx + b) − y on a `Linear(3, 2)` (8 parameters) with an exact J v (`LeastSquares::jvp`: the forward
   of the tangent model times tanh′), so both systems are consistent to f32 rounding; at
   m = 6 < 8 and m = 12 > 8 outputs, λ = 1 and 1e-3, μ = 0 and μ = 0.1, CG at rel_tol 1e-6
   without the progress rule: both CG stops `Converged`, both accepted, the steps' difference
@@ -104,14 +104,14 @@ All in `optim/gauss_newton/` (generic over any Burn `Module`; still nothing from
   amplified by the conditioning: the tiny FNO's J v error is 1.3e-4, and the two solves meet
   it in opposite orders (J then Jᵀ, Jᵀ then J); the exact-product twin above agrees to
   rounding at the same λ, so the gap is the differences', not the formulation's.
-- **`cg_dual`** (`step/tests.rs`): on a symmetric matrix of known spectrum, the known solution
+- **`cg_dual`** (`step/tests/dual.rs`): on a symmetric matrix of known spectrum, the known solution
   of (K + c I) y = b; a Jacobi `OutputPreconditioner` reaches it too; the exact inverse
   (K + cI)⁻¹ as the preconditioner converges in one iteration; b = 0 gives `ZeroRhs`.
-- **The preconditioned dual step** (`step/tests.rs`): with the exact (K + cI)⁻¹ of the linear
+- **The preconditioned dual step** (`step/tests/dual.rs`): with the exact (K + cI)⁻¹ of the linear
   problem (K from the explicit Jacobian) as `OutputPreconditioner`, `step_chunked_with`
   takes one CG iteration, so it passes the step's shift c = λ + μ, and gives the
   unpreconditioned dual step's parameters within 1e-4 of the step's norm.
-- **The dual's passes and chunks** (`step/tests.rs`): in the exact-product cases, the passes
+- **The dual's passes and chunks** (`step/tests/dual.rs`): in the exact-product cases, the passes
   equal the rule (the gradient (1, 1), Jθ (2, 0) at μ > 0, (3, 1) per CG iteration, the
   taken step's VJP (1, 1) and Φ (1, 0), its J p (2, 0)); a dual step over two chunks equals
   the whole batch's (counts equal, the step within 1e-4).

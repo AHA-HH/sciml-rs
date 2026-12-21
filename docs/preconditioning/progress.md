@@ -186,11 +186,13 @@ template:
   and ρ, Φ to 4e-6; on the tiny FNO (finite-difference J v) at λ = 1 and 1e-3, μ = 0 and 1e-2,
   to 5.2e-4 of the step and Φ to 7e-4 (the differences' noise, at λ = 1e-3); `cg_dual` against a
   known solution, with Jacobi and the exact inverse (one iteration); the exact-inverse
-  preconditioner in the step (one iteration, the same step); an old config loads as primal;
-  `None` and `Some(Solve::Primal)` the same step; a preconditioner with the primal solve panics.
+  preconditioner in the step (one iteration, the same step); the dual's passes against their
+  rule; a chunked dual step equals the whole batch's; an old config loads as primal; `None`
+  and `Some(Solve::Primal)` the same step; a preconditioner with the primal solve, and the
+  Hutchinson diagonal with the dual, panic. All in `step/tests/dual.rs`, on the primal step's fixtures.
 - Checks: ran `cargo fmt -- --check`, `cargo clippy --no-deps -- -D warnings`, the same with
-  `--examples`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (943 passed, 32
-  ignored), `cargo doc --no-deps`: all pass. Not run: the datagen clippy and tests (no datagen
+  `--examples`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (945 passed, 32
+  ignored, after the review fixes), `cargo doc --no-deps`: all pass. Not run: the datagen clippy and tests (no datagen
   code changed, and the Mac's disk was at 13–17 GB with four lanes building; CI's
   `run-tests-datagen` runs them) and metal (no backend-specific operation).
 - Decisions: none (D2, D9 signed off 2026-12-21). Interpretation: `solve` is an `Option`, as

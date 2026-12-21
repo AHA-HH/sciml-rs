@@ -8,7 +8,7 @@
 //! tangent kernel K on the batch, indexed by the residual's entries (sample, grid point),
 //! where a spatial preconditioner applies. A CG iteration costs a VJP and a JVP in either
 //! form; the two steps agree when CG converges and differ when it is truncated. The tests are
-//! in `step/tests.rs`, beside the primal step's, whose fixtures they share.
+//! in `step/tests/dual.rs`, on the primal step's test fixtures.
 
 use burn::{module::Module, prelude::*};
 

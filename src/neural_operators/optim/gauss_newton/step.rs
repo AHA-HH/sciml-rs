@@ -242,9 +242,10 @@ pub struct StepOracleCalls {
 /// The oracle calls of each step of a run ([`StepOracleCalls`]), recovered from what the
 /// steps record (replication CP2.4a, moved beside the step in CP2.6, the gradient-like calls
 /// added in CP4.6), for the primal solve ([`Solve::Dual`]'s steps count other passes). The
-/// gradient-like calls are the backward passes less the adjoint check's. The objective (Φ) evaluations (the ρ check and backtracking trials) are the
-/// forward passes left after the gradient, the Hutchinson probes, CG's products and the
-/// adjoint check. CG's products are its iterations, one more for a warm
+/// gradient-like calls are the backward passes less the adjoint check's. The objective (Φ)
+/// evaluations (the ρ check and backtracking trials) are the forward passes left after the
+/// gradient, the Hutchinson probes, CG's products and the adjoint check. CG's products are
+/// its iterations, one more for a warm
 /// start's residual r₀ = b − A x₀ (none when CG returns at once on [`CgStop::ZeroRhs`]),
 /// and one more on a [`CgStop::NegativeCurvature`] stop (its last product is not an
 /// iteration). It follows the optimiser's warm start as [`GaussNewton::step`] keeps it: none
@@ -286,7 +287,7 @@ impl ObjectiveEvaluations {
 
 #[cfg(test)]
 thread_local! {
-    /// Φ evaluations in `select`'s closure on this thread, for the tests of
+    /// Φ evaluations in the step's `phi_at` on this thread, for the tests of
     /// [`ObjectiveEvaluations`].
     static OBJECTIVES: Cell<usize> = const { Cell::new(0) };
 }
