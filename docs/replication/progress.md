@@ -1168,7 +1168,9 @@ template:
   author's notice: the crate's `runs/` gains the run-file names (root `CLAUDE.md`'s rule)
   where the proposal's §7.1 says "examples only"; a warm-started run is tagged `_init` and
   records its source; κ's example takes its weights files explicitly.
-- Review: plan review (below); code quality APPROVE with findings: F1 (`SAVE_EPOCHS` read after
+- Review: plan review PASS (2026-12-21; advisories: a run stopped before a named epoch never
+  prints its line, now in CP5.7's; the κ example refits the normaliser from the data file;
+  no smoke step was rejected); code quality APPROVE with findings: F1 (`SAVE_EPOCHS` read after
   the run directory), F3 (the warm start's source unrecorded), F4 (a resumed run could not
   replace an epoch's file) and nits fixed; F2, F5, F6 left as follow-ups, F7 (the plan's
   default weights and Ritz ≥ μ test) settled in the plan. Report

@@ -723,7 +723,8 @@ CP5.1's recommendation on stochastic arms; every arm on the four axes beside CP4
   (the file is then whole) or by `TIME_BUDGET_S` (AdamW's since CP4.4b); a killed run writes
   no `costs.json`, so the prefix is then counted from its `metrics.csv`; the hybrids at
   `INIT_WEIGHTS=<prefix>/model_weights_epoch1.bpk` and `…epoch10.bpk`, each recording its
-  source in `init_weights.json`.
+  source in `init_weights.json`. A run stopped before a named epoch never prints its line, so
+  the script also gives up when the run exits (the plan review's advisory).
 - [x] **CP5.8 AdamW in f16 (removed 2026-12-21, D20).** f16 and TF32 move to the library's M5
   (#320) as cost comparisons; P5 stays on the stall (the author). Gauss–Newton in f16 is a
   known limit, not a task (D20's row).
