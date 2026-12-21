@@ -243,6 +243,10 @@ On the branch:
   progress entry's follow-ups name that line;
 - for `operators`, set the task's rows in `feature-matrix.md`;
 - append to the objective's `progress.md`, using its template;
+- if the task runs or reports an experiment (training runs, sweeps, studies, timings;
+  not unit tests or parity fixtures), add or update its row in `docs/experiments.md`
+  (the objective's table, in completion order) and take it out of that file's Queue;
+  a planned experiment the task creates goes into the Queue;
 - where the work shows the proposal wrong, do not edit it silently: put the correction in
   the PR as a question for sign-off.
 
