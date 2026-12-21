@@ -1,6 +1,8 @@
 # Replicating PETScML's FNO results and explaining their plateau: design proposal
 
-Draft 0.4, 2026-12-10 (P2's gate; Appendix A). Draft 0.1, 2026-12-03, was signed off by the
+Draft 0.5, 2026-12-21 (the author's requests of 2026-12-21: P5, experiments on why the
+Navier–Stokes stall happens; D14–D22 open for the author's sign-off, Section 12; Appendix A).
+Draft 0.4, 2026-12-10 (P2's gate). Draft 0.1, 2026-12-03, was signed off by the
 author 2026-12-03: D0–D8 as recommended (Section 12), so this proposal is the plan of record. No convention changes. It turns the author's supervisor meeting of 2026-12 and the author's
 reading of Zampini, Zerbinati, Turkiyyah and Keyes (2024), "PETScML: Second-order solvers for
 training regression problems in Scientific Machine Learning" (arXiv 2403.12188v1, PASC '24;
@@ -21,7 +23,8 @@ with every per-step quantity logged (P1); then tests named hypotheses for the pl
 ablation in their code, and sets our matrix-free Levenberg–Marquardt Gauss–Newton beside
 them on the same axes (P2); writes their trust-region and line-search Gauss–Newton in Rust
 only for the questions P2 leaves open (P3); and repeats the replication on Navier–Stokes
-(P4). The output is a replication record and a list of the gaps in PETScML's evidence, for
+(P4); then asks why the Navier–Stokes stall happens, by one-factor arms of our own
+Gauss–Newton and AdamW against CP4.4b's runs (P5, added 2026-12-21). The output is a replication record and a list of the gaps in PETScML's evidence, for
 the author's own paper.
 
 ## 1. Purpose, scope and non-goals
@@ -52,6 +55,10 @@ in this order:
   blocks, only for the questions P2's gate names.
 - **P4, Navier–Stokes:** P1 and the comparison on their 2D Navier–Stokes case, in their code
   and in ours.
+- **P5, why the Navier–Stokes stall happens** (added 2026-12-21, the author): one-factor arms
+  against CP4.4b's AdamW and Gauss–Newton runs (seeds 42–44, the baseline): plain Adam, the
+  hybrid, damped against fixed-damping Gauss–Newton, the batch, stochastic against
+  deterministic, and f16 for cost (Sections 5.1 and 7.1).
 
 ### 1.3 Non-goals
 
@@ -64,6 +71,8 @@ in this order:
 - Any change to the optimisers objective's arms or results; any 3D work (the 3D lane is
   paused, 2026-12-03).
 - Tuning their solvers beyond the ablations Section 5 names.
+- Gauss–Newton in f16 (P5's f16 arm is AdamW's, on the plain optimiser path that mixed
+  precision supports, library CM1.7h; our Gauss–Newton's finite-difference J v needs f32).
 
 ### 1.4 Anti-goals
 
@@ -115,15 +124,18 @@ do not):
 
 | | Burgers (Fig. 1) | Navier–Stokes (Fig. 3) |
 | --- | --- | --- |
-| Test metric at epoch 1 | about 2.5 | about 1 |
-| The plateau | every second-order solver falls to about **1.0** within 1–3 epochs and stays there: LS-GN about 5 epochs, TR-GN about 10, L-BFGS about 20, exact-Hessian LS about 60 | flat at about **1.0** from the start: LS-GN about 5 epochs, TR-GN about 15–20, L-BFGS about 30 |
+| Test metric at epoch 1 | about 2.5 | about 1 (re-read 2026-12-10, CP4.2b: the curves start at 0.568) |
+| The plateau | every second-order solver falls to about **1.0** within 1–3 epochs and stays there: LS-GN about 5 epochs, TR-GN about 10, L-BFGS about 20, exact-Hessian LS about 60 | flat at about **1.0** from the start: LS-GN about 5 epochs, TR-GN about 15–20, L-BFGS about 30 (re-read 2026-12-10 from the figure's vectors, CP4.2b: at 0.56–0.568, the start's own level; at the top 4 epochs for LS-GN, 7 for TR-GN, 15 for L-BFGS, below 0.5 at 6, 14 and 30) |
 | REF | no plateau: falls at once | no plateau |
 | Where the curves end | REF about 500 epochs; TR-GN, LS-GN about 400–500; LS about 600; L-BFGS about 10⁴ | REF about 500; TR-GN about 150; LS-GN about 200; L-BFGS about 5 × 10³ |
 
 A relative L² error of 1 is what the zero function scores. So the plateau is not a slow
 start at the initial error but a stall at the **zero predictor's level**: the second-order
 solvers first shrink the output towards zero, then sit there. That fixes the plateau's
-definition (Section 4, D5) and adds H7 (Section 5). TR-GN's 400–500 Burgers steps at about
+definition (Section 4, D5) and adds H7 (Section 5). (Corrected in draft 0.5: that holds on
+Burgers; Fig. 3's Navier–Stokes curves start at 0.568 and stall at that level, not the zero
+predictor's, so on Navier–Stokes D5's plateau runs from the start to the first step below 0.5,
+and CP4.2 counts the steps "at the top", at or above 0.56.) TR-GN's 400–500 Burgers steps at about
 100 oracle calls each (Fig. 1 C, about 5 × 10⁴) mean full runs are hours, not days.
 
 ### 2.3 Their code
@@ -213,6 +225,43 @@ both plateau 1–4 steps, as the published start. Fig. 1's long plateau (about 5
 not reproduced from any start, seed or setting, and none of H1–H7 explains it on Burgers;
 Navier–Stokes (CP4.2, with CP2.3's curvature in solver mode) is its test.
 
+### 5.1 The Navier–Stokes stall (P5; the author's requests of 2026-12-21)
+
+On Navier–Stokes, in their code (CP4.2), every second-order solver stays at the start's
+level, 0.567, for a few steps where REF does not: LS-GN 4 steps (Fig. 3's 4), TR-GN 3
+(Fig. 3's 7), L-BFGS 8 (Fig. 3's 15). TR-GN's are its radius's ramp from δ₀ 0.2 (H1: the
+first four steps on the boundary, δ doubling), and δ₀ 10 shortens them by one step only
+(CP4.2a). Our side is CP4.4b (draft #319): AdamW and our Gauss–Newton at seeds 42–44, to
+D5's 24 h, ending about 2026-12-22. **Those six runs are P5's baseline** (the author,
+2026-12-21): AdamW at weight decay 1e-4, batch 10, lr 1e-3 halved every 100 epochs (the
+500-epoch schedule, stopped at 24 h); Gauss–Newton, Levenberg–Marquardt damped (λ₀ 1, ×1.5
+when ρ < 0.25 or the step is rejected, ×⅔ when ρ > 0.75, λ in [1e-8, 1e8]), Tikhonov μ 1e-4
+(Φ + ½μ‖θ‖²), CG at most 100 iterations with Hutchinson's diagonal (10 probes), the full
+batch in chunks of 50 (D7; 25 if CP4.4b's memory check fell back, as `results/CP4.4.md` will
+record), f32. "The stall" is measured as in CP4.2: steps at the top (test
+metric ≥ 0.56) and D5's first step below 0.5; P5's questions are about our Gauss–Newton's
+stall, or AdamW's absence of one, as CP4.4b finds them (D22).
+
+The author's requests of 2026-12-21, each as one factor changed from the baseline:
+
+| | Hypothesis (the author's request) | Arms (seed 42 first, D21) | What would show it |
+| --- | --- | --- | --- |
+| H8 | **The problem, not the method.** AdamW's decoupled weight decay is a Tikhonov-type regulariser, so AdamW solves a different problem from the second-order solvers (request 1). The decay step is ½wd‖θ‖²'s gradient, but taken outside Adam's per-coordinate scaling, so AdamW's fixed points do not minimise Φ + ½wd‖θ‖² (Loshchilov and Hutter's distinction); at wd 1e-4 and lr ≤ 1e-3 the decay is at most 1e-7 of θ a step, so Adam and AdamW are expected to coincide, and Adam's arm then confirms the first-order side rather than tests it. Our Gauss–Newton has its own explicit term, μ = 1e-4 (no regulariser is listed for PETScML's second-order solvers, Section 2.1) | **Adam**: the baseline AdamW at weight decay 0 (D15); **GN-μ0**: the baseline Gauss–Newton at μ = 0 (`GN_WEIGHT_DECAY=0`; D16) | Adam and AdamW alike (no stall in either) and GN-μ0's stall as the baseline's: H8 ruled out as the stall's cause. A stall in Adam, or none in GN-μ0: H8 contributes |
+| H9 | **The start (the hybrid).** A few first-order epochs take the model out of the state where Gauss–Newton stalls, as one REF epoch ended H5's state on Burgers (CP1.2, CP2.3); on Burgers the hybrid had no plateau to remove (request 2; H7) | **Hybrid-k**: AdamW for k epochs, then the baseline Gauss–Newton from those weights, k ∈ {1, 10} (D18); code (CP5.3), as the existing `OPTIMIZER=hybrid` is Adam with coupled decay and the cosine, its Gauss–Newton at Adam's batch of 10. The prefix's epochs, oracle calls and seconds count on the four axes | no stall after k epochs, where the baseline Gauss–Newton stalls from the start: the stall is the start's (H5 or H7 on Navier–Stokes; CP5.9's curvature is their code's, so it bears on ours by analogy only) |
+| H10 | **The damping.** Ours is Levenberg–Marquardt damped; on Burgers our λ ramp and their δ ramp are one mechanism (CP2.4b). Gauss–Newton without damping, or with a tiny fixed one, is expected to hit a ceiling near 1/κ while LM keeps converging (request 3) | **GN-fixed** and its pair **LM-200**, both at batch 200 (D17): GN-fixed with λ fixed for every step (λ₀ = λ_min = λ_max = λ_u, so ρ is computed and logged but never moves λ), λ_u = 1e-8 (λ_min's default; `GaussNewton` asserts only 0 < λ_min), μ = 1e-4 kept, so every solve is with G + (μ + 1e-8)I, in effect μ the only, fixed, shift; CG capped at 20 iterations in both (`GN_CG_MAX_ITERS=20`); a rejected step keeps θ and the next step takes a new batch. LM-200 is GN-200 (CP5.4) at the same cap. At the full batch a solve near μ = 1e-4 would likely run CG to its cap of 100, about 32 h a step (CP4.4b's plan), past D5's 24 h: hence batch 200, about 81 min a step at 20 iterations, about 17 steps in 24 h. LM's 3–4 iterations (CP4.4's probe) leave the cap of 20 unbinding for LM-200, so the pair differs in the damping alone; where the cap binds for LM-200, that is recorded. The cap of 20 is itself an implicit damping (a truncated CG solve regularises), so GN-fixed is not wholly undamped, and a missing ceiling is not conclusive under it. If CP5.4's GN-200 never takes more than 20 CG iterations, it is LM-200, and that run is not repeated | two readings, both measured: if the ramp is the stall, GN-fixed leaves the top sooner than LM-200; if the author's ceiling holds, GN-fixed's training loss then stops falling (or its steps are rejected, five in a row read as the ceiling) at a level set by κ of G + μI, while LM-200's keeps falling. `gn_steps.csv`'s Ritz extremes are of the Hutchinson-preconditioned G + (λ + μ)I, from CG's few iterations, so κ of G + μI is estimated apart by unpreconditioned `lanczos` (Phase 10 T6's, full reorthogonalisation) on a 200-sample batch at saved weights (CP5.3); after m iterations its extremes bound κ from below. The ceiling's statistic is fixed in CP5.6's plan before the run |
+| H11 | **The batch.** Full batch (chunked, CP4.4a) against a batch of 200, our earlier setting (the optimisers objective's G0-200, its D12; there at μ = 0, here at the baseline's μ = 1e-4): whether the batch explains the stall (request 4) | **GN-200**: the baseline Gauss–Newton at `GN_BATCH_SIZE=200` (5 steps an epoch, each on its own batch, in the baseline's chunks; D19) | GN-200 without a stall, in steps or in epochs, where the full batch stalls: the batch contributes. GN-200 changes the batch and adds sampling noise at once, so it cannot tell H11 from H12 alone; a deterministic arm on one fixed batch of 200 would (a different problem), CP5.1's to recommend or not. Our test metric is per epoch (`metrics.csv`), so GN-200's stall in steps has a resolution of 5 steps; per step, `gn_steps.csv`'s batch Φ |
+| H12 | **Stochastic against deterministic.** Adam is stochastic, our Gauss–Newton full-batch deterministic; the stall may be what a deterministic method does at this start (request 5) | a reading (CP5.1) on stochastic second-order methods; GN-200 is already a mini-batch Gauss–Newton arm (D19) | the reading's recommendation: whether GN-200 answers H12, or another stochastic arm belongs here (for example a full-batch gradient with sub-sampled curvature products) |
+
+**f16, for cost (request 6; not a stall hypothesis).** Mixed precision exists on the plain
+optimiser path (library CM1.7h, `MIXED_PRECISION=1`: each training forward in f16 on f32
+master weights, the spectral layers' FFTs in f32). **AdamW-f16**: the baseline AdamW with it
+(D20), against AdamW in f32: seconds an epoch, peak memory, and the test metric at equal
+epochs and at equal wall clock.
+
+Every arm is reported on the four axes of Section 4 (epochs, optimiser steps, oracle calls,
+wall clock; the author kept them 2026-12-21) with peak memory, beside the baseline seeds'
+spread, and through `replication_plots`.
+
 ## 6. Burgers (P1, P2)
 
 - **P1:** REF (Optax AdamW as §4.1.1, epochs as their Fig. 1's REF curve), TR-GN, LS-GN and
@@ -262,6 +311,39 @@ Navier–Stokes (CP4.2, with CP2.3's curvature in solver mode) is its test.
   memory probe.
 - P4 starts after P2's gate, so that its runs carry P2's ablations that mattered.
 
+### 7.1 P5: why the Navier–Stokes stall happens (added 2026-12-21)
+
+P5 is a milestone of its own (D14): P4's gate closes on the replication (D3's verdicts, our
+runs beside theirs), and P5 asks a new question of our own code, as P2 did of P1's runs.
+Its tasks (roadmap, P5) and their cost on the VM's two A100s, a run capped at D5's 24 h:
+
+| Task | What | Code | GPU-hours, seed 42 | Seeds 43–44, if D21 asks |
+| --- | --- | --- | --- | --- |
+| CP5.1 | The reading: stochastic and deterministic second-order methods (H12), `docs/replication/references.md` | none | 0 | – |
+| CP5.2 | Adam on Navier–Stokes, the named code task: `Arm::Adam` in `train_navier_stokes`'s `plain_arms`, with AdamW's step schedule and `TIME_BUDGET_S`. Needed only if D15 is (b); under (a), the recommendation, Adam runs as AdamW at `WEIGHT_DECAY=0` with no code, and CP5.2 closes unneeded | Rust, examples | 0 | – |
+| CP5.3 | The fixed damping, the warm start and κ: `GN_LAMBDA_FIXED` (λ₀ = λ_min = λ_max); a run's weights saved at named epochs, a Gauss–Newton run started from them (D17, D18); an unpreconditioned `lanczos` of G + μI at saved weights on Navier–Stokes (H10's κ) | Rust, examples only | 0 | – |
+| CP5.4 | H11, H12: GN-200 | none | 24 | 48 |
+| CP5.5 | H8: Adam; GN-μ0 | none under D15 (a) | 48 | 96 |
+| CP5.6 | H10: GN-fixed and LM-200 at batch 200, CG ≤ 20, and `lanczos` at about 3 saved points (about 2 h each at 30 iterations) | CP5.3 | 54 | 96 |
+| CP5.7 | H9: the AdamW prefix to epoch 10 (about 10 min an epoch, CP4.4b's plan), then Hybrid-1 and Hybrid-10 | CP5.3 | 50 | 100 |
+| CP5.8 | f16: a probe (two epochs in each precision), then AdamW-f16 to 24 h if it is at least 1.3× faster an epoch (D20) | none | 26 | 48 |
+| CP5.9 | Their curvature (CP4.2c, parked 2026-12-14, folded in; D19): `curvature.py`'s solver mode at iterations 0–8 of TR-GN and LS-GN, f64, their code | none | about 10 (CP4.2c's 3–4 h a run, with Lanczos on top) | – |
+
+So about 210 GPU-hours at seed 42, about four and a half days on two GPUs, and up to about 390 more if
+every arm takes seeds 43–44 (D21). A Gauss–Newton step at batch 200 is an estimate from
+CP4.4's probe (about 56 s a pass at batch 200 by its 0.28 s a sample, so about 18 minutes a
+step at three CG iterations, some 75 steps or 15 epochs in 24 h), to be measured by CP5.4.
+The GPUs share one host, so a run's seconds depend on the other GPU's load (CP4.4b).
+
+**Order (recommended; D21).** The arms that need no code first, on the day CP4.4b frees the
+GPUs: **GN-200 (CP5.4) on one GPU, Adam (CP5.5) on the other.** GN-200 is first because it
+needs no code, runs CP4.4b's exact build, answers H11 and H12's arm together, and its many
+short steps show a stall within hours (per epoch on the test metric, per step on the batch Φ); Adam is beside it because AdamW's seeds are
+the baseline it pairs with and it too needs no code. Meanwhile, on the Mac, CP5.1 and CP5.3.
+Then GN-fixed (CP5.6) and Hybrid-1 (CP5.7), then Hybrid-10 and GN-μ0, then AdamW-f16
+(CP5.8) and their curvature (CP5.9). Seeds 43–44 last, only for an arm whose stall differs
+from the baseline's by more than the baseline's own spread across seeds 42–44.
+
 ## 8. Software
 
 - **`tools/petscml/`** (new, as `tools/parity/`): a locked environment (D2), the two FNO
@@ -287,6 +369,7 @@ Navier–Stokes (CP4.2, with CP2.3's curvature in solver mode) is its test.
 | R4 | The plateau does not appear in our rerun | that is a finding: report it with the settings, then H6 (initialisation) first |
 | R5 | Navier–Stokes data on a Google Drive link | download in CP4.1 (P4's first task); record the file's hash |
 | R6 | Memory for our full-batch Gauss–Newton on Navier–Stokes | D7's probe; batch or gradient accumulation |
+| R7 | P5's VM time (draft 0.5): about 210 GPU-hours at seed 42, up to about 600 with seeds, on the two A100s other objectives also use; D8 covers P1–P2 only | seed 42 first and seeds only where an arm separates (D21); the order of §7.1, so the no-code arms answer first; a run that cannot step within the cap redesigned before it runs (D17) |
 
 Status after P0 (gate report `docs/replication/gates/P0.md`, signed off 2026-12-07): R1
 retired (PETSc 3.25.6, JAX 0.12.1, CUDA 12, on the GPU in f64; no CPU fallback). R2 partly
@@ -313,7 +396,7 @@ oracle-call difference is recorded, with no task, and revisited at CP4.2 (D13, Q
 
 ## 10. Phased plan
 
-Milestones P0–P4, tasks `CP<m>.<n>`, a roadmap at `docs/replication/roadmap.md` with a log
+Milestones P0–P4 (P0–P5 since draft 0.5, D14), tasks `CP<m>.<n>`, a roadmap at `docs/replication/roadmap.md` with a log
 and task plans beside it, as the other objectives (D1).
 
 ```mermaid
@@ -323,7 +406,13 @@ flowchart LR
   P2 -->|gate names open questions| P3["P3 their solvers in Rust"]
   P2 --> P4["P4 Navier–Stokes"]
   P3 -.-> P4
+  P4 -->|CP4.4b's runs| P5["P5 the Navier–Stokes stall"]
 ```
+
+P5 (draft 0.5, 2026-12-21) needs CP4.4b's runs, not P4's gate: its baseline is CP4.4b's
+six runs (Section 5.1). Whether CP3.1 then opens P3 (P2's gate, P3-e: a stall in their code
+that ours does not show, "is it the trust region?") is unchanged; P5's GN-fixed arm is on
+our Levenberg–Marquardt step and adds no trust region.
 
 After P2's gate (D13, 2026-12-10), P3 stays open but waits for CP4.2 and CP4.4: on Burgers
 no question needs it, and its one real case is a Navier–Stokes stall in their code that our
@@ -338,7 +427,8 @@ optimisers objective's CO1.4 (Darcy) is held while P1–P2 use the VM (D8).
 - **Amending the optimisers proposal** instead of a new one: rejected by the author
   (2026-12-03); this is a replication with its own question, not another optimiser arm.
 - **The preconditioned loss now:** parked as optional extra work (the author, 2026-12-03);
-  a later milestone P5 if the author asks.
+  a later milestone if the author asks (P6 since draft 0.5, P5 being the stall's
+  experiments).
 - **Their DeepONet cases**, which have public drivers: out of scope (no DeepONet here).
 
 ## 12. Decisions needed
@@ -357,6 +447,23 @@ D12 (DM-Haiku's replacement, P0's and P1's gates) are in the roadmap's table.
 | D7 | Our Navier–Stokes Gauss–Newton batch | from a memory probe in P4; full batch if it fits |
 | D8 | VM priority | P1–P2 before the optimisers objective's CO1.4 |
 | D11 | The zero-output start (H7 by construction), added 2026-12-08 | CP2.5 in P2: the solvers started with the output near zero |
+
+**Open, for the author's sign-off (draft 0.5, 2026-12-21).** The author decided on
+2026-12-21: the six requests of Section 5.1 as P5's subject, CP4.4b's seeds 42–44 as their
+baseline, every comparison on the four axes with wall clock, and a cost in GPU-hours and an
+order for every task. These remain open (also in the roadmap's table):
+
+| ID | Decision | Recommendation |
+| --- | --- | --- |
+| D14 | P5 as a new milestone, or tasks under P4 | extending D1's milestones to P0–P5 with a new milestone P5 (CP5.1–CP5.9): P4's gate is the replication's (D3, ours beside theirs) and closes on CP4.4b; P5 asks a new question of our own code, as P2 did of P1's runs, with its own gate (a verdict per H8–H12). The preconditioned loss, if ever asked for, becomes P6 |
+| D15 | Plain Adam's arm | (a) the AdamW arm at `WEIGHT_DECAY=0`, no code: Burn's AdamW skips the decay when its rate is 0 and its update is then Adam's, m̂ / (√v̂ + ε), up to where ε is added in floating point, on the same step schedule and 24 h budget as the baseline; (b) CP5.2, `Arm::Adam` in `train_navier_stokes`, if an arm named Adam (Burn's `Adam`) is wanted. Recommended (a) |
+| D16 | Our Gauss–Newton at μ = 0 (GN-μ0) in H8 | yes, at seed 42: the baseline's μ = 1e-4 is itself a Tikhonov term, so without GN-μ0 H8 compares two regularised problems; GN-μ0 is PETScML's unregularised one |
+| D17 | GN-fixed's definition and cost | at batch 200 beside LM-200 (GN-200 at the same CG cap), both `GN_CG_MAX_ITERS=20`: λ fixed at λ_u = 1e-8 (λ₀ = λ_min = λ_max, `GN_LAMBDA_FIXED` in CP5.3; `GaussNewton::new` asserts 0 < λ_min, so 1e-8, λ_min's default, needs no crate change and is negligible beside μ), μ = 1e-4 kept, Hutchinson, backtracking over CG's iterates and the acceptance rule as the baseline; a rejected step keeps θ, the next step takes a new batch, five rejections in a row read as the ceiling. About 81 min a step (7 + 4 × 20 = 87 passes at about 56 s, CG at its cap), about 17 steps in 24 h; κ of G + μI by unpreconditioned `lanczos` at about 3 saved points. At the full batch it would cost about 32 h a step (CG at 100). A μ = 0 arm (G singular in its null directions) not run unless GN-fixed shows no ceiling |
+| D18 | The hybrid | AdamW (the baseline's, on its 500-epoch schedule stopped after epoch 10, so its first k epochs are CP4.4b's up to GPU non-determinism; `EPOCHS=10` would halve the rate every 2 epochs; the existing `OPTIMIZER=hybrid` is Adam and Gauss–Newton at batch 10, so it cannot stand in) for k ∈ {1, 10} epochs, then the baseline Gauss–Newton from its weights to 24 h, through CP5.3's saved weights and start; Adam in place of AdamW only if CP5.5 separates them |
+| D19 | GN-200, and CP4.2c | GN-200 at `GN_BATCH_SIZE=200`, `GN_CHUNK` as the baseline's, as P5's mini-batch Gauss–Newton arm; it moves the batch and the sampling noise together, so a deterministic fixed-batch arm, or any further stochastic arm, only if CP5.1 recommends one. CP4.2c folded into P5 as CP5.9, reduced to H5's curvature in their code: its H1 ablation is answered (CP4.2a's δ₀ 10, CP4.2's boundary log) and its H6 seeds dropped |
+| D20 | AdamW-f16 | AdamW only, `MIXED_PRECISION=1` without a loss scale, after a two-epoch probe in each precision; the 24 h run only if f16 is at least 1.3× faster an epoch and the probe's loss is finite; no Gauss–Newton in f16 (Section 1.3) |
+| D21 | Seeds, caps and order | every arm at seed 42 first, to D5's 24 h; seeds 43–44 only for an arm whose stall differs from the baseline's by more than the baseline's spread over 42–44; the order of Section 7.1, GN-200 and Adam first |
+| D22 | P5's premise | P5's runs start once `results/CP4.4.md` reports CP4.4b's runs; if our Gauss–Newton shows no stall there (as on Burgers, 2–6 steps, CP2.4b), the author re-scopes P5 before its runs (H9–H11 then ask why theirs stalls and ours does not, P3-e) |
 
 ## 13. Left to the builder, and calls made in drafting
 
@@ -414,3 +521,11 @@ grid within Section 5's values; P0's timing probe; the Navier–Stokes loader's 
   runs dropped. Section 9: R4's status after P2. Section 10: P3 waits for CP4.2 and CP4.4.
   The milestones are unchanged; the roadmap adds CP4.6 (our oracle rule and `CgStop` in one
   place) before CP4.4. Signed off by the author 2026-12-10.
+- **Draft 0.5 (2026-12-21, the author's requests of 2026-12-21).** P5, why the Navier–Stokes
+  stall happens: the recommendation paragraph, Section 1.2 (P5), Section 1.3 (no Gauss–Newton
+  in f16), Section 5.1 (CP4.4b's six runs as the baseline; H8–H12 and the f16 cost arm, each
+  one factor from it), Section 7.1 (the tasks CP5.1–CP5.9, their GPU-hours and order),
+  Section 10 (P5 after CP4.4b), Section 11 (the preconditioned loss would be P6), Section 12
+  (D14–D22, open). Section 2.2's Navier–Stokes column corrected to CP4.2b's re-read of Fig. 3
+  (2026-12-10: the curves start at 0.568 and stall there, not at 1.0), as CP4.2b's
+  plan asked of the next draft. CP4.2c folded into P5 as CP5.9 (D19). Not signed off.

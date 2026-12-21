@@ -1105,3 +1105,24 @@ template:
 - Existing outputs: unchanged bit for bit (the dumps; the unchunked path calls the old
   functions). New Gauss–Newton runs' `train_cfg.json` gain `"chunk_size": null`.
 - Follow-ups: CP4.4b (roadmap), at the author's go.
+
+## 2026-12-21: P5 planned (proposal draft 0.5)
+- Done: the author's requests of 2026-12-21, experiments on why the Navier–Stokes stall
+  happens, added as milestone P5 (D14): proposal draft 0.5 (§5.1 H8–H12 and the f16 cost arm,
+  each one factor from CP4.4b's six runs, the baseline; §7.1 the tasks, their GPU-hours, about
+  210 at seed 42, and their order; §2.2's Navier–Stokes column corrected to CP4.2b's re-read of
+  Fig. 3); roadmap P5, CP5.1–CP5.9; CP4.2c folded into CP5.9 (D19). Recommended first: GN-200
+  and Adam, no code, on the day CP4.4b frees the GPUs; CP5.1 and CP5.3 on the Mac meanwhile.
+- Tests: none (docs only).
+- Checks: none run (docs only; CI's changes job skips the Rust checks).
+- Decisions: the author, 2026-12-21: the six requests as P5's subject, CP4.4b's seeds 42–44
+  as the baseline, the four axes with wall clock, GPU-hours and an order per task. Open:
+  D14–D22.
+- Review: an independent check of the numbers and file references (8 findings, fixed: the
+  Ritz values' matrix, λ_min's assert, the baseline's chunk, citations); reviewer FAIL (GN-fixed
+  measured on the wrong matrix and about 32 h a step at the full batch), fixed: GN-fixed at batch
+  200 beside LM-200, CG ≤ 20, κ by unpreconditioned `lanczos`; advisories applied (R7, D14
+  extends D1, the H11/H12 confound, the hybrid's prefix on the axes); re-review PASS (2026-12-21), its
+  advisories applied (the CG cap as implicit damping, LM-200 reused from GN-200 when CG ≤ 20).
+- Existing outputs: not touched.
+- Follow-ups: D14–D22's sign-off; CP4.4b's results (D22).
