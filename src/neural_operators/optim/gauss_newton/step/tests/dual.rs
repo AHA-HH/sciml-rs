@@ -212,14 +212,16 @@ fn a_preconditioned_dual_step_equals_the_unpreconditioned_one() {
     assert!(gap < 1e-4, "step gap {gap}");
 }
 
-/// A dual step over chunks is the dual step over the whole batch, up to f32 summation order.
+/// A dual step over chunks is the dual step over the whole batch, up to f32 summation order,
+/// at the default CG tolerance (1e-4), as `a_chunked_step_equals_the_whole_batch_step`: at
+/// `converged()`'s 1e-6, the f32 floor, summation order moved CG's last iteration on CI.
 #[test]
 fn a_chunked_dual_step_equals_the_whole_batch_step() {
     let device = Device::default().autodiff();
     let data = linear_data(6, &device);
     let chunks = [rows(&data, 0, 2), rows(&data, 2, 4)];
     let theta0 = host(params(&tiny_linear(&device)).to_flat());
-    let cfg = converged()
+    let cfg = GaussNewtonConfig::new()
         .with_weight_decay(0.1)
         .with_solve(Some(Solve::Dual));
     let (whole, w) = GaussNewton::new(cfg.clone()).step(tiny_linear(&device), &ExactTanh, &data);
