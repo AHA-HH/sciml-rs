@@ -38,7 +38,12 @@ to 16, but by the rule fixed in its plan it serves only in part, at λ = 1e-2 an
 1e-8. The author's decision, 2026-12-18: option (c), stop at K0; reversed 2026-12-21 (the
 author, D8).
 
-Next: CK0.5 and, beside it, CK1.1 (their decisions signed off 2026-12-21). K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
+CK1.1 (`cg_dual` and the output-space step) done 2026-12-21, in review
+(`docs/preconditioning/tasks/CK1.1.md`): the dual step equals the primal one at full CG
+convergence on the tiny FNO (to the finite-difference noise, 5e-4 at λ = 1e-3) and with exact
+products (to f32 rounding); the primal step unchanged bit for bit.
+
+Next: CK0.5 and, beside it, CK1.2 (C1 and C4). K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
 with the side track.
 
 ## How to read this file
@@ -196,7 +201,8 @@ each preconditioner symmetric positive definite; the construction's products cou
 `costs.json`; constraint 1 shown (proposal §9); since draft 0.3, CK1.3's counts in its results
 file, on which D4a and D5 are revisited.
 
-- [ ] **CK1.1 `cg_dual` and the step.** `optim/gauss_newton/dual.rs` (proposal §4, §6):
+- [x] **CK1.1 `cg_dual` and the step.** Done 2026-12-21: plan and record
+  `docs/preconditioning/tasks/CK1.1.md`. `optim/gauss_newton/dual.rs` (proposal §4, §6):
   `cg_dual` and the output-space step behind `GaussNewtonConfig::solve` (`Primal` by
   default, `Dual`), an `OutputPreconditioner` trait on flattened output tensors, so the
   module still imports no model. *Done when:* on a small FNO the dual step equals the primal
@@ -205,7 +211,12 @@ file, on which D4a and D5 are revisited.
   (K0's gate until 2026-12-21). *Machines:* the Mac.
 - [ ] **CK1.2 The preconditioners.** C1 and C4 (D3a), D4a's refresh rule beside a fixed T, and
   cost counting (proposal §5, §5.5); `train_poisson`'s `GN_SOLVE=dual`,
-  `GN_OUTPUT_PRECONDITIONER=c1|c4`, `GN_PRECOND_REFRESH`, run names `_dual_<arm>`.
+  `GN_OUTPUT_PRECONDITIONER=c1|c4`, `GN_PRECOND_REFRESH`, run names `_dual_<arm>`. From
+  CK1.1: the trainer passes the preconditioner through `GaussNewton::step_chunked_with`; a
+  dual step's passes (a JVP for Jθ at μ > 0, a VJP per tried candidate, a JVP for the judged
+  J p, no warm start) do not follow the primal rule `ObjectiveEvaluations` recovers, so the
+  step record names its solve and the dual gets its own rule before a dual run's
+  `gn_steps.csv` is read by `RunDir::curve`.
   *Done when:* each preconditioner symmetric positive definite on random vectors; the
   construction's products in `costs.json` with the step's; a short Mac run per arm,
   with CG iterations logged against the preconditioner's age and λ. *Needs:* CK1.1, D3a, D4a.
