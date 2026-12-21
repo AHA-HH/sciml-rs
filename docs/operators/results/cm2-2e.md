@@ -40,9 +40,10 @@ Peak GPU memory is not recorded on cuda (`costs.json`: "unavailable").
 
 - **Error.** The UNO's mean error 4 is 2.10× lower than the FNO's (4.66e-3 against 9.76e-3), with
   0.59× the parameters. It fits the training set slightly less closely (train L² 3.67e-3 against
-  3.09e-3), so the gain is in generalisation: test over train L² is 1.27 for the UNO and 3.16 for
+  3.09e-3), so at this seed the gain is in generalisation: test over train L² is 1.27 for the UNO and 3.16 for
   the FNO. The worst test sample is the same for both (66).
-- **Time.** The UNO takes 1.89× the FNO's time per epoch. Per wall-clock second the two are close:
+- **Time.** The UNO takes 1.89× the FNO's time per epoch. Per wall-clock second the two are close (times
+  below are cumulative sums of `epoch_time_s`, a few seconds under `costs.json`'s training time):
   test L² ≤ 2e-2 at 573 s (FNO, epoch 93) and 787 s (UNO, epoch 71); ≤ 1e-2 at 2348 s (FNO, epoch
   427) and 2523 s (UNO, epoch 245). The UNO passes the FNO's final 9.76e-3 at epoch 245, 2523 s,
   less than the FNO's 2738 s of training.
@@ -63,4 +64,4 @@ Peak GPU memory is not recorded on cuda (`costs.json`: "unavailable").
   (CM2.2f). How much of the 1.89× they account for is not measured here.
 - CP4.4b's job on GPU 1 shared the host. The FNO's time per epoch is below CM1.8's 5.97 s, which
   suggests little contention, but it is not measured.
-- Speed is reported, not gated (decision 2).
+- Speed is reported, not gated (CM1.8's decision 2, `docs/operators/tasks/CM1.8.md`).
