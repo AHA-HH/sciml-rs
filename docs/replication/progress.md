@@ -1141,3 +1141,40 @@ template:
   as a known limit (exact forward-mode J v or a double backward needed, which Burn
   0.23.0-pre.2 lacks; central differences err by about ε^(2/3), about 1e-2 in f16). Every
   draft 0.5 decision now signed off or decided.
+
+## 2026-12-21: CP5.3 The fixed damping and the warm start (code)
+- Done: plan `docs/replication/tasks/CP5.3.md`. In `examples/train/common/`: `GN_LAMBDA_FIXED`
+  (λ₀ = λ_min = λ_max, D17's GN-fixed; ρ still logged, a rejected step still keeps θ, no crate
+  change); `SAVE_EPOCHS` (the weights after the named epochs, `model_weights_epoch<k>.bpk`) and
+  `INIT_WEIGHTS` (a new run from saved weights, run name `_init`, the source in
+  `init_weights.json`), D18's prefix and hybrid; both read before the run directory is made.
+  In `runs/`, additive: `RunDir::save_epoch_weights` (an epoch's file replaced on resume),
+  `save_init_weights` / `init_weights`, `runs::load_weights` (refusing a missing, extra or
+  reshaped tensor). The example `navier_stokes_conditioning`: κ of G + μI at saved weights,
+  30 steps of unpreconditioned `lanczos` on the first 200 training samples, G chunk by chunk
+  (50), μ 1e-4. `train_navier_stokes` gains `test = true`, so `common/`'s tests run.
+- Tests: `GN_LAMBDA_FIXED`'s config (pinned, else unchanged; bad values refused);
+  `SAVE_EPOCHS`' parser and observer; `INIT_WEIGHTS`' file check; the epoch file's round trip,
+  refusal of another architecture and replacement; `init_weights.json`'s round trip; the
+  chunked G + μI against the whole batch's.
+- Checks: `/verify` (fmt, clippy lib, examples, all targets, `cargo doc`, `cargo test`) pass;
+  no `datagen` or `metal` build (neither touched). Mac smokes on Flex, 4 samples
+  (`runs/2d_ns_fixed_damping_warm_start_smoke/`): GN-fixed λ 1e-8 at every step, a ρ of 0.80
+  held; `SAVE_EPOCHS` training unchanged, epoch 5's file the final weights; the warm start's
+  initial test metric its source epoch's exactly; κ chunked equal to whole. Taken before #319
+  (CP4.4b) merged, at the orchestrator's request: the PR is a draft until #319 merges and
+  `origin/main` is merged into it, `/verify` then rerun.
+- Decisions: none new (D17, D18 of 2026-12-21). Read as implementation calls, for the
+  author's notice: the crate's `runs/` gains the run-file names (root `CLAUDE.md`'s rule)
+  where the proposal's §7.1 says "examples only"; a warm-started run is tagged `_init` and
+  records its source; κ's example takes its weights files explicitly.
+- Review: plan review (below); code quality APPROVE with findings: F1 (`SAVE_EPOCHS` read after
+  the run directory), F3 (the warm start's source unrecorded), F4 (a resumed run could not
+  replace an epoch's file) and nits fixed; F2, F5, F6 left as follow-ups, F7 (the plan's
+  default weights and Ritz ≥ μ test) settled in the plan. Report
+  `docs/code-quality/thermo-nuclear-review-2026-12-21-replication-cp5-3.md` (git-ignored).
+- Existing outputs: unchanged bit for bit: the 8 `fno_bit_identity` dumps identical to
+  `main`'s; AdamW and Gauss–Newton runs with the variables unset equal to `main`'s but for wall
+  times. A run that sets none of the variables gains no file.
+- Follow-ups: CP5.3's line (F2, F5, F6); CP5.7's line (the prefix's stop and the hybrids'
+  `INIT_WEIGHTS`).

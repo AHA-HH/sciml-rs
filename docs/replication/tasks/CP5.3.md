@@ -107,6 +107,35 @@ or `metal` build: no `datagen` code, no backend-sensitive code. The Mac smokes (
 - κ: `navier_stokes_conditioning` on those weights, `SAMPLES=4 LANCZOS_ITERS=3`, at
   `GN_CHUNK=2` and unset: the Ritz values agree to f32 summation order.
 
+## Checks run (2026-12-21, M2 Pro, Flex, release; runs in `runs/2d_ns_fixed_damping_warm_start_smoke/`, `branch/` and `main/`, checkpoints left out)
+- `/verify` on the final commit: `cargo fmt -- --check`, `cargo clippy --no-deps -- -D
+  warnings`, `cargo clippy --no-deps --examples -- -D warnings`, `cargo clippy --all-targets
+  -- -D warnings`, `cargo doc --no-deps`, `cargo test`: all pass (the new tests: 2 in
+  `runs/`, 5 in `train_navier_stokes`'s test target, 1 in `navier_stokes_conditioning`'s).
+  No `datagen` or `metal` build.
+- Constraint 1: `cargo test --release --test fno_bit_identity -- --ignored` on a `main`
+  worktree (`877ba10`) and on the branch: the 8 dumps identical (`cmp`). `train_navier_stokes`
+  (`N_TRAIN=4 N_TEST=2`, seed 42) with the variables unset, `main` against the branch: AdamW 5
+  epochs and Gauss–Newton 1 epoch (`GN_BATCH_SIZE=4 GN_CHUNK=2 GN_CG_MAX_ITERS=3`) each with
+  the three configs byte for byte, `metrics.csv`, `gn_steps.csv`, `initial.json` and
+  `costs.json` equal but for wall times and the commit, and the same files.
+- GN-fixed (`GN_LAMBDA_FIXED=1e-8`, the Gauss–Newton smoke's settings, 2 epochs):
+  `train_cfg.json`'s `lambda_init`, `lambda_min`, `lambda_max` 1e-8; `gn_steps.csv`'s `lambda`
+  and `lambda_next` 1e-8 at both steps, though step 1's ρ of 0.80 (> `rho_high` 0.75) asked
+  for a lowering. No step was rejected in so short a run.
+- `SAVE_EPOCHS=1,5` (AdamW 5 epochs): both files written and announced; every other file
+  equal to the unset AdamW run's but for wall times. The weights after epoch 5 and
+  `model_weights.bpk` give the same Ritz values to every printed digit below.
+- `INIT_WEIGHTS` (Gauss–Newton 1 epoch from that run's epoch 1): run name `…_gn_init_…`,
+  `init_weights.json` names the file; `initial.json`'s test metric 0.737217128276825 is the
+  source run's epoch-0 `test_l2` (0.7372171 in f32) exactly.
+- `navier_stokes_conditioning` (`SAMPLES=4 LANCZOS_ITERS=3`) on those weights: chunks of 2 and
+  the whole batch give the same values (epoch 1: θ_max 7.2106e-1, θ_min 1.0000e-4, θ_max /
+  θ_min 7.2104e3); epoch 5 and the final weights both θ_max 7.2681e-1. θ_min at μ after 3
+  steps: a random start lies mostly in G's null space at 4 samples.
+- A first smoke round on the pre-review binary ran AdamW and Gauss–Newton unset (equal to
+  `main`'s as above) before the review's fixes; every result here is from the final code.
+
 ## VM runs
 None. CP5.6 and CP5.7 use this code on the VM.
 
