@@ -87,7 +87,8 @@ variable set; every dump equal to `main`'s. Next in the examples, CO1.10. CO1.10
 `hybrid_adam_epochs` in `GnLiterals`; configs and run names equal to `main`'s in 49 cells. The
 examples' tidy is done; next for O4, CO4.1 when the VM is free. 2026-12-21: draft 0.3 adds O6
 (second-order optimisers across GPUs, the author's request of 2026-12-21; proposal §14):
-CO6.1, CO6.2a, CO6.2b, CO6.3, CO6.4 and D15–D19, open; nothing in O0–O5 changes.
+CO6.1, CO6.2a, CO6.2b, CO6.3, CO6.4; D15–D19 signed off 2026-12-21 (the author), as
+recommended, so CO6.1 is runnable; nothing in O0–O5 changes.
 
 ## How to read this file
 
@@ -132,11 +133,11 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D12 | O1's Gauss–Newton arm | full batch, CG cap 100, Phase 10's damping, the Hutchinson diagonal (fixed, not D1's), μ = 0 (G0) and 1e-4 (G1); G0-200, G0 at batch 200 | – | CO1.2 | signed off 2026-11-25: as recommended, G0-200 included |
 | D13 | Weight decay as a factor in O4 | every arm at weight decay 0 and 1e-4 (D3 and D6 widened); doubles O4's cost | – | CO2.1, CO3.3, CO4.1 | signed off 2026-11-25: every arm at weight decay 0 and 1e-4 |
 | D14 | Burgers in O4 | the four arms on O1's Burgers setting, equal time, seeds 42–46 | – | CO4.1 | signed off 2026-12-09 (the O1 gate, Q4): the four arms on O1's Burgers setting at equal time, seeds 42–46, weight decay 0 only (D13 not applied to the Burgers cells; O1 settled the decay there), about 6.7 GPU-h |
-| D15 | O6 (draft 0.3) as a milestone of its own | independent of O4 and O5, not under O4 (a faster arm would move O4's one-A100 equal-time comparison); draft 0.3 as O6's plan | – | every O6 task | open |
-| D16 | How O6 drives the devices | one host thread per device for each step's products; fallback the training thread in turn | – | CO6.1 | open |
-| D17 | What crosses devices in O6 | parameter-sized vectors only; CG, λ, the warm start, the diagonal and the state on the first device; every device a whole copy of the training split | – | CO6.1 | open |
-| D18 | L-BFGS and SOAP in O6 | CO6.4 if CO6.3's two-device Poisson Gauss–Newton step at s = 64 is at least 1.2× faster; SOAP out of scope | CO6.3 | CO6.4 | open |
-| D19 | O6's measurements | proposal §14.4: Navier–Stokes steps 0–3 and Poisson GN200-D at s = 64 and 128, 20 steps, one and two devices at one commit; speed-up per step and peak memory per process; no O6 number in O4 or O5 | – | CO6.3 | open |
+| D15 | O6 (draft 0.3) as a milestone of its own | independent of O4 and O5, not under O4 (a faster arm would move O4's one-A100 equal-time comparison); draft 0.3 as O6's plan | – | every O6 task | signed off 2026-12-21 (the author), as recommended |
+| D16 | How O6 drives the devices | one host thread per device for each step's products; fallback the training thread in turn | – | CO6.1 | signed off 2026-12-21 (the author), as recommended |
+| D17 | What crosses devices in O6 | parameter-sized vectors only; CG, λ, the warm start, the diagonal and the state on the first device; every device a whole copy of the training split | – | CO6.1 | signed off 2026-12-21 (the author), as recommended |
+| D18 | L-BFGS and SOAP in O6 | CO6.4 if CO6.3's two-device Poisson Gauss–Newton step at s = 64 is at least 1.2× faster; SOAP out of scope | CO6.3 | CO6.4 | signed off 2026-12-21 (the author), as recommended |
+| D19 | O6's measurements | proposal §14.4: Navier–Stokes steps 0–3 and Poisson GN200-D at s = 64 and 128, 20 steps, one and two devices at one commit; speed-up per step and peak memory per process; no O6 number in O4 or O5 | – | CO6.3 | signed off 2026-12-21 (the author), as recommended |
 
 ## O0: Re-baseline on Burn 0.23
 
@@ -538,7 +539,7 @@ results written.
 ## O6: Second-order optimisers across GPUs
 
 Draft 0.3 (2026-12-21, the author's request of that date; proposal §14). A systems milestone:
-no O6 number enters O4's or O5's comparison. Independent of O4 and O5 (D15); its runs need
+no O6 number enters O4's or O5's comparison. Independent of O4 and O5 (D15, signed off 2026-12-21); its runs need
 both of the VM's GPUs at once, so not while CO4.1's or replication CP4.4b's runs hold
 either.
 

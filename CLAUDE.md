@@ -32,7 +32,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
 - Objective optimisers (L-BFGS and SOAP against Adam and Gauss–Newton, 2D then 3D):
   proposal docs/design/optimisers.md (draft 0.2, 2026-11-24, the plan of record; D0 and D2
   signed off; adds the Burgers replication of PETScML (Zampini et al. 2024) as O1; draft 0.3,
-  2026-12-21, adds O6, Gauss–Newton (then L-BFGS) across the VM's two GPUs, §14, D15–D19 open);
+  2026-12-21, adds O6, Gauss–Newton (then L-BFGS) across the VM's two GPUs, §14, D15–D19 signed off 2026-12-21);
   milestones O0–O6, tasks `CO<m>.<n>`, decisions D0–D19 in docs/optimisers/roadmap.md;
   log docs/optimisers/progress.md; reading notes docs/optimisers/references.md.
   Constraint 1: every existing output, Adam and Gauss–Newton included, stays bit for bit

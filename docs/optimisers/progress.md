@@ -909,3 +909,10 @@ template:
 - Decisions: D15–D19 open.
 - Review: an independent reviewer read the amendment (rounds and fixes in the PR).
 - Follow-ups: none.
+
+## 2026-12-21: D15–D19 signed off
+- Decisions: D15–D19 signed off 2026-12-21 (the author), as recommended (proposal §12 and
+  §14): O6 a milestone of its own; a host thread per device; parameter-sized vectors the
+  only traffic, CG and the state on the first device, every device a whole copy of the
+  split; CO6.4 by CO6.3's 1.2× rule, SOAP out of scope; §14.4's measurements. Next for O6,
+  CO6.1 (the Mac).

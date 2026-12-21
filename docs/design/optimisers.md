@@ -1,8 +1,7 @@
 # Optimiser benchmarks for the neural operators: L-BFGS and SOAP against Adam and Gauss–Newton: design proposal
 
 Draft 0.3, 2026-12-21 (draft 0.2 of 2026-11-24 is the plan of record, D0; draft 0.3 adds O6,
-Section 14, which waits on D15). A proposal for review, not a plan: nothing new here is
-signed off, and no convention changes. It adds two optimisers to the comparison the 2D
+Section 14; D15–D19 signed off 2026-12-21). No convention changes. It adds two optimisers to the comparison the 2D
 objective's Phase 10 began (`docs/poisson2d/phase10/results.md`), on the 2D Poisson baseline
 first and on the 3D objective's Poisson baseline later, and, since draft 0.2, replicates the
 one published Gauss–Newton training of an FNO (Zampini et al. 2024, PETScML) on 1D Burgers,
@@ -536,11 +535,11 @@ two GPUs free together, so not while CO4.1's or replication CP4.4b's runs hold e
 | D12 | O1's Gauss–Newton arm | full batch (1,000), CG cap 100 (PETScML's), Phase 10's damping and backtracking, the Hutchinson diagonal (Phase 10's `-D`, fixed here so that O1 does not wait for D1), μ = 0 (G0) and 1e-4 (G1); and G0-200, G0 at batch 200 (Phase 10's GN200-D batch); seeds 42–46 at equal time and 42–44 at the long budget (D2), as Section 3.1 |
 | D13 | Weight decay as a factor in O4 | every arm at weight decay 0 and 1e-4: L-BFGS with ½μ‖θ‖² in its closure (D3 becomes μ ∈ {0, 1e-4}), SOAP with decoupled decay at 0 and 1e-4 (D6's 1e-4 plus 0), Adam and Gauss–Newton at both; doubles O4's cost (Section 7) |
 | D14 | Burgers in O4 | the four arms of O4 also on O1's Burgers setting, at the equal-time budget only, seeds 42–46; PETScML ran L-BFGS there too (30 history vectors, Armijo backtracking), so L-BFGS's Burgers cell is a comparison point, a replication point only if that cell uses their settings |
-| D15 | O6, second-order optimisers across GPUs (draft 0.3) | a milestone of its own, independent of O4 and O5, not under O4: a faster arm would move O4's equal-time comparison, which is measured on one A100 (Section 3); draft 0.3 as the plan of O6 |
-| D16 | How O6 drives the devices | one host thread per device for each step's products (Phase 9 T3's finding; Burn's own DDP); fallback the training thread in turn, as Phase 9 T2 |
-| D17 | What crosses devices in O6 | parameter-sized vectors only (v, the J_dᵀ sums, θ); residual-length vectors stay on their device; CG, λ, the warm start, the preconditioner's diagonal and the state on the first device; every device a whole copy of the training split (Phase 9 T2's replicas) |
-| D18 | L-BFGS and SOAP in O6 | L-BFGS's closure across devices (CO6.4) if CO6.3's two-device Poisson step at s = 64 is at least 1.2× faster than one device's; SOAP out of scope (Section 14.6) |
-| D19 | O6's measurements | Section 14.4: Navier–Stokes at replication CP4.4b's Gauss–Newton setting, steps 0–3, one device and two at one commit; Poisson GN200-D (D1) at s = 64 and 128, 20 steps each way; speed-up per step and peak memory per process; no O6 number in O4's or O5's comparison |
+| D15 | O6, second-order optimisers across GPUs (draft 0.3) | a milestone of its own, independent of O4 and O5, not under O4: a faster arm would move O4's equal-time comparison, which is measured on one A100 (Section 3); draft 0.3 as the plan of O6; signed off 2026-12-21 (the author), as recommended |
+| D16 | How O6 drives the devices | one host thread per device for each step's products (Phase 9 T3's finding; Burn's own DDP); fallback the training thread in turn, as Phase 9 T2; signed off 2026-12-21 (the author), as recommended |
+| D17 | What crosses devices in O6 | parameter-sized vectors only (v, the J_dᵀ sums, θ); residual-length vectors stay on their device; CG, λ, the warm start, the preconditioner's diagonal and the state on the first device; every device a whole copy of the training split (Phase 9 T2's replicas); signed off 2026-12-21 (the author), as recommended |
+| D18 | L-BFGS and SOAP in O6 | L-BFGS's closure across devices (CO6.4) if CO6.3's two-device Poisson step at s = 64 is at least 1.2× faster than one device's; SOAP out of scope (Section 14.6); signed off 2026-12-21 (the author), as recommended |
+| D19 | O6's measurements | Section 14.4: Navier–Stokes at replication CP4.4b's Gauss–Newton setting, steps 0–3, one device and two at one commit; Poisson GN200-D (D1) at s = 64 and 128, 20 steps each way; speed-up per step and peak memory per process; no O6 number in O4's or O5's comparison; signed off 2026-12-21 (the author), as recommended |
 
 ## 13. References
 
@@ -744,3 +743,7 @@ as `main`'s; replication CP4.4b's one-device runs unaffected.
   The multi-GPU non-goal (Section 1.3) narrowed to SOAP and several nodes; Sections 1.2, 6,
   7, 9 and 10; risks R9–R11; decisions D15–D19, open. Draft 0.2 stays the plan of record
   (D0) for O0–O5.
+- **D15–D19 signed off (2026-12-21).** The author, as recommended: O6 a milestone of its
+  own (D15), a host thread per device (D16), parameter-sized vectors the only traffic with
+  CG and the state on the first device (D17), L-BFGS by CO6.3's 1.2× rule and SOAP out of
+  scope (D18), Section 14.4's measurements (D19); draft 0.3 the plan of record for O6.
