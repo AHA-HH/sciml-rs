@@ -40,24 +40,30 @@ the rejected step); `runs/{mod,model}.rs`; `examples/predict/poisson_conditionin
   records it, so CP5.6 reads "five in a row" from it. No run-name tag, as the other `GN_*`
   overrides: `train_cfg.json` records the three λ fields.
 - **`examples/train/common/run.rs`:** `SAVE_EPOCHS=<k,...>` (each k ≥ 1 and ≤ the run's
-  epochs; k counts epochs trained, so k is `metrics.csv`'s row `epoch = k − 1`): an observer in
-  `train_and_save` beside `also` writes the weights after each named epoch and prints
-  "weights after epoch k written to <path>" once the file is complete (CP5.7's script waits
-  for that line). A failed write warns, as a failed `metrics.csv` append does: the run goes on.
-  `INIT_WEIGHTS=<file>`: read by `create_run` (the file must exist; checked before the run
-  directory is made), kept in `Session::init_weights`, loaded by `train_and_save` into the
-  freshly built model before `train_components` (so `initial.json` is the loaded model's);
-  a load that misses a tensor or fits none panics (Burn's strict load). The run name gains
-  `_init` after the options' tags, so a warm-started run is never named like a run from its
-  seed's draw; the source path is printed. `--resume` ignores it (the checkpoint holds the
-  model).
+  epochs; k counts epochs trained, so k is `metrics.csv`'s row `epoch = k − 1`), read with
+  `INIT_WEIGHTS` by `create_run` (before the run directory is made, so a bad value leaves none)
+  and by `reopen`, kept in `Session::save_epochs`: an observer in `train_and_save` beside
+  `also` writes the weights after each named epoch and prints "weights after epoch k written
+  to <path>" once the file is complete (CP5.7's script waits for that line). A failed write
+  warns, as a failed `metrics.csv` append does: the run goes on. A resumed run re-trains the
+  epochs after its checkpoint, so an epoch's file is replaced (Burn's write is atomic).
+  `INIT_WEIGHTS=<file>`: read by `create_run` (the file must exist), kept in
+  `Session::init_weights`, recorded in the run's `init_weights.json`, loaded by
+  `train_and_save` into the freshly built model before `train_components` (so `initial.json`
+  is the loaded model's); a load that misses a tensor, holds one the model lacks or differs
+  in a shape panics. The run name gains `_init` after the options' tags, so a warm-started
+  run is never named like a run from its seed's draw. `--resume` ignores it (the checkpoint
+  holds the model).
 - **`runs/` (crate, additive):** `RunDir::save_epoch_weights(k, model)` writes
-  `model_weights_epoch<k>.bpk`, the file name kept in `runs/` with the others (root
-  `CLAUDE.md`: run-file names appear nowhere else); the module docs list it. The proposal's
-  "examples only" read with that rule: one method and one name, no existing behaviour.
+  `model_weights_epoch<k>.bpk`, `RunDir::save_init_weights` and `init_weights` write and read
+  `init_weights.json`, and `runs::load_weights` reads any weights file into a model, refusing
+  a partial load; the file names kept in `runs/` with the others (root `CLAUDE.md`: run-file
+  names appear nowhere else), the module docs list them. The proposal's "examples only" read
+  with that rule: no existing behaviour changes, and no file is added to a run that sets none
+  of the variables.
 - **`examples/predict/navier_stokes_conditioning.rs` (new example, `test = true`):**
-  `navier_stokes_conditioning -- <out.md> <run_dir> [<weights.bpk> ...]`: for each weights file
-  (default the run's `model_weights.bpk`), the run's model and data config, the first
+  `navier_stokes_conditioning -- <out.md> <run_dir> <weights.bpk> ...`: for each weights file
+  (at least one; the run's `model_weights.bpk` is named like any other), the run's model and data config, the first
   `SAMPLES` (200) training samples, `GridResidual` with the run's target normaliser, G + μI
   applied chunk by chunk (`GN_CHUNK`, default 50, the baseline's; each chunk weighted for the
   whole batch by `with_samples`), `lanczos` with `LANCZOS_ITERS` (30) steps from a seeded
@@ -73,12 +79,13 @@ the rejected step); `runs/{mod,model}.rs`; `examples/predict/poisson_conditionin
 1. `common/config.rs`: `GN_LAMBDA_FIXED`'s helper pins λ₀ = λ_min = λ_max = λ and leaves every
    other field the literal's; unset, the config equals today's; `GaussNewton::new` accepts it
    and `lambda()` is λ; a non-positive or non-finite λ panics.
-2. `common/run.rs`: `SAVE_EPOCHS`' parser (a list with spaces; 0, more than the epochs and a
-   non-number panic); the observer saves exactly the named epochs; `INIT_WEIGHTS`' loader
-   gives a model whose parameters equal the saved one's bit for bit, from a model drawn with
-   another seed; a file of another architecture panics.
-3. `runs/`: `save_epoch_weights` writes `model_weights_epoch<k>.bpk`, which loads back bit for
-   bit.
+2. `common/run.rs`: `SAVE_EPOCHS`' parser (a list with spaces; 0, more than the epochs, an
+   empty entry and a non-number panic); the observer saves exactly the named epochs;
+   `INIT_WEIGHTS` takes a file and refuses a missing path or a directory.
+3. `runs/`: `save_epoch_weights` writes `model_weights_epoch<k>.bpk`, which `load_weights`
+   reads back bit for bit into a model drawn apart; a file with a layer more or one fewer is
+   refused; saving the same epoch again replaces the file; `init_weights.json` round-trips and
+   is absent for a run from its seed's draw.
 4. `navier_stokes_conditioning`: G + μI over two chunks equals it over the whole batch (f32
    summation order), and μ v is added once, not per chunk. (A check that the Ritz values are
    ≥ μ was dropped: with μ = 1e-4 the finite-difference J v's f32 noise can exceed μ.)
