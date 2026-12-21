@@ -902,7 +902,8 @@ template:
   batch products over the VM's two A100s on replication CP4.4a's chunks, a host thread per
   device, parameter-sized vectors the only traffic, CG and the state on the first device;
   L-BFGS's closure if D18 is taken; SOAP out of scope), Sections 1.2, 1.3, 6–10 and 12,
-  risks R9–R11. Roadmap: milestone O6, tasks CO6.1–CO6.4, decisions D15–D19. Docs only.
+  risks R9–R11. Roadmap: milestone O6, tasks CO6.1, CO6.2a, CO6.2b, CO6.3 and CO6.4,
+  decisions D15–D19. Docs only.
 - Tests: none (docs).
 - Checks: none run (no code); numbers and file references checked by an independent agent.
 - Decisions: D15–D19 open.

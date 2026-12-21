@@ -87,7 +87,7 @@ variable set; every dump equal to `main`'s. Next in the examples, CO1.10. CO1.10
 `hybrid_adam_epochs` in `GnLiterals`; configs and run names equal to `main`'s in 49 cells. The
 examples' tidy is done; next for O4, CO4.1 when the VM is free. 2026-12-21: draft 0.3 adds O6
 (second-order optimisers across GPUs, the author's request of 2026-12-21; proposal §14):
-CO6.1–CO6.4 and D15–D19, open; nothing in O0–O5 changes.
+CO6.1, CO6.2a, CO6.2b, CO6.3, CO6.4 and D15–D19, open; nothing in O0–O5 changes.
 
 ## How to read this file
 
@@ -551,35 +551,46 @@ Poisson, one-device outputs bit for bit unchanged; L-BFGS's closure as well if D
   on a host thread of its own (D16); only parameter-sized vectors between devices, CG, λ,
   backtracking and `GaussNewtonState` on the first (D17); one ε for every device's JVP; the
   Hutchinson probes drawn at the full residual length and split by device. One replica calls
-  `step_chunked` unchanged. *Done when:* on flex, two replicas naming one device, one chunk
-  each, give `step_chunked`'s step on the two chunks (bit for bit if the sums' order allows,
-  else within f32 with the reason); three chunks on two replicas within f32; the Hutchinson
-  diagonal and the adjoint check alike; the replicas and the residual shown `Send` (R11);
+  `step_chunked` unchanged. It takes one chunk list per replica, already split (the trainer
+  applies `shard` in CO6.2a); Σ_d J_dᵀ z_d summed before squaring for the Hutchinson diagonal;
+  bounds `M: Send`, `P: Sync`, `P::Batch: Send` on the new function only. *Done when:* on
+  flex, two replicas naming one device, one chunk each, against `step_chunked` on the two
+  chunks: g, J v, every CG iterate and the Hutchinson diagonal bit for bit; Φ, ρ, λ's next
+  value and the adjoint error within a stated f32 tolerance (Φ summed per device, proposal
+  §9); three chunks on two replicas within f32; the threaded host time of a product against
+  the serial one on flex (Burn's autodiff lock, R11);
   constraint 1 shown (`tests/fno_bit_identity.rs`'s dumps `cmp`-equal to `main`'s).
   *Needs:* D15, D16, D17. *Machines:* the Mac. About 500 lines, one module.
-- [ ] **CO6.2 Gauss–Newton across devices in the trainer.** `training/gn.rs` runs CO6.1's
-  step over Phase 9 T2's replicas (`training/data_parallel.rs`), each device slicing its
-  shard from its own copy of the batch; Gauss–Newton leaves `TrainingConfig::one_device_only`
-  (L-BFGS and SOAP stay); the trainer's second-order branch takes replicas for Gauss–Newton;
-  checkpoints from the first device as Phase 9 T2's; `TRAIN_DEVICES` read once in
-  `examples/train/common/` (today `train_poisson`'s `train_devices`), so
-  `train_navier_stokes` takes it. *Done when:* a flex run with two replicas on one device
-  and its resume bit for bit; on the VM's cuda, a two-device GN200-D first step's Φ and step
-  within f32 of one device's (the first step only, R5), and a two-device Navier–Stokes step 0
-  completes; constraint 1 shown (the dumps; with `TRAIN_DEVICES` unset, every example's
-  configs byte for byte and run names as `main`'s). *Needs:* CO6.1; no other open PR on
-  `training/` (changes there are serial); no open replication PR on
-  `examples/train/navier_stokes.rs`. *Machines:* the Mac; the VM (cuda check). About 400
-  lines, `training/` and `examples/train/`.
+- [ ] **CO6.2a Gauss–Newton across devices in the trainer.** `training/gn.rs` runs CO6.1's
+  step over Phase 9 T2's `Replica`s (`training/data_parallel.rs`; not `Peers`), splitting
+  each batch by `shard` and each shard into chunks, each device slicing its shard from its
+  own copy of the batch; plain Gauss–Newton leaves `TrainingConfig::one_device_only`, the
+  Hybrid arm (`adam_epochs`), L-BFGS and SOAP stay; the trainer's second-order branch takes
+  replicas for Gauss–Newton; the metrics forward and evaluation on the first device;
+  checkpoints from the first device as Phase 9 T2's. *Done when:* a test that the Hybrid arm
+  with replicas is still refused; a flex run with two replicas on one device, resumed, bit
+  for bit against the uninterrupted two-replica run; constraint 1 shown (the dumps).
+  *Needs:* CO6.1; no other open PR on `training/` (changes there are serial). *Machines:*
+  the Mac. About 300 lines, `training/`.
+- [ ] **CO6.2b `TRAIN_DEVICES` in every training example.** `train_poisson`'s
+  `train_devices` moved into `examples/train/common/`, used by all five examples (every
+  `common` item is), so `train_navier_stokes` takes Gauss–Newton across devices (and
+  `train_burgers`, `train_darcy`, `train_poisson3d` Phase 9 T2's data-parallel Adam). *Done
+  when:* with `TRAIN_DEVICES` unset, every example's configs byte for byte and run names as
+  `main`'s; on the VM's cuda, a two-device GN200-D first step's Φ and step within f32 of one
+  device's (the first step only, R5), and a two-device Navier–Stokes step 0 completes.
+  *Needs:* CO6.2a; no open PR of laplace3d or replication on `examples/train/poisson3d.rs` or
+  `examples/train/navier_stokes.rs`. *Machines:* the Mac; the VM (cuda check). About 150
+  lines, `examples/train/`.
 - [ ] **CO6.3 Speed-up and memory.** Proposal §14.4 (D19): Navier–Stokes at replication
   CP4.4b's Gauss–Newton setting (seed 42, full batch, chunks of 50), steps 0–3 on one device
   and on two at one commit; Poisson GN200-D (D1, cap 150, seed 42) at s = 64 and s = 128,
   20 steps on one device and on two. *Done when:* `docs/optimisers/results/CO6.3.md`: per
-  step `wall_time_s`, passes, seconds per pass, the speed-up, peak memory per process on
-  each GPU (`nvidia-smi --query-compute-apps`); step 0's Φ after on two devices against one;
-  against Phase 9 T3's 0.44× and 0.61×; an nsys trace if Navier–Stokes is below 1.5× (R9);
-  D18 put to the author. *Needs:* CO6.2, D19, both GPUs free. *Machines:* the VM (about
-  13 GPU-h, proposal §7). *Sign-off:* D18.
+  step `wall_time_s`, passes, seconds per pass, the speed-up per step and per epoch, peak
+  memory per process on each GPU (`nvidia-smi --query-compute-apps` polled, its maximum);
+  step 0's Φ after on two devices against one; against Phase 9 T3's 0.44× and 0.61×; an nsys
+  trace if Navier–Stokes is below 1.5× (R9); D18 put to the author. *Needs:* CO6.2b, D19,
+  both GPUs free. *Machines:* the VM (about 11–13 GPU-h, proposal §7). *Sign-off:* D18.
 - [ ] **CO6.4 L-BFGS's closure across devices.** If D18 is taken (proposal §14.3): the
   closure's forward and backward per device on its shard of the 1,000, on a thread each, the
   gradients summed onto the first device's module, ½μ‖θ‖² once, L-BFGS's state on the first
