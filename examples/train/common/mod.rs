@@ -35,6 +35,14 @@
 //!   (`none` or `hutchinson`): Gauss–Newton's settings. `GN_CHUNK` (replication CP4.4a)
 //!   splits each Gauss–Newton step's batch into chunks of that many samples, one chunk's
 //!   graph held at a time: the same step in less memory (unset, the batch is taken whole).
+//!   `GN_LAMBDA_FIXED` (replication CP5.3, D17's GN-fixed) fixes the damping at that λ (λ₀,
+//!   λ_min and λ_max all λ; ρ still logged, a rejected step still keeps θ).
+//! - `SAVE_EPOCHS` (replication CP5.3, D18; e.g. `1,10`): the weights after each of those
+//!   epochs trained, to the run's `model_weights_epoch<k>.bpk`.
+//! - `INIT_WEIGHTS` (replication CP5.3, D18): a weights file (`model_weights.bpk` or a
+//!   `SAVE_EPOCHS` file) a new run starts from in place of its seed's draw; the seed still
+//!   sets the shuffle and Gauss–Newton's probes, the run name gains `_init`, `--resume`
+//!   ignores it.
 //! - Incremental training (2.0.0's schedules, library CM1.7f; on Adam's path, one device;
 //!   the run name gains `_incr`): `INCREMENTAL` (`loss-gap` or `grad`, at 2.0.0's defaults)
 //!   grows Fourier layer 0's modes from `INCREMENTAL_N_MODES` to `INCREMENTAL_MAX_N_MODES`
