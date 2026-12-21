@@ -103,3 +103,71 @@ template:
 - Existing outputs: not touched (`src/` unchanged; one new `[[example]]` in `Cargo.toml`).
 - Follow-ups: CK0.4, C4's columns against B, added to the roadmap under K0; K0's gate stays open
   until it is done.
+
+## 2026-12-18: CK0.4 Nyström columns against the batch
+- Done: in `examples/predict/ntk_study/`, the batch matrix of 16 samples at s = 32 (`batch-kernels`:
+  the cross-sample blocks, Jacobians held 4 at a time, and each run's Gauss–Newton residual) and
+  `nystrom`: the B-sample system K + Bλ I in one buffer with its Cholesky factor, C4 (Nyström of
+  the whole matrix from ℓ columns), C1 and none, preconditioned CG plain and reorthogonalised,
+  κ by Lanczos, the scans of P's shift and of the right-hand side, and the plan's rule
+  (`rule.rs`, fixed in 2768263 before any measurement). Measured on the three runs at B = 4, 8,
+  16: `docs/preconditioning/results/CK0.4.md`. Verdict by the rule: **serves in part**, at
+  λ = 1e-2, not at 1e-5 or 1e-8; on the counts without rounding (a diagnostic): does not serve.
+  C4's κ hardly moves from B = 4 to 16; it fails by λ, not by B.
+- Tests: the shared buffer against dense products and K⁻¹K; κ and CG counts of none, C1 and C4
+  against the dense eigenvalue path and a dense Galerkin count; reorthogonalised CG against exact
+  arithmetic; the rule on made-up counts (serves, in part, does not, needs none, each condition
+  failing alone). Measured: the rebuilt blocks of samples 0–3 equal CK0.3's bit for bit (Adam
+  run); κ at B = 4, c = 100λ equals CK0.3's on all 27 values to 2.3e-5 relative.
+- Checks: ran fmt, clippy (default, examples, all targets, datagen all targets), `cargo test`
+  (889 passed), `cargo test --features datagen` (1039 passed), `cargo doc`; `src/` unchanged
+  against the base. Metal not run (host f64 only).
+- Decisions: the verdict "serves in part" put to the author; decided 2026-12-18 (the author): option (c), stop at K0
+  (K1–K3 not started; D2, D5 and D7 moot).
+- Review: plan review PASS (no blocking items; fourteen findings, the docs' fixed, two code
+  notes in the PR); code quality BLOCKED → APPROVE (two rounds; duplicated helpers, round-off in
+  the counts, C1's P⁻¹, a missing PCG oracle and smaller items fixed).
+- Existing outputs: not touched (`src/` unchanged; CK0.3's commands as they were).
+- Follow-ups: K0's gate and the objective's close (roadmap, Next); CG's last iteration at the cap and an
+  explicit "C4 fails at the cap" in `rule.rs` (the PR's notes), if the code is reused in K1.
+
+## 2026-12-21: Reopening (proposal draft 0.3)
+- Done: the author reopened the objective 2026-12-21 (D8), reversing CK0.4's option (c) of
+  2026-12-18. `docs/design/ntk-preconditioning.md` at draft 0.3: Section 0 (K0's findings, the
+  reopening), HC4, §2.4 (where the replication's Navier–Stokes stall connects), arms C4–C6
+  (C5 a hierarchical matrix of the whole batch kernel over samples and grid points, C6 C4 plus
+  a hierarchical remainder), §5.5 (K1 beside CK0.5 with C4, a refresh rule driven by CG's
+  counts), K0's gate rewritten. Roadmap: CK0.5 (C5 and C6, Mac), CK1.3 (the first training runs
+  with a preconditioner, VM), CK1.4 (C5 and C6 in the trainer, only if CK0.5 passes).
+- Tests: none (docs only).
+- Checks: none run (docs only; CI's changes job skips the Rust checks). Numbers and file
+  references checked against the repository by an independent agent; the amendment reviewed
+  against the proposal.
+- Decisions: D8 signed off 2026-12-21 (the author). Open for sign-off: D2, D5, D7 (no longer
+  moot); D3a, D4a, D6a (D3, D4 and D6 amended); D9–D12.
+- Review: fact check (six errors fixed: the Navier–Stokes CG counts, C5's tolerance at batch
+  scale, two section references, an arXiv id, peel's count at B = 100) and a review against
+  the proposal (no blocking items; ten should-fix fixed: D8's scope against D9, the gate's
+  construction term, C5's SPD and its place in the trainer, the refresh rule per λ-decade,
+  CK1.3's cap and bound, stale draft-0.2 text, the superseded gate line, the Woodbury side
+  on Navier–Stokes). Also `docs/README.md`'s row and notes in CK0.4's results and plan.
+- Existing outputs: not touched.
+- Follow-ups: CK0.5 and CK1.1 once their decisions are signed off; K0's gate after CK0.5.
+
+## 2026-12-21: Sign-offs to draft 0.3
+- Done: D2, D5, D7, D3a, D4a, D6a and D9–D12 signed off 2026-12-21 (the author), as
+  recommended; recorded in the roadmap's table and the proposal (§12, revision history).
+- Checks: none (docs only).
+- Follow-ups: CK0.5 and, beside it, CK1.1 (D9) are runnable once this PR merges.
+
+## 2026-12-21: K3 on Navier–Stokes (addition to draft 0.3)
+- Done: the author's request of 2026-12-21 (D13): K3 is a planned milestone, K1's best
+  preconditioner on Gauss–Newton on Navier–Stokes against the replication's stall baseline
+  (CP4.4b's seeds, P5's GN-200, GN-fixed and hybrid), if K1's gate shows a speed-up on Poisson
+  (D14). Proposal §5.6 (what changes from 2D Poisson, the primal form at full batch, the
+  construction budget, the arms, the VM cost); roadmap K3 (CK3.1–CK3.3) and K4, the old K3,
+  optional (CK4.1).
+- Checks: none (docs only); quoted numbers rechecked by an independent agent.
+- Decisions: D13 recorded (the author's request); D14–D18 open.
+- Sign-offs: D14–D18 signed off 2026-12-21 (the author), as recommended; every decision of
+  draft 0.3 is now signed off.

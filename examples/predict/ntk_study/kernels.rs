@@ -1,6 +1,6 @@
 //! The dense kernel blocks of a run, from its gradients.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use burn::{
@@ -8,7 +8,7 @@ use burn::{
     prelude::*,
 };
 use ndarray::{Array2, Axis, s};
-use ndarray_npy::write_npy;
+use ndarray_npy::{WritableElement, write_npy};
 use sciml_rs::neural_operators::{
     data::{
         batcher::Batch,
@@ -19,16 +19,19 @@ use sciml_rs::neural_operators::{
         transforms::normalizers::{FlatDecoder, UnitGaussianNormalizer},
     },
     models::fno::FNO,
-    optim::gauss_newton::vjp,
+    optim::gauss_newton::{LeastSquares, vjp},
     runs::RunDir,
     training::gn::GridResidual,
 };
 
-use super::{SAMPLES, cross_pairs};
+use super::{THREADS, cross_pairs};
 
 /// The training split Phase 7's subsets are drawn from, and subset 0's size.
 const POPULATION: usize = 1000;
 const SUBSET_SIZE: usize = 100;
+/// The Jacobians held for later samples' blocks, beside the sample's own: one is 0.33 GB at
+/// s = 32 and 1.3 GB at s = 64.
+const HELD: usize = 4;
 
 /// The parameters' shapes, in the order of [`vjp`]'s flat vector.
 struct Shapes(Vec<Vec<usize>>);
@@ -173,14 +176,13 @@ impl Jacobian {
         let (n, width) = self.rows.dim();
         const CHUNK: usize = 2048; // even: a (Re, Im) pair stays in one chunk
         // ndarray's product runs on one thread here; each worker holds its own n × n sum.
-        let threads = 4;
         std::thread::scope(|scope| {
-            let workers: Vec<_> = (0..threads)
+            let workers: Vec<_> = (0..THREADS)
                 .map(|t| {
                     let z = &z;
                     scope.spawn(move || {
                         let mut k = Array2::<f64>::zeros((n, n));
-                        for start in (t * CHUNK..width).step_by(threads * CHUNK) {
+                        for start in (t * CHUNK..width).step_by(THREADS * CHUNK) {
                             let cols = s![.., start..(start + CHUNK).min(width)];
                             let mut a = self.rows.slice(cols).mapv(f64::from);
                             for (pair, &(zr, zi)) in
@@ -297,12 +299,12 @@ fn gradient(
         .expect("f32 gradients")
 }
 
-/// The first [`SAMPLES`] samples of Phase 7's subset 0 at grid `s`, and the target's
-/// normaliser, refit at `s` on the run's training set (decision 18).
+/// The first `count` samples of Phase 7's subset 0 at grid `s`, and the target's normaliser,
+/// refit at `s` on the run's training set (decision 18).
 ///
 /// # Panics
 /// If the run trained on another subset.
-fn samples(run: &RunDir, s: usize) -> (OperatorDataset<f32>, UnitGaussianNormalizer) {
+fn samples(run: &RunDir, s: usize, count: usize) -> (OperatorDataset<f32>, UnitGaussianNormalizer) {
     let trained: PoissonConfig = run.data_config().expect("the run's data config");
     let set = stage(trained.n).unwrap_or_else(|e| panic!("{e}"));
     let datasets = Path::new(env!("CARGO_MANIFEST_DIR")).join("datasets/poisson");
@@ -315,7 +317,7 @@ fn samples(run: &RunDir, s: usize) -> (OperatorDataset<f32>, UnitGaussianNormali
     let rows: Vec<usize> = match &trained.subset {
         None => {
             assert_eq!(train.len(), POPULATION, "subset 0 is of the whole split");
-            subset_indices(POPULATION, SUBSET_SIZE, 0)[..SAMPLES].to_vec()
+            subset_indices(POPULATION, SUBSET_SIZE, 0)[..count].to_vec()
         }
         // A run trained on subset 0 holds only its rows.
         Some(sub) => {
@@ -323,7 +325,7 @@ fn samples(run: &RunDir, s: usize) -> (OperatorDataset<f32>, UnitGaussianNormali
                 sub.seed == 0 && sub.population == POPULATION && train.len() == SUBSET_SIZE,
                 "the run trained on another subset"
             );
-            (0..SAMPLES).collect()
+            (0..count).collect()
         }
     };
     let pick = |a: &ndarray::ArrayD<f32>| a.select(Axis(0), &rows);
@@ -333,57 +335,113 @@ fn samples(run: &RunDir, s: usize) -> (OperatorDataset<f32>, UnitGaussianNormali
     )
 }
 
-/// Writes one run's kernel blocks at grid `s`.
-pub fn kernels(out: &Path, s: usize, dir: &Path, device: &Device) {
+/// The file of block (i, j), i ≤ j < 100: no two share a name, as j has no fewer digits than i.
+pub fn block_path(dir: &Path, i: usize, j: usize) -> PathBuf {
+    dir.join(format!("K{i}{j}.npy"))
+}
+
+/// A run's model, its first `count` samples at grid `s`, one per batch, and its decoder there.
+fn load(dir: &Path, s: usize, count: usize, device: &Device) -> Loaded {
     let run = RunDir::open(dir).unwrap_or_else(|e| panic!("open {}: {e}", dir.display()));
-    let model: FNO<4> = run
+    let model = run
         .load_model(device)
         .unwrap_or_else(|e| panic!("load the model: {e}"));
-    let (data, normalizer) = samples(&run, s);
-    let decoder = FlatDecoder::new(&normalizer, device);
-    let problem = GridResidual::<4, 3>::new(Some(&decoder));
-    let name = dir
-        .file_name()
-        .expect("a run directory")
-        .to_string_lossy()
-        .into_owned();
+    let (data, normalizer) = samples(&run, s, count);
+    let batches = device_loader::<4, 3, f32>(&data, device, 1, None);
+    Loaded {
+        model,
+        batches: batches
+            .iter()
+            .enumerate()
+            .map(|(j, batch)| batch.unwrap_or_else(|e| panic!("batch sample {j}: {e}")))
+            .collect(),
+        decoder: FlatDecoder::new(&normalizer, device),
+    }
+}
+
+/// What [`load`] returns.
+struct Loaded {
+    model: FNO<4>,
+    batches: Vec<Batch<4, 3>>,
+    decoder: FlatDecoder,
+}
+
+/// The run's name, and its kernel directory `<run>_s<s>` in `out`, created.
+fn kernel_dir(out: &Path, s: usize, dir: &Path) -> (String, PathBuf) {
+    let name = dir.file_name().expect("a run directory");
+    let name = name.to_string_lossy().into_owned();
     let out = out.join(format!("{name}_s{s}"));
     std::fs::create_dir_all(&out).expect("create the kernel directory");
+    (name, out)
+}
+
+/// Writes `array` under another name first, so that an interrupted write leaves no `path`.
+fn write_whole<T: WritableElement>(path: &Path, array: &Array2<T>) {
+    let partial = path.with_extension("partial");
+    write_npy(&partial, array).unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
+    std::fs::rename(&partial, path).expect("name the finished file");
+}
+
+/// Writes `residual.npy`, `[count, s²]`, beside one run's kernel blocks: the [`GridResidual`] of
+/// each of its first `count` samples on its own (B = 1).
+pub fn residuals(out: &Path, s: usize, count: usize, dir: &Path, device: &Device) {
+    let run = load(dir, s, count, device);
+    let problem = GridResidual::<4, 3>::new(Some(&run.decoder));
+    let residuals = run.batches.iter().flat_map(|batch| {
+        let r = problem.residual(&run.model, batch).into_data();
+        r.try_to_vec::<f32>().expect("f32 residuals")
+    });
+    let residuals = Array2::from_shape_vec((count, s * s), residuals.collect());
+    let (_, out) = kernel_dir(out, s, dir);
+    write_whole(&out.join("residual.npy"), &residuals.expect("[count, s²]"));
+}
+
+/// Writes one run's kernel blocks at grid `s` between its first `count` samples.
+pub fn kernels(out: &Path, s: usize, count: usize, dir: &Path, device: &Device) {
+    let Loaded {
+        model,
+        batches,
+        decoder,
+    } = load(dir, s, count, device);
+    let problem = GridResidual::<4, 3>::new(Some(&decoder));
+    let (name, out) = kernel_dir(out, s, dir);
     let layout = Layout::of(&model);
-    let path = |i: usize, j: usize| out.join(format!("K{i}{j}.npy"));
+    let n = s * s;
     // The blocks still to build: a rerun skips those on disk.
-    let missing: Vec<(usize, usize)> = (0..SAMPLES)
+    let missing: Vec<(usize, usize)> = (0..count)
         .map(|i| (i, i))
-        .chain(cross_pairs(s))
-        .filter(|&(i, j)| !path(i, j).exists())
+        .chain(cross_pairs(s, count))
+        .filter(|&(i, j)| !block_path(&out, i, j).exists())
         .collect();
-    let mut kept: Vec<(usize, Jacobian)> = Vec::new();
-    let batches = device_loader::<4, 3, f32>(&data, device, 1, None);
-    for (j, batch) in batches.iter().enumerate() {
-        if !missing.iter().any(|&(a, b)| a == j || b == j) {
-            continue;
-        }
-        let start = Instant::now();
-        let batch: Batch<4, 3> = batch.unwrap_or_else(|e| panic!("batch sample {j}: {e}"));
-        let n = s * s;
-        let jac = Jacobian::new(&layout, n, |p| gradient(&model, &problem, &batch, n, p));
-        let products = start.elapsed().as_secs_f64();
-        kept.push((j, jac));
-        let jac = &kept[kept.len() - 1].1;
-        for (i, other) in &kept {
-            if missing.contains(&(*i, j)) {
-                // Written under another name first, so an interrupted write is not a block.
-                let partial = path(*i, j).with_extension("partial");
-                write_npy(&partial, &other.gram(jac, &layout)).expect("write a kernel block");
-                std::fs::rename(&partial, path(*i, j)).expect("name the kernel block");
+    // The rows of blocks in groups of HELD, each with the Jacobians of its own samples held.
+    for first in (0..count).step_by(HELD) {
+        let missing: Vec<(usize, usize)> = missing
+            .iter()
+            .copied()
+            .filter(|(i, _)| (first..first + HELD).contains(i))
+            .collect();
+        let mut kept: Vec<(usize, Jacobian)> = Vec::new();
+        for (j, batch) in batches.iter().enumerate() {
+            if !missing.iter().any(|&(a, b)| a == j || b == j) {
+                continue;
             }
+            let start = Instant::now();
+            let jac = Jacobian::new(&layout, n, |p| gradient(&model, &problem, batch, n, p));
+            let products = start.elapsed().as_secs_f64();
+            kept.push((j, jac));
+            let jac = &kept[kept.len() - 1].1;
+            for (i, other) in &kept {
+                if missing.contains(&(*i, j)) {
+                    write_whole(&block_path(&out, *i, j), &other.gram(jac, &layout));
+                }
+            }
+            println!(
+                "{name} s = {s} sample {j}: {n} VJPs {products:.1} s, with the Grams {:.1} s",
+                start.elapsed().as_secs_f64()
+            );
+            // Keep only what a later sample's cross block needs.
+            kept.retain(|&(i, _)| missing.iter().any(|&(a, b)| a == i && b > j));
         }
-        println!(
-            "{name} s = {s} sample {j}: {n} VJPs {products:.1} s, with the Grams {:.1} s",
-            start.elapsed().as_secs_f64()
-        );
-        // Keep only what a later sample's cross block needs (1.3 GB each at s = 64).
-        kept.retain(|&(i, _)| missing.iter().any(|&(a, b)| a == i && b > j));
     }
 }
 

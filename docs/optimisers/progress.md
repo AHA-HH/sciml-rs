@@ -896,3 +896,23 @@ template:
   `RECIPE=petscml`: 21 with the three configs byte for byte and run names equal, 28 refusals
   equal. No training run or resume: `run.rs` untouched and the configs fix the training.
 - Follow-ups: none.
+
+## 2026-12-21: Amendment: O6, second-order optimisers across GPUs (draft 0.3)
+- Done: the author's request of 2026-12-21. Proposal draft 0.3: Section 14 (Gauss–Newton's
+  batch products over the VM's two A100s on replication CP4.4a's chunks, a host thread per
+  device, parameter-sized vectors the only traffic, CG and the state on the first device;
+  L-BFGS's closure if D18 is taken; SOAP out of scope), Sections 1.2, 1.3, 6–10 and 12,
+  risks R9–R11. Roadmap: milestone O6, tasks CO6.1, CO6.2a, CO6.2b, CO6.3 and CO6.4,
+  decisions D15–D19. Docs only.
+- Tests: none (docs).
+- Checks: none run (no code); numbers and file references checked by an independent agent.
+- Decisions: D15–D19 open.
+- Review: an independent reviewer read the amendment (rounds and fixes in the PR).
+- Follow-ups: none.
+
+## 2026-12-21: D15–D19 signed off
+- Decisions: D15–D19 signed off 2026-12-21 (the author), as recommended (proposal §12 and
+  §14): O6 a milestone of its own; a host thread per device; parameter-sized vectors the
+  only traffic, CG and the state on the first device, every device a whole copy of the
+  split; CO6.4 by CO6.3's 1.2× rule, SOAP out of scope; §14.4's measurements. Next for O6,
+  CO6.1 (the Mac).

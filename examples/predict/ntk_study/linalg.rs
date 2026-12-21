@@ -53,8 +53,8 @@ pub fn eigh(a: ArrayView2<f64>, vectors: bool) -> (Array1<f64>, Array2<f64>) {
 
 /// A preconditioner P = V (diag(w) + c) Vᵀ for any shift c, V orthogonal, w ≥ 0.
 pub struct Precond {
-    v: Array2<f64>,
-    w: Array1<f64>,
+    pub v: Array2<f64>,
+    pub w: Array1<f64>,
 }
 
 impl Precond {
@@ -153,11 +153,18 @@ pub fn sine_diagonal(k: ArrayView2<f64>, s: usize) -> Precond {
     Precond { v, w }
 }
 
-/// The column-sampled Nyström approximation C W⁺ Cᵀ of `k` from `l` distinct uniform columns.
-/// Eigenvalues of W below 1e-12 of its largest are dropped.
+/// The column-sampled Nyström approximation C W⁺ Cᵀ of `k` from `l` columns, those of
+/// [`nystrom_factor`] at [`SEED`].
 pub fn nystrom(k: ArrayView2<f64>, l: usize) -> Array2<f64> {
+    let f = nystrom_factor(k, l, SEED);
+    f.dot(&f.t())
+}
+
+/// F `[n, l]` with F Fᵀ = C W⁺ Cᵀ, C `l` distinct uniform columns of `k`, drawn by `seed`.
+/// Eigenvalues of W below 1e-12 of its largest are dropped.
+pub fn nystrom_factor(k: ArrayView2<f64>, l: usize, seed: u64) -> Array2<f64> {
     let n = k.nrows();
-    let mut rng = ChaCha8Rng::seed_from_u64(SEED);
+    let mut rng = ChaCha8Rng::seed_from_u64(seed);
     let mut columns: Vec<usize> = (0..n).collect();
     for i in 0..l {
         let j = i + (rng.next_u64() % (n - i) as u64) as usize;
@@ -168,8 +175,7 @@ pub fn nystrom(k: ArrayView2<f64>, l: usize) -> Array2<f64> {
     let (w, u) = eigh(c.select(Axis(0), &columns).view(), true);
     let cut = 1e-12 * w[l - 1];
     let scale = w.mapv(|x| if x > cut { x.sqrt().recip() } else { 0.0 });
-    let f = c.dot(&u) * &scale;
-    f.dot(&f.t())
+    c.dot(&u) * &scale
 }
 
 pub fn frobenius(a: ArrayView2<f64>) -> f64 {

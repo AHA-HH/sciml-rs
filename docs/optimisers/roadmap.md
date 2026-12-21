@@ -1,6 +1,6 @@
 # Optimiser benchmarks roadmap
 
-The tasks of `docs/design/optimisers.md` (draft 0.2), Section 10, in the order they are
+The tasks of `docs/design/optimisers.md` (draft 0.3), Sections 10 and 14, in the order they are
 taken. The proposal is the full record: where a task's *Done when* and the proposal differ,
 the proposal wins. Progress is logged in `docs/optimisers/progress.md`; each task's plan is
 `docs/optimisers/tasks/<ID>.md`, written when it starts; each milestone's gate report is
@@ -85,7 +85,10 @@ training config tidy (one loss match, one per-sample relative L², the decay's o
 Adam path's settings cleared off it, the fixtures wrapper deleted); configs unchanged with no
 variable set; every dump equal to `main`'s. Next in the examples, CO1.10. CO1.10 done 2026-12-14:
 `hybrid_adam_epochs` in `GnLiterals`; configs and run names equal to `main`'s in 49 cells. The
-examples' tidy is done; next for O4, CO4.1 when the VM is free.
+examples' tidy is done; next for O4, CO4.1 when the VM is free. 2026-12-21: draft 0.3 adds O6
+(second-order optimisers across GPUs, the author's request of 2026-12-21; proposal §14):
+CO6.1, CO6.2a, CO6.2b, CO6.3, CO6.4; D15–D19 signed off 2026-12-21 (the author), as
+recommended, so CO6.1 is runnable; nothing in O0–O5 changes.
 
 ## How to read this file
 
@@ -99,7 +102,7 @@ examples' tidy is done; next for O4, CO4.1 when the VM is free.
   its gate report and changing its `**Gate:**` line to `**Gate (closed <YYYY-MM-DD>):**`.
 - A task too big for one reviewable PR is split here into lettered sub-tasks (CO3.2a,
   CO3.2b), each with its own *Done when* and *Needs*, before it starts.
-- Task IDs are `CO<milestone>.<n>`; milestones are O0–O5. Always name the objective with
+- Task IDs are `CO<milestone>.<n>`; milestones are O0–O6. Always name the objective with
   the number in prose elsewhere ("optimisers CO2.1").
 - *Needs* may name another objective's task by its ID (`CL4.2` is the 3D objective's); it is
   met when ticked on `main` in that objective's roadmap.
@@ -130,6 +133,11 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D12 | O1's Gauss–Newton arm | full batch, CG cap 100, Phase 10's damping, the Hutchinson diagonal (fixed, not D1's), μ = 0 (G0) and 1e-4 (G1); G0-200, G0 at batch 200 | – | CO1.2 | signed off 2026-11-25: as recommended, G0-200 included |
 | D13 | Weight decay as a factor in O4 | every arm at weight decay 0 and 1e-4 (D3 and D6 widened); doubles O4's cost | – | CO2.1, CO3.3, CO4.1 | signed off 2026-11-25: every arm at weight decay 0 and 1e-4 |
 | D14 | Burgers in O4 | the four arms on O1's Burgers setting, equal time, seeds 42–46 | – | CO4.1 | signed off 2026-12-09 (the O1 gate, Q4): the four arms on O1's Burgers setting at equal time, seeds 42–46, weight decay 0 only (D13 not applied to the Burgers cells; O1 settled the decay there), about 6.7 GPU-h |
+| D15 | O6 (draft 0.3) as a milestone of its own | independent of O4 and O5, not under O4 (a faster arm would move O4's one-A100 equal-time comparison); draft 0.3 as O6's plan | – | every O6 task | signed off 2026-12-21 (the author), as recommended |
+| D16 | How O6 drives the devices | one host thread per device for each step's products; fallback the training thread in turn | – | CO6.1 | signed off 2026-12-21 (the author), as recommended |
+| D17 | What crosses devices in O6 | parameter-sized vectors only; CG, λ, the warm start, the diagonal and the state on the first device; every device a whole copy of the training split | – | CO6.1 | signed off 2026-12-21 (the author), as recommended |
+| D18 | L-BFGS and SOAP in O6 | CO6.4 if CO6.3's two-device Poisson Gauss–Newton step at s = 64 is at least 1.2× faster; SOAP out of scope | CO6.3 | CO6.4 | signed off 2026-12-21 (the author), as recommended |
+| D19 | O6's measurements | proposal §14.4: Navier–Stokes steps 0–3 and Poisson GN200-D at s = 64 and 128, 20 steps, one and two devices at one commit; speed-up per step and peak memory per process; no O6 number in O4 or O5 | – | CO6.3 | signed off 2026-12-21 (the author), as recommended |
 
 ## O0: Re-baseline on Burn 0.23
 
@@ -527,3 +535,69 @@ results written.
 - [ ] **CO5.1 3D comparison.** The arms the author keeps after O4, on the 3D objective's
   Poisson baseline, at the protocol of proposal §3 adapted to 3D (budget from its Adam
   baseline). *Done when:* the 3D results table. *Needs:* CO4.1, CL4.2. *Machines:* the VM.
+
+## O6: Second-order optimisers across GPUs
+
+Draft 0.3 (2026-12-21, the author's request of that date; proposal §14). A systems milestone:
+no O6 number enters O4's or O5's comparison. Independent of O4 and O5 (D15, signed off 2026-12-21); its runs need
+both of the VM's GPUs at once, so not while CO4.1's or replication CP4.4b's runs hold
+either.
+
+**Gate:** Gauss–Newton's step measured on one and two A100s on Navier–Stokes and 2D
+Poisson, one-device outputs bit for bit unchanged; L-BFGS's closure as well if D18 is taken.
+
+- [ ] **CO6.1 The sharded Gauss–Newton step.** In `optim/gauss_newton/` only (generic over
+  any Burn `Module`, nothing from `models/` or `training/`): a step over D model replicas,
+  each with a shard of the step's chunks (proposal §14.2): per device r_d, J_d v and J_dᵀ u_d
+  on a host thread of its own (D16); only parameter-sized vectors between devices, CG, λ,
+  backtracking and `GaussNewtonState` on the first (D17); one ε for every device's JVP; the
+  Hutchinson probes drawn at the full residual length and split by device. One replica calls
+  `step_chunked` unchanged. It takes one chunk list per replica, already split (the trainer
+  applies `shard` in CO6.2a); Σ_d J_dᵀ z_d summed before squaring for the Hutchinson diagonal;
+  bounds `M: Send`, `P: Sync`, `P::Batch: Send` on the new function only. *Done when:* on
+  flex, two replicas naming one device, one chunk each, against `step_chunked` on the two
+  chunks: g, J v, every CG iterate and the Hutchinson diagonal bit for bit; Φ, ρ, λ's next
+  value and the adjoint error within a stated f32 tolerance (Φ summed per device, proposal
+  §9); three chunks on two replicas within f32; the threaded host time of a product against
+  the serial one on flex (Burn's autodiff lock, R11);
+  constraint 1 shown (`tests/fno_bit_identity.rs`'s dumps `cmp`-equal to `main`'s).
+  *Needs:* D15, D16, D17. *Machines:* the Mac. About 500 lines, one module.
+- [ ] **CO6.2a Gauss–Newton across devices in the trainer.** `training/gn.rs` runs CO6.1's
+  step over Phase 9 T2's `Replica`s (`training/data_parallel.rs`; not `Peers`), splitting
+  each batch by `shard` and each shard into chunks, each device slicing its shard from its
+  own copy of the batch; plain Gauss–Newton leaves `TrainingConfig::one_device_only`, the
+  Hybrid arm (`adam_epochs`), L-BFGS and SOAP stay; the trainer's second-order branch takes
+  replicas for Gauss–Newton; the metrics forward and evaluation on the first device;
+  checkpoints from the first device as Phase 9 T2's. *Done when:* a test that the Hybrid arm
+  with replicas is still refused; a flex run with two replicas on one device, resumed, bit
+  for bit against the uninterrupted two-replica run; constraint 1 shown (the dumps).
+  *Needs:* CO6.1; no other open PR on `training/` (changes there are serial). *Machines:*
+  the Mac. About 300 lines, `training/`.
+- [ ] **CO6.2b `TRAIN_DEVICES` in every training example.** `train_poisson`'s
+  `train_devices` moved into `examples/train/common/`, used by all five examples (every
+  `common` item is), so `train_navier_stokes` takes Gauss–Newton across devices (and
+  `train_burgers`, `train_darcy`, `train_poisson3d` Phase 9 T2's data-parallel Adam). *Done
+  when:* with `TRAIN_DEVICES` unset, every example's configs byte for byte and run names as
+  `main`'s; on the VM's cuda, a two-device GN200-D first step's Φ and step within f32 of one
+  device's (the first step only, R5), and a two-device Navier–Stokes step 0 completes.
+  *Needs:* CO6.2a; no open PR of laplace3d or replication on `examples/train/poisson3d.rs` or
+  `examples/train/navier_stokes.rs`. *Machines:* the Mac; the VM (cuda check). About 150
+  lines, `examples/train/`.
+- [ ] **CO6.3 Speed-up and memory.** Proposal §14.4 (D19): Navier–Stokes at replication
+  CP4.4b's Gauss–Newton setting (seed 42, full batch, chunks of 50), steps 0–3 on one device
+  and on two at one commit; Poisson GN200-D (D1, cap 150, seed 42) at s = 64 and s = 128,
+  20 steps on one device and on two. *Done when:* `docs/optimisers/results/CO6.3.md`: per
+  step `wall_time_s`, passes, seconds per pass, the speed-up per step and per epoch, peak
+  memory per process on each GPU (`nvidia-smi --query-compute-apps` polled, its maximum);
+  step 0's Φ after on two devices against one; against Phase 9 T3's 0.44× and 0.61×; an nsys
+  trace if Navier–Stokes is below 1.5× (R9); D18 put to the author. *Needs:* CO6.2b, D19,
+  both GPUs free. *Machines:* the VM (about 11–13 GPU-h, proposal §7). *Sign-off:* D18.
+- [ ] **CO6.4 L-BFGS's closure across devices.** If D18 is taken (proposal §14.3): the
+  closure's forward and backward per device on its shard of the 1,000, on a thread each, the
+  gradients summed onto the first device's module, ½μ‖θ‖² once, L-BFGS's state on the first
+  device; L-BFGS leaves `one_device_only`. *Done when:* flex tests as CO6.1's (two replicas
+  on one device against one device); on cuda a two-device closure's loss and gradient within
+  f32 of one device's; closure evaluations per second on one device and two on Poisson's
+  full batch at s = 64, appended to `docs/optimisers/results/CO6.3.md`; constraint 1 shown.
+  *Needs:* CO6.3, D18; no other open PR on `training/`. *Machines:* the Mac; the VM. About
+  300 lines, `training/`.
