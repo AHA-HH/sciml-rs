@@ -466,9 +466,11 @@ library is useful; the candidates below are for the author's choice (D15).
   by T_uc as `predict_poisson` does, with no interpolation to the mesh). *Demonstrates:* a
   trained operator and a numerical solver sharing one program, one tensor-to-array path and
   one build, with no Python runtime or model export. It uses the operator as an initial
-  guess, not as a preconditioner: the fitted-residual objective's F0 found a fitted HODLR
-  inverse no preconditioner (`docs/fitted-residual/results/CF0.2.md`), and preconditioning is
-  the NTK objective's. *Cost:* two tasks, the Mac only: solver C is test-only today
+  guess, not as a preconditioner, so it stays apart from the preconditioning objectives:
+  the fitted-residual objective's F0 measured that a HODLR matrix fitted to at most 250
+  labels did not precondition the residual (`docs/fitted-residual/results/CF0.2.md`), and
+  that track was reopened 2026-12-21 for the data-loss metric form; preconditioning of
+  Gauss–Newton is the NTK objective's. *Cost:* two tasks, the Mac only: solver C is test-only today
   (`#[cfg(test)]`), so it gains a warm-start entry behind `datagen` (rlst's `CgIteration`
   already starts from the vector it is given), and an example that runs both solves.
   *Expected, unknown until measured:* `CG_TOL` = 1e-6 is on the relative residual
