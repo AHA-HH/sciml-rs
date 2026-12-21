@@ -618,3 +618,6 @@ fn a_config_without_chunk_size_loads() {
 fn new_rejects_a_chunk_size_of_zero() {
     let _ = GaussNewton::new(GaussNewtonConfig::new().with_chunk_size(Some(0)));
 }
+
+/// Preconditioning CK1.1: the output-space step.
+mod dual;

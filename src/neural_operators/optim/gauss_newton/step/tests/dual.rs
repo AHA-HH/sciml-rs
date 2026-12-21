@@ -1,0 +1,297 @@
+//! Preconditioning CK1.1: the output-space step against the primal one, on the fixtures of
+//! the step's tests (`super`).
+
+use super::*;
+
+use crate::neural_operators::optim::gauss_newton::cg_dual;
+
+/// `TanhFit` with its exact J v: tanh′(x W + b) times the tangent model's forward
+/// x V_W + v_b, so the primal and the output-space system agree to rounding.
+struct ExactTanh;
+
+impl LeastSquares<Linear> for ExactTanh {
+    type Batch = Data;
+    fn residual(&self, model: &Linear, batch: &Data) -> Tensor<1> {
+        TanhFit.residual(model, batch)
+    }
+    fn jvp(&self, model: &Linear, batch: &Data, v: &ParamVec) -> Option<Tensor<1>> {
+        let t = model.forward(batch.x.clone()).inner().tanh();
+        let tangent = replace(model.clone(), v, false).forward(batch.x.clone());
+        Some(flatten(
+            (t.clone() * t).neg().add_scalar(1.0) * tangent.inner(),
+        ))
+    }
+}
+
+/// The tiny `Linear(3, 2)` of the tests above, 8 parameters.
+fn tiny_linear(device: &Device) -> Linear {
+    deterministic_weights(
+        LinearConfig::new(3, 2).init(device),
+        TINY_WEIGHT_SCALE,
+        0.2,
+        device,
+    )
+}
+
+/// CG to a relative residual of 1e-6, without Martens' rule.
+fn converged() -> GaussNewtonConfig {
+    GaussNewtonConfig::new()
+        .with_cg_rel_tol(1e-6)
+        .with_cg_progress_tol(0.0)
+        .with_cg_max_iters(100)
+}
+
+fn distance(a: &[f64], b: &[f64]) -> f64 {
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| (x - y).powi(2))
+        .sum::<f64>()
+        .sqrt()
+}
+
+/// ‖θ_b − θ_a‖ / ‖θ_a − θ₀‖: how far step b lands from step a, relative to a's length.
+fn step_gap<M: Module>(theta0: &[f64], a: &M, b: &M) -> f64 {
+    let (a, b) = (host(params(a).to_flat()), host(params(b).to_flat()));
+    distance(&b, &a) / distance(&a, theta0)
+}
+
+/// M = K + cI exactly, for a dense symmetric K on the host: preconditioned CG takes one
+/// iteration, and only with the right shift.
+struct ExactInverse {
+    k: Vec<Vec<f64>>,
+}
+
+impl OutputPreconditioner for ExactInverse {
+    fn apply(&self, r: &Tensor<1>, shift: f64) -> Tensor<1> {
+        let mut a = self.k.clone();
+        for (i, row) in a.iter_mut().enumerate() {
+            row[i] += shift;
+        }
+        tensor(&solve(a, host(r.clone())), &r.device())
+    }
+}
+
+/// M = diag(K) + cI (Jacobi).
+struct Jacobi {
+    diagonal: Vec<f64>,
+}
+
+impl OutputPreconditioner for Jacobi {
+    fn apply(&self, r: &Tensor<1>, shift: f64) -> Tensor<1> {
+        let d: Vec<f64> = self.diagonal.iter().map(|k| k + shift).collect();
+        r.clone() / tensor(&d, &r.device())
+    }
+}
+
+fn matvec(a: &[Vec<f64>], x: &[f64]) -> Vec<f64> {
+    a.iter()
+        .map(|row| row.iter().zip(x).map(|(p, q)| p * q).sum())
+        .collect()
+}
+
+/// K = JJᵀ of `ExactTanh` on `data` (m outputs), on the host.
+fn kernel_matrix(model: &Linear, data: &Data, m: usize) -> Vec<Vec<f64>> {
+    let j = explicit_jacobian(&ExactTanh, model, data, m);
+    j.iter().map(|row| matvec(&j, row)).collect()
+}
+
+#[test]
+fn cg_dual_solves_the_shifted_system_with_and_without_a_preconditioner() {
+    let device = Device::default();
+    // K = H diag(1, 2, …, 8) H with the Householder reflection H = I − 2wwᵀ/‖w‖²
+    let w: Vec<f64> = (0..8).map(|i| 1.0 + 0.3 * i as f64).collect();
+    let ww: f64 = w.iter().map(|x| x * x).sum();
+    let h = |i: usize, j: usize| f64::from(u8::from(i == j)) - 2.0 * w[i] * w[j] / ww;
+    let k: Vec<Vec<f64>> = (0..8)
+        .map(|i| {
+            (0..8)
+                .map(|j| (0..8).map(|l| h(i, l) * (l + 1) as f64 * h(l, j)).sum())
+                .collect()
+        })
+        .collect();
+    let shift = 0.5;
+    let kernel = |v: &Tensor<1>| tensor(&matvec(&k, &host(v.clone())), &device);
+    let y_star = wave(8, 0.4);
+    let b: Vec<f64> = matvec(&k, &y_star)
+        .iter()
+        .zip(&y_star)
+        .map(|(ky, y)| ky + shift * y)
+        .collect();
+    let b = tensor(&b, &device);
+    let cfg = CgConfig {
+        rel_tol: 1e-6,
+        progress_tol: 0.0,
+        ..CgConfig::default()
+    };
+    let error = |y: Tensor<1>| distance(&host(y), &y_star);
+
+    let plain = cg_dual(kernel, shift, &b, None, &cfg);
+    assert_eq!(plain.stop, CgStop::Converged);
+    assert!(error(plain.x) < 1e-4);
+    assert_eq!(plain.iterates.last().unwrap().iteration, plain.iterations);
+
+    let jacobi = Jacobi {
+        diagonal: (0..8).map(|i| k[i][i]).collect(),
+    };
+    let pre = cg_dual(kernel, shift, &b, Some(&jacobi), &cfg);
+    assert_eq!(pre.stop, CgStop::Converged);
+    assert!(error(pre.x) < 1e-4);
+
+    let exact = ExactInverse { k: k.clone() };
+    let one = cg_dual(kernel, shift, &b, Some(&exact), &cfg);
+    assert_eq!((one.stop, one.iterations), (CgStop::Converged, 1));
+    assert!(error(one.x) < 1e-4);
+
+    let zero = cg_dual(kernel, shift, &b.zeros_like(), None, &cfg);
+    assert_eq!((zero.stop, zero.iterations), (CgStop::ZeroRhs, 0));
+}
+
+/// The acceptance with exact products: the dual step equals the primal one at full CG
+/// convergence, with fewer outputs than parameters (m = 6 < 8) and more (m = 12), at μ = 0
+/// and μ > 0, at λ = 1 and 1e-3; and its passes are the rule's.
+#[test]
+fn the_dual_step_equals_the_primal_step_with_exact_products() {
+    let device = Device::default().autodiff();
+    let theta0 = host(params(&tiny_linear(&device)).to_flat());
+    let cases = [3, 6]
+        .into_iter()
+        .flat_map(|n| [(1.0, 0.0), (1.0, 0.1), (1e-3, 0.0), (1e-3, 0.1)].map(|(l, mu)| (n, l, mu)));
+    for (n, lambda, mu) in cases {
+        let data = linear_data(n, &device);
+        let cfg = converged().with_lambda_init(lambda).with_weight_decay(mu);
+        let (primal, p) =
+            GaussNewton::new(cfg.clone()).step(tiny_linear(&device), &ExactTanh, &data);
+        let dual_cfg = cfg.with_solve(Some(Solve::Dual));
+        let (dual, d) = GaussNewton::new(dual_cfg).step(tiny_linear(&device), &ExactTanh, &data);
+        let case = format!("m = {}, λ = {lambda}, μ = {mu}", 2 * n);
+        assert_eq!(p.cg_stop, CgStop::Converged, "{case}");
+        assert_eq!(d.cg_stop, CgStop::Converged, "{case}");
+        assert!(p.accepted && d.accepted, "{case}");
+        let gap = step_gap(&theta0, &primal, &dual);
+        let rho = (d.rho - p.rho).abs() / p.rho.abs();
+        let phi = (d.phi_after - p.phi_after).abs() / p.phi_after;
+        println!("{case}: step gap {gap:.1e}, ρ {rho:.1e}, Φ {phi:.1e}");
+        // f32 rounding times κ: up to 8.9e-5 at λ = 1e-3, m = 12, where K is singular
+        assert!(gap < 1e-3, "{case}: step gap {gap}");
+        assert!(rho < 1e-4, "{case}: ρ {} vs {}", d.rho, p.rho);
+        assert!(phi < 1e-4, "{case}: Φ {} vs {}", d.phi_after, p.phi_after);
+        assert_eq!(d.lambda_next, p.lambda_next, "{case}");
+        // the gradient, Jθ at μ > 0, CG's products, the final iterate's step and Φ (it is
+        // taken), its J p
+        assert_eq!(d.accepted_iteration, Some(d.cg_iterations), "{case}");
+        let jtheta = usize::from(mu > 0.0);
+        let forward = 1 + 2 * jtheta + 3 * d.cg_iterations + 1 + 1 + 2;
+        let passes = (d.forward_passes, d.backward_passes);
+        assert_eq!(passes, (forward, 1 + d.cg_iterations + 1), "{case}");
+    }
+}
+
+/// The output preconditioner reaches the step: with M = K + cI exactly, the dual step takes
+/// one CG iteration and equals the unpreconditioned one, so the step passes c.
+#[test]
+fn a_preconditioned_dual_step_equals_the_unpreconditioned_one() {
+    let device = Device::default().autodiff();
+    let data = linear_data(6, &device);
+    let theta0 = host(params(&tiny_linear(&device)).to_flat());
+    let cfg = converged()
+        .with_weight_decay(0.1)
+        .with_solve(Some(Solve::Dual));
+    let (plain, p) = GaussNewton::new(cfg.clone()).step(tiny_linear(&device), &ExactTanh, &data);
+    let exact = ExactInverse {
+        k: kernel_matrix(&tiny_linear(&device), &data, 12),
+    };
+    let (pre, e) = GaussNewton::new(cfg).step_chunked_with(
+        tiny_linear(&device),
+        &ExactTanh,
+        std::slice::from_ref(&data),
+        Some(&exact),
+    );
+    assert_eq!((e.cg_stop, e.cg_iterations), (CgStop::Converged, 1));
+    assert!(p.cg_iterations > 1, "{}", p.cg_iterations);
+    let gap = step_gap(&theta0, &plain, &pre);
+    assert!(gap < 1e-4, "step gap {gap}");
+}
+
+/// A dual step over chunks is the dual step over the whole batch, up to f32 summation order,
+/// at the default CG tolerance (1e-4), as `a_chunked_step_equals_the_whole_batch_step`: at
+/// `converged()`'s 1e-6, the f32 floor, summation order moved CG's last iteration on CI.
+#[test]
+fn a_chunked_dual_step_equals_the_whole_batch_step() {
+    let device = Device::default().autodiff();
+    let data = linear_data(6, &device);
+    let chunks = [rows(&data, 0, 2), rows(&data, 2, 4)];
+    let theta0 = host(params(&tiny_linear(&device)).to_flat());
+    let cfg = GaussNewtonConfig::new()
+        .with_weight_decay(0.1)
+        .with_solve(Some(Solve::Dual));
+    let (whole, w) = GaussNewton::new(cfg.clone()).step(tiny_linear(&device), &ExactTanh, &data);
+    let (chunked, c) =
+        GaussNewton::new(cfg).step_chunked(tiny_linear(&device), &ExactTanh, &chunks);
+    let counts = |r: &GnStep| {
+        (
+            r.accepted,
+            r.cg_iterations,
+            r.forward_passes,
+            r.backward_passes,
+        )
+    };
+    assert_eq!(counts(&w), counts(&c));
+    let gap = step_gap(&theta0, &whole, &chunked);
+    assert!(gap < 1e-4, "step gap {gap}");
+    assert!(close(w.phi_after, c.phi_after, 1e-4) && (w.rho - c.rho).abs() < 1e-3);
+}
+
+/// `None` and `Some(Solve::Primal)` are today's step, bit for bit.
+#[test]
+fn primal_and_none_take_the_same_step() {
+    let device = Device::default().autodiff();
+    let data = linear_data(6, &device);
+    let (a, ra) = GaussNewton::new(converged()).step(tiny_linear(&device), &ExactTanh, &data);
+    let primal = converged().with_solve(Some(Solve::Primal));
+    let (b, rb) = GaussNewton::new(primal).step(tiny_linear(&device), &ExactTanh, &data);
+    assert_eq!(ra, rb);
+    assert_eq!(
+        params(&a).to_flat().into_data(),
+        params(&b).to_flat().into_data()
+    );
+}
+
+/// A config saved before CK1.1 has no `solve` and loads with the primal solve; the dual one
+/// round-trips.
+#[test]
+fn a_config_without_solve_loads_with_the_primal_solve() {
+    let saved = GaussNewtonConfig::new().with_cg_max_iters(7).to_string();
+    let old = saved.replace("\"solve\": null", "\"unused\": null");
+    assert_ne!(saved, old, "the saved config names solve: {saved}");
+    let cfg = GaussNewtonConfig::load_binary(old.as_bytes()).unwrap();
+    assert_eq!((cfg.solve, cfg.cg_max_iters), (None, 7));
+    let dual = GaussNewtonConfig::new().with_solve(Some(Solve::Dual));
+    let back = GaussNewtonConfig::load_binary(dual.to_string().as_bytes()).unwrap();
+    assert_eq!(back.solve, Some(Solve::Dual));
+}
+
+#[test]
+#[should_panic(expected = "needs the dual solve")]
+fn an_output_preconditioner_needs_the_dual_solve() {
+    let device = Device::default().autodiff();
+    let data = linear_data(3, &device);
+    let jacobi = Jacobi {
+        diagonal: vec![1.0; 6],
+    };
+    let _ = GaussNewton::new(converged()).step_chunked_with(
+        tiny_linear(&device),
+        &ExactTanh,
+        std::slice::from_ref(&data),
+        Some(&jacobi),
+    );
+}
+
+#[test]
+#[should_panic(expected = "primal solve only")]
+fn new_rejects_the_hutchinson_diagonal_with_the_dual_solve() {
+    let _ = GaussNewton::new(
+        GaussNewtonConfig::new()
+            .with_solve(Some(Solve::Dual))
+            .with_preconditioner(Preconditioner::HutchinsonDiagonal { probes: 4 }),
+    );
+}
