@@ -69,6 +69,11 @@ impl<'a> LeReader<'a> {
             .collect())
     }
 
+    /// Whether the input is used up (an optional trailing section is absent).
+    pub(crate) fn is_empty(&self) -> bool {
+        self.rest.is_empty()
+    }
+
     /// Ends the read.
     ///
     /// # Errors

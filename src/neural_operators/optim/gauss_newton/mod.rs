@@ -28,6 +28,7 @@
 
 mod cg;
 mod dual;
+mod output;
 mod param_vec;
 mod products;
 mod state;
@@ -35,6 +36,10 @@ mod step;
 
 pub use cg::{CgConfig, CgIterate, CgResult, CgStop, cg, lanczos};
 pub use dual::{OutputPreconditioner, cg_dual};
+pub use output::{
+    Nystrom, OutputFactors, OutputPreconditionerConfig, OutputState, OutputStep, Refresh,
+    RefreshState, SineDiagonal,
+};
 pub use param_vec::{ParamVec, params, with_params};
 #[cfg(test)]
 pub(crate) use param_vec::{TINY_WEIGHT_PHASE, TINY_WEIGHT_SCALE, deterministic_weights};

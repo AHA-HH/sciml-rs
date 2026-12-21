@@ -13,6 +13,7 @@ use rand_chacha::{
 use super::{
     cg::{CgConfig, CgIterate, CgResult, CgStop, cg},
     dual::{OutputPreconditioner, solve_dual},
+    output::{OutputPreconditionerConfig, OutputState, OutputStep, Refresh},
     param_vec::{ParamVec, params, replace, with_params},
     products::{
         LeastSquares, adjoint_error_chunks, concat, jvp_chunks, residual_and_gradient_chunks,
@@ -114,6 +115,12 @@ pub struct GaussNewtonConfig {
     /// every config saved before it) and `Some(Solve::Primal)` in parameter space,
     /// `Some(Solve::Dual)` in output space.
     pub solve: Option<Solve>,
+    /// The output-space preconditioner the optimiser builds from its own kernel products and
+    /// keeps (preconditioning CK1.2a; the dual solve only): `None` (the default, and every
+    /// config saved before it) builds none.
+    pub output_preconditioner: Option<OutputPreconditionerConfig>,
+    /// When that preconditioner is rebuilt: `None` (the default) is [`Refresh::D4A`].
+    pub output_refresh: Option<Refresh>,
 }
 
 /// What one [`GaussNewton::step`] did. Φ(θ) = ½‖r(θ)‖² + ½μ‖θ‖², always on the step's
@@ -171,8 +178,14 @@ pub struct GnStep {
 /// learning rate. With [`Solve::Dual`] the same step is solved in output space.
 #[derive(Clone, Debug)]
 pub struct GaussNewton {
-    config: GaussNewtonConfig,
+    /// Boxed (preconditioning CK1.2a): inline, its output-preconditioner fields made the
+    /// trainer's `SecondOrder` enum lopsided.
+    config: Box<GaussNewtonConfig>,
     state: GaussNewtonState,
+    /// What the last step did with the output-space preconditioner ([`output_step`]).
+    ///
+    /// [`output_step`]: GaussNewton::output_step
+    output_step: Option<OutputStep>,
 }
 
 /// (forward, backward) passes of the residual and gradient, once per step.
@@ -485,8 +498,10 @@ impl GaussNewton {
     ///
     /// # Panics
     /// If λ's bounds or factors are inconsistent, `precond_every` is 0, `chunk_size` is
-    /// `Some(0)`, or the Hutchinson diagonal is asked for with the output-space solve (it
-    /// preconditions the parameter-space system only).
+    /// `Some(0)`, the Hutchinson diagonal is asked for with the output-space solve (it
+    /// preconditions the parameter-space system only), an output preconditioner without it, an
+    /// output refresh without an output preconditioner, or a refresh with a ratio below 1 (or
+    /// NaN) or a period of 0.
     pub fn new(config: GaussNewtonConfig) -> Self {
         assert!(
             0.0 < config.lambda_min
@@ -510,13 +525,34 @@ impl GaussNewton {
             config.solve != Some(Solve::Dual) || config.preconditioner == Preconditioner::None,
             "GaussNewton: the Hutchinson diagonal preconditions the primal solve only"
         );
+        assert!(
+            config.output_preconditioner.is_none() || config.solve == Some(Solve::Dual),
+            "GaussNewton: an output preconditioner needs the dual solve"
+        );
+        assert!(
+            config.output_refresh.is_none() || config.output_preconditioner.is_some(),
+            "GaussNewton: an output refresh needs an output preconditioner"
+        );
+        assert!(
+            match config.output_refresh {
+                Some(Refresh::Rule { ratio, max_age }) => ratio >= 1.0 && max_age > 0,
+                Some(Refresh::Every { steps }) => steps > 0,
+                None => true,
+            },
+            "GaussNewton: the refresh needs a ratio >= 1 and a positive period"
+        );
         let state = GaussNewtonState {
             lambda: config.lambda_init,
             step: 0,
             warm_start: None,
             diagonal: None,
+            output: None,
         };
-        Self { config, state }
+        Self {
+            config: Box::new(config),
+            state,
+            output_step: None,
+        }
     }
 
     /// An optimiser resumed from `state`, as [`state`](Self::state) gave it: the next step
@@ -524,8 +560,9 @@ impl GaussNewton {
     ///
     /// # Panics
     /// As [`new`](Self::new); if the state's λ is not finite or lies outside the config's
-    /// bounds, or its diagonal is dated after its step count. A state from another model
-    /// panics at the next [`step`](Self::step).
+    /// bounds, its diagonal or output preconditioner is dated after its step count, or it holds
+    /// an output preconditioner the config does not build (none, or another kind or grid). A
+    /// state from another model panics at the next [`step`](Self::step).
     pub fn from_state(config: GaussNewtonConfig, state: GaussNewtonState) -> Self {
         assert!(
             state.lambda.is_finite()
@@ -539,6 +576,20 @@ impl GaussNewton {
                 .as_ref()
                 .is_none_or(|(at, _)| *at <= state.step),
             "GaussNewton::from_state: the diagonal is dated after the step count"
+        );
+        assert!(
+            state
+                .output
+                .as_ref()
+                .is_none_or(|o| o.refresh.built_at <= state.step),
+            "GaussNewton::from_state: the output preconditioner is dated after the step count"
+        );
+        assert!(
+            match (&config.output_preconditioner, &state.output) {
+                (None, held) => held.is_none(),
+                (Some(kind), held) => held.as_ref().is_none_or(|o| kind.matches(&o.factors)),
+            },
+            "GaussNewton::from_state: the state's output preconditioner is not the config's"
         );
         Self {
             state,
@@ -565,6 +616,13 @@ impl GaussNewton {
     /// Steps taken (accepted or not).
     pub fn steps(&self) -> u64 {
         self.state.step
+    }
+
+    /// What the last step did with the output-space preconditioner the config builds (its
+    /// age, whether it was built, the construction's kernel products); `None` before the first
+    /// step and for a config that builds none (preconditioning CK1.2a).
+    pub fn output_step(&self) -> Option<OutputStep> {
+        self.output_step
     }
 
     /// One Gauss–Newton step on `batch`. Returns the model (with new parameters if the step
@@ -624,9 +682,14 @@ impl GaussNewton {
     /// warm start is left as it is. Extra passes: a JVP for Jθ at μ > 0 and one for the
     /// judged step's J p.
     ///
+    /// With `output_preconditioner` set (CK1.2a) the optimiser builds its own preconditioner
+    /// from the step's kernel products, before CG, when it holds none or one is due by
+    /// `output_refresh`; the build's products (a VJP and a JVP each) are counted in the step's
+    /// passes, and after CG the rule takes the step's λ and CG count.
+    ///
     /// # Panics
-    /// If `output` is given and the config's `solve` is not `Some(Solve::Dual)`, or as
-    /// [`step_chunked`](Self::step_chunked).
+    /// If `output` is given and the config's `solve` is not `Some(Solve::Dual)` or the config
+    /// builds its own preconditioner, or as [`step_chunked`](Self::step_chunked).
     pub fn step_chunked_with<M: Module, P: LeastSquares<M>>(
         &mut self,
         model: M,
@@ -643,6 +706,11 @@ impl GaussNewton {
             dual || output.is_none(),
             "GaussNewton::step_chunked_with: an output preconditioner needs the dual solve"
         );
+        assert!(
+            output.is_none() || self.config.output_preconditioner.is_none(),
+            "GaussNewton::step_chunked_with: the config builds its own output preconditioner"
+        );
+        self.output_step = None;
         let passes = Passes::default();
         let (mu, lambda) = (self.config.weight_decay, self.state.lambda);
         let theta = params(&model);
@@ -685,6 +753,18 @@ impl GaussNewton {
             passes: &passes,
         };
         let solved = if dual {
+            if let Some(kind) = &self.config.output_preconditioner {
+                let (step, refresh) = (self.state.step, self.refresh());
+                let seed = self.config.seed ^ step.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                let kernel = |v: &Tensor<1>| at.jvp(&at.vjp(v));
+                let held = &mut self.state.output;
+                let report = OutputState::prepare(held, kind, &refresh, step, seed, at.r, kernel);
+                self.output_step = Some(report);
+            }
+            // the held one only when the config builds it (`from_state` refuses a held one it
+            // does not), and then `output` is None (asserted above)
+            let own = self.state.output.as_deref().map(|o| &o.factors);
+            let output = own.map_or(output, |p| Some(p as &dyn OutputPreconditioner));
             solve_dual(&self.config, lambda, &at, output, &cg_cfg, phi_at)
         } else {
             self.solve_primal(&at, &cg_cfg, phi_at)
@@ -742,9 +822,18 @@ impl GaussNewton {
             forward_passes: passes.forward.get(),
             backward_passes: passes.backward.get(),
         };
+        let refresh = self.refresh();
+        if let Some(o) = &mut self.state.output {
+            o.refresh.record(&refresh, lambda, report.cg_iterations);
+        }
         self.state.lambda = lambda_next;
         self.state.step += 1;
         (model, report)
+    }
+
+    /// The config's refresh rule ([`Refresh::D4A`] when unset).
+    fn refresh(&self) -> Refresh {
+        self.config.output_refresh.clone().unwrap_or(Refresh::D4A)
     }
 
     /// The parameter-space solve of a step: (G + (λ + μ)I) p = −g by [`cg`] from the
