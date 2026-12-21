@@ -4,6 +4,7 @@
 
 use std::error::Error;
 use std::io;
+use std::path::{Path, PathBuf};
 
 use burn::{
     config::Config,
@@ -61,6 +62,25 @@ impl RunDir {
     pub fn save_weights(&self, model: &impl Module) -> Result<(), Box<dyn Error>> {
         model.save_into(&mut BurnpackStore::from_file(self.path.join(WEIGHTS_STEM)))?;
         Ok(())
+    }
+
+    /// Writes the model's weights after `epochs` epochs of training to
+    /// `model_weights_epoch<epochs>.bpk`, beside the final `model_weights.bpk`, and returns its
+    /// path (replication CP5.3: a training example's `SAVE_EPOCHS`). [`load_weights`] reads it.
+    ///
+    /// # Errors
+    /// If the file can't be written.
+    pub fn save_epoch_weights(
+        &self,
+        epochs: usize,
+        model: &impl Module,
+    ) -> Result<PathBuf, Box<dyn Error>> {
+        let path = self
+            .path
+            .join(format!("{WEIGHTS_STEM}_epoch{epochs}"))
+            .with_extension("bpk");
+        model.save_into(&mut BurnpackStore::from_file(&path))?;
+        Ok(path)
     }
 
     /// Loads the run's model, an `M`: the architecture from `model_cfg.json` (as
@@ -127,4 +147,24 @@ impl RunDir {
             y: UnitGaussianNormalizer::from_record(&y),
         }))
     }
+}
+
+/// `model` with every parameter read from the weights file at `path` (`model_weights.bpk`, or
+/// [`RunDir::save_epoch_weights`]'s), its architecture unchanged: a run started from another
+/// run's weights (replication CP5.3, `INIT_WEIGHTS`), or a model measured at saved weights.
+///
+/// # Errors
+/// If the file can't be read, or doesn't hold exactly `model`'s tensors at their shapes: a
+/// tensor missing, one `model` lacks, or a shape that differs (never a partial load).
+pub fn load_weights<M: Module>(mut model: M, path: &Path) -> Result<M, Box<dyn Error>> {
+    let applied = model.load_from(&mut BurnpackStore::from_file(path))?;
+    if !applied.unused.is_empty() {
+        return Err(format!(
+            "{} holds tensors the model lacks: {:?}",
+            path.display(),
+            applied.unused
+        )
+        .into());
+    }
+    Ok(model)
 }
