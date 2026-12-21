@@ -24,8 +24,8 @@ use super::super::{
     },
 };
 use super::{
-    ADJOINT_CHECK, CG_PRODUCT, GRADIENT, GaussNewton, GnStep, OBJECTIVE, PROBE, Passes,
-    Preconditioner, Selection, next_lambda, select, squared_norm,
+    ADJOINT_CHECK, CG_PRODUCT, Candidate, GRADIENT, GaussNewton, GnStep, OBJECTIVE, Outcome, PROBE,
+    Passes, Preconditioner, Solve, next_lambda, select, squared_norm,
 };
 
 /// The replicas of a sharded step, in device order: replica d's model, its problem and its
@@ -224,9 +224,13 @@ impl GaussNewton {
     /// forked from `model` at its start (θ sent to each device, fresh autodiff leaves, so the
     /// replicas' graphs and autodiff's locks are apart), dropped at its end.
     ///
+    /// The parameter-space solve only: the output-space solve ([`Solve::Dual`]) is refused
+    /// until it is sharded (optimisers CO6.5).
+    ///
     /// # Panics
-    /// If `problems` or `shards` is not one per replica (one more than `devices`), a replica
-    /// has no chunks, or as [`step_chunked`](Self::step_chunked).
+    /// If the config's `solve` is [`Solve::Dual`], `problems` or `shards` is not one per
+    /// replica (one more than `devices`), a replica has no chunks, or as
+    /// [`step_chunked`](Self::step_chunked).
     pub fn step_sharded<M, P>(
         &mut self,
         model: M,
@@ -239,6 +243,10 @@ impl GaussNewton {
         P: LeastSquares<M> + Sync,
         P::Batch: Sync,
     {
+        assert!(
+            self.config.solve != Some(Solve::Dual),
+            "GaussNewton::step_sharded: the output-space solve (Solve::Dual) is not sharded"
+        );
         assert!(
             problems.len() == devices.len() + 1 && shards.len() == devices.len() + 1,
             "GaussNewton::step_sharded: one problem and one chunk list per replica"
@@ -304,15 +312,20 @@ impl GaussNewton {
             0.5 * squared + 0.5 * mu * shifted.dot(&shifted)
         });
         // m(p) − m(0) = q(p) − ½λ‖p‖²: CG's q includes the damping, the model of Φ does not.
-        let (step_norm, predicted_reduction, actual_reduction, rho) = match choice.judged() {
-            Some((it, phi)) => {
-                let predicted = it.quadratic - 0.5 * lambda * it.x.dot(&it.x);
-                let actual = phi - phi_before;
-                (it.x.norm(), predicted, actual, actual / predicted)
+        let outcome = choice.outcome(|it, phi, ()| Candidate {
+            iteration: it.iteration,
+            step: it.x.clone(),
+            phi,
+            predicted: it.quadratic - 0.5 * lambda * it.x.dot(&it.x),
+        });
+        let (step_norm, predicted_reduction, actual_reduction, rho) = match outcome.judged() {
+            Some(c) => {
+                let actual = c.phi - phi_before;
+                (c.step.norm(), c.predicted, actual, actual / c.predicted)
             }
             None => (0.0, 0.0, 0.0, f64::NAN),
         };
-        let accepted = matches!(choice, Selection::Accepted { .. });
+        let accepted = matches!(outcome, Outcome::Accepted(_));
         let lambda_next = next_lambda(cfg, lambda, accepted, rho);
 
         let adjoint = (cfg.adjoint_check_every > 0
@@ -325,13 +338,13 @@ impl GaussNewton {
             on.adjoint_error(&r, &g)
         });
 
-        let (model, phi_after, accepted_iteration) = match choice {
-            Selection::Accepted { it, phi } => (
-                with_params(model, &theta.axpy(1.0, &it.x)),
-                phi,
-                Some(it.iteration),
+        let (model, phi_after, accepted_iteration) = match outcome {
+            Outcome::Accepted(c) => (
+                with_params(model, &theta.axpy(1.0, &c.step)),
+                c.phi,
+                Some(c.iteration),
             ),
-            Selection::Rejected { .. } => (model, phi_before, None),
+            Outcome::Rejected(_) => (model, phi_before, None),
         };
 
         let report = GnStep {

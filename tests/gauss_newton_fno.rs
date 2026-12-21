@@ -1,7 +1,7 @@
 //! Phase 10 T1 on a tiny 2D FNO, in the default dtype (f32): the parameter round trip,
 //! the explicit-Jacobian oracle for `vjp` and the finite-difference `jvp`, and the
 //! adjoint check. The measured errors are printed (`-- --nocapture`) for the phase
-//! README's Results row.
+//! README's Results row. Preconditioning CK1.1 adds the output-space step against the primal.
 
 mod gauss_newton_common;
 
@@ -273,4 +273,57 @@ fn sharded_step_host_time() {
         threaded / passes as f64,
         serial / threaded
     );
+}
+// --- Preconditioning CK1.1: the output-space step on the tiny FNO ---
+
+use sciml_rs::neural_operators::optim::gauss_newton::Solve;
+
+fn distance(a: &[f64], b: &[f64]) -> f64 {
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| (x - y).powi(2))
+        .sum::<f64>()
+        .sqrt()
+}
+
+/// The dual step equals the primal step at full CG convergence, at μ = 0 and μ > 0, at
+/// λ = 1 and λ = 1e-3 (more CG iterations). Both use finite-difference J v (the dual J Jᵀ,
+/// the primal Jᵀ J), so they agree to the difference noise amplified by the conditioning
+/// (5e-4 measured at λ = 1e-3; the J v error is 1.3e-4 above), not to rounding: the exact-J v
+/// twin in `optim/gauss_newton/step/tests/dual.rs` agrees to f32 rounding at the same λ.
+#[test]
+fn the_dual_step_equals_the_primal_step_at_full_convergence() {
+    let device = Device::default().autodiff();
+    let data = batch(&device);
+    let theta0 = to_host(params(&tiny_fno(&device)).to_flat());
+    for (lambda, mu) in [(1.0, 0.0), (1.0, 1e-2), (1e-3, 0.0), (1e-3, 1e-2)] {
+        let case = format!("λ = {lambda}, μ = {mu}");
+        let cfg = GaussNewtonConfig::new()
+            .with_lambda_init(lambda)
+            .with_weight_decay(mu)
+            .with_cg_rel_tol(1e-6)
+            .with_cg_progress_tol(0.0)
+            .with_cg_max_iters(200);
+        let (primal, p) =
+            GaussNewton::new(cfg.clone()).step(tiny_fno(&device), &RelResidual, &data);
+        let dual_cfg = cfg.with_solve(Some(Solve::Dual));
+        let (dual, d) = GaussNewton::new(dual_cfg).step(tiny_fno(&device), &RelResidual, &data);
+        assert_eq!(p.cg_stop, CgStop::Converged, "{case}");
+        assert_eq!(d.cg_stop, CgStop::Converged, "{case}");
+        let (tp, td) = (
+            to_host(params(&primal).to_flat()),
+            to_host(params(&dual).to_flat()),
+        );
+        let gap = distance(&td, &tp) / distance(&tp, &theta0);
+        let phi = (d.phi_after - p.phi_after).abs() / p.phi_after;
+        println!(
+            "f32 tiny FNO, {case}: CG {} (primal) and {} (dual) iterations; step gap {gap:.1e}, \
+             Φ after {phi:.1e}, ρ {:.4} and {:.4}",
+            p.cg_iterations, d.cg_iterations, p.rho, d.rho
+        );
+        assert!(p.accepted && d.accepted, "{case}");
+        assert!(gap < 1e-2, "{case}: step gap {gap}");
+        assert!(phi < 1e-2, "{case}: Φ {} vs {}", d.phi_after, p.phi_after);
+        assert_eq!(d.lambda_next, p.lambda_next, "{case}");
+    }
 }

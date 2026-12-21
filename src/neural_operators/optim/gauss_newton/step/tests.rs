@@ -886,3 +886,17 @@ fn step_sharded_needs_a_chunk_list_per_replica() {
         &[device],
     );
 }
+
+/// Optimisers CO6.1: the output-space solve is not sharded (until CO6.5), so refused.
+#[test]
+#[should_panic(expected = "Solve::Dual")]
+fn step_sharded_refuses_the_output_space_solve() {
+    let device = Device::default().autodiff();
+    let data = curve(&device);
+    let mut gn = GaussNewton::new(GaussNewtonConfig::new().with_solve(Some(Solve::Dual)));
+    let shards = [vec![rows(&data, 0, 9)], vec![rows(&data, 9, 7)]];
+    let _ = gn.step_sharded(Mlp::new(&device), &[MlpFit, MlpFit], &shards, &[device]);
+}
+
+/// Preconditioning CK1.1: the output-space step.
+mod dual;
