@@ -179,9 +179,13 @@ pub struct GaussNewton {
 const GRADIENT: (usize, usize) = (1, 1);
 /// (forward, backward) passes of one Hutchinson probe (one VJP).
 const PROBE: (usize, usize) = (1, 1);
-/// (forward, backward) passes of one CG product G v + (λ + μ) v: a finite-difference J v
-/// (two forwards) and a VJP; the output-space product K v + (λ + μ) v costs the same.
-pub(super) const CG_PRODUCT: (usize, usize) = (3, 1);
+/// (forward, backward) passes of one finite-difference J v: two forwards.
+const JVP: (usize, usize) = (2, 0);
+/// (forward, backward) passes of one Jᵀu.
+const VJP: (usize, usize) = (1, 1);
+/// (forward, backward) passes of one CG product G v + (λ + μ) v: a J v and a VJP; the
+/// output-space product K v + (λ + μ) v costs the same.
+const CG_PRODUCT: (usize, usize) = (JVP.0 + VJP.0, JVP.1 + VJP.1);
 /// (forward, backward) passes of one Φ evaluation (the ρ check, a backtracking trial).
 const OBJECTIVE: (usize, usize) = (1, 0);
 /// (forward, backward) passes of the adjoint check: a J v and a VJP.
@@ -191,8 +195,9 @@ const ADJOINT_CHECK: (usize, usize) = (3, 1);
 // backward, and an objective evaluation is the one pass kind without a backward
 const _: () =
     assert!(GRADIENT.0 == GRADIENT.1 && PROBE.0 == PROBE.1 && OBJECTIVE.0 == 1 && OBJECTIVE.1 == 0);
-// and every other pass kind costs one backward pass, so the backward passes count the
-// gradient-like oracle calls and the adjoint check (replication CP4.6, P2's gate F1)
+// and every other pass kind the primal step records costs one backward pass, so the backward
+// passes count the gradient-like oracle calls and the adjoint check (replication CP4.6, P2's
+// gate F1); a lone J v (`JVP`) appears only in the output-space step, outside this rule
 const _: () = assert!(GRADIENT.1 == 1 && PROBE.1 == 1 && CG_PRODUCT.1 == 1 && ADJOINT_CHECK.1 == 1);
 
 /// What a step's record says about its passes: the inputs of [`ObjectiveEvaluations`]
@@ -236,8 +241,8 @@ pub struct StepOracleCalls {
 
 /// The oracle calls of each step of a run ([`StepOracleCalls`]), recovered from what the
 /// steps record (replication CP2.4a, moved beside the step in CP2.6, the gradient-like calls
-/// added in CP4.6), for the primal solve ([`Solve::Dual`]'s steps count other passes). The gradient-like calls are the backward passes less the adjoint
-/// check's. The objective (Φ) evaluations (the ρ check and backtracking trials) are the
+/// added in CP4.6), for the primal solve ([`Solve::Dual`]'s steps count other passes). The
+/// gradient-like calls are the backward passes less the adjoint check's. The objective (Φ) evaluations (the ρ check and backtracking trials) are the
 /// forward passes left after the gradient, the Hutchinson probes, CG's products and the
 /// adjoint check. CG's products are its iterations, one more for a warm
 /// start's residual r₀ = b − A x₀ (none when CG returns at once on [`CgStop::ZeroRhs`]),
@@ -301,24 +306,45 @@ impl Passes {
     }
 }
 
-/// Which of CG's kept iterates a step takes ([`select`]).
+/// Which of CG's kept iterates a step takes ([`select`]), each with `S`, what the
+/// evaluation gave beside Φ ([`select_among`]: the output-space solve's step p(y)).
 #[derive(Debug)]
-pub(super) enum Selection<'a, V = ParamVec> {
+pub(super) enum Selection<'a, V = ParamVec, S = ()> {
     /// This iterate lowers Φ to `phi`.
-    Accepted { it: &'a CgIterate<V>, phi: f64 },
+    Accepted {
+        it: &'a CgIterate<V>,
+        phi: f64,
+        step: S,
+    },
     /// No iterate lowers Φ. `last` is CG's final iterate and Φ there, judged for ρ; `None`
     /// when CG produced no candidate.
     Rejected {
-        last: Option<(&'a CgIterate<V>, f64)>,
+        last: Option<(&'a CgIterate<V>, f64, S)>,
     },
 }
 
-impl<'a, V> Selection<'a, V> {
-    /// The candidate ρ judges: the accepted iterate, else CG's final one.
+impl<'a, V, S> Selection<'a, V, S> {
+    /// The candidate ρ judges: the accepted iterate, else CG's final one (the tests' view;
+    /// the step takes [`outcome`](Self::outcome)).
+    #[cfg(test)]
     pub(super) fn judged(&self) -> Option<(&'a CgIterate<V>, f64)> {
-        match *self {
-            Selection::Accepted { it, phi } => Some((it, phi)),
-            Selection::Rejected { last } => last,
+        match self {
+            Selection::Accepted { it, phi, .. } => Some((*it, *phi)),
+            Selection::Rejected { last } => last.as_ref().map(|(it, phi, _)| (*it, *phi)),
+        }
+    }
+
+    /// The step's [`Outcome`], the judged iterate made a [`Candidate`] by `candidate` from
+    /// the iterate, Φ at its step and its `S`.
+    pub(super) fn outcome(
+        self,
+        candidate: impl FnOnce(&'a CgIterate<V>, f64, S) -> Candidate,
+    ) -> Outcome {
+        match self {
+            Selection::Accepted { it, phi, step } => Outcome::Accepted(candidate(it, phi, step)),
+            Selection::Rejected { last } => {
+                Outcome::Rejected(last.map(|(it, phi, step)| candidate(it, phi, step)))
+            }
         }
     }
 }
@@ -326,28 +352,30 @@ impl<'a, V> Selection<'a, V> {
 /// The step's candidate among `iterates` (in CG's order): the last if it lowers Φ below
 /// `phi_before`, else the latest earlier one that does, else none. `phi_at` evaluates Φ
 /// at θ + p; it is called only as far back as needed, the last iterate first.
+// not generic: its tests call it on `&[]`, whose vector type nothing else would fix
 fn select<'a>(
     iterates: &'a [CgIterate],
     phi_before: f64,
-    phi_at: impl FnMut(&ParamVec) -> f64,
+    mut phi_at: impl FnMut(&ParamVec) -> f64,
 ) -> Selection<'a> {
-    select_among(iterates, phi_before, phi_at)
+    select_among(iterates, phi_before, |p| (phi_at(p), ()))
 }
 
-/// [`select`] over iterates of any vector type, `phi_at` evaluating Φ at the iterate's step
-/// (the output-space solve's iterates are y, its steps p(y)).
-pub(super) fn select_among<'a, V>(
+/// [`select`] over iterates of any vector type: `eval` gives Φ at the iterate's step and a
+/// value kept with it in the [`Selection`] (the output-space solve's iterates are y, and
+/// `eval` returns their step p(y), so the judged step is not recomputed).
+pub(super) fn select_among<'a, V, S>(
     iterates: &'a [CgIterate<V>],
     phi_before: f64,
-    mut phi_at: impl FnMut(&V) -> f64,
-) -> Selection<'a, V> {
+    mut eval: impl FnMut(&V) -> (f64, S),
+) -> Selection<'a, V, S> {
     let mut last = None;
     for it in iterates.iter().rev() {
-        let phi = phi_at(&it.x);
+        let (phi, step) = eval(&it.x);
         if phi < phi_before {
-            return Selection::Accepted { it, phi };
+            return Selection::Accepted { it, phi, step };
         }
-        last.get_or_insert((it, phi));
+        last.get_or_insert((it, phi, step));
     }
     Selection::Rejected { last }
 }
@@ -380,7 +408,23 @@ pub(super) struct Point<'a, M: Module, P: LeastSquares<M>> {
     pub(super) g: &'a ParamVec,
     /// Φ(θ).
     pub(super) phi_before: f64,
+    /// [`GaussNewtonConfig::jvp_rel_step`].
+    pub(super) rel_step: Option<f64>,
     pub(super) passes: &'a Passes,
+}
+
+impl<M: Module, P: LeastSquares<M>> Point<'_, M, P> {
+    /// J v over the step's chunks, `[m]`, counted as a J v.
+    pub(super) fn jvp(&self, v: &ParamVec) -> Tensor<1> {
+        self.passes.add(JVP, 1);
+        jvp_chunks(self.problem, self.model, self.chunks, v, self.rel_step)
+    }
+
+    /// Jᵀu over the step's chunks, counted as a VJP.
+    pub(super) fn vjp(&self, u: &Tensor<1>) -> ParamVec {
+        self.passes.add(VJP, 1);
+        vjp_chunks(self.problem, self.model, self.chunks, u)
+    }
 }
 
 /// A solve's candidate step, the one ρ judges.
@@ -395,11 +439,27 @@ pub(super) struct Candidate {
     pub(super) predicted: f64,
 }
 
+/// Which step a solve takes, if any ([`Selection::outcome`]).
+pub(super) enum Outcome {
+    /// This candidate lowers Φ and is taken.
+    Accepted(Candidate),
+    /// None lowers Φ: CG's final iterate, judged for ρ; `None` when CG produced none.
+    Rejected(Option<Candidate>),
+}
+
+impl Outcome {
+    /// The candidate ρ judges.
+    fn judged(&self) -> Option<&Candidate> {
+        match self {
+            Outcome::Accepted(c) => Some(c),
+            Outcome::Rejected(c) => c.as_ref(),
+        }
+    }
+}
+
 /// What a solve, primal or output-space, gives the rest of the step.
 pub(super) struct Solved {
-    /// The accepted candidate, else CG's final iterate; `None` if CG produced none.
-    judged: Option<Candidate>,
-    accepted: bool,
+    outcome: Outcome,
     iterations: usize,
     rel_residual: f64,
     stop: CgStop,
@@ -407,16 +467,10 @@ pub(super) struct Solved {
 }
 
 impl Solved {
-    /// CG's outcome `solve`, `select`'s `choice` among its iterates, and the judged
-    /// candidate built from it.
-    pub(super) fn new<V>(
-        solve: &CgResult<V>,
-        choice: &Selection<'_, V>,
-        judged: Option<Candidate>,
-    ) -> Self {
+    /// CG's result `solve` and the `outcome` of the selection among its iterates.
+    pub(super) fn new<V>(solve: &CgResult<V>, outcome: Outcome) -> Self {
         Solved {
-            judged,
-            accepted: matches!(choice, Selection::Accepted { .. }),
+            outcome,
             iterations: solve.iterations,
             rel_residual: solve.rel_residual,
             stop: solve.stop,
@@ -429,8 +483,9 @@ impl GaussNewton {
     /// A fresh optimiser: λ = `lambda_init`, step 0, no warm start.
     ///
     /// # Panics
-    /// If λ's bounds or factors are inconsistent, `precond_every` is 0, or `chunk_size` is
-    /// `Some(0)`.
+    /// If λ's bounds or factors are inconsistent, `precond_every` is 0, `chunk_size` is
+    /// `Some(0)`, or the Hutchinson diagonal is asked for with the output-space solve (it
+    /// preconditions the parameter-space system only).
     pub fn new(config: GaussNewtonConfig) -> Self {
         assert!(
             0.0 < config.lambda_min
@@ -449,6 +504,10 @@ impl GaussNewton {
         assert!(
             config.chunk_size != Some(0),
             "GaussNewton: chunk_size must be positive"
+        );
+        assert!(
+            config.solve != Some(Solve::Dual) || config.preconditioner == Preconditioner::None,
+            "GaussNewton: the Hutchinson diagonal preconditions the primal solve only"
         );
         let state = GaussNewtonState {
             lambda: config.lambda_init,
@@ -575,7 +634,10 @@ impl GaussNewton {
         output: Option<&dyn OutputPreconditioner>,
     ) -> (M, GnStep) {
         assert!(!chunks.is_empty(), "GaussNewton::step_chunked: no chunks");
-        let dual = self.config.solve == Some(Solve::Dual);
+        let dual = match self.config.solve {
+            None | Some(Solve::Primal) => false,
+            Some(Solve::Dual) => true,
+        };
         assert!(
             dual || output.is_none(),
             "GaussNewton::step_chunked_with: an output preconditioner needs the dual solve"
@@ -618,6 +680,7 @@ impl GaussNewton {
             r: &r,
             g: &g,
             phi_before,
+            rel_step: self.config.jvp_rel_step,
             passes: &passes,
         };
         let solved = if dual {
@@ -626,14 +689,15 @@ impl GaussNewton {
             self.solve_primal(&at, &cg_cfg, phi_at)
         };
 
-        let (step_norm, predicted_reduction, actual_reduction, rho) = match &solved.judged {
+        let (step_norm, predicted_reduction, actual_reduction, rho) = match solved.outcome.judged()
+        {
             Some(c) => {
                 let actual = c.phi - phi_before;
                 (c.step.norm(), c.predicted, actual, actual / c.predicted)
             }
             None => (0.0, 0.0, 0.0, f64::NAN),
         };
-        let accepted = solved.accepted;
+        let accepted = matches!(solved.outcome, Outcome::Accepted(_));
         let cfg = &self.config;
         let lambda_next = next_lambda(cfg, lambda, accepted, rho);
 
@@ -647,13 +711,13 @@ impl GaussNewton {
             adjoint_error_chunks(problem, &model, chunks, &r, &g, cfg.jvp_rel_step)
         });
 
-        let (model, phi_after, accepted_iteration) = match solved.judged {
-            Some(c) if accepted => (
+        let (model, phi_after, accepted_iteration) = match solved.outcome {
+            Outcome::Accepted(c) => (
                 with_params(model, &theta.axpy(1.0, &c.step)),
                 c.phi,
                 Some(c.iteration),
             ),
-            _ => (model, phi_before, None),
+            Outcome::Rejected(_) => (model, phi_before, None),
         };
 
         let report = GnStep {
@@ -697,11 +761,7 @@ impl GaussNewton {
         let cfg = &self.config;
         let lambda = self.state.lambda;
         let damping = lambda + cfg.weight_decay;
-        let curvature = |v: &ParamVec| {
-            let jv = jvp_chunks(at.problem, at.model, at.chunks, v, cfg.jvp_rel_step);
-            at.passes.add(CG_PRODUCT, 1);
-            vjp_chunks(at.problem, at.model, at.chunks, &jv).axpy(damping, v)
-        };
+        let curvature = |v: &ParamVec| at.vjp(&at.jvp(v)).axpy(damping, v);
         let warm = self
             .state
             .warm_start
@@ -714,15 +774,15 @@ impl GaussNewton {
             precond.as_ref(),
             cg_cfg,
         );
-        let choice = select(&solve.iterates, at.phi_before, phi_at);
         // m(p) − m(0) = q(p) − ½λ‖p‖²: CG's q includes the damping, the model of Φ does not.
-        let judged = choice.judged().map(|(it, phi)| Candidate {
-            iteration: it.iteration,
-            step: it.x.clone(),
-            phi,
-            predicted: it.quadratic - 0.5 * lambda * it.x.dot(&it.x),
-        });
-        let solved = Solved::new(&solve, &choice, judged);
+        let outcome =
+            select(&solve.iterates, at.phi_before, phi_at).outcome(|it, phi, ()| Candidate {
+                iteration: it.iteration,
+                step: it.x.clone(),
+                phi,
+                predicted: it.quadratic - 0.5 * lambda * it.x.dot(&it.x),
+            });
+        let solved = Solved::new(&solve, outcome);
         if solve.stop != CgStop::ZeroRhs {
             self.state.warm_start = Some(solve.x);
         }

@@ -44,7 +44,7 @@ All in `optim/gauss_newton/` (generic over any Burn `Module`; still nothing from
 `training/` or `hmatrix/`), plus one test appended to `tests/gauss_newton_fno.rs`.
 
 - **`cg.rs`:** the CG loop made generic over the vector (`CgVector`, a crate-private trait
-  with `dot`, `axpy`, `scale`, `zeros_like`, implemented for `ParamVec` by its own methods
+  with `dot`, `axpy`, `zeros_like` and `norm`, implemented for `ParamVec` by its own methods
   and for `Tensor<1>`), with the preconditioner a closure; `cg` keeps its signature, its
   checks and its diagonal preconditioner and calls the generic loop with the same operations
   in the same order. `CgIterate<V = ParamVec>` and `CgResult<V = ParamVec>`: the default
@@ -71,9 +71,14 @@ All in `optim/gauss_newton/` (generic over any Burn `Module`; still nothing from
   - `step_chunked` split into the shared parts (the gradient, Φ, ρ, λ, the adjoint check, the
     report, the state) and the solve, primal or dual; the primal solve keeps today's
     operations in today's order. `select_among` is `select` over iterates of any vector
-    type (`select` stays as it was for the parameter-space iterates, so its existing test,
-    `select(&[], …)`, compiles unedited). Pass counts of the dual's extra products (a JVP
-    (2, 0), a VJP (1, 1)).
+    type, each kept with what its evaluation returned beside Φ (the dual's step p(y)), so
+    the judged step is never recomputed or looked up; `select` keeps its signature for the
+    parameter-space iterates, so its existing tests (`select(&[], …)`, `judged()`) compile
+    unedited. A solve returns an `Outcome` (`Accepted(Candidate)` or
+    `Rejected(Option<Candidate>)`). `Point::jvp` and `Point::vjp` count their own passes (a
+    J v (2, 0), a Jᵀu (1, 1); a CG product is one of each, (3, 1) as before).
+  - `GaussNewton::new` refuses the Hutchinson diagonal with the dual solve (it preconditions
+    the parameter-space system only), so no run is mislabelled.
   - The dual keeps no warm start: the previous step's y lives on the previous batch's outputs
     (the samples change under GN200), and no y reproduces a primal p outside Jᵀ's range.
     `GaussNewtonState::warm_start` is left as it is.
@@ -83,8 +88,8 @@ All in `optim/gauss_newton/` (generic over any Burn `Module`; still nothing from
 
 ## Tests that prove it
 
-- **The dual step equals the primal step, exact products** (`dual.rs` tests): r = tanh(Wx + b)
-  − y on a `Linear(3, 2)` (8 parameters) with an exact J v (`LeastSquares::jvp`: the forward
+- **The dual step equals the primal step, exact products** (`step/tests.rs`, beside the
+  primal step's tests and their fixtures): r = tanh(Wx + b) − y on a `Linear(3, 2)` (8 parameters) with an exact J v (`LeastSquares::jvp`: the forward
   of the tangent model times tanh′), so both systems are consistent to f32 rounding; at
   m = 6 < 8 and m = 12 > 8 outputs, λ = 1 and 1e-3, μ = 0 and μ = 0.1, CG at rel_tol 1e-6
   without the progress rule: both CG stops `Converged`, both accepted, the steps' difference
@@ -99,16 +104,20 @@ All in `optim/gauss_newton/` (generic over any Burn `Module`; still nothing from
   amplified by the conditioning: the tiny FNO's J v error is 1.3e-4, and the two solves meet
   it in opposite orders (J then Jᵀ, Jᵀ then J); the exact-product twin above agrees to
   rounding at the same λ, so the gap is the differences', not the formulation's.
-- **`cg_dual`** (`dual.rs` tests): on a symmetric matrix of known spectrum, the known solution
+- **`cg_dual`** (`step/tests.rs`): on a symmetric matrix of known spectrum, the known solution
   of (K + c I) y = b; a Jacobi `OutputPreconditioner` reaches it too; the exact inverse
   (K + cI)⁻¹ as the preconditioner converges in one iteration; b = 0 gives `ZeroRhs`.
-- **The preconditioned dual step** (`dual.rs` tests): with the exact (K + cI)⁻¹ of the linear
+- **The preconditioned dual step** (`step/tests.rs`): with the exact (K + cI)⁻¹ of the linear
   problem (K from the explicit Jacobian) as `OutputPreconditioner`, `step_chunked_with`
   takes one CG iteration, so it passes the step's shift c = λ + μ, and gives the
   unpreconditioned dual step's parameters within 1e-4 of the step's norm.
+- **The dual's passes and chunks** (`step/tests.rs`): in the exact-product cases, the passes
+  equal the rule (the gradient (1, 1), Jθ (2, 0) at μ > 0, (3, 1) per CG iteration, the
+  taken step's VJP (1, 1) and Φ (1, 0), its J p (2, 0)); a dual step over two chunks equals
+  the whole batch's (counts equal, the step within 1e-4).
 - **Config:** a `GaussNewtonConfig` JSON without `solve` loads with `None`; `Primal` and `None`
   give the same step bit for bit; `step_chunked_with` with an output preconditioner and the
-  primal solve panics.
+  primal solve panics; `new` with the Hutchinson diagonal and the dual solve panics.
 - **Constraint 1:** `cargo test --release --test fno_bit_identity -- --ignored` on `main`
   (877ba10) and on the branch, the dumps `cmp`-identical (its `gauss_newton_epoch` case runs
   the primal step through the trainer); every existing test passing unedited.

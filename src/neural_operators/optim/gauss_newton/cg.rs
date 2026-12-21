@@ -33,9 +33,6 @@ impl CgVector for ParamVec {
     fn zeros_like(&self) -> Self {
         ParamVec::zeros_like(self)
     }
-    fn norm(&self) -> f64 {
-        ParamVec::norm(self)
-    }
 }
 
 impl CgVector for Tensor<1> {
@@ -173,7 +170,6 @@ pub fn cg(
     precond: Option<&ParamVec>,
     cfg: &CgConfig,
 ) -> CgResult {
-    assert!(cfg.keep_ratio > 1.0, "cg: keep_ratio must exceed 1");
     if let Some(d) = precond {
         let min = d.to_flat().min().into_scalar::<f64>();
         assert!(

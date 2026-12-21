@@ -311,7 +311,8 @@ issues):
   `GaussNewtonConfig::solve` (`Option<Solve>`, `None` the primal), `cg_dual` (CG on `[m]`
   tensors; `cg`'s loop `pcg` generic over `CgVector`), the `OutputPreconditioner` trait
   (M⁻¹r for a shift c on flattened outputs) passed by `GaussNewton::step_chunked_with`;
-  the step shares its tail (`Point`, `Solved`) between the two solves. Its FNO tests are in
+  the step shares its tail (`Point`, `Solved`, `Outcome`) between the two solves (its
+  tests in `step/tests.rs`). Its FNO tests are in
   `tests/gauss_newton_fno.rs` (helpers in `tests/gauss_newton_common/`), and the f64
   ones are `#[ignore]`d in `tests/gauss_newton_f64.rs` (flex's f64 rfft uses f32
   twiddles).

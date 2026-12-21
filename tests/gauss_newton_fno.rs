@@ -1,7 +1,7 @@
 //! Phase 10 T1 on a tiny 2D FNO, in the default dtype (f32): the parameter round trip,
 //! the explicit-Jacobian oracle for `vjp` and the finite-difference `jvp`, and the
 //! adjoint check. The measured errors are printed (`-- --nocapture`) for the phase
-//! README's Results row.
+//! README's Results row. Preconditioning CK1.1 adds the output-space step against the primal.
 
 mod gauss_newton_common;
 
@@ -163,7 +163,7 @@ fn distance(a: &[f64], b: &[f64]) -> f64 {
 /// λ = 1 and λ = 1e-3 (more CG iterations). Both use finite-difference J v (the dual J Jᵀ,
 /// the primal Jᵀ J), so they agree to the difference noise amplified by the conditioning
 /// (5e-4 measured at λ = 1e-3; the J v error is 1.3e-4 above), not to rounding: the exact-J v
-/// twin in `optim/gauss_newton/dual.rs` agrees to f32 rounding at the same λ.
+/// twin in `optim/gauss_newton/step/tests.rs` agrees to f32 rounding at the same λ.
 #[test]
 fn the_dual_step_equals_the_primal_step_at_full_convergence() {
     let device = Device::default().autodiff();
