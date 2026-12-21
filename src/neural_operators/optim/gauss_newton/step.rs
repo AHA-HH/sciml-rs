@@ -11,7 +11,8 @@ use rand_chacha::{
 };
 
 use super::{
-    cg::{CgConfig, CgIterate, CgStop, cg},
+    cg::{CgConfig, CgIterate, CgResult, CgStop, cg},
+    dual::{OutputPreconditioner, solve_dual},
     param_vec::{ParamVec, params, replace, with_params},
     products::{
         LeastSquares, adjoint_error_chunks, concat, jvp_chunks, residual_and_gradient_chunks,
@@ -34,6 +35,17 @@ pub enum Preconditioner {
         /// Probes per estimate.
         probes: usize,
     },
+}
+
+/// Where a step's linear system is solved (preconditioning CK1.1; proposal §2.1, §4, D2).
+#[derive(Config, Debug, PartialEq)]
+pub enum Solve {
+    /// In parameter space: (G + cI) p = −g by [`cg`], c = λ + μ.
+    Primal,
+    /// In output space: (JJᵀ + cI) y = r − (μ/c)Jθ by [`cg_dual`](super::cg_dual), then
+    /// p = −Jᵀy − (μ/c)θ, the primal step at full convergence (Woodbury); preconditioned by
+    /// the [`OutputPreconditioner`] given to [`GaussNewton::step_chunked_with`].
+    Dual,
 }
 
 /// Settings of [`GaussNewton`], saved with a run.
@@ -98,6 +110,10 @@ pub struct GaussNewtonConfig {
     /// graph is held at a time; `None` (the default, and every config saved before it) takes
     /// the batch whole. The optimiser itself takes whatever chunks it is given.
     pub chunk_size: Option<usize>,
+    /// Where the step's system is solved (preconditioning CK1.1): `None` (the default, and
+    /// every config saved before it) and `Some(Solve::Primal)` in parameter space,
+    /// `Some(Solve::Dual)` in output space.
+    pub solve: Option<Solve>,
 }
 
 /// What one [`GaussNewton::step`] did. Φ(θ) = ½‖r(θ)‖² + ½μ‖θ‖², always on the step's
@@ -135,7 +151,8 @@ pub struct GnStep {
     pub cg_rel_residual: f64,
     /// Why CG stopped.
     pub cg_stop: CgStop,
-    /// The extreme Ritz values (θ_min, θ_max) of the (preconditioned) damped curvature.
+    /// The extreme Ritz values (θ_min, θ_max) of the (preconditioned) damped curvature
+    /// G + cI, or of K + cI in the output-space solve.
     pub ritz: Option<(f64, f64)>,
     /// [`adjoint_error`](super::adjoint_error) with u = r and v = g, on the steps it is checked.
     pub adjoint_error: Option<f64>,
@@ -151,7 +168,7 @@ pub struct GnStep {
 /// Each [`step`](Self::step) solves (G + (λ + μ)I) p = −g by [`cg`], with G v = Jᵀ(J v)
 /// and g = Jᵀr + μθ, judges the step by ρ on the same batch, backtracks over CG's iterates,
 /// and adapts λ from ρ (Levenberg–Marquardt). λ is the only step control: there is no
-/// learning rate.
+/// learning rate. With [`Solve::Dual`] the same step is solved in output space.
 #[derive(Clone, Debug)]
 pub struct GaussNewton {
     config: GaussNewtonConfig,
@@ -163,8 +180,8 @@ const GRADIENT: (usize, usize) = (1, 1);
 /// (forward, backward) passes of one Hutchinson probe (one VJP).
 const PROBE: (usize, usize) = (1, 1);
 /// (forward, backward) passes of one CG product G v + (λ + μ) v: a finite-difference J v
-/// (two forwards) and a VJP.
-const CG_PRODUCT: (usize, usize) = (3, 1);
+/// (two forwards) and a VJP; the output-space product K v + (λ + μ) v costs the same.
+pub(super) const CG_PRODUCT: (usize, usize) = (3, 1);
 /// (forward, backward) passes of one Φ evaluation (the ρ check, a backtracking trial).
 const OBJECTIVE: (usize, usize) = (1, 0);
 /// (forward, backward) passes of the adjoint check: a J v and a VJP.
@@ -219,7 +236,7 @@ pub struct StepOracleCalls {
 
 /// The oracle calls of each step of a run ([`StepOracleCalls`]), recovered from what the
 /// steps record (replication CP2.4a, moved beside the step in CP2.6, the gradient-like calls
-/// added in CP4.6). The gradient-like calls are the backward passes less the adjoint
+/// added in CP4.6), for the primal solve ([`Solve::Dual`]'s steps count other passes). The gradient-like calls are the backward passes less the adjoint
 /// check's. The objective (Φ) evaluations (the ρ check and backtracking trials) are the
 /// forward passes left after the gradient, the Hutchinson probes, CG's products and the
 /// adjoint check. CG's products are its iterations, one more for a warm
@@ -271,14 +288,14 @@ thread_local! {
 
 /// Counts forward and backward passes inside a step.
 #[derive(Default)]
-struct Passes {
+pub(super) struct Passes {
     forward: Cell<usize>,
     backward: Cell<usize>,
 }
 
 impl Passes {
     /// Adds `times` passes of the kind costing `(forward, backward)`.
-    fn add(&self, (forward, backward): (usize, usize), times: usize) {
+    pub(super) fn add(&self, (forward, backward): (usize, usize), times: usize) {
         self.forward.set(self.forward.get() + times * forward);
         self.backward.set(self.backward.get() + times * backward);
     }
@@ -286,17 +303,19 @@ impl Passes {
 
 /// Which of CG's kept iterates a step takes ([`select`]).
 #[derive(Debug)]
-enum Selection<'a> {
+pub(super) enum Selection<'a, V = ParamVec> {
     /// This iterate lowers Φ to `phi`.
-    Accepted { it: &'a CgIterate, phi: f64 },
+    Accepted { it: &'a CgIterate<V>, phi: f64 },
     /// No iterate lowers Φ. `last` is CG's final iterate and Φ there, judged for ρ; `None`
     /// when CG produced no candidate.
-    Rejected { last: Option<(&'a CgIterate, f64)> },
+    Rejected {
+        last: Option<(&'a CgIterate<V>, f64)>,
+    },
 }
 
-impl<'a> Selection<'a> {
+impl<'a, V> Selection<'a, V> {
     /// The candidate ρ judges: the accepted iterate, else CG's final one.
-    fn judged(&self) -> Option<(&'a CgIterate, f64)> {
+    pub(super) fn judged(&self) -> Option<(&'a CgIterate<V>, f64)> {
         match *self {
             Selection::Accepted { it, phi } => Some((it, phi)),
             Selection::Rejected { last } => last,
@@ -310,8 +329,18 @@ impl<'a> Selection<'a> {
 fn select<'a>(
     iterates: &'a [CgIterate],
     phi_before: f64,
-    mut phi_at: impl FnMut(&ParamVec) -> f64,
+    phi_at: impl FnMut(&ParamVec) -> f64,
 ) -> Selection<'a> {
+    select_among(iterates, phi_before, phi_at)
+}
+
+/// [`select`] over iterates of any vector type, `phi_at` evaluating Φ at the iterate's step
+/// (the output-space solve's iterates are y, its steps p(y)).
+pub(super) fn select_among<'a, V>(
+    iterates: &'a [CgIterate<V>],
+    phi_before: f64,
+    mut phi_at: impl FnMut(&V) -> f64,
+) -> Selection<'a, V> {
     let mut last = None;
     for it in iterates.iter().rev() {
         let phi = phi_at(&it.x);
@@ -335,6 +364,65 @@ fn next_lambda(cfg: &GaussNewtonConfig, lambda: f64, accepted: bool, rho: f64) -
         1.0
     };
     (lambda * factor).clamp(cfg.lambda_min, cfg.lambda_max)
+}
+
+/// The point a step solves at, which the primal and the output-space solve share.
+pub(super) struct Point<'a, M: Module, P: LeastSquares<M>> {
+    pub(super) problem: &'a P,
+    /// The model at θ.
+    pub(super) model: &'a M,
+    /// The step's batch, in chunks.
+    pub(super) chunks: &'a [P::Batch],
+    pub(super) theta: &'a ParamVec,
+    /// r(θ), `[m]`.
+    pub(super) r: &'a Tensor<1>,
+    /// g = Jᵀr + μθ.
+    pub(super) g: &'a ParamVec,
+    /// Φ(θ).
+    pub(super) phi_before: f64,
+    pub(super) passes: &'a Passes,
+}
+
+/// A solve's candidate step, the one ρ judges.
+pub(super) struct Candidate {
+    /// The CG iteration it comes from.
+    pub(super) iteration: usize,
+    /// The step p.
+    pub(super) step: ParamVec,
+    /// Φ(θ + p).
+    pub(super) phi: f64,
+    /// m(p) − m(0), m the quadratic model of Φ without the damping.
+    pub(super) predicted: f64,
+}
+
+/// What a solve, primal or output-space, gives the rest of the step.
+pub(super) struct Solved {
+    /// The accepted candidate, else CG's final iterate; `None` if CG produced none.
+    judged: Option<Candidate>,
+    accepted: bool,
+    iterations: usize,
+    rel_residual: f64,
+    stop: CgStop,
+    ritz: Option<(f64, f64)>,
+}
+
+impl Solved {
+    /// CG's outcome `solve`, `select`'s `choice` among its iterates, and the judged
+    /// candidate built from it.
+    pub(super) fn new<V>(
+        solve: &CgResult<V>,
+        choice: &Selection<'_, V>,
+        judged: Option<Candidate>,
+    ) -> Self {
+        Solved {
+            judged,
+            accepted: matches!(choice, Selection::Accepted { .. }),
+            iterations: solve.iterations,
+            rel_residual: solve.rel_residual,
+            stop: solve.stop,
+            ritz: solve.ritz,
+        }
+    }
 }
 
 impl GaussNewton {
@@ -466,7 +554,32 @@ impl GaussNewton {
         problem: &P,
         chunks: &[P::Batch],
     ) -> (M, GnStep) {
+        self.step_chunked_with(model, problem, chunks, None)
+    }
+
+    /// [`step_chunked`](Self::step_chunked) with `output`, the preconditioner of the
+    /// output-space solve ([`Solve::Dual`], preconditioning CK1.1; `None` is M = I). The dual
+    /// step's candidates are CG's kept iterates y mapped to p = −Jᵀy − (μ/c)θ (one VJP each,
+    /// only those tried), judged by ρ as the primal's; its CG starts from 0, and the state's
+    /// warm start is left as it is. Extra passes: a JVP for Jθ at μ > 0 and one for the
+    /// judged step's J p.
+    ///
+    /// # Panics
+    /// If `output` is given and the config's `solve` is not `Some(Solve::Dual)`, or as
+    /// [`step_chunked`](Self::step_chunked).
+    pub fn step_chunked_with<M: Module, P: LeastSquares<M>>(
+        &mut self,
+        model: M,
+        problem: &P,
+        chunks: &[P::Batch],
+        output: Option<&dyn OutputPreconditioner>,
+    ) -> (M, GnStep) {
         assert!(!chunks.is_empty(), "GaussNewton::step_chunked: no chunks");
+        let dual = self.config.solve == Some(Solve::Dual);
+        assert!(
+            dual || output.is_none(),
+            "GaussNewton::step_chunked_with: an output preconditioner needs the dual solve"
+        );
         let passes = Passes::default();
         let (mu, lambda) = (self.config.weight_decay, self.state.lambda);
         let theta = params(&model);
@@ -476,35 +589,14 @@ impl GaussNewton {
         let phi_before = 0.5 * squared_norm(&r) + 0.5 * mu * theta.dot(&theta);
         let g = jtr.axpy(mu, &theta);
 
-        let precond = self.preconditioner(problem, &model, chunks, r.dims()[0], &passes);
-        let cfg = &self.config;
-        let damping = lambda + mu;
-        let curvature = |v: &ParamVec| {
-            let jv = jvp_chunks(problem, &model, chunks, v, cfg.jvp_rel_step);
-            passes.add(CG_PRODUCT, 1);
-            vjp_chunks(problem, &model, chunks, &jv).axpy(damping, v)
-        };
-        let warm = self
-            .state
-            .warm_start
-            .as_ref()
-            .map(|w| w.scale(cfg.warm_start_decay));
         let cg_cfg = CgConfig {
-            max_iters: cfg.cg_max_iters,
-            rel_tol: cfg.cg_rel_tol,
-            progress_tol: cfg.cg_progress_tol,
+            max_iters: self.config.cg_max_iters,
+            rel_tol: self.config.cg_rel_tol,
+            progress_tol: self.config.cg_progress_tol,
             ..CgConfig::default()
         };
-        let solve = cg(
-            curvature,
-            &g.scale(-1.0),
-            warm.as_ref(),
-            precond.as_ref(),
-            &cg_cfg,
-        );
-
         // Φ at θ + p, from one forward with parameters that carry no autodiff.
-        let choice = select(&solve.iterates, phi_before, |p| {
+        let phi_at = |p: &ParamVec| {
             let shifted = theta.axpy(1.0, p);
             let at = replace(model.clone(), &shifted, false);
             let r = concat(
@@ -517,17 +609,32 @@ impl GaussNewton {
             #[cfg(test)]
             OBJECTIVES.with(|c| c.set(c.get() + 1));
             0.5 * squared_norm(&r) + 0.5 * mu * shifted.dot(&shifted)
-        });
-        // m(p) − m(0) = q(p) − ½λ‖p‖²: CG's q includes the damping, the model of Φ does not.
-        let (step_norm, predicted_reduction, actual_reduction, rho) = match choice.judged() {
-            Some((it, phi)) => {
-                let predicted = it.quadratic - 0.5 * lambda * it.x.dot(&it.x);
-                let actual = phi - phi_before;
-                (it.x.norm(), predicted, actual, actual / predicted)
+        };
+        let at = Point {
+            problem,
+            model: &model,
+            chunks,
+            theta: &theta,
+            r: &r,
+            g: &g,
+            phi_before,
+            passes: &passes,
+        };
+        let solved = if dual {
+            solve_dual(&self.config, lambda, &at, output, &cg_cfg, phi_at)
+        } else {
+            self.solve_primal(&at, &cg_cfg, phi_at)
+        };
+
+        let (step_norm, predicted_reduction, actual_reduction, rho) = match &solved.judged {
+            Some(c) => {
+                let actual = c.phi - phi_before;
+                (c.step.norm(), c.predicted, actual, actual / c.predicted)
             }
             None => (0.0, 0.0, 0.0, f64::NAN),
         };
-        let accepted = matches!(choice, Selection::Accepted { .. });
+        let accepted = solved.accepted;
+        let cfg = &self.config;
         let lambda_next = next_lambda(cfg, lambda, accepted, rho);
 
         let adjoint = (cfg.adjoint_check_every > 0
@@ -540,13 +647,13 @@ impl GaussNewton {
             adjoint_error_chunks(problem, &model, chunks, &r, &g, cfg.jvp_rel_step)
         });
 
-        let (model, phi_after, accepted_iteration) = match choice {
-            Selection::Accepted { it, phi } => (
-                with_params(model, &theta.axpy(1.0, &it.x)),
-                phi,
-                Some(it.iteration),
+        let (model, phi_after, accepted_iteration) = match solved.judged {
+            Some(c) if accepted => (
+                with_params(model, &theta.axpy(1.0, &c.step)),
+                c.phi,
+                Some(c.iteration),
             ),
-            Selection::Rejected { .. } => (model, phi_before, None),
+            _ => (model, phi_before, None),
         };
 
         let report = GnStep {
@@ -562,20 +669,64 @@ impl GaussNewton {
             lambda_next,
             accepted,
             accepted_iteration,
-            cg_iterations: solve.iterations,
-            cg_rel_residual: solve.rel_residual,
-            cg_stop: solve.stop,
-            ritz: solve.ritz,
+            cg_iterations: solved.iterations,
+            cg_rel_residual: solved.rel_residual,
+            cg_stop: solved.stop,
+            ritz: solved.ritz,
             adjoint_error: adjoint,
             forward_passes: passes.forward.get(),
             backward_passes: passes.backward.get(),
         };
-        if solve.stop != CgStop::ZeroRhs {
-            self.state.warm_start = Some(solve.x);
-        }
         self.state.lambda = lambda_next;
         self.state.step += 1;
         (model, report)
+    }
+
+    /// The parameter-space solve of a step: (G + (λ + μ)I) p = −g by [`cg`] from the
+    /// decayed warm start, preconditioned by [`preconditioner`](Self::preconditioner);
+    /// [`select`] over CG's iterates (`phi_at` is Φ(θ + p)); the judged step's
+    /// m(p) − m(0) from CG's quadratic; CG's solution kept as the next warm start.
+    fn solve_primal<M: Module, P: LeastSquares<M>>(
+        &mut self,
+        at: &Point<'_, M, P>,
+        cg_cfg: &CgConfig,
+        phi_at: impl Fn(&ParamVec) -> f64,
+    ) -> Solved {
+        let precond =
+            self.preconditioner(at.problem, at.model, at.chunks, at.r.dims()[0], at.passes);
+        let cfg = &self.config;
+        let lambda = self.state.lambda;
+        let damping = lambda + cfg.weight_decay;
+        let curvature = |v: &ParamVec| {
+            let jv = jvp_chunks(at.problem, at.model, at.chunks, v, cfg.jvp_rel_step);
+            at.passes.add(CG_PRODUCT, 1);
+            vjp_chunks(at.problem, at.model, at.chunks, &jv).axpy(damping, v)
+        };
+        let warm = self
+            .state
+            .warm_start
+            .as_ref()
+            .map(|w| w.scale(cfg.warm_start_decay));
+        let solve = cg(
+            curvature,
+            &at.g.scale(-1.0),
+            warm.as_ref(),
+            precond.as_ref(),
+            cg_cfg,
+        );
+        let choice = select(&solve.iterates, at.phi_before, phi_at);
+        // m(p) − m(0) = q(p) − ½λ‖p‖²: CG's q includes the damping, the model of Φ does not.
+        let judged = choice.judged().map(|(it, phi)| Candidate {
+            iteration: it.iteration,
+            step: it.x.clone(),
+            phi,
+            predicted: it.quadratic - 0.5 * lambda * it.x.dot(&it.x),
+        });
+        let solved = Solved::new(&solve, &choice, judged);
+        if solve.stop != CgStop::ZeroRhs {
+            self.state.warm_start = Some(solve.x);
+        }
+        solved
     }
 
     /// The diagonal preconditioner for this step, or `None` for
@@ -613,7 +764,7 @@ impl GaussNewton {
 }
 
 /// ‖t‖² of a `[m]` tensor, on the host in f64.
-fn squared_norm(t: &Tensor<1>) -> f64 {
+pub(super) fn squared_norm(t: &Tensor<1>) -> f64 {
     t.clone().powf_scalar(2.0).sum().into_scalar::<f64>()
 }
 
