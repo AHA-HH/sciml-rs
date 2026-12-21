@@ -14,11 +14,13 @@ objective with the number ("2D Phase 10 T3", "3D L2").
 | Neural operator library (`neuraloperator` and beyond) | [`design/neural-operator-library.md`](design/neural-operator-library.md) (draft 0.3) | [`operators/`](operators/): `roadmap.md`, `progress.md`, `feature-matrix.md`, `tasks/`, `results/` and `gates/` | D0 and D1 signed off; M0 and M1 closed 2026-12-09; M2 open |
 | Optimiser benchmarks (L-BFGS, SOAP against Adam and Gauss–Newton) | [`design/optimisers.md`](design/optimisers.md) (draft 0.1) | [`optimisers/`](optimisers/): `roadmap.md`, `progress.md`, `references.md`, later `tasks/`, `results/` and `gates/` | draft 0.2; D0 and D2 signed off; O0 and CO3.1 runnable |
 | PETScML replication and its plateau | [`design/petscml-replication.md`](design/petscml-replication.md) (draft 0.1) | [`replication/`](replication/): `roadmap.md`, `progress.md`, later `tasks/`, `results/` and `gates/` | D0–D8 signed off 2026-12-03; P0 runnable |
-| NTK preconditioning (a hierarchical preconditioner for Gauss–Newton's output-space solve; main line) | [`design/ntk-preconditioning.md`](design/ntk-preconditioning.md) (draft 0.2) | [`preconditioning/`](preconditioning/): `roadmap.md`, `progress.md`, later `tasks/`, `results/`, `results.md` and `gates/` | D0, D1 and D6 signed off 2026-12-14, D3 and D4 2026-12-16; K0 open until CK0.4 |
-| Fitted residual preconditioner (a hierarchical inverse fitted from labels for the residual loss; side track) | [`design/fitted-residual-preconditioner.md`](design/fitted-residual-preconditioner.md) (draft 0.3) | [`fitted-residual/`](fitted-residual/): `roadmap.md`, `progress.md`, `tasks/`, `results/`, `gates/` | closed at F0 2026-12-16, a negative result: [`results/CF0.2.md`](fitted-residual/results/CF0.2.md) |
+| NTK preconditioning (a hierarchical preconditioner for Gauss–Newton's output-space solve; main line) | [`design/ntk-preconditioning.md`](design/ntk-preconditioning.md) (draft 0.3) | [`preconditioning/`](preconditioning/): `roadmap.md`, `progress.md`, later `tasks/`, `results/`, `results.md` and `gates/` | D0, D1 and D6 signed off 2026-12-14, D3 and D4 2026-12-16; stopped at K0 2026-12-18, reopened 2026-12-21 (the author, D8); K0 open until CK0.5 |
+| Fitted residual preconditioner (a hierarchical map fitted from data pairs, now as a metric on the data loss; side track) | [`design/fitted-residual-preconditioner.md`](design/fitted-residual-preconditioner.md) (draft 0.6) | [`fitted-residual/`](fitted-residual/): `roadmap.md`, `progress.md`, `tasks/`, `results/`, `gates/` | reopened 2026-12-21 (the metric form, F0b next); the residual form closed at F0 2026-12-16, a negative result: [`results/CF0.2.md`](fitted-residual/results/CF0.2.md) |
 
 [`experiments.md`](experiments.md) indexes every experiment of every objective (one table
 each, in completion order, with links to the results) and the queue of planned ones.
+
+The library's differences from PyTorch `neuraloperator`: [`operators/differences.md`](operators/differences.md).
 
 Other folders: `code-quality/` holds repository-wide reviews.
 
