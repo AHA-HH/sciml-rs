@@ -1,8 +1,8 @@
 # Optimiser benchmarks for the neural operators: L-BFGS and SOAP against Adam and Gauss–Newton: design proposal
 
 Draft 0.3, 2026-12-21 (draft 0.2 of 2026-11-24 is the plan of record, D0; draft 0.3 adds O6,
-Section 14; D15–D19 signed off 2026-12-21). No convention changes. It adds two optimisers to the comparison the 2D
-objective's Phase 10 began (`docs/poisson2d/phase10/results.md`), on the 2D Poisson baseline
+Section 14; D15–D19 signed off 2026-12-21). No convention changes. It adds two optimisers
+to the comparison the 2D objective's Phase 10 began (`docs/poisson2d/phase10/results.md`), on the 2D Poisson baseline
 first and on the 3D objective's Poisson baseline later, and, since draft 0.2, replicates the
 one published Gauss–Newton training of an FNO (Zampini et al. 2024, PETScML) on 1D Burgers,
 with Darcy as an extension. Section 12 lists the decisions the proposal needs from the
