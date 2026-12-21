@@ -5,8 +5,8 @@ Every known difference between this crate's library (`src/neural_operators/`) an
 
 **Reference.** `neuraloperator` main at `a6648ee` (D1, amended by the author 2026-12-11,
 [roadmap](roadmap.md)). Where main and 2.0.0 (`b307030`) behave differently, or the evidence is
-still a run of 2.0.0, the row says so. Read against this repository's `main` at `2a50ef9`,
-2026-12-16.
+still a run of 2.0.0, the row says so. Read against this repository's `main` at `4257f12`,
+2026-12-21.
 
 **What counts.** A difference is an output, default, option, accepted input or file format that
 is not neuraloperator's, a feature it has and the crate does not, or a parity bound looser than
@@ -49,25 +49,27 @@ reference moves, re-read every row and change the commit above.
 | MO10 | Domain padding with resolution scaling in several layers is accepted, then fails with a `KeyError` when unpadding | `init` panics unless the FNO has one layer or every factor is 1 | deliberate | 2026-11-27 ([CM1.5b]) | `parity_fno`: `fno2d_padding_scaling` (one layer); the panic in `src/models/fno/tests/resolution.rs` |
 | MO11 | `output_shape` with domain padding fails with a `KeyError`, unless the shape is that of a padded input | Panics at the start, with domain padding and with the crate's own padding (MO12) | deliberate | [CM1.5b], 2026-11-27; [CM1.5d], 2026-11-27 | The panics: `output_shape_with_domain_padding_panics`, `output_shape_with_padding_panics` (`src/models/fno/tests/resolution.rs`) |
 | MO12 | Symmetric `DomainPadding` only | Also a one-sided zero padding, `padding`, the crate's original | deliberate | Constraint 1; [CONVENTIONS §3][conv] | `parity_fno`: `fno{1,2,3}d_padding` (the symmetric form). The one-sided form has no counterpart |
-| MO13 | `domain_padding` also takes one number for every axis; `resolution_scaling_factor` one number, or one per layer | Full lists only: a fraction per axis, a factor per layer and axis | limit | [CM1.5b], 2026-11-27 | The panics: `domain_padding_of_the_wrong_rank_panics`, `scaling_of_the_wrong_shape_panics` (`src/models/fno/tests/resolution.rs`) |
+| MO13 | `FNO`'s and `UNO`'s `domain_padding` also takes one number for every axis; `resolution_scaling_factor` one number, or one per layer | Full lists only: a fraction per axis, a factor per layer and axis | limit | [CM1.5b], 2026-11-27; [CM2.2c], 2026-12-18 | The panics: `domain_padding_of_the_wrong_rank_panics`, `scaling_of_the_wrong_shape_panics` (`src/models/fno/tests/resolution.rs`); `another_rank_panics`, `lists_of_different_lengths_panic` (`src/models/uno/tests.rs`) |
 | MO14 | `FNO` has no AdaIN argument: `norm="ada_in"` works only through `FNOBlocks` | `NormKind::AdaIn` works in the whole `FNO`, by `forward_with_embedding`. No method takes both an embedding and an output shape | deliberate; the missing combination a limit, no reason recorded | [CM1.3b], 2026-11-26 | `parity_fno_blocks`: `fno_blocks_ada_in_*` (the blocks); the whole model has no counterpart |
 | MO15 | `set_ada_in_embeddings` takes one embedding, or one per norm, and keeps it as state | One embedding for every norm, an argument of the forward | limit | [CM1.3a], 2026-11-25; [CM1.3b], 2026-11-26 | As MO14, with one embedding |
 | MO16 | `non_linearity` is any callable | One of the ten functions of `Activation`; leaky ReLU's slope is fixed | limit | [CM1.3b], 2026-11-26; [CM1.9b2], 2026-12-10 | `parity_fno_blocks`: `activations_match_torch` (the ten) |
-| MO17 | `conv_module` swaps the convolution class, main's block and integral-operator arguments the block's parts | `SpectralConv` and one block, fixed | limit; the spherical convolution pending ([CM3.2][roadmap]) | M1 gate, 2026-12-09 ([gate][M1]) | unchecked |
-| MO18 | `FNOBlocks` is a module of its own, of one layer or several, whose layers may change width | `FNOBlock`, one layer that changes width and resolution (`FNOConfig::init_block`, `forward_to`), main's `FNOBlocks(n_layers=1)` as `UNO` uses it. Several layers only inside the `FNO`, at one width (`FNO::fourier_layers`) | deliberate | 2026-12-16 ([CM2.2a], question 2 (a)); [CM2.2b], 2026-12-16 | `parity_fno_blocks`: `fno_block_widths_{post1d,pre2d,group3d}_matches_main` (≤ 5.6e-7) |
+| MO17 | `conv_module` swaps the convolution class; the block and integral-operator arguments (`FNO`'s, and `UNO`'s `integral_operator`, `operator_block`) the block's parts | `SpectralConv` and one block, fixed | limit; the spherical convolution pending ([CM3.2][roadmap]) | M1 gate, 2026-12-09 ([gate][M1]); [CM2.2c], 2026-12-18 | unchecked |
+| MO18 | `FNOBlocks` is a module of its own, of one layer or several, whose layers may change width | `FNOBlock`, one layer that changes width and resolution (`FNOConfig::init_block`, `forward_to`), main's `FNOBlocks(n_layers=1)` as `UNO` uses it. Several layers only inside the `FNO`, at one width (`FNO::fourier_layers`) | deliberate | 2026-12-16 ([CM2.2a], question 2 (a)); [CM2.2b], 2026-12-16 | `parity_fno_blocks`: `fno_block_widths_{post1d,pre2d,group3d}_matches_main` (≤ 5.6e-7 at CM2.2b; CM2.2f's resize moved the 2D outputs by rounding, within D3) |
 | MO19 | `TFNO` is a class and a registry name | `FNOConfig::with_tfno_defaults`: an `FNO`, saved under kind `"fno"` | deliberate | 2026-12-08 ([CM2.1], question 2) | `parity_tfno`: `tfno2d_f32_matches_2_0_0` |
-| MO20 | `get_model` builds a model by name | No build by name: the caller names the type. `kind` in `model_cfg.json` says which config a run holds | deliberate | D4, 2026-11-24; [CM0.8], 2026-12-10; kept 2026-12-16 ([CM2.2a], question 4) | not a numerical matter |
+| MO20 | `get_model` builds a model by name | No build by name: the caller names the type. `kind` in `model_cfg.json` (`"fno"`, `"uno"`) says which config a run holds, and each example dispatches on it to a generic function | deliberate | D4, 2026-11-24; [CM0.8], 2026-12-10; kept 2026-12-16 ([CM2.2a], question 4); [CM2.2d], 2026-12-18 | not a numerical matter |
 | MO21 | `get_model` multiplies the input channels by the patching levels + 1 | The caller sets `data_channels` | limit | No reason recorded | unchecked |
 | MO22 | `BaseModel` writes a `state_dict` with pickled metadata and warns at load when the version differs | A JSON config and Burn's weight file, no version check. PyTorch weights do not load: the converters are test code (`parity_common`) | deliberate; loading PyTorch weights a limit | [CM0.4], 2026-11-25; D5, 2026-11-25 (a centred layout only for checkpoint interchange or a measured gain, opt-in, in a task of its own) | not compared |
 | MO23 | Setting `model.n_modes` changes every layer, and a count above the stored one is accepted: the convolution then silently loses modes (in 2D its output is zero but for the bias) | `FNO::with_layer_modes` changes one layer; a count above the stored one panics | deliberate | [CM1.7c], 2026-12-04; [CM0.8], 2026-12-10 | The panic: `with_modes_rejects_more_than_stored` (`src/layers/spectral_convolution/tests.rs`) |
-| MO24 | `UNO`'s default `channel_mlp_skip="soft-gating"` raises a `ValueError` as soon as a layer changes width | A linear channel-MLP skip by default, so the default model can be built | pending: decided, the code in CM2.2c | 2026-12-16 ([CM2.2a], question 6) | unchecked until CM2.2c |
+| MO24 | `UNO`'s default `channel_mlp_skip="soft-gating"` raises a `ValueError` in any layer whose width changes, which every layer that takes a horizontal skip does, so the default model cannot be built (run at `a6648ee`) | A linear channel-MLP skip by default, so the default model can be built | deliberate | 2026-12-16 ([CM2.2a], question 6); [CM2.2c], 2026-12-18 | `parity_uno`, with main given `channel_mlp_skip="linear"`; main's default has no counterpart |
 | MO25 | A pre-activation block builds its first norm on the output width and runs it on the input, so group and batch norm fail when the widths differ; only the instance norm runs | The first norm is built on the input width | deliberate | [CM2.2b], 2026-12-16 | `src/models/fno/tests/blocks.rs`: `a_pre_activation_block_norms_its_input_s_width`; `parity_fno_blocks`: `fno_block_widths_pre2d_matches_main` (instance norm) |
 | MO26 | `complex_data=True`: complex inputs, lifting, projection, skips and activations, and a full FFT | Real data only | pending, optional ([CM2.8][roadmap]) | 2026-12-09 (M1 gate, question 1, [gate][M1]) | unchecked |
-| MO27 | `UNO`, `LocalNO`, `UQNO` | Missing | pending | [CM2.2, CM2.3, CM2.6][roadmap] | unchecked |
+| MO27 | `LocalNO`, `UQNO` | Missing | pending | [CM2.3b2, CM2.6][roadmap] | unchecked |
 | MO28 | `SFNO`, `GINO`, `FNOGNO`, `CODANO` | Missing | pending | [CM3.2, CM3.4, CM3.5][roadmap] | unchecked |
 | MO29 | `ConditionalFNO`, `RNO`, `OTNO`, new at main | Missing | pending | [CM2.9, CM2.10, CM3.7][roadmap]; found in [CM2.0a], 2026-12-14 | unchecked |
-| MO30 | `FNOBlocks` takes `norm="ada_in"`, its embeddings set beforehand | `init_block` panics on AdaIN: `forward_to` takes no embedding, as main's `UNO` gives none. AdaIN only in the whole `FNO` (MO14) | deliberate | [CM2.2b], 2026-12-16 | `src/models/fno/tests/blocks.rs`: `an_ada_in_block_panics` |
-| MO31 | `FNOBlocks` at its default `enforce_hermitian_symmetry=True` | `FNOBlock` keeps the plain inverse (LA2), so the two differ when a block resizes its output and the kept modes fill the last axis | deliberate, as LA2 | [CM2.2b], 2026-12-16; the roadmap leaves it to CM2.2c's fixtures and docs | unchecked for the block: its fixtures stay clear of it; LA2's `fno3d_scaling_at_mains_default_is_a_known_difference` |
+| MO30 | `FNOBlocks` takes `norm="ada_in"`, its embeddings set beforehand; `UNO` builds it and gives it no embedding | `init_block`, and so `UNOConfig::init`, panic on AdaIN: `forward_to` takes no embedding. AdaIN only in the whole `FNO` (MO14) | deliberate | [CM2.2b], 2026-12-16; [CM2.2c], 2026-12-18 | `src/models/fno/tests/blocks.rs`: `an_ada_in_block_panics` |
+| MO31 | `FNOBlocks` and `UNO` at their default `enforce_hermitian_symmetry=True` | `FNOBlock` and `UNO` keep the plain inverse (LA2), so they differ when a layer resizes its output and the kept modes fill the last axis | deliberate, as LA2 | [CM2.2b], 2026-12-16; [CM2.2c], 2026-12-18 | unchecked for the block and the `UNO`: their fixtures, at main's default, stay clear of it; LA2's `fno3d_scaling_at_mains_default_is_a_known_difference` |
+| MO32 | `UNO`'s default grid is j / s on [0, 1), as the `FNO`'s | The default is CONVENTIONS §2's grid, as in `FNOConfig` (MO4); main's is `GridNd(GridEmbeddingNd::unit(D))` | deliberate | [CM2.2c], 2026-12-18 | `src/models/uno/tests.rs`: `the_default_grid_is_conventions_2`; `parity_uno` sets main's grid |
+| MO33 | `UNO` builds a horizontal skip from a layer that is not an earlier one and fails at the forward; a disabled horizontal skip with a source fails in the constructor (`AttributeError`) | `UNOConfig::init` panics on both | deliberate | [CM2.2c], 2026-12-18 | `src/models/uno/tests.rs`: `a_skip_from_a_later_layer_panics`, `a_disabled_horizontal_skip_with_a_source_panics` |
 
 ## Layers
 
@@ -101,8 +103,10 @@ reference moves, re-read every row and change the commit above.
 | LA26 | `FCLegendre` inverts with `pinv` and takes an `rcond` | A closed form, no `rcond`. In f64 the bound against neuraloperator is 1e-11, over D3 (measured 3.2e-12), for d ≤ 5 | deliberate | 2026-12-02 ([CM2.4a]) | `parity_losses_f64`: `fourier_continuation_f64_match_2_0_0` |
 | LA27 | `FCGram` reads its matrices from any path | The files for d = 2 to 8 and 50 points are in the crate; others by `gram_from_matrices`, as arrays | deliberate | [CM2.4a], 2026-12-02 | `parity_losses`, `parity_losses_f64` |
 | LA28 | Fourier continuation with fewer than 2 added points: `restrict` silently returns an empty tensor | Panics | deliberate | [CM2.4a], 2026-12-02 | The panic: `src/layers/fourier_continuation.rs` |
-| LA29 | `FiniteDifferenceConvolution`, the DISCO convolutions, `LocalNOBlocks`, `spectral_projection_divergence_free` | Missing | pending | [CM2.3, CM2.7][roadmap] | unchecked |
+| LA29 | `DiscreteContinuousConv2d`, the transposed DISCO convolutions, the Morlet and Zernike bases; `LocalNOBlocks`; `spectral_projection_divergence_free` | Missing. `FiniteDifferenceConvolution` and `EquidistantDiscreteContinuousConv2d` with the piecewise-linear basis are in ([CM2.3a], 2026-12-18) | pending | [CM2.3b2, CM2.3d, CM2.7][roadmap] | `parity_local_conv{,_f64}` for the two in; the rest unchecked |
 | LA30 | `SHT`, `SphericalConv`; `GNOBlock`, `IntegralTransform`, `NeighborSearch`, `segment_csr`; `AttentionKernelIntegral`, `CODALayer` | Missing. The transforms exist as a spike, `spikes/sht/`, outside the library ([CM3.1], 2026-12-16) | pending | [CM3.2, CM3.3, CM3.5][roadmap] | unchecked (the spike's comparison with torch_harmonics, f32 ≤ 6.4e-7 on Flex, is a measurement in `spikes/sht/REPORT.md`, not a test) |
+| LA31 | A 2D resize (bicubic) is a sum of 16 taps per output point | `FNOBlock` and `UNO` resize in 2D by two products with torch's weight matrices (`resample_separable`), which Burn differentiates on every backend; the `FNO` keeps Burn's bicubic, its bits. The two paths agree to rounding (≤ 1e-6) | deliberate | 2026-12-18 ([CM2.2c], question 1 (b); [CM2.2f], question 1 (a)) | `separable_2d_matches_burn_s_bicubic` (`src/layers/resample.rs`); `parity_uno`, `parity_fno_blocks` (`fno_block_widths_*`) |
+| LA32 | Pre-activation with a differential layer (`LocalNOBlocks`) raises, `default_grid_res` never being set | To be rejected with a panic | pending: decided, the code in CM2.3b2 | 2026-12-18 ([CM2.3a], question 4) | unchecked until CM2.3b2 |
 
 ## Losses
 
@@ -189,6 +193,7 @@ reference moves, re-read every row and change the commit above.
 | NU6 | Training to the same error: 2D Poisson, 3 seeds, 1.0321e-2 (the crate's original FNO) and 7.9125e-3 (neuraloperator's defaults) | 1.0521e-2 (+1.9 %) and 7.6437e-3 (−3.4 %), within the 10 % rule. Measured against 2.0.0, not repeated at main | deliberate: not rerun, 2026-12-14 | [CM1.8], 2026-12-08; [CM2.0a] | [results][cm1-8] |
 | NU7 | 0.71 s and 0.96 s per epoch on an A100, in the same runs | 5.97 s and 6.89 s, 8.4 and 7.2 times slower; another process shared the GPU for most runs | limit | Burn 0.23; reported, not a gate | [results][cm1-8] |
 | NU8 | Peak memory, by torch's allocator | A reading of the whole device: not comparable | limit: a rerun only on the author's decision, 2026-12-09 | M1 gate ([gate][M1]) | unchecked |
+| NU9 | torch differentiates bicubic interpolation on every device | Burn's GPU backends have no backward for it, so a 2D `FNO` whose layers change the resolution trains on Flex only (the forward runs everywhere). The `UNO` and `FNOBlock` avoid it (LA31) | limit | Upstream (`cubek-interpolate` 0.4.0-pre.2); [CM2.2c], 2026-12-18 | unchecked: no GPU training test of a scaled 2D `FNO` |
 
 ## Not planned
 
@@ -226,6 +231,10 @@ Not differences, but easy to take for mistakes of the crate:
 - The incremental modes change layer 0 only and accumulate its weight, not its gradient; the
   paper's form is not offered (2026-12-03, [CM1.7c]). In 1D the count, already halved, is halved
   again at each update.
+- `EquidistantDiscreteContinuousConv2d`: `periodic` does not reach the forward, which pads
+  with zeros, so the crate's config has no `periodic`; the weight has more kernel slots than
+  the basis fills; with a stride the output extents are `conv2d`'s, not `out_shape`
+  ([CM2.3a]).
 - Dropout also follows the last layer of a channel MLP, against neuraloperator's own docstring
   ([CM1.9b3]).
 
@@ -280,3 +289,7 @@ Not differences, but easy to take for mistakes of the crate:
 [CM2.0g]: tasks/CM2.0g.md
 [CM3.1]: tasks/CM3.1.md
 [cm2-0b]: results/cm2-0b.md
+[CM2.2c]: tasks/CM2.2c.md
+[CM2.2d]: tasks/CM2.2d.md
+[CM2.2f]: tasks/CM2.2f.md
+[CM2.3a]: tasks/CM2.3a.md
