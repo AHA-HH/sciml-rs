@@ -159,3 +159,13 @@ template:
   recommended; recorded in the roadmap's table and the proposal (§12, revision history).
 - Checks: none (docs only).
 - Follow-ups: CK0.5 and, beside it, CK1.1 (D9) are runnable once this PR merges.
+
+## 2026-12-21: K3 on Navier–Stokes (addition to draft 0.3)
+- Done: the author's request of 2026-12-21 (D13): K3 is a planned milestone, K1's best
+  preconditioner on Gauss–Newton on Navier–Stokes against the replication's stall baseline
+  (CP4.4b's seeds, P5's GN-200, GN-fixed and hybrid), if K1's gate shows a speed-up on Poisson
+  (D14). Proposal §5.6 (what changes from 2D Poisson, the primal form at full batch, the
+  construction budget, the arms, the VM cost); roadmap K3 (CK3.1–CK3.3) and K4, the old K3,
+  optional (CK4.1).
+- Checks: none (docs only); quoted numbers rechecked by an independent agent.
+- Decisions: D13 recorded (the author's request); D14–D18 open.

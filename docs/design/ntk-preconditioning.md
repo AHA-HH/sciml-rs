@@ -89,7 +89,9 @@ changes, each detailed below and each with its decisions in Section 12:
 
 Unchanged: 2D Poisson (D1), the FNO, deterministic full-batch Gauss–Newton, constraint 1.
 Navier–Stokes stays K3 or later; §2.4 says where the replication's Navier–Stokes stall
-connects.
+connects. Later the same day the author made K3 a planned milestone on Navier–Stokes (D13,
+§5.6), conditional on K1's gate showing a speed-up on Poisson; the old K3, the successor
+proposal for 3D Poisson and Burgers, becomes the optional K4 (D18, open).
 
 ## 1. Purpose, scope and non-goals
 
@@ -128,14 +130,18 @@ half holds, its second half fails, and C2 failed the κ bar):
 - **K1, the output-space solve and its preconditioners**, started beside CK0.5 with C1 and C4
   (D9), and the first training runs with a preconditioner (CK1.3).
 - **K2, the experiment (VM)** and its results.
-- **K3 (optional):** a successor proposal: 3D (H² with strong admissibility), and Burgers
-  or Navier–Stokes, where PETScML's stall is documented.
+- **K3, the preconditioners on the Navier–Stokes stall (VM; planned since 2026-12-21, D13):**
+  K1's best preconditioner applied to Gauss–Newton on Navier–Stokes, against the replication
+  objective's stall baseline, if K1's gate shows a speed-up on Poisson (D14; §5.6).
+- **K4 (optional):** a successor proposal: 3D Poisson (H² with strong admissibility), and
+  Burgers (K3's old scope).
 
 ### 1.3 Non-goals
 
 - The side track (a preconditioned residual loss): its own proposal.
-- 3D, Burgers, Navier–Stokes (K3 or later; §2.4), other neural operators, stochastic
-  second-order methods, mixed or half precision.
+- 3D Poisson and Burgers (K4, optional), other neural operators, stochastic second-order
+  methods, mixed or half precision. (Navier–Stokes was a non-goal until 2026-12-21; it is
+  K3's, §5.6.)
 - Parameter-space preconditioners for Gauss–Newton (Kronecker factors, as SOAP's): the
   optimisers objective's territory.
 - Changing the primal solve: it stays today's default, bit for bit.
@@ -205,8 +211,8 @@ Burgers to H5, the gradient in the Gauss–Newton matrix's flat directions (P2's
 2026-12-10), which are the NTK's small eigenvalues (§2.1). On Navier–Stokes, PETScML's TR-GN's CG grew from 1–3 to 34
 iterations over 14 steps, 3.0 h a step at step 14 (CP4.2a); LS-GN's step 11 hit the cap of
 100 (`ksp_max_it`) and took 9.0 h, and its plateau of 4 steps at the top is reproduced
-(CP4.2b). Two links follow, and
-neither is a task here:
+(CP4.2b). Two links follow (K3, §5.6, acts
+on them):
 
 - **The mechanism may be the one K0 measured** (an inference, not the replication's finding).
   The replication places the gradient at about 3.6 % of λ_max on Burgers and finds that the
@@ -219,11 +225,9 @@ neither is a task here:
   163,840 outputs per sample, so the dual system of a 1,000-sample batch has about 1.6e8
   unknowns, 25 times the primal, and K has rank at most the parameter count: at full batch
   the output-space form is on the wrong side of Woodbury. It is the smaller system only
-  where B·n is below the parameter count, B ≤ 40 at 163,840 outputs per sample, so K3 would
-  need small batches there, or a primal-side preconditioner. A hierarchical matrix over that index set, space-time in 3D,
-  needs strong admissibility (H², §8 risk 3) and is K3's successor proposal (CK3.1), which
-  would start from the replication's CP4.4 (our Navier–Stokes Gauss–Newton runs: CG counts
-  and damping per step) and CP4.2c (H5's curvature on Navier–Stokes, parked).
+  where B·n is below the parameter count, B ≤ 40 at 163,840 outputs per sample, so K3
+  needs small batches there, or a primal-side preconditioner (§5.6). A hierarchical matrix
+  over that index set, space-time in 3D, needs strong admissibility (H², §8 risk 3).
 
 ## 3. Constraints from the existing code
 
@@ -381,6 +385,68 @@ cheap update to try if rebuilds turn out frequent; it is not in K1's scope. CK1.
 the rule and the fixed T, and CK1.3 logs both, so D4 is revisited at K1's gate on measured
 staleness.
 
+### 5.6 K3: the preconditioners on the Navier–Stokes stall (draft 0.3, D13–D18)
+
+The author made K3 a planned milestone on 2026-12-21 (D13): K1's best preconditioner (C4, or
+C5 or C6 if CK0.5 passes) applied to Gauss–Newton on Navier–Stokes (`train_navier_stokes`,
+`FNO<5>`, the chunked residual of the replication's CP4.4a), measured against the
+replication objective's stall baseline: CP4.4b's Gauss–Newton and AdamW at seeds 42–44, and
+P5's arms GN-200, GN-fixed and the hybrid (draft #322), on PETScML's four axes and wall clock.
+
+**Entry bar (D14).** K3 starts only if K1's gate shows a speed-up on Poisson: in CK1.3 (or
+CK1.4), the best preconditioned arm reaches the better unpreconditioned arm's (C0p's or
+C0d's) final training Φ in at most 0.8 times its wall clock, the construction included, with
+a test error 4 within 1.1 times. Otherwise K3 closes empty, recorded with CK1.3's counts.
+
+**What changes from 2D Poisson.**
+
+| | 2D Poisson (K0–K2) | Navier–Stokes (K3) |
+| --- | --- | --- |
+| Model, parameters | `FNO<4>`, 2,368,001 | `FNO<5>`, 6,558,377 (`fourier_3d.py`'s) |
+| Input per sample | the forcing on 64 × 64 | 10 time steps, repeated to [64, 64, 40, 10] (CP4.3) |
+| Output per sample, n | s² = 4,096 | 64 × 64 × 40 = 163,840: space-time, 40× Poisson's |
+| One sample's kernel Kᵢ | 4,096², 134 MB in f64, built densely in K0 | 163,840², 215 GB in f64: never formed; ranks and κ by Lanczos and sampling only |
+| Geometry of the index set | a square, Dirichlet (u = 0 on ∂Ω) | a 3D box in space-time, periodic in x and y (padded along t only, `examples/train/fourier_3d.rs`), anisotropic (t not like x, y) |
+| Hierarchical format | HODLR (weak admissibility) suffices in 2D | 3D: H² with strong admissibility (§8 risk 3), periodic clusters in x, y |
+| Batch and cross-sample coupling | B = 100 (N = 100, full batch) or 200 | full batch 1,000 in chunks of 50 (D7 of the replication), or GN-200; the cross-sample blocks unmeasured: CK3.1 measures their size by products at a few pairs, as CK0.3 did densely |
+| Dual system against primal | 409,600 against 2,368,001 at B = 100 | 1.6e8 (25×) at full batch, 3.3e7 (5×) at GN-200: smaller than the primal only at B ≤ 40 |
+| A CG iteration | seconds | about 4 passes (a central-difference JVP, a VJP): at 0.28 s a sample and pass (CP4.4's probe) about 19 min at full batch, 3.7 min at GN-200 |
+| CG iterations a step | 50–150 (the baseline) | our Gauss–Newton 3–4 at the start (CP4.4's probe); PETScML's TR-GN 1–3 rising to 34 by step 14, LS-GN 100 at step 11 (CP4.2a, CP4.2b) |
+
+Two consequences. **The form (D15):** at full batch and GN-200 the dual is the larger system,
+so K3 applies C4 in its primal form: a Nyström approximation of G = JᵀJ from ℓ products
+(JᵀJ and JJᵀ share their nonzero eigenvalues; NysNewton-CG, Rathore et al., arXiv:2402.01868,
+CK0.1), P⁻¹ applied to the 6,558,377-vector (U at ℓ = 50 is 1.3 GB in f32). C5 and C6 have
+no primal form (parameters have no spatial structure), so they enter K3 only in the dual
+at a batch of at most 40, an arm GN-40, and only if CK0.5 passed. **The budget (D16):** a
+product costs as much as a CG iteration, 19 min at full batch, so ℓ = 20 is about 6 h of a
+24 h run and ℓ = 200 more than the run. K3's construction therefore reuses what CG already
+computes, the Krylov vectors of the previous steps (the limited-memory preconditioner of
+§5.5, 100 vectors 2.6 GB in f32), and adds sketched products only up to D16's budget; a
+preconditioner pays only where CG takes many iterations, which CK3.1 measures first.
+
+**Arms (D17).** The preconditioned Gauss–Newton (K1's best arm, in D15's form) at the
+baseline's setting (full batch in chunks of 50, μ 1e-4, CG at most 100, Levenberg–Marquardt as
+CP4.4b), at GN-200, and as Hybrid-1's second stage (from P5's AdamW weights at epoch 1);
+GN-40 only if C5 or C6 passed CK0.5. Each is compared with its unpreconditioned twin from the
+replication (CP4.4b's Gauss–Newton, P5's GN-200 and Hybrid-1), and all with AdamW and GN-fixed,
+by steps at the top (test metric ≥ 0.56) and the first step below 0.5, as the replication
+measures the stall, on the four axes and on wall clock (P5's CP5.10 figure).
+
+**Cost on the VM** (two A100s, shared with the replication's P5; a Navier–Stokes Gauss–Newton
+run capped at 24 h, the replication's D5): CK3.1 reuses CP4.4b's and P5's step files and the κ values of P5's CP5.6
+(`lanczos` at about 3 saved weights on a 200-sample batch, about 2 h a point there), so it needs
+no VM time of its own; at the full batch a point would cost about 9.5 h (30 products at 19 min),
+measured only if CK3.1 finds the batch-200 values do not carry over; CK3.3 runs the
+preconditioned Gauss–Newton at the baseline (full batch), at GN-200 and as the hybrid's second
+stage, seed 42: 3 runs × 24 h = 72 GPU-h, and seeds 43–44 only for an arm that separates, up
+to 216 GPU-h; GN-40 (if C5 or C6 passed) adds 24 to 72. The baseline runs are the
+replication's and are not rerun.
+
+**What stays optional (K4, D18).** The old K3: a successor proposal for 3D Poisson (H², strong
+admissibility; the 3D objective's datasets) and Burgers (where G0 seed 42 stalls 3 steps;
+the replication's P2 found its plateau 1–3 steps, H5). Nothing in K3 waits for it.
+
 ## 6. Software architecture
 
 - `src/neural_operators/hmatrix/` (new, behind `datagen`; imports nothing from `models/`,
@@ -410,6 +476,7 @@ staleness.
 | Device memory | the preconditioner dense, 67 MB in f32 at s = 64 (C2's); draft 0.3: C4's U at B = 100, s = 64, ℓ = 200 is 328 MB in f32; C5 on the host |
 | CK0.5 (draft 0.3) | CK0.4's batch kernels reused (B ≤ 16 at s = 32, `runs/2d_poisson_ntk_nystrom/`), the trees and ranks from dense, then the constructions from products of the stored matrix; Mac, a day or two. Beyond B = 16 the dense matrix hardly fits (B = 32 is 8.6 GB in f64, about 12 GB of the Mac's 16 GB with CK0.4's overhead), so larger B is measured matrix-free, through the network's products, or not at all (CK0.5's plan) |
 | CK1.3 (draft 0.3) | 3 arms (C0p, C0d, C4) at GN-D's setting, one seed first; on the VM at the author's go, as Phase 10 T4's GN-D |
+| K3 (draft 0.3, Navier–Stokes) | CK3.1 none (CP5.6's κ reused; about 9.5 GPU-h a point at full batch if needed); CK3.3 72 GPU-h at seed 42 (3 runs at the 24 h cap), up to 216 with seeds 43–44, GN-40 24–72 more; the baseline runs are the replication's (§5.6) |
 
 ## 8. Risks
 
@@ -420,7 +487,7 @@ staleness.
    being consistent; adjoint errors reach 1e-3 during a run (Section 3). CG may stall or
    break down; K1's tests measure it; flexible CG is the fallback.
 3. **Weak admissibility in 2D.** HODLR ranks of neighbouring blocks grow like √n: harmless
-   at a preconditioner's accuracy in 2D (K0 measures it), fatal in 3D, hence H² in K3.
+   at a preconditioner's accuracy in 2D (K0 measures it), fatal in 3D, hence H² in K3 and K4.
 4. **The cross-sample blocks.** A block-diagonal preconditioner ignores Kᵢⱼ, i ≠ j; if they
    carry much of the spectrum, CG still needs many iterations. K0 measures their size for a
    few pairs. (Draft 0.3: they do, 0.67–0.99 the size of the diagonal ones; hence C4–C6.)
@@ -453,7 +520,7 @@ staleness.
 
 ## 10. Phased plan
 
-Milestones K0–K3, tasks `CK<m>.<n>` (D0). Each task's plan is written when it starts.
+Milestones K0–K4 (K0–K3 until 2026-12-21; K4 the old optional K3, D18), tasks `CK<m>.<n>` (D0). Each task's plan is written when it starts.
 
 - **K0, feasibility (Mac).**
   - CK0.1 Literature check: Section 2.3, and any preconditioned dual Gauss–Newton or NTK
@@ -491,7 +558,12 @@ Milestones K0–K3, tasks `CK<m>.<n>` (D0). Each task's plan is written when it 
   GN-D's setting); CK1.4 C5 and C6, only if CK0.5 passes K0's gate.
 - **K2, the experiment (VM)** and `docs/preconditioning/results.md`: HC2, HC3 (and HC4's
   training half if C5 joins).
-- **K3 (optional)** a successor proposal: 3D with H², and Burgers or Navier–Stokes (§2.4).
+- **K3, the Navier–Stokes stall (VM; D13–D17; §5.6).** CK3.1 where a Navier–Stokes step's
+  cost is (CG counts and κ from the replication's runs and saved weights); CK3.2 the
+  preconditioner on `train_navier_stokes`; CK3.3 the runs against the stall baseline.
+  *Entry (D14):* K1's gate shows the speed-up below. *Gate:* the four axes and wall clock
+  judged against CP4.4b's seeds and P5's arms.
+- **K4 (optional)** a successor proposal: 3D Poisson with H², and Burgers (K3's old scope).
 
 ## 11. Alternatives considered
 
@@ -518,12 +590,12 @@ Milestones K0–K3, tasks `CK<m>.<n>` (D0). Each task's plan is written when it 
 
 D0, D1 and D6 signed off by the author 2026-12-14, as recommended; D3 and D4 2026-12-16; D8,
 the reopening, 2026-12-21; D2, D5, D7, D3a, D4a, D6a and D9–D12 signed off 2026-12-21 (the
-author), as recommended. The roadmap's table (`docs/preconditioning/roadmap.md`)
+author), as recommended. D13, K3 on Navier–Stokes, requested by the author 2026-12-21; D14–D18 open. The roadmap's table (`docs/preconditioning/roadmap.md`)
 records each when it is taken, with the answers given so far.
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| D0 | The objective's name, folder and IDs | "NTK preconditioning", `docs/preconditioning/`, milestones K0–K3 (κ, the condition number), tasks `CK<m>.<n>` |
+| D0 | The objective's name, folder and IDs | "NTK preconditioning", `docs/preconditioning/`, milestones K0–K3 (κ, the condition number; K0–K4 since 2026-12-21, D18), tasks `CK<m>.<n>` |
 | D1 | Testbed | stage 3 (n = 129, K = 64), s = 64, as Phases 5–10 and O0 |
 | D2 | Formulation | the output-space step, opt-in (`GaussNewtonConfig::solve`), primal by default |
 | D3 | Arms | C0p, C0d, C1, C2; C3 if K0 asks |
@@ -539,6 +611,12 @@ records each when it is taken, with the answers given so far.
 | D10 (draft 0.3) | K0's gate | §10: CK0.4's rule with the rival the cheapest of none, C1 and C4, condition 1 against that rival, one construction setting at every B, its products as counted (peel's formula at B = 100), T = 10, worst of 3 seeds; C5 or C6 joins D3 if it serves every case of λ = 1e-5 that needs a preconditioner; K0 closes with CK0.5 either way |
 | D11 (draft 0.3) | The hybrid C6 in CK0.5 | yes, measured on the same matrices as C5, since the GN runs' kernels share one global leading direction (CK0.3, finding 2) |
 | D12 (draft 0.3) | CK0.5's batch sizes | B = 4, 8 and 16 on CK0.4's dense matrices; beyond 16, B = 32 matrix-free through the network's products (CG counts, κ by Lanczos), only if one batch product takes under a minute on the Mac; otherwise CK0.4's extrapolation to B = 100 |
+| D13 (draft 0.3) | K3 a planned milestone on Navier–Stokes | requested 2026-12-21 (the author): K1's best preconditioner on Gauss–Newton on Navier–Stokes against the replication's stall baseline, conditional on K1's gate |
+| D14 (draft 0.3) | K3's entry bar | K1's gate: the best preconditioned arm of CK1.3 (or CK1.4) reaches the better unpreconditioned arm's final Φ in ≤ 0.8× its wall clock, construction included, test error 4 within 1.1×; otherwise K3 closes empty |
+| D15 (draft 0.3) | K3's form | C4 in its primal form (Nyström of JᵀJ) at full batch and GN-200, where the dual is 25× and 5× the primal; C5 or C6 only in the dual at a batch ≤ 40 (GN-40), if CK0.5 passed |
+| D16 (draft 0.3) | K3's construction budget | the previous steps' CG Krylov vectors first (no products); sketched products at most 10 per build at full batch (about 3 h) and 50 at GN-200 (about 3 h); rebuilt by D4a's rule; skipped where CK3.1 finds CG below 10 iterations a step |
+| D17 (draft 0.3) | K3's arms, seeds and comparison | §5.6: the baseline, GN-200 and Hybrid-1's second stage, preconditioned, seed 42 first, seeds 43–44 only where an arm separates; against CP4.4b's seeds and P5's arms, reused; the four axes and wall clock |
+| D18 (draft 0.3) | K4, the old K3 | optional: a successor proposal for 3D Poisson with H² and Burgers; nothing in K3 waits for it |
 
 ## 13. References
 
@@ -606,3 +684,8 @@ Draft 0.3 adds, from memory and unverified until CK0.5's reading:
   amendments of D3, D4 and D6) and D9–D12 new, open. CK0.1's corrections are still for K0's gate.
 - Sign-offs to draft 0.3, 2026-12-21: D2, D5, D7, D3a, D4a, D6a and D9–D12 signed off by the
   author, as recommended; no other change.
+- Addition to draft 0.3, 2026-12-21 (the author's request of the same day, D13): K3 becomes
+  a planned milestone, the preconditioners on the Navier–Stokes stall (§5.6: what changes
+  from 2D Poisson, the form, the budget, the arms, the VM cost), conditional on K1's gate
+  (D14); the old K3 becomes the optional K4 (D18). §1.2, §1.3, §2.4, §7, §8 risk 3 and §10
+  updated. Decisions D13 (the request, recorded) and D14–D18 (open).

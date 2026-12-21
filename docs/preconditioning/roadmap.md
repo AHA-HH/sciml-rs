@@ -14,7 +14,8 @@ Status: **Reopened 2026-12-21 (the author, D8)**, reversing the stop at K0 of 20
 a new arm C5, a hierarchical matrix of the whole batch kernel, measured in CK0.5 with the
 hybrid C6; K1 beside it with C4 (D9), CK1.3 the first training run with a preconditioner;
 K0's gate rewritten (D10). D2, D5, D7, D3a, D4a, D6a and D9–D12 signed off 2026-12-21 (the
-author), as recommended. Draft 0.1 written 2026-12-11 (#285); D0, D1 and D6
+author), as recommended. Since the same day K3 is planned on Navier–Stokes (D13, the author's
+request); D14–D18 open. Draft 0.1 written 2026-12-11 (#285); D0, D1 and D6
 signed off 2026-12-14 (the author), as recommended; D3 and D4 signed off 2026-12-16. The side track ran F0 right after CK0.2
 (its D9, changed 2026-12-14) and closed at F0 2026-12-16 with a negative result, so its F1 is not
 started and waits on nothing here.
@@ -52,7 +53,8 @@ with the side track.
   its gate report and changing its `**Gate:**` line to `**Gate (closed <YYYY-MM-DD>):**`.
 - A task too big for one reviewable PR is split here into lettered sub-tasks (CK0.2a,
   CK0.2b), each with its own *Done when* and *Needs*, before it starts.
-- Task IDs are `CK<milestone>.<n>`; milestones are K0–K3 (κ, the condition number);
+- Task IDs are `CK<milestone>.<n>`; milestones are K0–K4 (κ, the condition number; K4 since
+  2026-12-21, D13 and D18);
   branches `preconditioning/<id>`. Always name the objective with the number in prose
   elsewhere ("preconditioning CK0.2").
 - *Needs* may name another objective's task by its ID; it is met when ticked on `main` in
@@ -75,7 +77,7 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 
 | ID | Decision | Proposal's recommendation | Prepared by | Needed by | Status |
 | --- | --- | --- | --- | --- | --- |
-| D0 | The proposal as the plan of record; the objective's name, folder and IDs | draft 0.1; "NTK preconditioning", `docs/preconditioning/`, milestones K0–K3, tasks `CK<m>.<n>` | – | every task | signed off 2026-12-14: as recommended (draft 0.1 as the plan of record; "NTK preconditioning", `docs/preconditioning/`, milestones K0–K3, tasks `CK<m>.<n>`) |
+| D0 | The proposal as the plan of record; the objective's name, folder and IDs | draft 0.1; "NTK preconditioning", `docs/preconditioning/`, milestones K0–K3 (K0–K4 since 2026-12-21, D18), tasks `CK<m>.<n>` | – | every task | signed off 2026-12-14: as recommended (draft 0.1 as the plan of record; "NTK preconditioning", `docs/preconditioning/`, milestones K0–K3, tasks `CK<m>.<n>`) |
 | D1 | Testbed | stage 3 (n = 129, K = 64), s = 64, as Phases 5–10 and O0 | – | CK0.3 | signed off 2026-12-14: as recommended (testbed 2D Poisson stage 3 (n = 129, K = 64), s = 64) |
 | D2 | Formulation | the output-space step, opt-in (`GaussNewtonConfig::solve`), primal by default | – | CK1.1 | signed off 2026-12-21 (the author), as recommended |
 | D3 | Arms | C0p, C0d, C1, C2; C3 if K0 asks | CK0.3 | CK1.2 | signed off 2026-12-16: as recommended by CK0.3, option (a) (arms C0p, C0d and C1; C2 and C3 dropped; C4, Nyström of the whole batch matrix, added only if CK0.4 passes) |
@@ -91,6 +93,12 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D10 | K0's gate rewritten | proposal §10: CK0.4's rule with the rival the cheapest of none, C1 and C4 (ℓ ≤ 200), condition 1 against that rival, one construction setting at every B, its products as counted (peel's formula at B = 100), T = 10, worst of 3 seeds; C5 or C6 joins D3 if it serves every case of λ = 1e-5 that needs a preconditioner; λ = 1e-8 reported; K0 closes with CK0.5 either way | the reopening | CK0.5 | signed off 2026-12-21 (the author), as recommended |
 | D11 | The hybrid C6 in CK0.5 | yes, on the same matrices as C5 (the GN runs' kernels share a global leading direction, CK0.3's finding 2) | the reopening | CK0.5 | signed off 2026-12-21 (the author), as recommended |
 | D12 | CK0.5's batch sizes | B = 4, 8, 16 on CK0.4's dense matrices; B = 32 matrix-free through the network's products only if one batch product takes under a minute on the Mac; otherwise CK0.4's extrapolation to B = 100 | the reopening | CK0.5 | signed off 2026-12-21 (the author), as recommended |
+| D13 | K3 a planned milestone on Navier–Stokes | – | – | CK3.1 | requested 2026-12-21 (the author): K1's best preconditioner (C4, or C5 or C6 if CK0.5 passes) on Gauss–Newton on Navier–Stokes (`train_navier_stokes`, `FNO<5>`, CP4.4a's chunked residual) against the replication's stall baseline (CP4.4b's seeds, P5's GN-200, GN-fixed and hybrid) on the four axes with wall clock, conditional on K1's gate |
+| D14 | K3's entry bar | K1's gate: the best preconditioned arm of CK1.3 (or CK1.4) reaches the better unpreconditioned arm's final Φ in ≤ 0.8× its wall clock, construction included, test error 4 within 1.1×; otherwise K3 closes empty | – | CK3.1 | open |
+| D15 | K3's form | C4 in its primal form (Nyström of JᵀJ) at full batch and GN-200, where the dual is 25× and 5× the primal; C5 or C6 only in the dual at a batch ≤ 40 (GN-40), if CK0.5 passed | CK3.1 | CK3.2 | open |
+| D16 | K3's construction budget | the previous steps' CG Krylov vectors first; sketched products at most 10 per build at full batch and 50 at GN-200 (about 3 h each); D4a's rule; none where CK3.1 finds CG below 10 iterations a step | CK3.1 | CK3.2 | open |
+| D17 | K3's arms, seeds and comparison | the baseline (full batch, chunks of 50), GN-200 and Hybrid-1's second stage, preconditioned; seed 42 first, 43–44 only where an arm separates; against CP4.4b's seeds and P5's arms, reused; the four axes and wall clock | CK3.1 | CK3.3 | open |
+| D18 | K4, the old K3 | optional: a successor proposal for 3D Poisson with H² and Burgers; nothing in K3 waits for it | – | CK4.1 | open |
 
 ## K0: Feasibility
 
@@ -229,13 +237,47 @@ file, on which D4a and D5 are revisited.
   CK0.5 passes), K1's gate, D3a, D5, D7. *Machines:* the VM. *Sign-off:* the
   verdicts.
 
-## K3: Successor proposal (optional)
+## K3: The preconditioners on the Navier–Stokes stall
 
-**Gate:** a successor proposal drafted, or K3 closed empty by the author.
+Planned since 2026-12-21 (the author, D13; proposal §5.6). Runs only if K1's gate shows the
+speed-up of D14; otherwise closed empty with CK1.3's counts.
 
-- [ ] **CK3.1 The successor proposal.** 3D with H² (strong admissibility), and Burgers or
-  Navier–Stokes, where PETScML's stall is documented (proposal §1.2, §2.4: the replication's
-  CP4.4, our Navier–Stokes Gauss–Newton runs, and CP4.2c, H5's curvature there, are its
-  inputs; at full batch the dual system has about 1.6e8 unknowns, so H²). *Done when:* a draft
-  proposal in `docs/design/`, or the author closes K3. *Needs:* CK2.1 (and K2's gate).
+**Gate:** CK3.3's results judged: per arm, the stall (steps at the top, test metric ≥ 0.56,
+and the first step below 0.5) and the four axes with wall clock, against its unpreconditioned
+twin from the replication.
+
+- [ ] **CK3.1 Where a Navier–Stokes step's cost is.** No new runs of the trainer: from the step
+  files of the replication's CP4.4b (our Gauss–Newton, seeds 42–44) and P5's GN-200, GN-fixed and
+  Hybrid-1 (draft #322), CG iterations, λ and wall clock per step; κ of G + μI at about 3 saved
+  weights from P5's CP5.6 (`lanczos` on a 200-sample batch, reused, not rerun) and, by products, the size of a few cross-sample blocks and
+  the leading eigenvalues a Nyström sketch would capture. *Done when:*
+  `docs/preconditioning/results/CK3.1.md`: where along each run CG costs more than D16's
+  construction would, and D15–D17 confirmed or revised. *Needs:* K1's gate (D14), D13; the
+  replication's CP4.4b and CP5.3, CP5.4, CP5.6, CP5.7 (P5, draft #322). *Machines:* the Mac; the VM
+  only for the products of the cross-sample blocks, or a full-batch `lanczos` point (about 9.5 h
+  each) if the batch-200 κ does not carry over (the author's go). *Sign-off:* D15–D17
+  as revised.
+- [ ] **CK3.2 The preconditioner on Navier–Stokes.** K1's best arm in D15's form on
+  `train_navier_stokes` (`FNO<5>`, CP4.4a's chunked residual): C4 as a primal Nyström of JᵀJ
+  built first from the previous steps' CG Krylov vectors, then sketched products within D16's
+  budget, refreshed by D4a's rule; GN-40 in the dual only if C5 or C6 passed CK0.5. Every
+  existing Navier–Stokes output unchanged (constraint 1). *Done when:* the preconditioner SPD on
+  random vectors; its products in `costs.json`; a short Navier–Stokes smoke at `GN_CHUNK=2` on
+  the Mac, as CP4.4a's; the `fno_bit_identity` dumps. *Needs:* CK3.1, CK1.2 (CK1.4 for GN-40),
+  D15, D16. *Machines:* the Mac.
+- [ ] **CK3.3 The runs.** D17's arms, seed 42 first (3 runs × 24 h = 72 GPU-h; GN-40 24 h more),
+  seeds 43–44 only where an arm separates (up to 216 GPU-h); against CP4.4b's seeds and P5's
+  arms, reused. *Done when:* `docs/preconditioning/results/CK3.3.md` with the K3 gate's
+  judgement, the figures by `replication_plots` (P5's runtime figure included). *Needs:* CK3.2,
+  D17. *Machines:* the VM (the author's go). *Sign-off:* the verdicts.
+
+## K4: Successor proposal (optional)
+
+The old K3, renumbered 2026-12-21 (D18).
+
+**Gate:** a successor proposal drafted, or K4 closed empty by the author.
+
+- [ ] **CK4.1 The successor proposal** (CK3.1 until 2026-12-21). 3D Poisson with H² (strong
+  admissibility), and Burgers (proposal §5.6, "What stays optional"). *Done when:* a draft
+  proposal in `docs/design/`, or the author closes K4. *Needs:* CK2.1 (and K2's gate), D18.
   *Machines:* the Mac. *Sign-off:* whether to go on.
