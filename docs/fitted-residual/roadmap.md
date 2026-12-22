@@ -22,7 +22,9 @@ residual form, and D8 stays open for F2's budget and seeds. The shared `hmatrix/
 
 CF0.3 (the metric study) done 2026-12-22: HM1 and HM2 fail
 (`docs/fitted-residual/results/CF0.3.md`). The gate's branch: the metric form fails on Poisson and
-the track closes again.
+the track closes again. The result covers this metric on the data loss, on 2D Poisson; it
+does not show that hierarchical matrices, or preconditioning the data loss, do not help
+(the report's "Scope"). CF0.4 and F1–F3 depend on the author's answer.
 
 Next: the author's sign-off of the verdicts, D13 and D15; then F0b's gate and the close.
 

@@ -174,6 +174,11 @@ template:
   holds) and **HM2 fails** (0 of 6). The gate's branch: the metric form fails on Poisson and the
   track closes again. At λ = 1e-5 a fitted metric halves the CG count, only 4–18% below the
   labels' span alone; at 1e-8 the measured sine diagonal C1 is better.
+- Scope (the report's "Scope"): ruled out is M_α as a metric on the data loss, on 2D Poisson. The
+  hierarchical fit fails by adding only 4–18% over the labels alone at λ = 1e-5; the metric fails
+  even with the exact map (0.61–0.78 of M0 at s = 64). Not shown: that hierarchical matrices, or
+  preconditioning the data loss, do not help. Open: a labels-only preconditioner at τ = 1e-4, an
+  idea and not a task, and other problems.
 - `tables` judges at one α per arm, HM2 at its own, and shows each case's best beside it.
 - Tests: 18 in the example, one new: the one α on made-up counts.
 - Checks: fmt, clippy (default, examples, all targets, `datagen` all targets), `cargo doc`,
@@ -187,4 +192,5 @@ template:
   the report); code quality APPROVE (1 round; its findings fixed, the tables unchanged but for one
   heading).
 - Existing outputs: not touched (nothing in `src/`; the diff against `main` there is empty).
-- Follow-ups: the author's sign-off of the verdicts, D13 and D15; then F0b's gate.
+- Follow-ups: the author's sign-off of the verdicts, D13 and D15; then F0b's gate, with the
+  corrections to the proposal's wording that the report lists.

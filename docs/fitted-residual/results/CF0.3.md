@@ -37,6 +37,43 @@ all the same. Not judged, each case at its own best α: (a) 3 of 12, (b) 0 of 6,
 **Two controls are left out (the author's decision, 2026-12-22),** and the verdict is judged
 without them: Mex as a sine-transform power law, and D14's Jacobi tail for Mspan.
 
+## Scope: what this rules out, and what it does not
+
+**Ruled out, if the author accepts the verdicts:** M_α, from the exact, the fitted or the probed
+map, as a change of metric on the data loss, on 2D Poisson at s = 32 and 64, for the three judged
+runs, under HM1 and HM2 at one α per arm and the judged τ = 1e-2. These are linearised measurements
+on dense kernels; no network was trained with a metric.
+
+Two things fail, and they are separate:
+
+- **The hierarchical fit adds too little** (HM1 (b)). At λ = 1e-5 Mfit needs 4–18% fewer
+  iterations than Mspan, which uses the same pairs without a hierarchical matrix; Mprobe is
+  between 20% fewer and 2% more. (b) asked for half. The fit is not inaccurate; the labels' span
+  already holds most of what helps.
+- **The metric does not help enough, even without a fit** (HM1 (a), HM2). With the exact map, Mex
+  takes 0.61, 0.78 and 0.64 of M0's iterations on the worst matrix of the Adam, "GN-D, N = 100" and
+  GN200-D runs at s = 64, λ = 1e-5, against a bar of 0.50, and no arm halves the descent error.
+
+The exact map is not a ceiling, so its miss does not speak for the fitted arms. At λ = 1e-5 they
+meet (a)'s bar, just (Mfit 0.43–0.50 of M0). They fail (a) at λ = 1e-8, and part of that is their
+own: Mfit needs at least 1.4–2.9× Mex's iterations there.
+
+**Not shown:**
+
+- *That preconditioning the data loss does not help.* C1, the sine diagonal measured from the
+  network's own kernel, takes 0.13–0.21 of M0's iterations on the Adam run at λ = 1e-8.
+- *That hierarchical matrices do not help.* The fit and the solve are accurate; it is this use of
+  them that fails. The NTK objective asks the other question, a hierarchical matrix of the kernel
+  itself: `docs/preconditioning/results/CK0.3.md` for one sample, CK0.5 (PR #336, its verdict
+  awaiting sign-off) for the whole batch.
+
+**Open:**
+
+- *A labels-only preconditioner*, an idea and not a task: Mspan with τ = 1e-4 ("A smaller τ",
+  below).
+- *Other problems.* Only 2D Poisson was measured, where the map is linear and known. Darcy, 3D and
+  nonlinear maps are untested.
+
 ## How firm the verdict is
 
 - **What decides (a).** The three cases at s = 64, λ = 1e-5. There Mex's worst matrix takes 0.61,
@@ -73,7 +110,7 @@ without them: Mex as a sine-transform power law, and D14's Jacobi tail for Mspan
   does not. Mex, which uses the exact map, is within 0.73–1.28× of C1.
 - **The hierarchical fit adds almost nothing.** Mfit takes 0.82–0.96 of Mspan's count wherever
   neither is capped. Mspan uses the same pairs and no hierarchical matrix. (b) asked for 0.5.
-- **Mex is not a ceiling at λ = 1e-5.** The fitted arms, damped at τ = 1e-2, mostly need fewer
+- **Mex is not a ceiling.** At λ = 1e-5 the fitted arms, damped at τ = 1e-2, mostly need fewer
   iterations than the exact map. So Mex's failure alone does not rule them out; their own counts
   do. In Mex's place Mfit and Mprobe each meet (a) in all six cases at λ = 1e-5, several of them exactly
   on the bar (0.500 of M0) or within 5% of C1, and in none at 1e-8.
@@ -112,6 +149,18 @@ fitted map.
    the Adam run and 2 on the others, a difference without weight: on the Adam run Mfit averages
    0.42 of M0 at α = 3 and 0.43 at α = 2. After one epoch the best α is lower (0.5–1.5). p on
    k, l ≤ 12 is 1.8–2.4. So no reason to refit between trained runs. Moot if the track closes.
+
+### Proposed corrections to the proposal, for F0b's gate
+
+`docs/design/fitted-residual-preconditioner.md` is not edited here.
+
+1. §15.8, the gate's last branch, "the form fails on Poisson whatever the fit": replace by "M_α
+   fails on Poisson for the maps and damping measured, and the track closes again". Mex is not a
+   ceiling, so its failure does not cover every fit; the fitted arms fail by their own counts.
+2. §15.7, the arms' table, Mex_α's role, "ceiling: what a perfect map gives": replace by
+   "reference: the exact map, undamped; a damped fit can need fewer iterations".
+3. The status paragraph and Section 15: add the result with the scope above, once the author has
+   answered question 1.
 
 ## Provenance
 
