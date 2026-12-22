@@ -66,7 +66,8 @@ product count is asserted equal to the formula in every measurement.
    block's truncated SVD at k = 24, C5's f falls from 1e4 c to 3e2 c on the Adam run and from about
    1e5 c to 1e4 c on the GN runs, and CG at B = 4 from 172–179 to 54–59 (Adam) and from 599–742 to 251–289
    (GN runs). So both fail: the construction, and the format at the ranks `peel` can pay for on the
-   Adam run (k ≤ 9; the best case at k = 8 still takes 122–148 iterations).
+   Adam run (k ≤ 9; C5's best case at k = 8 still takes 122–148 iterations, and
+   C6's at ℓ = 200, 30, misses condition 1).
 5. **A nested construction would evidently not serve the Adam run; the GN runs do not rule it out.** The
    plan codes one only if 3k products fit the budget at B = 16, k the least best-case rank meeting
    condition 1. Read literally that holds (for C5 k = 128, 384 products, against 398 on the Adam
