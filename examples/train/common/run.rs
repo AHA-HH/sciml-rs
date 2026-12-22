@@ -3,6 +3,7 @@
 //! trains it and writes its weights and `costs.json`.
 
 use super::config::{Arm, option_tags};
+use super::env_var;
 use burn::{config::Config, tensor::Device};
 use sciml_rs::neural_operators::{
     data::{dataset::OperatorDataset, loaders::common::Normalizers},
@@ -66,8 +67,20 @@ pub fn create_run<M: Operator, C: Config>(
     }
 }
 
-/// Epochs between checkpoints; the last epoch is always checkpointed (Phase 9 P2).
+/// Epochs between checkpoints unless `CHECKPOINT_EVERY` says otherwise; the last epoch is
+/// always checkpointed (Phase 9 P2).
 const CHECKPOINT_EVERY: usize = 25;
+
+/// `CHECKPOINT_EVERY`, or [`CHECKPOINT_EVERY`] (replication CP4.4b: a Gauss–Newton step on
+/// Navier–Stokes' full batch takes hours, so its runs checkpoint every epoch).
+///
+/// # Panics
+/// If it is set to 0.
+fn checkpoint_every() -> usize {
+    let every = env_var::<usize>("CHECKPOINT_EVERY").unwrap_or(CHECKPOINT_EVERY);
+    assert!(every > 0, "CHECKPOINT_EVERY must be positive");
+    every
+}
 
 /// The run a session trains: a new one, or one reopened to resume ([`session`]).
 pub struct Session<M: Operator, C> {
@@ -198,7 +211,7 @@ impl Data {
 
 /// Trains `session` on `data` on `device`, data-parallel with one replica on each of
 /// `parallel` (`train_poisson`'s `TRAIN_DEVICES`; empty for one device), checkpointing
-/// every [`CHECKPOINT_EVERY`] epochs, with `also` called after each epoch beside the
+/// every [`checkpoint_every`] epochs, with `also` called after each epoch beside the
 /// printout and `metrics.csv`; then writes the plot, the normalisers, the weights and
 /// `costs.json` ([`passes`], [`initial_eval_time_s`]), prints "run written to" and the path,
 /// and returns the run.
@@ -253,7 +266,7 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
         normalizers.as_ref().map(|n| &n.y),
         device,
         &run,
-        Some(CHECKPOINT_EVERY),
+        Some(checkpoint_every()),
         resume,
         also,
     );
@@ -304,12 +317,12 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
 
 /// The optimisation steps and the forward and backward passes of a run trained on `n_train`
 /// samples for `epochs` epochs (`metrics.csv`'s rows, every session's), for `costs.json`.
-/// Adam: every planned step (it takes no budget), one forward and one backward each.
+/// Adam, AdamW, 2.0.0's AdamW and SOAP: every step of the epochs run (a budget may stop AdamW and SOAP
+/// before the last), one forward and one backward each (D7).
 /// Gauss–Newton: the steps taken, from `gn_steps.csv`, every session's (a budget may stop it
 /// before the last epoch), plus a hybrid run's Adam steps, from the epochs. L-BFGS: one step
 /// per epoch, from `lbfgs_steps.csv`, its closure evaluations as passes (D7) plus one metrics
-/// forward per step, as Gauss–Newton's. SOAP: every step of the epochs (a budget may stop
-/// it), one forward and one backward each (D7).
+/// forward per step, as Gauss–Newton's.
 ///
 /// # Panics
 /// If a Gauss–Newton run's `gn_steps.csv` cannot be read, or it has none and no Adam
@@ -321,11 +334,7 @@ fn passes(
     epochs: usize,
 ) -> (usize, usize, usize) {
     match Arm::of(train_cfg) {
-        Arm::Adam | Arm::AdamW | Arm::NeuralopAdamW => {
-            let steps = train_cfg.total_steps(n_train);
-            (steps, steps, steps)
-        }
-        Arm::Soap => {
+        Arm::Adam | Arm::AdamW | Arm::NeuralopAdamW | Arm::Soap => {
             let steps = epochs * train_cfg.steps_per_epoch(n_train);
             (steps, steps, steps)
         }

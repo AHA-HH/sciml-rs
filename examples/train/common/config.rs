@@ -161,11 +161,12 @@ impl Arm {
 
     /// Whether `TIME_BUDGET_S` may stop it: Adam's cosine spans the epochs, so a budget
     /// would cut it short; SOAP runs at Adam's equal time (D6), its cosine cut short if it is
-    /// slower.
+    /// slower. AdamW's step schedule is set by `EPOCHS` alone, so a budget stops it without
+    /// reshaping it (replication CP4.4b: the 500-epoch schedule stopped at D5's 24 h).
     fn takes_budget(self) -> bool {
         matches!(
             self,
-            Self::GaussNewton | Self::Hybrid | Self::Lbfgs | Self::Soap
+            Self::AdamW | Self::GaussNewton | Self::Hybrid | Self::Lbfgs | Self::Soap
         )
     }
 
@@ -194,7 +195,7 @@ impl Arm {
 /// For `lit.plain_arms` listing an arm with literals of its own, an `OPTIMIZER` that
 /// `lit` does not allow, a negative or non-finite `WEIGHT_DECAY` or
 /// `GN_WEIGHT_DECAY`, a `LEARNING_RATE` not positive and finite, a `TIME_BUDGET_S` without
-/// Gauss–Newton, L-BFGS or SOAP or not positive and finite, a
+/// AdamW, Gauss–Newton, L-BFGS or SOAP or not positive and finite, a
 /// batch size, `GN_CG_MAX_ITERS` or `GN_CHUNK` of 0, a `GN_PRECONDITIONER` but `none` and `hutchinson`,
 /// epochs (`EPOCHS` or `lit.epochs`) of 0, AdamW with epochs not a multiple of 5, `hybrid`
 /// with `EPOCHS` set or with a `GN_BATCH_SIZE` other than `lit.batch_size`, an `LBFGS_*` of
@@ -297,7 +298,7 @@ pub fn training_config(seed: u64, lit: &Literals) -> TrainingConfig {
     let time_budget_s = env_var::<f64>("TIME_BUDGET_S");
     assert!(
         arm.takes_budget() || time_budget_s.is_none(),
-        "TIME_BUDGET_S is for OPTIMIZER=gauss-newton, lbfgs and soap runs"
+        "TIME_BUDGET_S is for OPTIMIZER=adamw, gauss-newton, lbfgs and soap runs"
     );
     // NaN would never stop the run
     assert!(

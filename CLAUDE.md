@@ -44,7 +44,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
 - Objective replication (PETScML's FNO results, Burgers 1D then Navier–Stokes, for REF,
   TR-GN, LS-GN and L-BFGS in their own library, and why their second-order solvers
   plateau): proposal docs/design/petscml-replication.md (draft 0.5, 2026-12-21; active: P0–P2
-  closed, P4 open with CP4.4b's runs (#319), P5 added 2026-12-21, why the Navier–Stokes stall
+  closed, P4's runs done 2026-12-22 (CP4.4b, CP4.4c), its gate next, P5 added 2026-12-21, why the Navier–Stokes stall
   happens, D14–D22 signed off or decided 2026-12-21 (f16 to the library's M5); D0–D8 signed off 2026-12-03); milestones P0–P5, tasks `CP<m>.<n>`, decisions in
   docs/replication/roadmap.md; log docs/replication/progress.md. Python in
   `tools/petscml/` (GPL-3.0, outside the crate and CI). Constraint 1: every existing output
@@ -627,8 +627,8 @@ than trusting prose when checking how an API behaves.
   `SUBSAMPLE` override; it writes `costs.json`. Since CO1.2 `train_burgers` and `train_darcy`
   take `OPTIMIZER=adam|adamw|gauss-newton` (Gauss–Newton at O1's D12: full batch, CG cap 100,
   Hutchinson, μ 1e-4; `GN_WEIGHT_DECAY=0` is G0, `GN_BATCH_SIZE=200` G0-200), the `GN_*`
-  variables, `SEED`, `EPOCHS`, `TIME_BUDGET_S` (Gauss–Newton only), checkpoints every 25
-  epochs and `-- --resume runs/<run_dir>`, as `train_poisson`
+  variables, `SEED`, `EPOCHS`, `TIME_BUDGET_S` (AdamW and Gauss–Newton), checkpoints every 25
+  epochs (`CHECKPOINT_EVERY`) and `-- --resume runs/<run_dir>`, as `train_poisson`
 - `train_burgers_learner` is a showcase of Burn's `Learner` and needs a real terminal for its
   TUI: `train_epoch` is the canonical loop; this is the Burgers-only (`FNO<3>`) Learner
   equivalent. It writes `runs/burgers_fno_learner_<unix_secs>/` (configs and weights, no
