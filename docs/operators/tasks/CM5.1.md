@@ -64,4 +64,5 @@ None.
 
 ## Open questions
 
-Below, as they arise.
+In `docs/operators/results/cm5-1.md`, "Questions for sign-off": MLX on the A100; the stacks'
+column per machine; two corrections to the proposal's §10.1.
