@@ -186,7 +186,7 @@ for M5; versions, machines and evidence are in `docs/operators/results/cm5-1.md`
 parity results.
 
 - **torch.** Main's stock `FNO` cannot be configured as the crate's (its column), so the
-  comparison's torch model is `CrateFNO` (`tools/parity/generate.py`): main's legacy corner
+  comparison's torch model is `CrateFNO` (`tools/parity/generate.py`; CM5.1's question 3): main's legacy corner
   `SpectralConv` with torch's own layers. It is built as the crate's default FNO
   and matches it on the crate's weights within D3 in f32 (the `fno2d_crate` fixture, a small
   configuration; CM5.3 checks D10's), so it has no column.

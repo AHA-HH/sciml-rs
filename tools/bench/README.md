@@ -84,10 +84,10 @@ the same array with its axes reversed, so that the axis `rfft` halves is the sam
 | `pointwise` | `[20·s², 32] × [32, 32]` | s = 64, 128, 256 |
 | `latency` | a trained model's forward on the 200 test samples | batch 1 and 20 |
 | `train_epoch` | one epoch of `params.config` | `poisson2d` (D10, required), `burgers1d` (D10, optional), `navier_stokes` (CM5.10) |
-| `parity` | output on the crate's weights against the crate's (D13); not timed | one trained crate run's weights, the 200 test inputs |
+| `parity` | output on the crate's weights against the crate's (D13), one record per backend, the GPU's difference reported; not timed | one trained crate run's weights, the 200 test inputs |
 
 Operations: at least 100 repetitions after 10 warm-up calls. Latency: 100 calls after 10.
-Training: 500 epochs, the first left out.
+Training at D10's configurations: 500 epochs, the first left out.
 
 ## The record
 
@@ -121,7 +121,7 @@ place for every stack.
 | `checkout` | string | the checkout's folder name, with no user or home path (rule 6) |
 | `started` | string | UTC, ISO 8601 |
 | `alone` | bool | rule 6 held for the whole measurement |
-| `run_dir` | string or null | training and latency: the run directory |
+| `run_dir` | string or null | training, latency and parity: the run directory (parity: the run whose weights are used) |
 
 An example (the numbers are made up, the samples cut short):
 

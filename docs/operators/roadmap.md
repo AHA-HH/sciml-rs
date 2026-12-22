@@ -1146,7 +1146,7 @@ that runs there, or says why not; each application meets its acceptance criterio
   Mac, and the D14 sampler. *Done when:* `neuraloperator`'s FNO configured as the crate's gives the crate's
   outputs on the crate's weights within D3 on the CPU; records on the Mac. *Needs:* CM5.1,
   D13. From CM5.1: main's stock `FNO` cannot be configured as the crate's, so the model is
-  `CrateFNO` (`tools/parity/generate.py`); its forward and backward on MPS, supported by torch's
+  `CrateFNO` (`tools/parity/generate.py`; its question 3); its forward and backward on MPS, supported by torch's
   sources and tests but not run here, come before any timing.
 - [ ] **CM5.4 The MLX FNO.** `tools/bench/mlx/`: a minimal MLX port of the crate's FNO
   (CONVENTIONS' layouts, the crate's weights loaded), its training loop at D10's
@@ -1162,7 +1162,7 @@ that runs there, or says why not; each application meets its acceptance criterio
   *Done when:* the model's differences from the crate's listed with its parameter count; its
   trained seed-mean error 4 against the crate's (D13); one short run trains. *Needs:* CM5.1, D13.
   From CM5.1: the differences are in the feature matrix's "Other stacks"; training on plain Lux
-  needs a CPU gradient the package does not test (Zygote), so that comes first; Julia 1.10, the only
+  needs a CPU gradient the package does not test (Zygote), so that comes first; Julia 1.10 (its question 2), the only
   version Reactant tests on macOS and aarch64 Linux.
 - [ ] **CM5.6 The comparison runs.** Split by machine:
   - [ ] **CM5.6a On the Mac.** The crate on Metal and Flex, torch on MPS or the CPU, MLX on
@@ -1208,6 +1208,7 @@ that runs there, or says why not; each application meets its acceptance criterio
     through Reactant's ROCm backend where it runs; MLX has no AMD backend. *Done when:*
     `results/cm5-9b.md` with every record, and its table in CM5.7's report (or a follow-up if
     CM5.7 is done). *Needs:* CM5.9a, CM5.2–CM5.5. *Machines:* the AMD GPU.
+    From CM5.1: add `rocm` and the machine to the record schema.
 - [ ] **CM5.10 Precision as a cost on the A100.** Proposal §10.3, moved from the replication
   objective's D20 (its CP5.8) by the author, 2026-12-21. AdamW on Navier–Stokes
   (`train_navier_stokes`) and on 2D Poisson at M5's configuration, in the crate's three arms
@@ -1220,4 +1221,5 @@ that runs there, or says why not; each application meets its acceptance criterio
   equal epochs and equal wall clock for every arm run, the probes of the rest, which kernels
   ran in TF32 (no convolution in the f32 arm), and Gauss–Newton in f16 recorded as a known
   limit (no exact J v in Burn). *Needs:* D17, CM5.2 (the sampler), CM5.3 (the torch
-  environment). *Machines:* the A100 VM, on the author's go.
+  environment). *Machines:* the A100 VM, on the author's go. From CM5.1: `metrics.csv` holds the test L²
+  per epoch, not error 4, so Poisson's error 4 at equal wall clock needs an evaluation of its own.

@@ -2367,9 +2367,12 @@ template:
 - Decisions: none; questions for sign-off: MLX on the A100, the stacks' column per machine, the
   corrections to the proposal's §10.1 and to CM5.3's wording.
 - Review: plan review FAIL, its three blockers fixed (no parity record in the schema, a pending
-  correction shown as decided, rule 6's recorded checkout dropped), not reviewed again. Fact
+  correction shown as decided, rule 6's recorded checkout dropped); round 2 PASS, its advisories fixed
+  but two left to CM5.9b and CM5.10 (below). Fact
   check by a second independent agent, about 115 claims: two mismatches and seven overstated,
   all fixed (Julia's pin moved from 1.12 to 1.10). Code quality skipped (no code).
 - FNO: not touched.
 - Matrix: the section "Other stacks" added.
-- Follow-ups: notes in CM5.3, CM5.4, CM5.5 and CM5.6b's roadmap lines.
+- Follow-ups: notes in CM5.3, CM5.4, CM5.5 and CM5.6b's roadmap lines. The schema gains a `rocm` backend and
+  machine in CM5.9b; CM5.10 needs Poisson's error 4 at equal wall clock, which `metrics.csv` (test
+  L² per epoch) does not hold.
