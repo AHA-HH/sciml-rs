@@ -13,7 +13,7 @@ macOS 26.6.2), LAPACK (Accelerate) in f64, release build. Plan, reading note and
 | Does C6? | **No**, the same |
 | At λ = 1e-2 and 1e-8 (reported, not required) | neither serves any run |
 | On the counts without rounding (does not decide) | the same |
-| Could a nested (HSS) construction have served every run? (a bound added after the verdict was known) | **not at B = 4 on the Adam run**, even with exact truncations; on the two GN runs it could |
+| Could a nested (HSS) construction have served every run? (a bound added after the verdict was known) | **evidently not on the Adam run**, where even exact truncations fail at B = 4; on the two GN runs it is not ruled out |
 
 The author's sign-off of this verdict, and with it of D3a's C5 and C6, is the open question of this
 task's PR.
@@ -71,8 +71,8 @@ product count is asserted equal to the formula in every measurement.
    plan codes one only if 3k products fit the budget at B = 16, k the least best-case rank meeting
    condition 1. Read literally that holds (k = 128, 384 products, against 398 on the Adam run), but
    the budget assumes CG takes no iteration. So, after the verdict was known, the best case was measured at
-   B = 4 for k ∈ {8, …, 128} and all four ℓ and charged 3k products, the least such a construction takes
-   (without oversampling or leaves). On the Adam run t is then at least 0.57 of C4's at every k and ℓ,
+   B = 4 for k ∈ {8, …, 128} and all four ℓ and charged 3k products, the least Levitt and Martinsson's
+   construction takes (without oversampling or leaves). On the Adam run t is then at least 0.57 of C4's at every k and ℓ,
    condition 1 set aside, and 0.60 with it: it fails condition 2, so no such arm could join, and none was
    coded. On the GN runs the best case passes 1 and 2 at B = 4, at t 0.34–0.38 of C4's. That is a bound at
    one B from exact truncations, not a construction: `peel`'s loss (finding 4) and the growth of the ranks
@@ -192,7 +192,7 @@ By the worst draw, over the measured B of [4, 8, 16]: on each run the C5 and the
 
 ### Whether a nested construction could serve
 
-At B = 4 and λ = 1e-5, with every block's truncated SVD and a nested construction's least products, 3k beside C4's: of k ∈ [8, 16, 24, 32, 48, 64, 96, 128] meeting condition 1, the one of least t. Above 0.5 in the last column no such construction serves, by these ranks.
+At B = 4 and λ = 1e-5, with every block's truncated SVD and 3k products beside C4's, the least Levitt and Martinsson's nested construction takes: of k ∈ [8, 16, 24, 32, 48, 64, 96, 128] meeting condition 1, the one of least t; "none" if none of these k does. Above 0.5 in the last column even exact truncations fail condition 2 at this B: strong evidence against such a construction, not a proof, since the best blocks need not give the fewest iterations. At or below, it is not ruled out.
 
 | run | ℓ | tree | k | products | κ(best case)/κ(rival) | CG | t(best case)/t(rival) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -248,7 +248,7 @@ From dense: per level, coarsest first, the most singular values above the cut of
 
 ### C5 and C6 at B = 4: `poisson_fno_n129_s64_p0_1794397601`
 
-Every setting at B = 4: the construction's batch products; f/(Bλ) at λ = 1e-5, above 1 where K̂ + cI is indefinite; κ; CG on the residual, plain and without rounding, 1000 the cap. The geometric mean and the range over 3 seeds. "Best case": the blocks' truncated SVDs in place of `peel`, one seed, with a nested construction's least products, 3k.
+Every setting at B = 4: the construction's batch products; f/(Bλ) at λ = 1e-5, above 1 where K̂ + cI is indefinite; κ; CG on the residual, plain and without rounding, 1000 the cap. The geometric mean and the range over 3 seeds. "Best case": the blocks' truncated SVDs in place of `peel`, one seed, with 3k products, the least of the nested construction above.
 
 | arm | products | f/(Bλ) | κ, λ = 1e-2 | κ, λ = 1e-5 | κ, λ = 1e-8 | CG, λ = 1e-2 | CG, λ = 1e-5 | CG, λ = 1e-8 | CG without rounding, λ = 1e-2 | CG without rounding, λ = 1e-5 | CG without rounding, λ = 1e-8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -363,7 +363,7 @@ Every setting at B = 4: the construction's batch products; f/(Bλ) at λ = 1e-5,
 
 ### C5 and C6 at B = 4: `poisson_fno_n129_s64_p0_gn_1794402852`
 
-Every setting at B = 4: the construction's batch products; f/(Bλ) at λ = 1e-5, above 1 where K̂ + cI is indefinite; κ; CG on the residual, plain and without rounding, 1000 the cap. The geometric mean and the range over 3 seeds. "Best case": the blocks' truncated SVDs in place of `peel`, one seed, with a nested construction's least products, 3k.
+Every setting at B = 4: the construction's batch products; f/(Bλ) at λ = 1e-5, above 1 where K̂ + cI is indefinite; κ; CG on the residual, plain and without rounding, 1000 the cap. The geometric mean and the range over 3 seeds. "Best case": the blocks' truncated SVDs in place of `peel`, one seed, with 3k products, the least of the nested construction above.
 
 | arm | products | f/(Bλ) | κ, λ = 1e-2 | κ, λ = 1e-5 | κ, λ = 1e-8 | CG, λ = 1e-2 | CG, λ = 1e-5 | CG, λ = 1e-8 | CG without rounding, λ = 1e-2 | CG without rounding, λ = 1e-5 | CG without rounding, λ = 1e-8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -478,7 +478,7 @@ Every setting at B = 4: the construction's batch products; f/(Bλ) at λ = 1e-5,
 
 ### C5 and C6 at B = 4: `poisson_fno_n129_s64_p0_N100_sub0_gn_1794396230`
 
-Every setting at B = 4: the construction's batch products; f/(Bλ) at λ = 1e-5, above 1 where K̂ + cI is indefinite; κ; CG on the residual, plain and without rounding, 1000 the cap. The geometric mean and the range over 3 seeds. "Best case": the blocks' truncated SVDs in place of `peel`, one seed, with a nested construction's least products, 3k.
+Every setting at B = 4: the construction's batch products; f/(Bλ) at λ = 1e-5, above 1 where K̂ + cI is indefinite; κ; CG on the residual, plain and without rounding, 1000 the cap. The geometric mean and the range over 3 seeds. "Best case": the blocks' truncated SVDs in place of `peel`, one seed, with 3k products, the least of the nested construction above.
 
 | arm | products | f/(Bλ) | κ, λ = 1e-2 | κ, λ = 1e-5 | κ, λ = 1e-8 | CG, λ = 1e-2 | CG, λ = 1e-5 | CG, λ = 1e-8 | CG without rounding, λ = 1e-2 | CG without rounding, λ = 1e-5 | CG without rounding, λ = 1e-8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

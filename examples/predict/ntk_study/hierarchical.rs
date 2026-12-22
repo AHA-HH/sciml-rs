@@ -36,6 +36,12 @@ const HALF_DECADES: i32 = 40;
 /// The cuts of the rank tables relative to ‖K‖₂, before Bλ for each λ.
 const CUTS: [f64; 2] = [1e-2, 1e-4];
 
+/// ℓ of C5, 0, and of C6, C4's allowed ones.
+fn every_columns() -> Vec<usize> {
+    let c4 = COLUMNS.into_iter().filter(|&l| l <= ALLOWED);
+    [0].into_iter().chain(c4).collect()
+}
+
 /// How K̂ is made.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Setting {
@@ -49,8 +55,7 @@ struct Setting {
 
 impl Setting {
     fn all() -> Vec<Self> {
-        let c4: Vec<usize> = COLUMNS.into_iter().filter(|&l| l <= ALLOWED).collect();
-        let every = [&[0], &c4[..]].concat();
+        let every = every_columns();
         let groups: [(&[usize], &[usize], bool); 3] = [
             (&RANKS, &every, false),
             (&LARGER, &FEW_COLUMNS, false),
@@ -92,8 +97,8 @@ impl Setting {
         format!("{arm}, {}, k = {}{how}", self.order.name(), self.rank)
     }
 
-    /// A, the construction's batch products at any `b`. For the best case the least a nested (HSS)
-    /// construction takes, 3k, its blocks being of rank k at most.
+    /// A, the construction's batch products at any `b`. For the best case the least the nested (HSS)
+    /// construction of Levitt and Martinsson takes, 3k, its blocks being of rank k at most.
     fn products(&self, b: usize, s: usize) -> f64 {
         let hierarchical = match self.best {
             true => 3 * self.rank,
@@ -490,7 +495,7 @@ fn growth_table(runs: &[Run]) -> String {
 fn nested_table(runs: &[Run]) -> String {
     let mut rows = Vec::new();
     for run in runs {
-        for columns in [0, 50, 100, ALLOWED] {
+        for columns in every_columns() {
             for order in Order::ALL {
                 let all = Setting::all().into_iter();
                 let of_kind = all.filter(|x| x.best && x.columns == columns && x.order == order);
@@ -522,9 +527,12 @@ fn nested_table(runs: &[Run]) -> String {
         }
     }
     let text = format!(
-        "At B = {} and λ = {:e}, with every block's truncated SVD and a nested construction's least \
-         products, 3k beside C4's: of k ∈ {BEST:?} meeting condition 1, the one of least t. Above \
-         {COST_BAR} in the last column no such construction serves, by these ranks.",
+        "At B = {} and λ = {:e}, with every block's truncated SVD and 3k products beside C4's, the \
+         least Levitt and Martinsson's nested construction takes: of k ∈ {BEST:?} meeting condition 1, \
+         the one of least t; \"none\" if none of these k does. Above {COST_BAR} in the last column even \
+         exact truncations fail condition 2 at this B: strong evidence against such a construction, \
+         not a proof, since the best blocks need not give the fewest iterations. At or below, it is \
+         not ruled out.",
         BATCHES[0], LAMBDAS[DECIDING]
     );
     let columns =
@@ -598,7 +606,7 @@ fn first_batch_table(run: &Run) -> String {
         "Every setting at B = {b}: the construction's batch products; f/(Bλ) at λ = {:e}, above 1 where \
          K̂ + cI is indefinite; κ; CG on the residual, plain and without rounding, {CAP} the cap. The \
          geometric mean and the range over {DRAWS} seeds. \"Best case\": the blocks' truncated SVDs in \
-         place of `peel`, one seed, with a nested construction's least products, 3k.",
+         place of `peel`, one seed, with 3k products, the least of the nested construction above.",
         LAMBDAS[DECIDING]
     );
     let columns = format!(
@@ -629,6 +637,15 @@ mod tests {
     /// fewer; every setting of C5 and C6 takes `cg(setting, i)` at the i-th batch, NaN where it
     /// was not measured.
     fn made_up(name: &str, cg: impl Fn(&Setting, usize) -> f64) -> Run {
+        made_up_with(name, |_| 1e2, cg)
+    }
+
+    /// The same with κ given per setting; none, C1 and C4 have 1e8.
+    fn made_up_with(
+        name: &str,
+        kappa: impl Fn(&Setting) -> f64,
+        cg: impl Fn(&Setting, usize) -> f64,
+    ) -> Run {
         let dir = std::env::temp_dir().join(format!("ntk_{name}_{}_s32", std::process::id()));
         let own = dir.join("own");
         let _ = std::fs::remove_dir_all(&dir);
@@ -648,7 +665,7 @@ mod tests {
                     let n = cg(&setting, i);
                     for draw in (0..setting.draws()).filter(|_| !n.is_nan()) {
                         let key = format!("{} {draw}", own_key(b, l, &setting));
-                        run.store.measure(&key, || [1e2, n, n]);
+                        run.store.measure(&key, || [kappa(&setting), n, n]);
                         let key = format!("{} {draw}", floor_key(b, &setting));
                         run.store.measure(&key, || [1e-8]);
                     }
@@ -694,6 +711,22 @@ mod tests {
         let best = all.iter().find(|x| x.best).unwrap();
         let run = made_up("best", |_, _| 1.0);
         assert!(!run.carried(best, 1) && run.carried(&FIRST, 3));
+    }
+
+    /// The least t among the best cases that meet condition 1, at 3k products.
+    #[test]
+    fn the_nested_bound_asks_for_condition_one() {
+        // C5 meets condition 1 from k = 64 on, C6 nowhere.
+        let kappa = |x: &Setting| match (x.columns, x.rank >= 64) {
+            (0, true) => 1e2,
+            _ => 1e8,
+        };
+        let run = made_up_with("nested", kappa, |_, _| 10.0);
+        let md = nested_table(&[run]);
+        let of = |cells: &str| md.lines().filter(|l| l.contains(cells)).count();
+        // (10 + 192/10)/200.
+        assert_eq!(of("| 64 | 192 | 1.00e-6 | 10 | 0.15 |"), 2);
+        assert_eq!(of("| none |"), 6);
     }
 
     /// An arm joins only if some setting serves every run.
