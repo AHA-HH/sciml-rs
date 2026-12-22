@@ -187,8 +187,9 @@ parity results.
 
 - **torch.** Main's stock `FNO` cannot be configured as the crate's (its column), so the
   comparison's torch model is `CrateFNO` (`tools/parity/generate.py`): main's legacy corner
-  `SpectralConv` with torch's own layers. It is the crate's default FNO, weight for weight
-  (checked by the `fno2d_crate` fixture), so it has no column.
+  `SpectralConv` with torch's own layers. It is built as the crate's default FNO
+  and matches it on the crate's weights within D3 in f32 (the `fno2d_crate` fixture, a small
+  configuration; CM5.3 checks D10's), so it has no column.
 - **MLX** has no FNO: CM5.4 writes the crate's from `mlx.core.fft` and `matmul`, with each
   spectral weight as two real arrays. By construction it has no row that differs.
 - **NeuralOperators.jl** has two constructors: from widths, `FourierNeuralOperator(σ; chs, modes)`,
@@ -201,7 +202,7 @@ parity results.
 | Coordinates | appended after the data, last axis first, 0 to 1 with both ends | appended after the data, first axis first, the end point left out | none: the caller appends them (3 = 1 + 2 channels) | `GridEmbedding`, put before the data, both ends; `in_channels` counts them |
 | Lifting | one linear layer | two layers (ratio 2) | one 1×1 convolution with bias: the same | two layers (ratio 2) |
 | Transform | `rfft`, last spatial axis halved, 1/N on the inverse | the same axis; `"forward"` norm | `rfft`, the first (Julia's fastest) axis halved, 1/N on the inverse: the same on the reversed array | as from widths |
-| Modes kept | both corners: 24 × 12 = 288 | centred: 24 × 13 = 312 | the first 12 of each axis: 12 × 12 = 144, no negative frequency (`shift=true` takes the most negative instead) | as from widths |
+| Modes kept | both corners: 24 × 12 = 288 | centred: 24 × 13 = 312 | the first 12 of each axis: 12 × 12 = 144, no negative frequency (`shift=true` takes the most negative on the axis not halved) | as from widths |
 | Spectral weight | dense, two real parts, no bias | dense, complex, with bias | dense, complex, no bias | as from widths |
 | Spectral initialisation | U(0, 1/(I·O)) for each part | normal, `init_std="auto"` | `glorot_uniform` / (I·O) | as from widths |
 | Skip | 1×1 with bias | 1×1, no bias | 1×1, no bias (`fno_skip`) | the same |

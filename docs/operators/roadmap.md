@@ -1162,7 +1162,8 @@ that runs there, or says why not; each application meets its acceptance criterio
   *Done when:* the model's differences from the crate's listed with its parameter count; its
   trained seed-mean error 4 against the crate's (D13); one short run trains. *Needs:* CM5.1, D13.
   From CM5.1: the differences are in the feature matrix's "Other stacks"; training on plain Lux
-  needs a CPU gradient the package does not test (Zygote), so that comes first.
+  needs a CPU gradient the package does not test (Zygote), so that comes first; Julia 1.10, the only
+  version Reactant tests on macOS and aarch64 Linux.
 - [ ] **CM5.6 The comparison runs.** Split by machine:
   - [ ] **CM5.6a On the Mac.** The crate on Metal and Flex, torch on MPS or the CPU, MLX on
     Metal, Julia on the CPU: D10's configurations, three seeds, the latency and operation
@@ -1170,7 +1171,7 @@ that runs there, or says why not; each application meets its acceptance criterio
     CM5.2–CM5.5.
   - [ ] **CM5.6b On the A100.** The crate on cuda, torch on CUDA, Julia through Reactant on
     CUDA and MLX on CUDA where CM5.1 and CM5.5 found they run (MLX: no wheel for the VM, CM5.1's
-    question 1); the GPU idle (D11 rule 6).
+    question 1); first Reactant's `HIGHEST` and `DEFAULT` matmuls against f64 (CM5.1); the GPU idle (D11 rule 6).
     Gives CM1.8b's missing per-process memory figure. *Done when:* `results/cm5-6b.md` with
     every record. *Needs:* CM5.2–CM5.5, CM2.2e (D9). *Machines:* the A100 VM, on the
     author's go.

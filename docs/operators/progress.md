@@ -2351,3 +2351,25 @@ template:
   LA29, LA31, LA32 and one line of upstream behaviour copied.
 - Follow-ups: CM2.3c's roadmap line (CM2.3b1's F4, F5, F8, R1's rest; this task's F2 with F8, F3,
   F4).
+
+## 2026-12-22: CM5.1 The comparison's inventory and protocol
+- Done: the stacks' pinned versions and what each runs on the Mac and the A100
+  (`docs/operators/results/cm5-1.md`), the feature matrix's "Other stacks", and
+  `tools/bench/README.md` with D11's nine rules and the record schema. Found: torch 2.9.0 has the
+  FFTs and their backward on MPS; MLX's reduced-precision matmuls are on by default (not reached
+  on the M2 Pro, reached on an A100), against the proposal's rule 1; MLX has no wheel for the
+  VM's glibc; Reactant has no working Apple GPU backend; NeuralOperators.jl keeps 144 of the
+  crate's 288 modes.
+- Tests: none (docs only). Nothing was installed or benchmarked: support on MPS, MLX and Julia
+  is read from sources and upstream tests, and CM5.3–CM5.6 run it.
+- Checks: ran: every relative link in the changed files, every external link of the report, the
+  schema's example against its table. CI skips the three jobs (docs only).
+- Decisions: none; questions for sign-off: MLX on the A100, the stacks' column per machine, the
+  corrections to the proposal's §10.1 and to CM5.3's wording.
+- Review: plan review FAIL, its three blockers fixed (no parity record in the schema, a pending
+  correction shown as decided, rule 6's recorded checkout dropped), not reviewed again. Fact
+  check by a second independent agent, about 115 claims: two mismatches and seven overstated,
+  all fixed (Julia's pin moved from 1.12 to 1.10). Code quality skipped (no code).
+- FNO: not touched.
+- Matrix: the section "Other stacks" added.
+- Follow-ups: notes in CM5.3, CM5.4, CM5.5 and CM5.6b's roadmap lines.

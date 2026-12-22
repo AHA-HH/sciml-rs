@@ -54,8 +54,9 @@ rule 8, Reactant's CPU row in rule 9) apply the signed rules to each stack.
    can change results.
 7. **Versions recorded**, with the driver, compiler, commit and machine, in every record.
 8. **One CPU thread count**, recorded: `RAYON_NUM_THREADS`, `torch.set_num_threads`,
-   `JULIA_NUM_THREADS` with `FFTW.set_num_threads`. MLX has no such setting: its CPU FFTs take
-   no thread count and its BLAS is Accelerate, so its CPU rows record `"threads": null` and are
+   `JULIA_NUM_THREADS` with `FFTW.set_num_threads` and `BLAS.set_num_threads` (Julia's BLAS has a
+   pool of its own). MLX has no such setting: its CPU FFTs run on one thread and its BLAS is
+   Accelerate, so its CPU rows record `"threads": null` and are
    marked in the tables.
 9. **Execution mode named.** The main row is each stack's default: Burn as built, torch eager,
    MLX without `mx.compile`, Julia through Reactant's `@compile` on the GPU and plain Lux on the
@@ -83,7 +84,7 @@ the same array with its axes reversed, so that the axis `rfft` halves is the sam
 | `pointwise` | `[20·s², 32] × [32, 32]` | s = 64, 128, 256 |
 | `latency` | a trained model's forward on the 200 test samples | batch 1 and 20 |
 | `train_epoch` | one epoch of `params.config` | `poisson2d` (D10, required), `burgers1d` (D10, optional), `navier_stokes` (CM5.10) |
-| `parity` | output on the crate's weights against the crate's (D13); not timed | the parity fixture's |
+| `parity` | output on the crate's weights against the crate's (D13); not timed | one trained crate run's weights, the 200 test inputs |
 
 Operations: at least 100 repetitions after 10 warm-up calls. Latency: 100 calls after 10.
 Training: 500 epochs, the first left out.
@@ -93,7 +94,8 @@ Training: 500 epochs, the first left out.
 One JSON object per measurement, one per line, in
 `runs/<dim>_<pde>_stack_comparison/records/<stack>_<machine>.jsonl` (`runs/` is git-ignored; the
 reports quote the records). Every key is present in every record; a key that does not
-apply is `null`, whatever its type below. Medians and ranges are not stored: `summarise.py` computes them from `samples_s`, in one
+apply is `null`, whatever its type below. Medians and ranges are not stored: `summarise.py` computes them from
+`samples_s`, in one
 place for every stack.
 
 | Key | Type | Meaning |
