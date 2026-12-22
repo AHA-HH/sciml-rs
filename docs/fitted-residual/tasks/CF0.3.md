@@ -82,6 +82,9 @@ HM1 and HM2 as proposal §15.7 states them; the gate's branches as §15.8 lists 
   arm at each common α.
 - **HM2** has its own one α per arm, by the same rule on the L² error after 1,000 steps over M0's.
   HM2 at HM1's α is read off the same table.
+- **Awaiting the author's confirmation:** two readings of the decision, that the one α is per arm
+  and not shared by all arms, and that HM2 has its own. Used as written until answered; another
+  answer changes `tables` only, not the study.
 - What was known when this rule was written: the discarded trial's tables (the Adam run at
   s = 32, every α), and from the study's log the counts of each family's first arm, α = 1/2. No
   other stored result had been looked at. The first version of this plan took each case's best α.
