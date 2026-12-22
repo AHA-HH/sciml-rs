@@ -12,8 +12,8 @@ use burn::{data::dataloader::DataLoader, prelude::*};
 use crate::neural_operators::{
     data::{batcher::Batch, transforms::normalizers::FlatDecoder},
     models::operator::GridOperator,
-    optim::gauss_newton::{GaussNewton, LeastSquares},
-    runs::GnStepRecord,
+    optim::gauss_newton::{GaussNewton, LeastSquares, Solve},
+    runs::{DualStepRecord, GnStepRecord},
     training::{
         step::{batch_metrics, forward_flat},
         trainer::{EpochMeans, accumulate},
@@ -144,10 +144,17 @@ pub fn train_epoch_gn<M: GridOperator<R>, const R: usize, const RM1: usize>(
             _ => gn.step_chunked(model, &residual.with_samples(n), &pieces),
         };
         model = next;
+        let wall_time_s = start.elapsed().as_secs_f64();
+        // an output-space step's extra columns (preconditioning CK1.2b)
+        let dual = (gn.config().solve == Some(Solve::Dual)).then(|| DualStepRecord {
+            rhs_jvp: gn.config().weight_decay > 0.0,
+            output: gn.output_step(),
+        });
         on_step(&GnStepRecord {
             epoch,
             step,
-            wall_time_s: start.elapsed().as_secs_f64(),
+            wall_time_s,
+            dual,
         });
     }
 
