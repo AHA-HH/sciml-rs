@@ -600,10 +600,18 @@ F12, F13), M0's F5 as a `SpectralLayers` hook in CM0.8.
     (crate − 2.0.0 seed-mean error 4: arm A +1.9 %, arm B −3.4 %), so 2.0.0's shared |g|²
     does not become a task. Follow-up: per-process peak memory was not measured (another
     user's job shared GPU 1); a short rerun of one seed per arm and library with
-    `nvidia-smi --query-compute-apps` sampling gives it, only on the author's go.
+    `nvidia-smi --query-compute-apps` sampling gives it, only on the author's go (given
+    2026-12-22: CM1.8d).
     *Done when:* the report's table and the parity verdict per arm (signed off 2026-12-03: the
     crate's seed-mean error 4 within 10 % of 2.0.0's). *Needs:* CM1.8a, CM1.8c, CM1.7b (2.0.0's
     step-size order), D7.
+    *Machines:* the VM.
+  - [ ] **CM1.8d The peak memory per process.** CM1.8b's follow-up, the author's go of
+    2026-12-22; plan `docs/operators/tasks/CM1.8d.md`. Seed 42 of each arm in each library, 30
+    epochs, sampled by PID (`docs/operators/cm1_8d_runs.sh`); no crate code. *Done when:*
+    `results/cm1-8.md`'s Memory section gives, per arm and library, the process's peak from
+    `nvidia-smi --query-compute-apps` on an otherwise idle A100, with each library's own figure
+    beside it, and M1's gate report points to it. *Needs:* CM1.8b.
     *Machines:* the VM.
 
 ## M2: New building blocks

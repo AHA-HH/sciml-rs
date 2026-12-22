@@ -179,7 +179,7 @@ Planned experiments not yet run: machine, cost as the plan states it, and what e
 
 ### Neural operator library
 
-- CM1.8b follow-up: per-process peak memory, a short rerun of one seed per arm and library with `nvidia-smi --query-compute-apps` sampling; VM cuda; no estimate ("short rerun"); waits on the author's go (CM5.6b, PR #320, would also give it).
+- CM1.8d (CM1.8b's follow-up): per-process peak memory of the crate and `neuraloperator` 2.0.0, seed 42 per arm and library, 30 epochs, `nvidia-smi --query-compute-apps` sampling (`operators/cm1_8d_runs.sh`); VM cuda, one idle A100; about 25 min with the build; the author's go given 2026-12-22, waits on being started.
 - CM2.2e follow-up (PR #318): the UNO's spread over seeds, and the share of its epoch spent building the resize matrices on the host; VM cuda; no estimate; not a task until the author asks.
 - CM2.3c: a LocalNO run trains, resumes, reloads and is scored (as CM2.2d); Mac; no estimate; waits on CM2.3b2's merge and on the author asking.
 - CM3.2: cuda timings of the spherical harmonic transform, in the SFNO task; VM cuda; no estimate; waits on M2 first (D6).
