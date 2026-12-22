@@ -212,7 +212,8 @@ parity results.
 | Parameters (real numbers) | 2,368,001 | – | 1,188,225 | – |
 
 Of `FNOConfig`'s other options NeuralOperators.jl offers none: norms, pre-activation, domain
-padding, resolution scaling, separable or factorised weights, `max_modes`, half precision.
+padding, resolution scaling, separable or factorised weights, `max_modes`, half precision,
+`conv_bias_kernel`, dropout in the channel MLP.
 
 So NeuralOperators.jl's FNO cannot hold the crate's weights and is judged on trained accuracy
 only (D13). With half of the crate's modes it does about half of the contraction's work, which

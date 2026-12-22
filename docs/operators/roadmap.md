@@ -1152,7 +1152,7 @@ that runs there, or says why not; each application meets its acceptance criterio
   (CONVENTIONS' layouts, the crate's weights loaded), its training loop at D10's
   configuration, the operations and latency on MLX's CPU and Metal. *Done when:* outputs on
   the crate's weights within D3 on MLX's CPU, the Metal difference recorded; one short run
-  trains. *Needs:* CM5.1, D13. From CM5.1: `MLX_ENABLE_TF32=0` in the environment, Adam with
+  trains. *Needs:* CM5.1, D13. From CM5.1: `MLX_ENABLE_TF32=0` in the environment (its question 3), Adam with
   `bias_correction=True`, spectral weights as two real arrays.
 - [ ] **CM5.5 The Julia side.** `tools/bench/julia/` (`Project.toml`, `Manifest.toml`):
   NeuralOperators.jl 0.7.5's `FourierNeuralOperator` nearest the crate's FNO
@@ -1169,7 +1169,8 @@ that runs there, or says why not; each application meets its acceptance criterio
     benchmarks, under D11. *Done when:* `results/cm5-6a.md` with every record. *Needs:*
     CM5.2–CM5.5.
   - [ ] **CM5.6b On the A100.** The crate on cuda, torch on CUDA, Julia through Reactant on
-    CUDA and MLX on CUDA where CM5.1 and CM5.5 found they run; the GPU idle (D11 rule 6).
+    CUDA and MLX on CUDA where CM5.1 and CM5.5 found they run (MLX: no wheel for the VM, CM5.1's
+    question 1); the GPU idle (D11 rule 6).
     Gives CM1.8b's missing per-process memory figure. *Done when:* `results/cm5-6b.md` with
     every record. *Needs:* CM5.2–CM5.5, CM2.2e (D9). *Machines:* the A100 VM, on the
     author's go.
