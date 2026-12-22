@@ -124,7 +124,11 @@ matrices are a feasibility study, not statistics (CK0.3).
 
 ## Pending runs
 
-None yet.
+The study, started 2026-12-22 10:27 UTC on the Mac (`runs/2d_poisson_metric_study/`, log
+`logs/study.log`): four runs at s = 32 and 64. Its binary is the code of `6fd4766`, built just
+before that commit from the uncommitted tree; a rebuild of the commit from a clean checkout is
+identical byte for byte (`PROVENANCE.md` there). What `measure` runs is the same at #332's head
+`a104615`; `tables` there has the later fixes of the verdict rules and makes the report's tables.
 
 ## Open questions
 
