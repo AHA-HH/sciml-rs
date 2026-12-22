@@ -625,8 +625,8 @@ than trusting prose when checking how an API behaves.
   `SUBSAMPLE` override; it writes `costs.json`. Since CO1.2 `train_burgers` and `train_darcy`
   take `OPTIMIZER=adam|adamw|gauss-newton` (Gauss–Newton at O1's D12: full batch, CG cap 100,
   Hutchinson, μ 1e-4; `GN_WEIGHT_DECAY=0` is G0, `GN_BATCH_SIZE=200` G0-200), the `GN_*`
-  variables, `SEED`, `EPOCHS`, `TIME_BUDGET_S` (Gauss–Newton only), checkpoints every 25
-  epochs and `-- --resume runs/<run_dir>`, as `train_poisson`
+  variables, `SEED`, `EPOCHS`, `TIME_BUDGET_S` (AdamW and Gauss–Newton), checkpoints every 25
+  epochs (`CHECKPOINT_EVERY`) and `-- --resume runs/<run_dir>`, as `train_poisson`
 - `train_burgers_learner` is a showcase of Burn's `Learner` and needs a real terminal for its
   TUI: `train_epoch` is the canonical loop; this is the Burgers-only (`FNO<3>`) Learner
   equivalent. It writes `runs/burgers_fno_learner_<unix_secs>/` (configs and weights, no

@@ -28,7 +28,7 @@
 //!   G0), `GN_BATCH_SIZE` (200 for G0-200), `GN_CG_MAX_ITERS` and `GN_PRECONDITIONER`
 //!   Gauss–Newton's (`examples/train/common/`).
 //! - `SEED` (default 42, `_seed<n>` in the run name), `EPOCHS` (default 500) and, with
-//!   Gauss–Newton, `TIME_BUDGET_S` (stop after the first epoch that ends at or over it).
+//!   AdamW or Gauss–Newton, `TIME_BUDGET_S` (stop after the first epoch that ends at or over it).
 //!
 //! PETScML's reference A1, seed 42, and O1's G0 at a budget:
 //! RECIPE=petscml OPTIMIZER=adamw cargo run --release --features metal --example train_burgers
