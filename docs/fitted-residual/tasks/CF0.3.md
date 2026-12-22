@@ -69,16 +69,27 @@ HM1 and HM2 as proposal §15.7 states them; the gate's branches as §15.8 lists 
 - **p** per sample: the least-squares slope of log diag(K) against log 1/μ_kl, over the interior
   modes with k, l ≤ 12 (those the FNO keeps) and over all.
 
-### Rules for the verdicts, fixed before any measurement
+### Rules for the verdicts
 
-- "At its best α": the α of fewest white iterations, per run, grid and λ, summed over that
-  grid's matrices, the smaller α on a tie. The verdict with one α for all runs and arms is
-  reported beside it.
+- **One α (the author's decision, 2026-12-22).** The verdict is judged at a single α for all
+  runs, grids and λ. The best α of each case, the plan's earlier rule, is reported beside it and
+  not judged.
+- **How the one α is chosen.** Per arm, by the same rule for every arm: the α of least geometric
+  mean, over the judged runs, grids and λ (1e-5 and 1e-8) with equal weight, of the arm's white
+  count over M0's; at s = 64 a case is first averaged, geometrically, over its three matrices. A
+  capped count enters as 5,000; the smaller α wins a tie. It is per arm because the arms' powers
+  do not compare: C_u already carries the forcings' decay (§15.7). The table also gives every
+  arm at each common α.
+- **HM2** has its own one α per arm, by the same rule on the L² error after 1,000 steps over M0's.
+  HM2 at HM1's α is read off the same table.
+- What was known when this rule was written: the discarded trial's tables (the Adam run at
+  s = 32, every α), and from the study's log the counts of each family's first arm, α = 1/2. No
+  other stored result had been looked at. The first version of this plan took each case's best α.
 - A condition holds when it holds for every matrix of the three runs of CK0.3 at λ = 1e-5 and
   1e-8. The one-epoch run is reported, not judged.
 - (b), (c) for Mfit and Mprobe, and "does as well as" are judged at s = 64 only. A bar arm does
   as well when its count is within 2× of Mfit's and of Mprobe's and below the cap.
-- HM2 takes its own best α, per run and grid. It asks for Mex and Mfit both.
+- HM2 asks for Mex and Mfit both, on every judged run and grid.
 
 ### Changed after the trial, 2026-12-22
 
