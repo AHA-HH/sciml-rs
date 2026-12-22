@@ -71,7 +71,7 @@ pub fn cg_dual(
 }
 
 /// The output-space solve of a step at λ = `lambda`: [`cg_dual`] on
-/// (JJᵀ + cI) y = r − (μ/c)Jθ (the right-hand side's JVP only at μ > 0), each kept iterate
+/// (JJᵀ + cI) y = r − (μ/c)Jθ (the right-hand side's JVP only at μ ≠ 0), each kept iterate
 /// mapped to its step p = −Jᵀy − (μ/c)θ (one VJP) when [`select_among`] tries it (`phi_at`
 /// is Φ(θ + p)), and the judged step's m(p) − m(0) = gᵀp + ½‖J p‖² + ½μ‖p‖² from one JVP
 /// (CG's quadratic is the dual's, not m's). No warm start: the previous step's y lives on the
@@ -170,13 +170,13 @@ impl GaussNewtonConfig {
 /// The oracle calls of one output-space step ([`Solve::Dual`]; preconditioning CK1.2b),
 /// recovered from its record as [`ObjectiveEvaluations`](super::ObjectiveEvaluations) recovers a primal step's; stateless,
 /// as the dual keeps no warm start. `rhs_jvp`: the step took Jθ for its right-hand side
-/// (μ > 0); `construction_products`: the kernel products of its output preconditioner's build
+/// (μ ≠ 0); `construction_products`: the kernel products of its output preconditioner's build
 /// ([`OutputStep`](super::OutputStep)), 0 if none.
 ///
 /// CG's products are its iterations, one more on a [`CgStop::NegativeCurvature`] stop; each
 /// candidate tried costs a VJP and a Φ, and the judged one (there is one when any was tried) a
 /// J v. So the forward passes left after the gradient, Jθ, CG's and the build's products and
-/// the adjoint check are tried + 2·[tried > 0]: the objective (Φ) evaluations are that less 2,
+/// the adjoint check are tried + 2·\[tried > 0\]: the objective (Φ) evaluations are that less 2,
 /// or 0 when it is 0. The gradient-like calls are the backward passes less the adjoint check's.
 /// `None` for a record this rule cannot explain (forward passes below the count, or one or two
 /// above it).

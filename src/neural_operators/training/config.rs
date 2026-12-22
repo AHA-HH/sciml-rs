@@ -546,6 +546,30 @@ mod tests {
     }
 
     /// CM1.9b1 (F2): every arm's default config is valid; each rule names itself.
+    /// Preconditioning CK1.2b: Gauss–Newton's output-space rules reach `validate`, so an
+    /// example refuses such a config before it loads its data.
+    #[test]
+    fn validate_names_gauss_newtons_output_space_rules() {
+        use crate::neural_operators::optim::gauss_newton::{Preconditioner, Refresh, Solve};
+        let gn = |g: GaussNewtonConfig| {
+            TrainingConfig::new().with_optimizer(Some(OptimizerConfig::GaussNewton(g)))
+        };
+        let dual = GaussNewtonConfig::new().with_solve(Some(Solve::Dual));
+        assert!(gn(dual.clone()).validate().is_ok());
+        let hutchinson = dual
+            .clone()
+            .with_preconditioner(Preconditioner::HutchinsonDiagonal { probes: 4 });
+        assert_eq!(
+            gn(hutchinson).validate().unwrap_err(),
+            "the Hutchinson diagonal preconditions the primal solve only"
+        );
+        let refresh = dual.with_output_refresh(Some(Refresh::Every { steps: 3 }));
+        assert_eq!(
+            gn(refresh).validate().unwrap_err(),
+            "an output refresh needs an output preconditioner"
+        );
+    }
+
     #[test]
     fn validate_accepts_every_arm_and_names_each_rule() {
         let gn = || Some(OptimizerConfig::GaussNewton(GaussNewtonConfig::new()));

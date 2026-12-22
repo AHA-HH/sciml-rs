@@ -276,12 +276,26 @@ template:
   explain; the dual file's columns, read-back and sums (C0d no sum); `curve` on a dual row;
   dual runs of C4 (full batch) and C1 (mini-batch) through the trainer resuming bit for bit,
   their first row a build; C4 below the full batch refused; C4's loader in order every epoch.
-- Checks: CHECKS
+- Checks: ran `cargo fmt -- --check`, `cargo clippy --no-deps -- -D warnings`, the same with
+  `--examples`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (987 passed, 0
+  failed), `cargo doc --no-deps` (no warnings after the last fix): all pass. Not run: the
+  datagen clippy and tests (no datagen code changed; CI's `run-tests-datagen` runs them) and
+  metal (no backend-specific operation).
 - Decisions: C4 and the batch, decided 2026-12-21 (the author): (a), a C4 run trains at full
   batch with an unshuffled loader, `build_components` refusing a smaller batch; C1
   unrestricted; existing runs and configs unchanged. For CK1.3: C4 on a fixed sample order,
   C0p and C0d shuffled; at full batch only the summation order differs. (b) and (c) not taken;
   (c), a permutation-aware C4, a possible later task (roadmap, CK1.2b's line).
-- Review: REVIEW
-- Existing outputs: BITS
+- Review: plan review FAIL on one item (a clippy lint in a new test) → fixed, its advisory
+  taken (`rhs_jvp` as μ ≠ 0, from one method); code quality BLOCKED → APPROVE (two rounds:
+  `step.rs` over 1,000 lines through the dual rule, moved to `dual.rs`; C4-only logic in the
+  trainer, replaced by `GaussNewtonConfig::needs_fixed_batch` and one full-batch rule; also
+  `GaussNewtonConfig::validate`, reached by `TrainingConfig::validate`, and the examples'
+  Hutchinson default off under a dual solve). Left as follow-ups: λ's and the other inline
+  asserts of `GaussNewton::new` into `validate`; `curve`'s "passes below the rule's" text for a
+  dual record one or two above; the curve test's hand-spliced dual columns.
+- Existing outputs: unchanged bit for bit: `tests/fno_bit_identity.rs`'s 8 dumps `cmp`-equal to
+  99d2077's (debug on both sides, separate target folders); a primal `gn_steps.csv` unchanged
+  (the existing round-trip test); existing tests unedited but for the new optional fields in
+  four struct literals; new runs' `costs.json` gain `"construction_products": null`.
 - Follow-ups: CK1.3's line (C4's fixed sample order); (c) in CK1.2b's line.
