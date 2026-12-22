@@ -59,17 +59,14 @@ pub fn eigh(a: ArrayView2<f64>) -> (Array1<f64>, Array2<f64>) {
     (w.into(), v)
 }
 
-/// a⁻¹ b for symmetric positive definite `a`.
-///
-/// # Panics
-/// If `a` is not positive definite to working precision.
-pub fn solve_spd(a: ArrayView2<f64>, b: ArrayView2<f64>) -> Array2<f64> {
+/// a⁻¹ b for symmetric `a`, `None` if `a` is not positive definite to working precision.
+pub fn solve_spd(a: ArrayView2<f64>, b: ArrayView2<f64>) -> Option<Array2<f64>> {
     let (n, c) = b.dim();
     let (mut a, mut x) = (fortran(a), fortran(b));
     let a = a.as_slice_memory_order_mut().expect("contiguous");
     let out = x.as_slice_memory_order_mut().expect("contiguous");
-    f64::posv(PosvUplo::Lower, n, c, a, n, out, n).expect("not positive definite");
-    x
+    f64::posv(PosvUplo::Lower, n, c, a, n, out, n).ok()?;
+    Some(x)
 }
 
 /// a⁻¹ b by LU.
@@ -140,11 +137,14 @@ pub fn largest_eigenvalues(
         if j % 5 == 4 || j + 1 == steps {
             let top = |t: &Array2<f64>| eigh(t.slice(s![..=j, ..=j])).0[j];
             let found: Vec<f64> = t.iter().map(top).collect();
-            let settled = found.iter().zip(&last);
-            let settled = settled.fold(true, |all, (a, b)| all && (a - b).abs() <= 1e-4 * a);
+            let mut change = found.iter().zip(&last);
+            let settled = change.all(|(a, b)| (a - b).abs() <= 1e-4 * a);
             last = found;
             if settled {
                 break;
+            }
+            if j + 1 == steps && steps < n {
+                eprintln!("warning: Lanczos unsettled after {steps} steps: {last:?}");
             }
         }
     }
@@ -194,7 +194,8 @@ mod tests {
         let g = gaussian(20, 20, 3);
         let a = g.dot(&g.t()) + Array2::<f64>::eye(20);
         let x = gaussian(20, 2, 4);
-        close(&solve_spd(a.view(), a.dot(&x).view()), &x, 1e-10);
+        close(&solve_spd(a.view(), a.dot(&x).view()).unwrap(), &x, 1e-10);
+        assert!(solve_spd((-&a).view(), x.view()).is_none());
         close(&solve_lu(g.view(), g.dot(&x).view()), &x, 1e-10);
         let (w, v) = eigh(a.view());
         close(&(&v * &w).dot(&v.t()), &a, 1e-12);

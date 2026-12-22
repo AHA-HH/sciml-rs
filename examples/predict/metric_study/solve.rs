@@ -4,10 +4,10 @@
 //! K is A = VᵀKV, so with d = m^½ every system is a diagonal scaling of the same A. All of a
 //! family's metrics, shifts and right-hand sides then share one matrix product per iteration.
 
-use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Axis, Zip, s};
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Axis, ShapeBuilder, Zip, s};
 
-use super::CG_TOL;
 use super::linalg::{dot, largest_eigenvalues, norm, scaled, solve_spd};
+use super::{CG_CAP, CG_TOL};
 
 /// The steps at which [`descent`] reports.
 pub const STEPS: [usize; 3] = [10, 100, 1000];
@@ -51,7 +51,6 @@ pub struct Column<'a> {
     pub b: Array1<f64>,
     /// Stop on the residual divided by d, the unpreconditioned system's.
     pub unscaled_stop: bool,
-    pub cap: usize,
 }
 
 impl Column<'_> {
@@ -64,16 +63,10 @@ impl Column<'_> {
     }
 }
 
-/// The CG iterations of each column to a relative residual of [`CG_TOL`], at most its cap.
+/// The CG iterations of each column to a relative residual of [`CG_TOL`], at most [`CG_CAP`].
 pub fn cg(a: ArrayView2<f64>, columns: &[Column]) -> Vec<usize> {
     let n = a.nrows();
-    let gather = |f: &dyn Fn(&Column) -> Array1<f64>| {
-        let mut out = Array2::zeros((columns.len(), n));
-        for (mut row, column) in out.outer_iter_mut().zip(columns) {
-            row.assign(&f(column));
-        }
-        out.reversed_axes() // column-major
-    };
+    let gather = |f: &dyn Fn(&Column) -> Array1<f64>| stack(columns.iter().map(f));
     let mut d = gather(&|c| c.d.clone());
     let mut shift = gather(&|c| c.shift());
     let mut weight = gather(&|c| match c.unscaled_stop {
@@ -94,8 +87,7 @@ pub fn cg(a: ArrayView2<f64>, columns: &[Column]) -> Vec<usize> {
     for iteration in 0.. {
         let going: Vec<usize> = (0..index.len())
             .filter(|&j| {
-                let on = iteration < columns[index[j]].cap
-                    && size(r.column(j), weight.column(j)) > target[j];
+                let on = iteration < CG_CAP && size(r.column(j), weight.column(j)) > target[j];
                 if !on {
                     counts[index[j]] = iteration;
                 }
@@ -133,22 +125,19 @@ pub fn cg(a: ArrayView2<f64>, columns: &[Column]) -> Vec<usize> {
     counts
 }
 
-fn stack(d: &[&Array1<f64>]) -> Array2<f64> {
-    let mut out = Array2::zeros((d.len(), d[0].len()));
-    for (mut row, d) in out.outer_iter_mut().zip(d) {
-        row.assign(d);
+/// The vectors as the columns of a column-major matrix.
+fn stack(columns: impl Iterator<Item = Array1<f64>>) -> Array2<f64> {
+    let columns: Vec<Array1<f64>> = columns.collect();
+    let mut out = Array2::zeros((columns[0].len(), columns.len()).f());
+    for (mut to, from) in out.columns_mut().into_iter().zip(&columns) {
+        to.assign(from);
     }
-    out.reversed_axes()
+    out
 }
 
 /// κ of D(A + cI)D for each diagonal of `d`, `inverse` = (A + cI)⁻¹.
-pub fn kappas(
-    a: ArrayView2<f64>,
-    inverse: ArrayView2<f64>,
-    c: f64,
-    d: &[&Array1<f64>],
-) -> Vec<f64> {
-    let (n, d) = (a.nrows(), stack(d));
+pub fn kappas(a: ArrayView2<f64>, inverse: ArrayView2<f64>, c: f64, d: &[Array1<f64>]) -> Vec<f64> {
+    let (n, d) = (a.nrows(), stack(d.iter().cloned()));
     let top = largest_eigenvalues(n, d.ncols(), |x| {
         let x = &d * &x;
         (dot(a, x.view()) + &x * c) * &d
@@ -157,19 +146,23 @@ pub fn kappas(
     top.iter().zip(bottom).map(|(a, b)| a * b).collect()
 }
 
-/// ‖e + JΔθ‖ for the converged damped step of the metric loss, `e` in the basis.
+/// ‖e + JΔθ‖ for the converged damped step of the metric loss, `e` in the basis; NaN if the system
+/// is not positive definite to working precision.
 pub fn step_error(a: ArrayView2<f64>, d: &Array1<f64>, c: f64, e: &Array1<f64>) -> f64 {
     let mut system = scaled(a, d, d);
     system.diag_mut().mapv_inplace(|x| x + c);
     let b = (e * d).insert_axis(Axis(1));
-    let y = solve_spd(system.view(), b.view()).remove_axis(Axis(1));
+    let Some(y) = solve_spd(system.view(), b.view()) else {
+        return f64::NAN;
+    };
+    let y = y.remove_axis(Axis(1));
     c * norm((y / d).insert_axis(Axis(1)).view())
 }
 
 /// The L² error of linearised gradient descent on each metric's loss after each of [`STEPS`],
 /// from `e` (in the basis), each at the step 1/λ₁(DAD).
-pub fn descent(a: ArrayView2<f64>, d: &[&Array1<f64>], e: &Array1<f64>) -> Vec<[f64; STEPS.len()]> {
-    let d = stack(d);
+pub fn descent(a: ArrayView2<f64>, d: &[Array1<f64>], e: &Array1<f64>) -> Vec<[f64; STEPS.len()]> {
+    let d = stack(d.iter().cloned());
     let top = largest_eigenvalues(a.nrows(), d.ncols(), |x| dot(a, (&d * &x).view()) * &d);
     let rate = Array1::from(top).mapv(f64::recip);
     let mut z = &d * &e.view().insert_axis(Axis(1));
@@ -243,26 +236,21 @@ mod tests {
             let (w, q) = eigh(dense.view());
             expected.push(conditioning(&w));
             let b = rotate_vector(q.sum_axis(Axis(1)).view(), v.view());
-            for cap in [1000, 2] {
-                columns.push(Column {
-                    d: &d,
-                    damping: *damping,
-                    c,
-                    b: b.clone(),
-                    unscaled_stop: false,
-                    cap,
-                });
-            }
+            columns.push(Column {
+                d: &d,
+                damping: *damping,
+                c,
+                b,
+                unscaled_stop: false,
+            });
         }
         assert!(expected.iter().all(|&n| n > 5 && n < 20), "{expected:?}");
-        assert_eq!(
-            cg(a.view(), &columns),
-            [expected[0], 2, expected[1], 2],
-            "a converged column must not disturb the others"
-        );
-        let inverse = solve_spd((&a + &(c * &eye)).view(), eye.view());
+        // Two counts, so that one column converges and leaves while the other goes on.
+        assert_ne!(expected[0], expected[1]);
+        assert_eq!(cg(a.view(), &columns), expected);
+        let inverse = solve_spd((&a + &(c * &eye)).view(), eye.view()).unwrap();
         let (w, _) = eigh(dense[0].1.view());
-        let found = kappas(a.view(), inverse.view(), c, &[&d])[0];
+        let found = kappas(a.view(), inverse.view(), c, std::slice::from_ref(&d))[0];
         assert!((found / (w[23] / w[0]) - 1.0).abs() < 1e-3, "{found}");
     }
 
@@ -295,7 +283,6 @@ mod tests {
             c: 50.0,
             b: rotate_vector(e.view(), v.view()) * &d,
             unscaled_stop: true,
-            cap: 1000,
         };
         assert_eq!(cg(a.view(), &[column]), [expected]);
     }
@@ -309,14 +296,14 @@ mod tests {
         let rotated = rotate_vector(e.view(), v.view());
         let system = half.dot(&k).dot(&half);
         let shifted = &system + &(0.5 * &Array2::<f64>::eye(24));
-        let y = solve_spd(shifted.view(), half.dot(&e).insert_axis(Axis(1)).view());
+        let y = solve_spd(shifted.view(), half.dot(&e).insert_axis(Axis(1)).view()).unwrap();
         let left = &e - &k.dot(&half).dot(&y.remove_axis(Axis(1)));
         let found = step_error(a.view(), &d, 0.5, &rotated);
         assert!((found / left.dot(&left).sqrt() - 1.0).abs() < 1e-8);
 
         let rate = eigh(system.view()).0[23].recip();
         let step = Array2::<f64>::eye(24) - k.dot(&half).dot(&half) * rate;
-        let found = descent(a.view(), &[&d, &d], &rotated);
+        let found = descent(a.view(), &[d.clone(), d], &rotated);
         // Only ‖M^½x‖ falls at every step, so each reported error is compared.
         let (mut x, mut done) = (e, 0);
         for (i, steps) in STEPS.into_iter().enumerate() {

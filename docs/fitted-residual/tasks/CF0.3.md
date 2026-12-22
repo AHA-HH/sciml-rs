@@ -47,7 +47,8 @@ HM1 and HM2 as proposal §15.7 states them; the gate's branches as §15.8 lists 
 - **Mpod.** (C_u + δI)^{−α/2}, δ = τ λ₁(C_u), C_u = UUᵀ/N, uncentred.
 - **Mfit.** (ĜĜᵀ + δI)^{−α/2}, δ = 1/λ₁(WᵀW) at the same τ: the square of the map's smallest
   gain on the span. Leaves of 64 points, rank 20 (CF0.2). The ridge ρ ∈ {1e-8, …, 1} is the one
-  of least error on the 200 test pairs.
+  of least error on the last fifth of the run's pairs, fitted to the others; the map is then
+  fitted to all of them.
 - **Mprobe.** `peel` of (G + Gᵀ)/2 at rank 20, oversampling 10, damped as Mfit.
 - **C1.** (d̂ + c)⁻¹ on K's mean sine diagonal over the matrix's samples, as CK0.3.
 - **Mex, shifted** (reported, not judged): (d₁₁M_α⁻¹ + c)⁻¹, d₁₁ the first entry of d̂. It tells a
@@ -57,8 +58,10 @@ HM1 and HM2 as proposal §15.7 states them; the gate's branches as §15.8 lists 
 - **CG counts,** to a relative residual of 1e-2, on two right-hand sides. *White*: random, in
   the symmetrised system, so with equal parts in every eigenvector in expectation; it stands
   for CK0.3's and is the judged one. *Own*: the run's error, stopped on the unpreconditioned
-  residual. M0's cap is 5,000; an arm's cap is M0's count, since beyond it the arm has failed.
-  At the unjudged τ only the preconditioner's white count is taken.
+  residual. Every system stops at 5,000 iterations, CK0.3's cap; such a count is printed as
+  "≥ 5000" and compared as 5,000. Where M0 is capped, (a) can then only fail wrongly, never
+  hold wrongly; the report names any case that turns on it. At the unjudged τ only the
+  preconditioner's white count is taken.
 - **κ** of M^½(K + cI)M^½ by Lanczos on it and on its inverse.
 - **V1's step.** e + JΔθ = c M^{−½}(M^½KM^½ + cI)⁻¹M^½e by Cholesky, at the judged τ.
 - **Gradient descent.** e ← e − ηKMe, η = 1/λ₁(M^½KM^½), from the run's own error; the L² norm
@@ -69,11 +72,25 @@ HM1 and HM2 as proposal §15.7 states them; the gate's branches as §15.8 lists 
 ### Rules for the verdicts, fixed before any measurement
 
 - "At its best α": the α of fewest white iterations, per run, grid and λ, summed over that
-  grid's matrices. This is the reading most favourable to the hypothesis. The verdict with one
-  α for all runs is reported beside it.
+  grid's matrices, the smaller α on a tie. The verdict with one α for all runs and arms is
+  reported beside it.
 - A condition holds when it holds for every matrix of the three runs of CK0.3 at λ = 1e-5 and
   1e-8. The one-epoch run is reported, not judged.
+- (b), (c) for Mfit and Mprobe, and "does as well as" are judged at s = 64 only. A bar arm does
+  as well when its count is within 2× of Mfit's and of Mprobe's.
 - HM2 takes its own best α, per run and grid. It asks for Mex and Mfit both.
+
+### Changed after the trial, 2026-12-22
+
+The trial (the Adam run at s = 32, 12 minutes) ran under two other definitions, which the plan
+review found wrong; its numbers are discarded.
+- The cap of an arm was M0's count. It hid V1's counts and C1's, and could fail (b) where the
+  bar arm's true count lies above M0's.
+- Mfit's ridge was picked on the 200 test pairs. §15.8 gives a data arm its run's training
+  pairs only.
+
+Of the proposal's list, two controls are not run: Mex as a DST power law (§15.7; Mex itself is
+exact) and D14's Jacobi tail for Mspan (its c = 1 control is). A question for sign-off.
 
 ## Tests that prove it
 
@@ -96,7 +113,7 @@ In the study: M0's and C1's counts at s = 32 against CK0.3's table (107, 474, 41
 ## VM runs
 
 None. On the Mac: the one-epoch run and its kernels, about 25 minutes and 1.1 GB; the study,
-estimated at 3 to 7 hours unattended, about 4 GB of memory and under 1 MB of output.
+estimated at 10 to 20 hours unattended beside other work, about 5 GB of memory and under 1 MB of output.
 
 ## Constraints and risks
 
