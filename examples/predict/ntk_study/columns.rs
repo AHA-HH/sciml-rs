@@ -11,7 +11,7 @@ use super::rule::{
     ALLOWED, COLUMNS, COST_BAR, Case, FULL_BATCH, KAPPA_BAR, Point, REFRESH, STEP_CAP, verdict,
 };
 use super::system::{Arithmetic, Basis, System, cg, kappa, white};
-use super::tables::{count, per_lambda, sci, summary, table};
+use super::tables::{count, over_lambdas, per_lambda, sci, summary, table};
 use super::{B, BATCHES, CG_TOL, LAMBDAS, SEED, shifts};
 
 /// The column draws, seeds [`SEED`]`..`, for ℓ ≤ [`ALLOWED`]; one above.
@@ -259,12 +259,6 @@ fn labelled() -> Vec<(String, String)> {
         .into_iter()
         .chain(c4)
         .collect()
-}
-
-/// The cells of `value(l)` over λ's index, joined by `between`.
-pub fn over_lambdas(value: impl Fn(usize) -> String, between: &str) -> String {
-    let cells: Vec<String> = (0..LAMBDAS.len()).map(value).collect();
-    cells.join(between)
 }
 
 fn exact_table(measured: &[(Kernels, Store)]) -> String {

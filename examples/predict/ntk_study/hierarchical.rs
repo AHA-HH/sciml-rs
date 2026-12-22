@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use ndarray::{Array1, Array2, ArrayView2};
 
 use super::batch_tree::{BatchTree, Order};
-use super::columns::{self, CAP, over_lambdas, worst};
+use super::columns::{self, CAP, worst};
 use super::linalg::nystrom_factor;
 use super::measure::{Kernels, Record, Store};
 use super::rule::{
@@ -15,13 +15,14 @@ use super::rule::{
     REFRESH, STEP_CAP, c4_products, cheapest, needs_none,
 };
 use super::system::{Arithmetic, System, cg_under, kappa_under, norm};
-use super::tables::{count, per_lambda, sci, summary, table};
+use super::tables::{count, over_lambdas, per_lambda, sci, summary, table};
 use super::{BATCHES, CG_TOL, LAMBDAS, LEAF, SEED};
 
-/// The ranks k (= p) the rule judges, by the worst of [`DRAWS`] seeds, and larger ones, one seed.
+/// The ranks k (= p) of `peel`, and larger ones with [`FEW_COLUMNS`] only; each by the worst of
+/// [`DRAWS`] seeds.
 const RANKS: [usize; 4] = [4, 8, 16, 24];
 const LARGER: [usize; 3] = [32, 64, 128];
-/// The ranks of the best case, the truncated SVD of every block.
+/// The ranks of the best case, the truncated SVD of every block; one seed.
 const BEST: [usize; 4] = [8, 24, 64, 128];
 /// The Nyström columns under a rank of [`LARGER`] or [`BEST`]; 0 is C5.
 const FEW_COLUMNS: [usize; 2] = [0, ALLOWED];
@@ -49,9 +50,9 @@ struct Setting {
 impl Setting {
     fn all() -> Vec<Self> {
         let c4: Vec<usize> = COLUMNS.into_iter().filter(|&l| l <= ALLOWED).collect();
-        let judged = [&[0], &c4[..]].concat();
+        let every = [&[0], &c4[..]].concat();
         let groups: [(&[usize], &[usize], bool); 3] = [
-            (&RANKS, &judged, false),
+            (&RANKS, &every, false),
             (&LARGER, &FEW_COLUMNS, false),
             (&BEST, &FEW_COLUMNS, true),
         ];
@@ -71,12 +72,8 @@ impl Setting {
         all
     }
 
-    fn judged(&self) -> bool {
-        !self.best && RANKS.contains(&self.rank)
-    }
-
     fn draws(&self) -> u64 {
-        if self.judged() { DRAWS } else { 1 }
+        if self.best { 1 } else { DRAWS }
     }
 
     /// Without the draw.
@@ -166,21 +163,23 @@ fn floor(p: &mut System, b: usize) -> f64 {
     shift(low)
 }
 
+fn has_ranks(store: &Store, b: usize, s: usize) -> bool {
+    let last = |order| ranks_key(b, order, BatchTree::new(order, b, s).levels() - 1);
+    Order::ALL.iter().all(|&order| store.has(&last(order)))
+}
+
 fn measure_ranks(k: &mut System, store: &mut Store, b: usize, s: usize) {
-    let trees = Order::ALL.map(|order| (order, BatchTree::new(order, b, s)));
-    let done =
-        |(order, tree): &(Order, BatchTree)| store.has(&ranks_key(b, *order, tree.levels() - 1));
-    if trees.iter().all(done) {
+    if has_ranks(store, b, s) {
         return;
     }
-    k.matrix();
     let top = norm(k);
     let cuts: Vec<f64> = CUTS
         .iter()
         .map(|cut| cut * top)
         .chain(LAMBDAS.map(|l| b as f64 * l))
         .collect();
-    for (order, tree) in trees {
+    for order in Order::ALL {
+        let tree = BatchTree::new(order, b, s);
         let ranks = tree.ranks(k.matrix().view(), &cuts);
         for (level, at) in ranks.iter().enumerate() {
             store.measure(&ranks_key(b, order, level), || -> RanksAt {
@@ -236,6 +235,11 @@ struct Run {
 
 impl Run {
     fn open(out: &Path, dir: &Path) -> Self {
+        assert!(
+            dir.join("measurements.tsv").is_file(),
+            "{}: run `nystrom` on it first",
+            dir.display()
+        );
         let own = out.join(dir.file_name().expect("a kernel directory"));
         std::fs::create_dir_all(&own).unwrap_or_else(|e| panic!("create {}: {e}", own.display()));
         Self {
@@ -248,12 +252,8 @@ impl Run {
     /// None, C1 and C4 at the allowed ℓ, with their labels.
     fn rivals(&self, l: usize, arithmetic: Arithmetic) -> (Vec<String>, Vec<Contender>) {
         let arm = |label: String, key: &str, products: &dyn Fn(usize) -> f64| {
-            let contender = Contender {
-                points: worst(&self.nystrom, l, key, arithmetic),
-                products: BATCHES.map(products),
-                full_products: products(FULL_BATCH as usize),
-            };
-            (label, contender)
+            let points = worst(&self.nystrom, l, key, arithmetic);
+            (label, Contender::new(points, products))
         };
         let c4 = COLUMNS.into_iter().filter(|&n| n <= ALLOWED).map(|n| {
             let products = move |b| c4_products(n, b);
@@ -273,20 +273,12 @@ impl Run {
         let measured = |b: &&usize| self.measured(**b, setting);
         let points = BATCHES.iter().take_while(measured).map(|&b| {
             let draws: Vec<[f64; 3]> = self.store.all(&own_key(b, l, setting));
-            Point::worst(draws.iter().map(|d| {
-                let cg = match arithmetic {
-                    Arithmetic::Plain => d[1],
-                    Arithmetic::Reorthogonalised => d[2],
-                };
-                (d[0], cg)
+            Point::worst(draws.iter().map(|&[kappa, plain, exact]| match arithmetic {
+                Arithmetic::Plain => (kappa, plain),
+                Arithmetic::Reorthogonalised => (kappa, exact),
             }))
         });
-        let s = self.kernels.s;
-        Contender {
-            points: points.collect(),
-            products: BATCHES.map(|b| setting.products(b, s)),
-            full_products: setting.products(FULL_BATCH as usize, s),
-        }
+        Contender::new(points.collect(), |b| setting.products(b, self.kernels.s))
     }
 
     fn judge(&self, setting: &Setting, l: usize, arithmetic: Arithmetic) -> Judged {
@@ -299,34 +291,48 @@ impl Run {
         self.store.has(&format!("{last} {}", setting.draws() - 1))
     }
 
-    /// The settings measured at the i-th batch: all at the first; then those that have passed so
-    /// far, and the C5 and the C6 of least t at the first and the deciding λ.
+    /// Whether `setting` meets the conditions at each of the first `i` batches at a λ of
+    /// [`CARRYING`]; what was measured beyond them does not enter.
+    fn carried(&self, setting: &Setting, i: usize) -> bool {
+        let passes = |&l: &usize| {
+            let mut arm = self.contender(setting, l, Arithmetic::Plain);
+            let measured = arm.points.len() >= i;
+            arm.points.truncate(i);
+            let judged = arm.judge(&self.rivals(l, Arithmetic::Plain).1);
+            measured && !judged.failed.iter().any(|&condition| condition < 3)
+        };
+        !setting.best && CARRYING.iter().any(passes)
+    }
+
+    /// The settings to measure at the i-th batch: all at the first; then those carried, and the
+    /// C5 and the C6 of least t at the first and the deciding λ among [`RANKS`].
     fn settings_at(&self, i: usize) -> Vec<Setting> {
         let all = Setting::all();
         if i == 0 {
             return all;
         }
         let first_cost = |x: &Setting| self.contender(x, DECIDING, Arithmetic::Plain).cost(0);
-        let best = |c6: bool| {
-            let of_kind = all.iter().filter(|x| x.judged() && (x.columns > 0) == c6);
+        let least = |c6: bool| {
+            let of_kind = all
+                .iter()
+                .filter(|x| !x.best && RANKS.contains(&x.rank) && (x.columns > 0) == c6);
             *of_kind
                 .min_by(|a, b| first_cost(a).total_cmp(&first_cost(b)))
                 .expect("a setting")
         };
-        let best = [best(false), best(true)];
-        let passed = |x: &Setting| {
-            let judged = |&l: &usize| self.judge(x, l, Arithmetic::Plain).failed.is_empty();
-            !x.best && self.measured(BATCHES[i - 1], x) && CARRYING.iter().any(judged)
-        };
+        let least = [least(false), least(true)];
         all.into_iter()
-            .filter(|x| best.contains(x) || passed(x))
+            .filter(|x| least.contains(x) || self.carried(x, i))
             .collect()
     }
 
     fn measure(&mut self) {
+        let s = self.kernels.s;
         for (i, b) in BATCHES.into_iter().enumerate() {
-            let s = self.kernels.s;
             let settings = self.settings_at(i);
+            if has_ranks(&self.store, b, s) && settings.iter().all(|x| self.measured(b, x)) {
+                continue;
+            }
             let mut system = System::new(self.kernels.batch_matrix(b));
             measure_ranks(&mut system, &mut self.store, b, s);
             let residual = self.kernels.residual(b);
@@ -346,7 +352,8 @@ pub fn hierarchical(out: &Path, dirs: &[PathBuf]) {
     let mut runs: Vec<Run> = dirs.iter().map(|dir| Run::open(out, dir)).collect();
     runs.iter_mut().for_each(Run::measure);
     let mut md = verdicts(&runs, Arithmetic::Plain);
-    md += "\nThe same rule on the counts without rounding, which does not decide:\n";
+    md += "\nThe same rule on the counts without rounding, which does not decide, on the settings the \
+           plain counts carried to every B:\n";
     md += &verdicts(&runs, Arithmetic::Reorthogonalised);
     md += &rivals_table(&runs);
     md += &growth_table(&runs);
@@ -376,8 +383,8 @@ fn verdicts(runs: &[Run], arithmetic: Arithmetic) -> String {
             };
             let served = needing.iter().filter(serves).count();
             let n = needing.len();
-            let gate = match l == DECIDING {
-                true if n > 0 && served == n => ": **it joins D3's arms**",
+            let gate = match l == DECIDING && n > 0 {
+                true if served == n => ": **it joins D3's arms**",
                 true => ": **it does not join D3's arms**",
                 false => "",
             };
@@ -421,7 +428,8 @@ fn rivals_table(runs: &[Run]) -> String {
 fn growth_table(runs: &[Run]) -> String {
     let mut rows = Vec::new();
     for run in runs {
-        for setting in run.settings_at(1) {
+        let all = Setting::all().into_iter();
+        for setting in all.filter(|x| run.measured(BATCHES[1], x)) {
             for (l, lambda) in LAMBDAS.into_iter().enumerate() {
                 let arm = run.contender(&setting, l, Arithmetic::Plain);
                 let judged = run.judge(&setting, l, Arithmetic::Plain);
@@ -429,12 +437,21 @@ fn growth_table(runs: &[Run]) -> String {
                     let cells: Vec<String> = (0..arm.points.len()).map(show).collect();
                     cells.join(" / ")
                 };
-                let full = judged.full.map_or("–".to_owned(), |(n, _)| count(n));
+                let shift = |i: usize| {
+                    let b = BATCHES[i];
+                    let draws: Vec<[f64; 1]> = run.store.all(&floor_key(b, &setting));
+                    let largest = draws.iter().fold(0.0, |m, f| f64::max(m, f[0]));
+                    sci(largest / (b as f64 * lambda))
+                };
+                let full = judged.full.map_or("– | –".to_owned(), |(n, ratio)| {
+                    format!("{} | {ratio:.2}", count(n))
+                });
                 rows.push(format!(
-                    "`{}` | {} | {lambda:e} | {} | {} | {} | {} | {:.2} | {full} | {}",
+                    "`{}` | {} | {lambda:e} | {} | {} | {} | {} | {} | {:.2} | {full} | {}",
                     run.kernels.run,
                     setting.label(),
                     over_b(&|i| count(arm.products[i])),
+                    over_b(&shift),
                     over_b(&|i| sci(arm.points[i].kappa)),
                     over_b(&|i| count(arm.points[i].cg)),
                     sci(judged.kappa_ratio),
@@ -446,13 +463,14 @@ fn growth_table(runs: &[Run]) -> String {
     }
     let text = format!(
         "By the worst draw, over the measured B of {BATCHES:?}: on each run the C5 and the C6 of least t \
-         at λ = {:e} and B = {}, and every setting that passes 1 and 2 at a λ below 1e-2. The conditions: \
+         at λ = {:e} and B = {}, and every setting that passes 1 and 2 there at a λ below 1e-2, to the \
+         last B it was carried to. f/(Bλ) above 1: K̂ + cI is indefinite. The conditions: \
          1, κ(arm)/κ(rival) ≤ {KAPPA_BAR} at every B; 2, t(arm)/t(rival) ≤ {COST_BAR} at every B; 3, at \
          B = {FULL_BATCH}, at most {STEP_CAP} iterations and 2.",
         LAMBDAS[DECIDING], BATCHES[0]
     );
-    let columns = "run | arm | λ | products | κ | CG | largest κ(arm)/κ(rival) | \
-                   largest t(arm)/t(rival) | CG at B = 100 | outcome";
+    let columns = "run | arm | λ | products | f/(Bλ) | κ | CG | largest κ(arm)/κ(rival) | \
+                   largest t(arm)/t(rival) | CG at B = 100 | t(arm)/t(rival) at B = 100 | outcome";
     table("C5 and C6 as B grows", &text, columns, rows)
 }
 
@@ -519,10 +537,9 @@ fn first_batch_table(run: &Run) -> String {
     let text = format!(
         "Every setting at B = {b}: the construction's batch products; f/(Bλ) at λ = {:e}, above 1 where \
          K̂ + cI is indefinite; κ; CG on the residual, plain and without rounding, {CAP} the cap. The \
-         geometric mean and the range over {DRAWS} seeds for k ≤ {}, one seed above. \"Best case\": the \
-         blocks' truncated SVDs in place of `peel`.",
-        LAMBDAS[DECIDING],
-        RANKS[RANKS.len() - 1]
+         geometric mean and the range over {DRAWS} seeds. \"Best case\": the blocks' truncated SVDs in \
+         place of `peel`, one seed.",
+        LAMBDAS[DECIDING]
     );
     let columns = format!(
         "arm | products | f/(Bλ) | {} | {} | {}",
@@ -546,6 +563,77 @@ mod tests {
         assert!((floor(&mut p, 4) / 4e-3 - 1.0).abs() < 1e-12);
         let mut p = System::new(Array2::eye(3));
         assert!((floor(&mut p, 4) / 4e-8 - 1.0).abs() < 1e-12);
+    }
+
+    /// A run with made-up measurements: plain CG takes 200 iterations at every B, C1 and C4 no
+    /// fewer; every setting of C5 and C6 takes `cg(setting, i)` at the i-th batch, NaN where it
+    /// was not measured.
+    fn made_up(name: &str, cg: impl Fn(&Setting, usize) -> f64) -> Run {
+        let dir = std::env::temp_dir().join(format!("ntk_{name}_{}_s32", std::process::id()));
+        let own = dir.join("own");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&own).unwrap();
+        let mut run = Run {
+            kernels: Kernels::open(&dir),
+            nystrom: Store::open(&dir, &columns::settings()),
+            store: Store::open(&own, &settings()),
+        };
+        for (i, b) in BATCHES.into_iter().enumerate() {
+            for l in 0..LAMBDAS.len() {
+                for arm in ["none 0", "c1 0", "c4-50 0", "c4-100 0", "c4-200 0"] {
+                    let key = format!("{b} {l} {arm}");
+                    run.nystrom.measure(&key, || [1e8, 200.0, 0.0, 0.0]);
+                }
+                for setting in Setting::all() {
+                    let n = cg(&setting, i);
+                    for draw in (0..setting.draws()).filter(|_| !n.is_nan()) {
+                        let key = format!("{} {draw}", own_key(b, l, &setting));
+                        run.store.measure(&key, || [1e2, n, n]);
+                        let key = format!("{} {draw}", floor_key(b, &setting));
+                        run.store.measure(&key, || [1e-8]);
+                    }
+                }
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+        run
+    }
+
+    const FIRST: Setting = Setting {
+        order: Order::Longest,
+        rank: 4,
+        columns: 0,
+        best: false,
+    };
+
+    /// What a setting did at a later B neither takes it out of those carried there nor out of the
+    /// table.
+    #[test]
+    fn a_setting_is_carried_by_the_smaller_batches_only() {
+        // t is the count plus 16, 17.6 and 19.2 at k = 4: the last B fails condition 2.
+        let run = made_up("carried", |x, i| match (*x == FIRST, i) {
+            (true, 2) => 150.0,
+            (true, _) => 5.0,
+            (false, 0) => 190.0,
+            _ => f64::NAN,
+        });
+        assert_eq!(
+            [1, 2, 3].map(|i| run.carried(&FIRST, i)),
+            [true, true, false]
+        );
+        assert!(run.settings_at(1).contains(&FIRST) && run.settings_at(2).contains(&FIRST));
+        let md = growth_table(&[run]);
+        assert_eq!(md.matches("C5, longest, k = 4 |").count(), LAMBDAS.len());
+        assert!(md.contains("5 / 5 / 150") && md.contains("fails 2, 3"));
+    }
+
+    #[test]
+    fn every_setting_that_can_serve_has_all_draws() {
+        let all = Setting::all();
+        assert!(all.iter().all(|x| x.best || x.draws() == DRAWS));
+        let best = all.iter().find(|x| x.best).unwrap();
+        let run = made_up("best", |_, _| 1.0);
+        assert!(!run.carried(best, 1) && run.carried(&FIRST, 3));
     }
 
     #[test]

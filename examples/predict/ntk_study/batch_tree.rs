@@ -3,10 +3,10 @@
 
 use ndarray::{Array2, ArrayView2, Axis, ShapeBuilder};
 use rlst::dense::linalg::lapack::interface::gesvd::{Gesvd, JobU, JobVt};
-use sciml_rs::neural_operators::hmatrix::{ClusterTree, Hodlr, Truncation, peel};
+use sciml_rs::neural_operators::hmatrix::{ClusterTree, Hodlr, peel};
 
 use super::LEAF;
-use super::linalg::above;
+use super::linalg::{above, at_rank, tree};
 
 /// In which order the tree splits the index set of `b` samples on the s × s grid.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -32,7 +32,7 @@ impl Order {
         match self {
             Self::Longest => ClusterTree::new(&[b, s, s], LEAF).perm().to_vec(),
             Self::Samples => {
-                let grid = ClusterTree::new(&[s, s], LEAF);
+                let grid = tree(s);
                 let of = |i: usize| grid.perm().iter().map(move |p| i * s * s + p);
                 (0..b).flat_map(of).collect()
             }
@@ -49,7 +49,7 @@ impl Order {
             // The least depth of leaves of at most LEAF points, reached by a cluster of ⌈b/2ʲ⌉
             // samples whose grids are then split.
             Self::Samples => {
-                let grid = ClusterTree::new(&[s, s], LEAF);
+                let grid = tree(s);
                 let halvings = b.next_power_of_two().trailing_zeros() as usize;
                 (halvings + grid.levels(), grid.max_leaf_size())
             }
@@ -168,13 +168,6 @@ impl BatchTree {
             [blocks, most((0..2 << l).map(row).collect())]
         };
         (0..self.line.levels()).map(level).collect()
-    }
-}
-
-fn at_rank(max_rank: usize) -> Truncation {
-    Truncation {
-        max_rank,
-        rel_tol: 0.0,
     }
 }
 

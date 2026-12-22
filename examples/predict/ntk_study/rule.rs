@@ -1,5 +1,5 @@
-//! What "ℓ ≤ [`ALLOWED`] serves" means, fixed in docs/preconditioning/tasks/CK0.4.md before any
-//! measurement.
+//! What "serves" means, for C4 (docs/preconditioning/tasks/CK0.4.md) and for C5 and C6 (CK0.5.md),
+//! each fixed there before any measurement.
 
 use super::{B, BATCHES, LAMBDAS};
 
@@ -13,10 +13,10 @@ pub const REFRESH: f64 = 10.0;
 pub const C1_PRODUCTS: f64 = 10.0;
 /// Plain CG within this many iterations needs no preconditioner.
 const FEW: f64 = 20.0;
-/// The largest κ(C4)/κ(C1) and t(C4)/t(rival) that serve.
+/// The largest κ(arm)/κ(rival) and t(arm)/t(rival) that serve.
 pub const KAPPA_BAR: f64 = 0.1;
 pub const COST_BAR: f64 = 0.5;
-/// The batch the counts are extrapolated to, and the most CG iterations C4 may need there
+/// The batch the counts are extrapolated to, and the most CG iterations an arm may need there
 /// (D5's cap).
 pub const FULL_BATCH: f64 = B;
 pub const STEP_CAP: f64 = 150.0;
@@ -26,7 +26,7 @@ pub fn c4_products(l: usize, b: usize) -> f64 {
     (1.0 + 1.0 / b as f64) * l as f64 / 2.0
 }
 
-/// An arm at one B, or C4's worst draw: κ and the CG iterations on the residual.
+/// An arm's worst draw at one B: κ and the CG iterations on the residual.
 #[derive(Clone, Copy, Debug)]
 pub struct Point {
     pub kappa: f64,
@@ -63,7 +63,7 @@ pub struct Case {
     pub c4: Vec<Vec<Point>>,
 }
 
-/// C4 at one ℓ against the plan's three conditions.
+/// An arm against the rule's three conditions.
 #[derive(Debug, PartialEq)]
 pub struct Judged {
     /// The largest κ(arm)/κ(rival) over B; CK0.4's rival for κ is C1.
@@ -101,8 +101,11 @@ impl Judged {
 
     /// "serves", or the conditions that fail.
     pub fn outcome(&self) -> String {
-        if self.failed.is_empty() {
+        if self.serves() {
             return "serves".into();
+        }
+        if self.failed.is_empty() {
+            return "passes where measured".into();
         }
         let failed: Vec<String> = self.failed.iter().map(usize::to_string).collect();
         format!("fails {}", failed.join(", "))
@@ -130,7 +133,7 @@ pub fn needs_none(none: &[Point]) -> bool {
     none.last().expect("≥ 1 batch").cg <= FEW
 }
 
-/// CK0.5: an arm over the first of [`BATCHES`], with its construction's batch products.
+/// An arm over the first of [`BATCHES`], with its construction's batch products.
 pub struct Contender {
     pub points: Vec<Point>,
     /// At each of [`BATCHES`].
@@ -140,6 +143,15 @@ pub struct Contender {
 }
 
 impl Contender {
+    /// `products(b)` those of the construction at b samples.
+    pub fn new(points: Vec<Point>, products: impl Fn(usize) -> f64) -> Self {
+        Self {
+            points,
+            products: BATCHES.map(&products),
+            full_products: products(FULL_BATCH as usize),
+        }
+    }
+
     /// t at the i-th batch.
     pub fn cost(&self, i: usize) -> f64 {
         self.points[i].cg + self.products[i] / REFRESH
@@ -156,12 +168,14 @@ impl Contender {
     /// The gate's rule (D10; docs/preconditioning/tasks/CK0.5.md): at each measured B against
     /// the [`cheapest`] of `rivals`, which cover every B.
     pub fn judge(&self, rivals: &[Self]) -> Judged {
+        self.judge_with(rivals, |i| rivals[cheapest(rivals, i)].points[i].kappa)
+    }
+
+    /// The same rule with the rival's κ at the i-th batch given.
+    fn judge_with(&self, rivals: &[Self], kappa: impl Fn(usize) -> f64) -> Judged {
         let ratios = self.points.iter().enumerate().map(|(i, p)| {
-            let rival = &rivals[cheapest(rivals, i)];
-            (
-                p.kappa / rival.points[i].kappa,
-                self.cost(i) / rival.cost(i),
-            )
+            let cost = rivals[cheapest(rivals, i)].cost(i);
+            (p.kappa / kappa(i), self.cost(i) / cost)
         });
         let full = self.full().map(|(n, t)| {
             let rivals = rivals
@@ -186,19 +200,15 @@ impl Case {
         needs_none(&self.none)
     }
 
+    /// C4 at `COLUMNS[column]` against the cheaper of none and C1 by t, and C1 by κ.
     pub fn judge(&self, column: usize) -> Judged {
-        let (l, c4) = (COLUMNS[column], &self.c4[column]);
-        let rival = |none: f64, c1: f64| none.min(c1 + C1_PRODUCTS / REFRESH);
-        let ratio = |i: usize, b: usize| {
-            (c4[i].cg + c4_products(l, b) / REFRESH) / rival(self.none[i].cg, self.c1[i].cg)
-        };
-        let ratios = BATCHES.iter().enumerate();
-        let ratios = ratios.map(|(i, &b)| (c4[i].kappa / self.c1[i].kappa, ratio(i, b)));
-        let full = |arm: &[Point]| extrapolate(arm.iter().map(|p| p.cg));
-        let full_cg = full(c4);
-        let full_cost_ratio = (full_cg + c4_products(l, FULL_BATCH as usize) / REFRESH)
-            / rival(full(&self.none), full(&self.c1));
-        Judged::new(ratios, Some((full_cg, full_cost_ratio)))
+        let l = COLUMNS[column];
+        let rivals = [
+            Contender::new(self.none.clone(), |_| 0.0),
+            Contender::new(self.c1.clone(), |_| C1_PRODUCTS),
+        ];
+        Contender::new(self.c4[column].clone(), |b| c4_products(l, b))
+            .judge_with(&rivals, |i| self.c1[i].kappa)
     }
 
     /// The smallest ℓ that serves at every B, of all of [`COLUMNS`].
