@@ -61,11 +61,19 @@ there (forward and backward) times the spike's unit costs per chunk, scaled by t
 The runs are reduced to fit the budget: 100 samples in chunks of 50 (two chunks; the per-chunk
 cost is the full batch's, which has 20 chunks, so the full-batch step is 10× each pass's cost,
 an extrapolation stated as such); two Gauss–Newton steps (step 0 carries the Hutchinson probes
-and the adjoint check, step 1 is a plain step); two AdamW epochs of 10 batches of 10.
+and the adjoint check, step 1 is a plain step); five AdamW epochs of 10 batches of 10 (two
+until 2026-12-22, which the trainer refuses: AdamW's rate halves every `EPOCHS / 5` epochs, so
+5 is the fewest). The three AdamW arms share seed and schedule, so their losses and test
+metrics compare epoch by epoch; the rate halves after every epoch, so the metrics are the
+probe's, not a training result. The time per batch is the median of rows 1–4's `epoch_time_s`
+over 10 batches, row 0 left out (autotune). That time includes the test evaluation, one plain
+forward over 50 samples: the spike's jvp / 2 at the same arithmetic (f32 for the mixed arm,
+whose evaluation is f32) is subtracted first, an approximation, as the evaluation's batches are
+smaller than 50.
 
 ## VM runs
-`docs/replication/cp4_4c_profile.sh`, GPU 1, about 1.5 h (spike 2 × ~10 min, Gauss–Newton
-2 × ~30 min, AdamW 3 × ~5 min, the 8.65 GB file read by each run). Copy back
+`docs/replication/cp4_4c_profile.sh`, GPU 1, about 2 h (spike 2 × ~10 min, Gauss–Newton
+2 × ~30 min, AdamW 3 × ~10 min, the 8.65 GB file read by each run). Copy back
 `runs/2d_ns_profile/` (the logs, the utilisation samples, the run directories without
 `checkpoint.bin` or `bin-*/`) and the tee log. It decides the recommendation for CP4.4b.
 
@@ -111,10 +119,18 @@ GNU `sed -i`): each case with the right `cubek.toml`, a failing case stops the r
   spike on the Navier–Stokes file (Flex, chunk 2, one repetition): residual 5.4 s, vjp 10.0 s,
   jvp 7.7 s, cg_vectors 0.015 s, 97 s in all.
 
+The script, 2026-12-22 on the Mac, on stand-ins (`git`, `cargo`, `nvidia-smi`, the spike) with
+the real trainer (Flex, 2 + 2 samples): the three AdamW cases train their five epochs, each with
+its `cubek.toml`, which is restored; with `EPOCHS=2` put back the script stops in 3 s, before
+any case, with the trainer's message and no directory left.
+
 ## Pending runs
-The script's five other cases run on the VM since 2026-12-22 (the author's go). Then
-`CASES="spike_f32 spike_tf32"` from the fixed spike, at the orchestrator's run (the script and
-its `.done` files are unchanged, so no finished case runs again).
+`gn_f32` and `gn_tf32` done on the VM 2026-12-22 (1,071 s and 1,025 s); `adamw_f32` was refused
+at once (two epochs, above) and stopped the script. Next, in one go at the orchestrator's run:
+`CASES="adamw_f32 adamw_tf32 adamw_mixed spike_f32 spike_tf32"`, the spike last, so a failure
+there costs no AdamW case. The script now has the trainer check every training case's settings
+before the first case runs (started without a data file, it stops at the missing file only if
+the settings are valid).
 
 ## Open questions
 None.

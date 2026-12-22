@@ -7,12 +7,14 @@
 #   gn_f32, gn_tf32        two Gauss-Newton steps on 100 samples in chunks of 50 (step 0 with
 #                          the Hutchinson probes and the adjoint check, step 1 a plain one)
 #   adamw_f32, adamw_tf32, adamw_mixed
-#                          two AdamW epochs on 100 samples, batch 10 (20 batches)
+#                          five AdamW epochs on 100 samples, batch 10 (50 batches); five is
+#                          the fewest, the rate halving every epochs / 5
 # each with the GPU's utilisation sampled every 0.5 s (nvidia-smi), for its idle time.
 # TF32 is cubek.toml's allow_tf32 = true in this task's VM worktree only, restored on exit;
 # nothing committed changes. Gauss-Newton keeps rejecting mixed precision.
 #   tmux new -d -s cp4-4c "bash cp4_4c_profile.sh 2>&1 | tee ~/sciml-rs/logs/cp4-4c-profile.log"
-# GPU (1), CASES override. Run again, it skips the cases with a `.done` file.
+# GPU (1), CASES override. Run again, it skips the cases with a `.done` file. Every training
+# case's settings are checked by the trainer itself before the first case runs.
 set -euo pipefail
 
 GPU=${GPU:-1}
@@ -88,7 +90,34 @@ run() {
 }
 
 GN=(OPTIMIZER=gauss-newton SEED=42 N_TRAIN=100 N_TEST=50 GN_BATCH_SIZE=100 GN_CHUNK=50 EPOCHS=2)
-ADAMW=(OPTIMIZER=adamw SEED=42 N_TRAIN=100 N_TEST=50 EPOCHS=2)
+ADAMW=(OPTIMIZER=adamw SEED=42 N_TRAIN=100 N_TEST=50 EPOCHS=5)
+
+# check <case> <VAR=value...>: the trainer validates its settings, saves them in a new run
+# directory, then looks for its data file; without one, good settings stop at the file.
+check() {
+  local c=$1 before out new
+  shift
+  before=$(ls runs)
+  out=$(env "${TRAIN_UNSET[@]}" CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="$GPU" "$@" \
+    NS_FILE=preflight-no-such-file "$TRAIN" 2>&1) || true
+  for new in $(comm -13 <(echo "$before") <(ls runs) | grep '^navier_stokes_fno_'); do
+    rm -r "runs/$new" # the check's own: only its configs
+  done
+  grep -q 'data not found at .*preflight-no-such-file' <<< "$out" ||
+    { echo "error: $c: bad settings" >&2; echo "$out" >&2; exit 1; }
+  echo "== $c: settings ok"
+}
+for c in $CASES; do
+  [ ! -f "$OUT/$c.done" ] || continue
+  case $c in
+    spike_f32 | spike_tf32) ;; # no settings
+    gn_f32 | gn_tf32) check "$c" "${GN[@]}" ;;
+    adamw_f32 | adamw_tf32) check "$c" "${ADAMW[@]}" ;;
+    adamw_mixed) check "$c" "${ADAMW[@]}" MIXED_PRECISION=1 ;;
+    *) echo "error: unknown case $c" >&2; exit 1 ;;
+  esac
+done
+
 for c in $CASES; do
   if [ -f "$OUT/$c.done" ]; then echo "== $c: already done"; continue; fi
   case $c in
