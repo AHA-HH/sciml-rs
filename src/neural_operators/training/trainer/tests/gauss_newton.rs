@@ -143,7 +143,10 @@ fn dual_runs_record_their_preconditioner_and_resume_exactly() {
             "{tag}: {first}"
         );
         let built = straight.run.gn_construction_products().unwrap().unwrap();
-        assert!(built >= products && built % products == 0, "{tag}: {built}");
+        assert!(
+            built >= products && built.is_multiple_of(products),
+            "{tag}: {built}"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

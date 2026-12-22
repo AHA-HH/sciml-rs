@@ -35,7 +35,7 @@ pub struct GnStepRecord {
 /// [`dual_oracle_calls`]: crate::neural_operators::optim::gauss_newton::dual_oracle_calls
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DualStepRecord {
-    /// The step took Jθ for its right-hand side (μ > 0).
+    /// The step took Jθ for its right-hand side (μ ≠ 0).
     pub rhs_jvp: bool,
     /// [`GaussNewton::output_step`]: the preconditioner's age, whether the step built it, and
     /// the build's kernel products; `None` without an output preconditioner (C0d).

@@ -516,7 +516,7 @@ fn check_dual_oracle_calls<P: LeastSquares<Linear, Batch = Data>>(
     data: &Data,
     n: usize,
 ) -> Vec<GnStep> {
-    let rhs_jvp = gn.config().weight_decay > 0.0;
+    let rhs_jvp = gn.config().weight_decay != 0.0;
     let mut reports = Vec::new();
     for _ in 0..n {
         OBJECTIVES.with(|c| c.set(0));
