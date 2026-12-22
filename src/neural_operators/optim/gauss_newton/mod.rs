@@ -47,5 +47,5 @@ pub use products::{LeastSquares, adjoint_error, default_rel_step, jvp, vjp};
 pub use state::GaussNewtonState;
 pub use step::{
     GaussNewton, GaussNewtonConfig, GnStep, ObjectiveEvaluations, Preconditioner, Solve,
-    StepOracleCalls, StepPasses, hutchinson_diagonal,
+    StepOracleCalls, StepPasses, dual_oracle_calls, hutchinson_diagonal,
 };

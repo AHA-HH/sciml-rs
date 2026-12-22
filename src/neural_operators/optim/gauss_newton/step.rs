@@ -298,6 +298,47 @@ impl ObjectiveEvaluations {
     }
 }
 
+/// The oracle calls of one output-space step ([`Solve::Dual`]; preconditioning CK1.2b),
+/// recovered from its record as [`ObjectiveEvaluations`] recovers a primal step's; stateless,
+/// as the dual keeps no warm start. `rhs_jvp`: the step took Jθ for its right-hand side
+/// (μ > 0); `construction_products`: the kernel products of its output preconditioner's build
+/// ([`OutputStep`](super::OutputStep)), 0 if none.
+///
+/// CG's products are its iterations, one more on a [`CgStop::NegativeCurvature`] stop; each
+/// candidate tried costs a VJP and a Φ, and the judged one (there is one when any was tried) a
+/// J v. So the forward passes left after the gradient, Jθ, CG's and the build's products and
+/// the adjoint check are tried + 2·[tried > 0]: the objective (Φ) evaluations are that less 2,
+/// or 0 when it is 0. The gradient-like calls are the backward passes less the adjoint check's.
+/// `None` for a record this rule cannot explain (forward passes below the count, or one or two
+/// above it).
+pub fn dual_oracle_calls(
+    p: StepPasses,
+    rhs_jvp: bool,
+    construction_products: usize,
+) -> Option<StepOracleCalls> {
+    let products = p.cg_iterations + usize::from(p.cg_stop == CgStop::NegativeCurvature);
+    let unbalanced = usize::from(rhs_jvp) * (JVP.0 - JVP.1)
+        + (products + construction_products) * (CG_PRODUCT.0 - CG_PRODUCT.1)
+        + usize::from(p.adjoint_checked) * (ADJOINT_CHECK.0 - ADJOINT_CHECK.1);
+    // a tried candidate: its VJP (1, 1) and Φ (1, 0); the judged one's J p (2, 0)
+    let tried_and_judged = p
+        .forward_passes
+        .checked_sub(p.backward_passes)?
+        .checked_sub(unbalanced)?;
+    let judged = JVP.0 - JVP.1;
+    let objective = match tried_and_judged {
+        0 => 0,
+        x if x > judged => x - judged,
+        _ => return None,
+    };
+    Some(StepOracleCalls {
+        objective,
+        gradient: p
+            .backward_passes
+            .checked_sub(usize::from(p.adjoint_checked) * ADJOINT_CHECK.1)?,
+    })
+}
+
 #[cfg(test)]
 thread_local! {
     /// Φ evaluations in the step's `phi_at` on this thread, for the tests of

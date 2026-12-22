@@ -53,7 +53,7 @@ unchanged, and the mini-batch question for C4.
   files and for runs without an output preconditioner); new runs' `costs.json` gain the key.
 - **`training/gn.rs`:** the record's `dual` from the config and `GaussNewton::output_step`.
 - **`training/trainer.rs` (`build_components`):** with C4 the batch must cover the training
-  set (as L-BFGS's), and the training loader is unshuffled (open question 1).
+  set (as L-BFGS's), and the training loader is unshuffled (question 1, decided (a)).
 - **`examples/train/common/config.rs`:** `GN_SOLVE=primal|dual` (unset: primal),
   `GN_OUTPUT_PRECONDITIONER=none|c1|c4` (needs dual; c1 needs a 2D grid side),
   `GN_PRECOND_REFRESH=rule|<T>` (unset: D4a), `GN_PRECOND_PROBES` (C1, default 20, the
@@ -122,7 +122,11 @@ None yet.
    one batch's residual, and the training loader reshuffles every epoch, at full batch too, so
    a C4 built in one epoch would precondition a permuted batch in the next (still SPD, so the
    step stays right, but the preconditioner stops working and D4a's rule rebuilds it at ℓ
-   batch products). Recommended and implemented meanwhile: (a) a C4 run trains at full batch,
-   unshuffled; C1 is valid under any batch and order. Alternatives: (b) allow C4 under shuffle
-   and mini-batch and let D4a rebuild it; (c) a permutation-aware C4. Put to the author
-   2026-12-21; open.
+   batch products). Alternatives put: (a) a C4 run trains at full batch, unshuffled; (b) allow
+   C4 under shuffle and mini-batch and let D4a rebuild it; (c) a permutation-aware C4.
+   **Decided 2026-12-21 (the author): (a).** A C4 run trains at full batch with an unshuffled
+   training loader; `build_components` refuses a batch below the training set with C4, as for
+   L-BFGS; C1 is unrestricted; existing runs and configs are unchanged. For CK1.3: C4 trains on
+   a fixed sample order while C0p and C0d keep the shuffled one; at full batch only the
+   summation order differs. (b) and (c) not taken; (c) is noted in the roadmap as a possible
+   later task should C4 be wanted with mini-batches.
