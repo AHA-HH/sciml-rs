@@ -34,7 +34,8 @@ change something first (each change a decision for the author).
 - `spikes/ns_profile/` (new spike, a non-default workspace member, outside CI): `ns_profile`
   times the parts of one chunk of 50 on `train_navier_stokes`'s model and data, each part
   synchronised to the host, once untimed (autotune), then 3 times (median reported):
-  `residual` (one forward with the autodiff graph), `vjp` (Jᵀu: one forward, one backward),
+  `residual` (one forward with the autodiff graph, then an untimed backward that frees it),
+  `vjp` (Jᵀu: one forward, one backward),
   `jvp` (J v: two forwards without autodiff), `cg_vectors` (one CG iteration's vector work on
   the 6.56 M parameters, taken as two dot products, three axpys and one scaling).
 - `docs/replication/cp4_4c_profile.sh`: the VM script (below).
@@ -46,8 +47,9 @@ there (forward and backward) times the spike's unit costs per chunk, scaled by t
 - backward passes × (vjp − residual): the backward share;
 - the J v forwards: CG iterations (plus the warm start's product and the adjoint check's)
   × jvp;
-- the other forwards (Φ, the gradient's and each Hutchinson probe's forward, the
-  backtracking's Φ) × residual;
+- the tracked forwards (the gradient's, whose residual also gives Φ, and each Jᵀu's: CG's,
+  the Hutchinson probes', the adjoint check's) × residual;
+- the backtracking's Φ forwards, which carry no autodiff, × jvp / 2 (corrected 2026-12-22);
 - CG's vector work: CG iterations × `cg_vectors`;
 - the remainder: host overhead (the loader, the metrics' forward, the sync points), set beside
   the GPU's idle share from `nvidia-smi --query-gpu=utilization.gpu` every 0.5 s (a sample is
@@ -64,9 +66,10 @@ and the adjoint check, step 1 is a plain step); two AdamW epochs of 10 batches o
 `checkpoint.bin` or `bin-*/`) and the tee log. It decides the recommendation for CP4.4b.
 
 ## Checks
-`cargo fmt --all -- --check`; `cargo clippy --release -p ns-profile-spike -- -D warnings`;
-the spike on the Mac (Flex, chunk 2, 1 repetition); `bash -n` and a stand-in run of the
-script; the crate's checks are CP4.4a's (no crate file changes here).
+`cargo fmt --all -- --check`;
+`cargo clippy --release -p ns-profile-spike --all-targets -- -D warnings`;
+`cargo test --release -p ns-profile-spike`; the spike on the Mac (Flex, chunk 2, 1 repetition);
+`bash -n` and a stand-in run of the script; the crate's checks are CP4.4a's (no crate file changes here).
 
 Ran 2026-12-18: fmt and clippy of the spike pass; the spike on the Mac (Flex, chunk 2, one
 repetition): residual 14.9 s, vjp 37.8 s, jvp 31.0 s, cg_vectors 0.024 s (4 min with the
@@ -81,8 +84,32 @@ GNU `sed -i`): each case with the right `cubek.toml`, a failing case stops the r
 - The utilisation sampling cannot attribute idle time to a phase; the remainder of the
   step's time after the measured parts is the attribution.
 
+## The spike's memory (2026-12-22)
+- The failure (2026-12-19, the A100): `spike_f32` stopped out of memory at a chunk of 50, in
+  its first timed part after `residual`, Jᵀu (6.7 GB requested at `param_vec.rs:70`, the sync
+  that runs the backward).
+- The cause is the spike's, not the training path's. Burn frees a recorded graph only during a
+  backward (burn-autodiff's `free_unavailable_nodes`); dropping the tensor frees nothing. The
+  `residual` part ran four tracked forwards (one untimed, three timed) without a backward, so
+  Jᵀu ran with four more graphs of 50 samples allocated. The setup's tracked forward added one
+  to its own Jᵀu in the same way.
+- The fix: each timed `residual` forward is followed by an untimed backward, synchronised, that
+  frees its graph; the setup's residual is taken without autodiff, and its Jᵀu synchronised
+  before the first timed part. The four parts, what each one times and the 3 repetitions are
+  unchanged.
+- The test (`profile_peaks_at_one_graph`, Flex, a small `FNO<5>`, live heap bytes counted by
+  the test binary's allocator): the whole profile's peak is 1.04 times one Jᵀu's, the bound
+  1.25. With the `residual` part's backward removed it is 5.0 times, with the setup's forward
+  tracked 2.0 times; both fail.
+- Not shown on the Mac: the A100's peak (its allocator pools and its fused kernels differ).
+- Ran 2026-12-22 on the Mac: fmt, clippy (`--all-targets`) and the test of the spike pass; the
+  spike on the Navier–Stokes file (Flex, chunk 2, one repetition): residual 5.4 s, vjp 10.0 s,
+  jvp 7.7 s, cg_vectors 0.015 s, 97 s in all.
+
 ## Pending runs
-The script, at the orchestrator's run.
+The script's five other cases run on the VM since 2026-12-22 (the author's go). Then
+`CASES="spike_f32 spike_tf32"` from the fixed spike, at the orchestrator's run (the script and
+its `.done` files are unchanged, so no finished case runs again).
 
 ## Open questions
 None.
