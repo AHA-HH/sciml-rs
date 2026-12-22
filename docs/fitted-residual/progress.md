@@ -167,3 +167,19 @@ template:
   capped bar arm could pass as good as the maps, fixed with a test).
 - Existing outputs: not touched (nothing in `src/`; the diff against `main` there is empty).
 - Follow-ups: CF0.3b (running).
+
+## 2026-12-22: CF0.3b The metric study
+- Done: the four runs at s = 32 and 64 (11 h 42 min on the Mac beside other work), the report
+  `docs/fitted-residual/results/CF0.3.md`. **HM1 fails** ((a) 1 of 12 cases, (b) 0 of 6, (c)
+  holds) and **HM2 fails** (0 of 6). The gate's branch: the metric form fails on Poisson and the
+  track closes again. At λ = 1e-5 a fitted metric halves the CG count, only 4–18% below the
+  labels' span alone; at 1e-8 the measured sine diagonal C1 is better.
+- `tables` judges at one α per arm, HM2 at its own, and shows each case's best beside it.
+- Tests: 18 in the example, one new: the one α on made-up counts.
+- Checks: CHECKS_HERE
+- Decisions (the author, 2026-12-22): the verdict at a single α for all runs, grids and λ; it is
+  one per arm, and HM2 has its own; the two controls (Mex as a sine-transform power law, D14's
+  Jacobi tail for Mspan) left out, the verdict judged without them.
+- Review: REVIEW_HERE
+- Existing outputs: not touched (nothing in `src/`; the diff against `main` there is empty).
+- Follow-ups: the author's sign-off of the verdicts, D13 and D15; then F0b's gate.
