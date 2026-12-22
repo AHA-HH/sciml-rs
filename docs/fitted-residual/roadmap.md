@@ -9,7 +9,8 @@ milestone's gate report is `docs/fitted-residual/gates/<milestone>.md`; results 
 This is the side track to the NTK preconditioning objective (`docs/preconditioning/roadmap.md`,
 the main line), whose `hmatrix/` (its CK0.2) it extends.
 
-Status: **Reopened 2026-12-21 (the author): F0b is next.** D11–D19 signed off 2026-12-21 (the
+Status: **Reopened 2026-12-21 (the author); F0b measured 2026-12-22, its verdicts awaiting the
+author's sign-off.** D11–D19 signed off 2026-12-21 (the
 author): D11–D16, D18 and D19 as recommended, D17 changed (designed probes an F0b arm from the
 start). The track closed at
 F0 on 2026-12-16 with a negative result for the residual form: HB1 fails
@@ -19,9 +20,13 @@ metric on the data loss (proposal draft 0.6, Section 15). The residual form's F1
 started) are withdrawn, and F1–F3 are redefined below; D2, D3, D5 and D6 are moot with the
 residual form, and D8 stays open for F2's budget and seeds. The shared `hmatrix/`, with `fit`, stays the code base.
 
-CF0.3a (the metric study's program) done 2026-12-22.
+CF0.3 (the metric study) done 2026-12-22: HM1 and HM2 fail
+(`docs/fitted-residual/results/CF0.3.md`). The gate's branch: the metric form fails on Poisson and
+the track closes again. The result covers this metric on the data loss, on 2D Poisson; it
+does not show that hierarchical matrices, or preconditioning the data loss, do not help
+(the report's "Scope"). CF0.4 and F1–F3 depend on the author's answer.
 
-Next: CF0.3b (the study and its verdicts), running on the Mac since 2026-12-22.
+Next: the author's sign-off of the verdicts, D13 and D15; then F0b's gate and the close.
 
 ## How to read this file
 
@@ -123,7 +128,7 @@ Gauss–Newton only, at the author's decision. HM2 without HM1 (a) → F1 for Ad
 author's decision. Neither → the metric form fails on Poisson whatever the fit, and the track
 closes again. Bar arms pass and compare as defined in proposal §15.7.
 
-- [ ] **CF0.3 The metric study.** An example (Mac, `datagen`; nothing in `src/`, D18), proposal
+- [x] **CF0.3 The metric study.** An example (Mac, `datagen`; nothing in `src/`, D18), proposal
   §15.8: G dense on the learning grid at s = 32 and 64 (T_cu L_h⁻¹ T_uc), its asymmetry and the
   labels' numerical rank; the kernels of CK0.3's three runs (s = 32: the 4-sample matrix;
   s = 64: the three 2-sample matrices with sample 0) and of a new one-epoch Adam run;
@@ -139,7 +144,8 @@ closes again. Bar arms pass and compare as defined in proposal §15.7.
     verdict rules included. *Done when:* the plan's tests pass, and at s = 32 M0's counts agree
     with CK0.3's on the Adam run. *Needs:* CF0.2, CK0.3, D11, D12, D14, D16, D17, D19.
     *Machines:* the Mac.
-  - [ ] **CF0.3b The study.** The four runs at s = 32 and 64. *Done when:*
+  - [x] **CF0.3b The study.** Done 2026-12-22: HM1 fails (a) and (b), HM2 fails; the branch is the
+    close (`docs/fitted-residual/results/CF0.3.md`). The four runs at s = 32 and 64. *Done when:*
     `docs/fitted-residual/results/CF0.3.md` with HM1 and HM2 judged and the gate's branch
     named. *Needs:* CF0.3a. *Machines:* the Mac. *Sign-off:* the verdicts, D13 and D15.
 - [ ] **CF0.4 The symmetric fit** (only if CF0.3's gate asks, D17). Msym_1 in CF0.3's study;

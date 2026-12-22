@@ -63,8 +63,8 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   (draft 0.6, 2026-12-21). Reopened 2026-12-21 (the author): the main form is now a fitted
   map as a change of metric on the data loss (§15; D10 (i) reversed). The residual form
   closed at F0 2026-12-16 with a negative result (docs/fitted-residual/results/CF0.2.md), its
-  F1–F3 withdrawn. Next F0b (CF0.3b, the metric study with CF0.3a's program, Mac, no trainer code), with designed
-  probes an arm (D17); D11–D19 signed off 2026-12-21; milestones F0, F0b, F1–F3, tasks
+  F1–F3 withdrawn. F0b's metric study (CF0.3) is measured 2026-12-22: HM1 and HM2 fail
+  (docs/fitted-residual/results/CF0.3.md), so the gate's branch closes the track, awaiting the author's sign-off; D11–D19 signed off 2026-12-21; milestones F0, F0b, F1–F3, tasks
   `CF<m>.<n>`, decisions D0–D19 in docs/fitted-residual/roadmap.md; log
   docs/fitted-residual/progress.md. Builds on the shared `hmatrix/` (`fit.rs`). Constraint 1:
   every existing output stays bit for bit identical.

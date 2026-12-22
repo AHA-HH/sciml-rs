@@ -173,6 +173,55 @@ fn all(a: &[&Row], b: &[&Row], holds: impl Fn(&Row, &Row) -> bool) -> bool {
     })
 }
 
+/// The place of `arm` in [`JUDGED_ARMS`].
+fn judged_index(arm: &str) -> usize {
+    let i = JUDGED_ARMS.iter().position(|a| *a == arm);
+    i.expect("a judged arm")
+}
+
+/// One α per arm of [`JUDGED_ARMS`], for every run, grid and λ.
+struct Powers([f64; JUDGED_ARMS.len()]);
+
+impl Powers {
+    fn of(&self, arm: &str) -> f64 {
+        self.0[judged_index(arm)]
+    }
+
+    /// The α of least mean of `cost` over the judged runs and grids, the smaller α on a tie.
+    fn least(groups: &[Group], cost: impl Fn(&Group, &str, f64) -> f64) -> Self {
+        Self(JUDGED_ARMS.map(|arm| {
+            let total = |alpha| -> f64 {
+                let judged = groups.iter().filter(|g| g.judged);
+                judged.map(|g| cost(g, arm, alpha)).sum()
+            };
+            let least = ALPHAS
+                .into_iter()
+                .min_by(|&a, &b| total(a).total_cmp(&total(b)));
+            least.expect("≥ 1 α")
+        }))
+    }
+
+    /// The judged α of HM1: least geometric mean of the white count over M0's, each judged run,
+    /// grid and λ with the same weight.
+    fn hm1(groups: &[Group]) -> Self {
+        Self::least(groups, |g, arm, alpha| {
+            let ratio =
+                |&lambda: &f64| over_none(&g.rows, arm, alpha, lambda, |r| r.counts[WHITE]).ln();
+            LAMBDAS[1..].iter().map(ratio).sum()
+        })
+    }
+
+    /// The judged α of HM2: least geometric mean of the last error over M0's.
+    fn hm2(groups: &[Group]) -> Self {
+        Self::least(groups, |g, arm, alpha| {
+            over_none(&g.rows, arm, alpha, LAMBDAS[0], |r| {
+                r.descent[STEPS.len() - 1]
+            })
+            .ln()
+        })
+    }
+}
+
 /// HM1 on one run, grid and λ, with the counts `which` of [`Row::counts`].
 struct Case<'a> {
     none: Vec<&'a Row>,
@@ -183,9 +232,9 @@ struct Case<'a> {
 }
 
 impl<'a> Case<'a> {
-    /// Every arm at `alpha`, or each at its best, that of fewest white iterations.
-    fn new(rows: &'a [Row], lambda: f64, which: usize, alpha: Option<f64>) -> Self {
-        let arm = |arm| match alpha {
+    /// Each arm at its α of `powers`, or at its best here, that of fewest white iterations.
+    fn new(rows: &'a [Row], lambda: f64, which: usize, powers: Option<&Powers>) -> Self {
+        let arm = |arm| match powers.map(|powers| powers.of(arm)) {
             Some(alpha) => (alpha, select(rows, arm, alpha, JUDGED_TAU, lambda)),
             None => best(rows, arm, JUDGED_TAU, lambda, |r| r.counts[WHITE]),
         };
@@ -198,8 +247,7 @@ impl<'a> Case<'a> {
     }
 
     fn arm(&self, name: &str) -> &[&'a Row] {
-        let i = JUDGED_ARMS.iter().position(|a| *a == name);
-        &self.arms[i.expect("a judged arm")].1
+        &self.arms[judged_index(name)].1
     }
 
     /// Whether `name`'s count is at most `factor` times `other`'s.
@@ -310,6 +358,12 @@ fn geometric_mean(rows: &[&Row], value: impl Fn(&Row) -> f64) -> f64 {
     (rows.iter().map(|r| value(r).ln()).sum::<f64>() / rows.len() as f64).exp()
 }
 
+/// The geometric mean of `value` over M0's, at the judged τ.
+fn over_none(rows: &[Row], arm: &str, alpha: f64, lambda: f64, value: impl Fn(&Row) -> f64) -> f64 {
+    let mean = |arm, alpha| geometric_mean(&select(rows, arm, alpha, JUDGED_TAU, lambda), &value);
+    mean(arm, alpha) / mean("M0", 0.0)
+}
+
 fn table(out: &mut String, head: &[String], body: &[Vec<String>]) {
     let line = |cells: &[String]| format!("| {} |\n", cells.join(" | "));
     out.push_str(&line(head));
@@ -324,9 +378,9 @@ fn heads(names: &[&str]) -> Vec<String> {
     names.iter().map(|&n| n.to_owned()).collect()
 }
 
-/// The counts of HM1 at each arm's best α, and its conditions in every case, on the white or the
-/// runs' own right-hand side (`which`), which is not judged. In brackets: not judged.
-fn hm1(out: &mut String, groups: &[Group], which: usize) {
+/// The counts of HM1 and its conditions in every case, on the white or the runs' own right-hand
+/// side (`which`), at `powers` or each case's best α. In brackets what is not `judged`.
+fn hm1(out: &mut String, groups: &[Group], which: usize, powers: Option<&Powers>, judged: bool) {
     let mut head = heads(&["run", "s", "λ", "M0", "C1"]);
     head.extend(JUDGED_ARMS.map(|arm| format!("{arm} (α)")));
     let mut verdicts = heads(&["run", "s", "λ"]);
@@ -334,7 +388,7 @@ fn hm1(out: &mut String, groups: &[Group], which: usize) {
     let (mut counts, mut conditions) = (Vec::new(), Vec::new());
     for g in groups {
         for lambda in LAMBDAS {
-            let case = Case::new(&g.rows, lambda, which, None);
+            let case = Case::new(&g.rows, lambda, which, powers);
             let start = [g.label.to_owned(), g.s.to_string(), format!("{lambda:e}")];
             let shown = |rows: &[&Row]| each(rows, |r| count(r.counts[which]));
             let mut row = start.to_vec();
@@ -351,7 +405,7 @@ fn hm1(out: &mut String, groups: &[Group], which: usize) {
             let mut row = start.to_vec();
             row.extend(CONDITIONS.iter().map(|c| {
                 let holds = mark((c.holds)(&case));
-                if which == WHITE && c.judges(g.judged, g.s) {
+                if judged && c.judges(g.judged, g.s) {
                     holds.to_owned()
                 } else {
                     format!("({holds})")
@@ -364,26 +418,23 @@ fn hm1(out: &mut String, groups: &[Group], which: usize) {
     table(out, &verdicts, &conditions);
 }
 
-/// Of the judged cases, those in which each condition holds, with every arm at its best α and at
-/// one α for all.
-fn verdicts(out: &mut String, groups: &[Group]) {
+/// Of the judged runs, grids and λ, those in which each condition holds: judged, with one α per
+/// arm; and beside it with each case's best α and with every arm at the same α.
+fn verdicts(out: &mut String, groups: &[Group], for_hm1: &Powers, for_hm2: &Powers) {
     let mut head = heads(&["α"]);
     head.extend(CONDITIONS.iter().map(|c| c.name.to_owned()));
     head.extend(["Mex", "Mfit"].map(|arm| format!("HM2 {arm}")));
-    let alphas = std::iter::once(None).chain(ALPHAS.map(Some));
-    let body = alphas.map(|alpha| {
+    let mut body = Vec::new();
+    let mut row = |name: String, for_hm1: Option<&Powers>, for_hm2: Option<&Powers>| {
         let tally = |cases: Vec<bool>| {
-            format!(
-                "{}/{}",
-                cases.iter().filter(|&&holds| holds).count(),
-                cases.len()
-            )
+            let holding = cases.iter().filter(|&&holds| holds).count();
+            format!("{holding}/{}", cases.len())
         };
-        let mut row = vec![alpha.map_or("each its best".into(), |a: f64| a.to_string())];
+        let mut row = vec![name];
         row.extend(CONDITIONS.iter().map(|c| {
             let judged = groups.iter().filter(|g| c.judges(g.judged, g.s));
             let cases = judged.flat_map(|g| {
-                let case = |&lambda| Case::new(&g.rows, lambda, WHITE, alpha);
+                let case = |&lambda| Case::new(&g.rows, lambda, WHITE, for_hm1);
                 LAMBDAS[1..]
                     .iter()
                     .map(move |lambda| (c.holds)(&case(lambda)))
@@ -392,14 +443,33 @@ fn verdicts(out: &mut String, groups: &[Group]) {
         }));
         row.extend(["Mex", "Mfit"].map(|arm| {
             let judged = groups.iter().filter(|g| g.judged);
-            tally(judged.map(|g| descends(&g.rows, arm, alpha).2).collect())
+            let holds = |g: &Group| descends(&g.rows, arm, for_hm2.map(|p| p.of(arm))).2;
+            tally(judged.map(holds).collect())
         }));
-        row
-    });
-    table(out, &head, &body.collect::<Vec<_>>());
+        body.push(row);
+    };
+    row(
+        "**one per arm (judged)**".into(),
+        Some(for_hm1),
+        Some(for_hm2),
+    );
+    row("each case's best".into(), None, None);
+    for alpha in ALPHAS {
+        let same = Powers([alpha; JUDGED_ARMS.len()]);
+        row(format!("{alpha} for all"), Some(&same), Some(&same));
+    }
+    table(out, &head, &body);
+    let mut chosen = heads(&["the one α"]);
+    chosen.extend(JUDGED_ARMS.map(str::to_owned));
+    let line = |name: &str, powers: &Powers| {
+        let alphas = powers.0.iter().map(f64::to_string);
+        std::iter::once(name.to_owned()).chain(alphas).collect()
+    };
+    table(out, &chosen, &[line("HM1", for_hm1), line("HM2", for_hm2)]);
 }
 
-fn hm2(out: &mut String, groups: &[Group]) {
+/// HM2 at `powers`, or at the best α of each run and grid.
+fn hm2(out: &mut String, groups: &[Group], powers: Option<&Powers>) {
     let mut head = heads(&["run", "s", "M0"]);
     head.extend(JUDGED_ARMS.map(|arm| format!("{arm} (α), half of M0's?")));
     let last = STEPS.len() - 1;
@@ -410,7 +480,7 @@ fn hm2(out: &mut String, groups: &[Group]) {
             let error = |rows: &[&Row]| each(rows, |r| format!("{:.2e}", r.descent[last]));
             let mut row = vec![g.label.to_owned(), g.s.to_string(), error(&none)];
             row.extend(JUDGED_ARMS.map(|arm| {
-                let (alpha, rows, holds) = descends(&g.rows, arm, None);
+                let (alpha, rows, holds) = descends(&g.rows, arm, powers.map(|p| p.of(arm)));
                 format!("{} ({alpha}), {}", error(&rows), mark(holds))
             }));
             row
@@ -463,23 +533,19 @@ fn full(out: &mut String, g: &Group) {
         let mut row = vec![arm.to_owned(), shown];
         for &lambda in &LAMBDAS[1..] {
             let rows = select(&g.rows, arm, alpha, JUDGED_TAU, lambda);
-            let none = select(&g.rows, "M0", 0.0, JUDGED_TAU, lambda);
             row.push(format!("{:.1e}", geometric_mean(&rows, |r| r.kappa)));
             row.extend([WHITE, OWN, V1_WHITE, V1_OWN].map(|i| {
                 let capped = rows.iter().any(|r| r.counts[i] >= CG_CAP as f64);
                 let least = if capped { "≥ " } else { "" };
                 format!("{least}{:.0}", geometric_mean(&rows, |r| r.counts[i]))
             }));
-            let ratio = geometric_mean(&rows, |r| r.step) / geometric_mean(&none, |r| r.step);
+            let ratio = over_none(&g.rows, arm, alpha, lambda, |r| r.step);
             row.push(format!("{ratio:.2}"));
         }
         // Descent is the same at every λ.
         let lambda = LAMBDAS[LAMBDAS.len() - 1];
-        let rows = select(&g.rows, arm, alpha, JUDGED_TAU, lambda);
-        let none = select(&g.rows, "M0", 0.0, JUDGED_TAU, lambda);
         row.extend(std::array::from_fn::<_, { STEPS.len() }, _>(|i| {
-            let ratio =
-                geometric_mean(&rows, |r| r.descent[i]) / geometric_mean(&none, |r| r.descent[i]);
+            let ratio = over_none(&g.rows, arm, alpha, lambda, |r| r.descent[i]);
             format!("{ratio:.2}")
         }));
         row
@@ -511,7 +577,11 @@ pub fn write(path: &Path, files: &[&str]) {
     let given: Vec<(&str, usize)> = groups.iter().map(|g| (g.label, g.s)).collect();
     let missing = missing(&given);
     if !missing.is_empty() {
-        writeln!(out, "**No verdict: missing {}.**\n", missing.join("; ")).expect("a string");
+        let banner = format!(
+            "**No verdict: missing {}.** Below, \"judged\" is on the files given only.",
+            missing.join("; ")
+        );
+        writeln!(out, "{banner}\n").expect("a string");
     }
     section(&mut out, "The maps and the kernels");
     let mut head = heads(&[""]);
@@ -525,20 +595,32 @@ pub fn write(path: &Path, files: &[&str]) {
         row
     });
     table(&mut out, &head, &body.collect::<Vec<_>>());
+    let (for_hm1, for_hm2) = (Powers::hm1(&groups), Powers::hm2(&groups));
     section(&mut out, "The verdicts: judged cases that hold, of all");
-    verdicts(&mut out, &groups);
+    verdicts(&mut out, &groups, &for_hm1, &for_hm2);
     section(
         &mut out,
-        "HM1: CG iterations, white right-hand side (judged)",
+        "HM1 (judged): white CG iterations at one α per arm",
     );
-    hm1(&mut out, &groups, WHITE);
-    section(&mut out, "HM1: CG iterations, the runs' own errors");
-    hm1(&mut out, &groups, OWN);
+    hm1(&mut out, &groups, WHITE, Some(&for_hm1), true);
     section(
         &mut out,
-        "HM2: the L² error after 1,000 steps of gradient descent",
+        "HM1, not judged: white CG iterations at each case's best α",
     );
-    hm2(&mut out, &groups);
+    hm1(&mut out, &groups, WHITE, None, false);
+    section(
+        &mut out,
+        "HM1, not judged: CG iterations on the runs' own errors, at the α chosen on the white ones",
+    );
+    hm1(&mut out, &groups, OWN, Some(&for_hm1), false);
+    let steps = "the L² error after 1,000 steps of gradient descent";
+    section(&mut out, &format!("HM2 (judged): {steps}, one α per arm"));
+    hm2(&mut out, &groups, Some(&for_hm2));
+    section(
+        &mut out,
+        &format!("HM2, not judged: {steps}, each run and grid's best α"),
+    );
+    hm2(&mut out, &groups, None);
     section(
         &mut out,
         "The labels' tolerance τ: white iterations at the best α",
@@ -697,5 +779,52 @@ mod tests {
         let all = all.concat();
         assert!(missing(&all).is_empty());
         assert_eq!(missing(&all[1..]), ["Adam, s = 32"]);
+    }
+
+    /// One α per arm over all judged cases: a relative mean with the same weight for every case,
+    /// whatever its counts and its number of matrices; the unjudged run and the reported λ do not
+    /// count; ties go down.
+    #[test]
+    fn the_one_power_is_the_least_relative_mean() {
+        // Mex has 100 `scale`, but `least` at one α for the counts and one for the descent.
+        let group = |judged, matrices: usize, scale: f64, least: f64, at: [f64; 2]| {
+            let value = |alpha, at| scale * if alpha == at { least } else { 100.0 };
+            let mut rows = made_up(|_, _| 70.0);
+            rows.retain(|r| ["01", "02"][..matrices].contains(&r.matrix.as_str()));
+            for r in rows.iter_mut().filter(|r| r.arm == "Mex") {
+                r.counts[WHITE] = value(r.alpha, at[0]);
+                r.descent[STEPS.len() - 1] = value(r.alpha, at[1]);
+            }
+            let at = |lambda| {
+                let mut rows = rows.clone();
+                for r in &mut rows {
+                    r.lambda = lambda;
+                    // A trap at the reported λ: α = 3 by far the best.
+                    if lambda == LAMBDAS[0] && r.alpha == 3.0 {
+                        r.counts[WHITE] *= 1e-6;
+                    }
+                }
+                rows
+            };
+            Group {
+                label: "made up",
+                judged,
+                s: 64,
+                rows: LAMBDAS.map(at).concat(),
+                facts: Vec::new(),
+            }
+        };
+        // The first wins by 4 against 2.5; by absolute size or by matrix the second would.
+        let groups = [
+            group(true, 1, 1.0, 25.0, [1.0, 2.0]),
+            group(true, 2, 40.0, 40.0, [2.0, 1.5]),
+            group(false, 2, 1.0, 1e-9, [0.5, 0.5]),
+        ];
+        let one = Powers::hm1(&groups);
+        assert_eq!((one.of("Mex"), one.of("Mfit")), (1.0, ALPHAS[0]));
+        assert_eq!(Powers::hm2(&groups).of("Mex"), 2.0);
+        let case = Case::new(&groups[1].rows, LAMBDAS[1], WHITE, Some(&one));
+        assert_eq!(case.arms[0].0, 1.0);
+        assert_eq!(case.arm("Mex")[0].counts[WHITE], 4000.0);
     }
 }
