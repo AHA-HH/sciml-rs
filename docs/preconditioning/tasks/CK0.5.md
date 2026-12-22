@@ -160,7 +160,9 @@ with k ≤ 9 on the Adam run and k ≤ 29 and 35 on the GN runs.
    values above τ of an off-diagonal block (HODLR) and of a cluster's whole off-diagonal row (HSS),
    τ = 1e-2‖K‖₂, 1e-4‖K‖₂ and Bλ for the three λ.
 2. **B = 4, every setting**: both trees; k = p ∈ {4, 8, 16, 24} with 3 seeds, ℓ ∈ {0 (C5), 50, 100,
-   200}; k = p ∈ {32, 64, 128} with one seed, ℓ ∈ {0, 200}, for what rank it would take. Beside them the
+   200}; k = p ∈ {32, 64, 128}, ℓ ∈ {0, 200}, for what rank it would take, also with 3 seeds (one seed
+   until the code review of 2026-12-22, before any of them was read: k = 32 is within the table's r
+   on the GN runs, so it can serve, and D10 asks for the worst of 3). Beside them the
    *best case*, `from_dense` at k ∈ {8, 24, 64, 128}, ℓ ∈ {0, 200}: whether the format or `peel`
    fails. It does not enter the rule.
 3. **B = 8 and 16**: a setting that fails 1. or 2. at one B fails the case, so on each run only these
