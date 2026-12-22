@@ -234,7 +234,9 @@ impl TrainingConfig {
     /// - an incremental mode schedule never sets an odd count below `max_n_modes` on a
     ///   non-last axis ([`IncrementalModes::check_representable`], CM1.9b3);
     /// - a step schedule's `every_epochs` is at least 1;
-    /// - a mixed-precision `loss_scale` is positive and finite.
+    /// - a mixed-precision `loss_scale` is positive and finite;
+    /// - Gauss–Newton's output-space settings follow [`GaussNewtonConfig::validate`]
+    ///   (preconditioning CK1.2b).
     ///
     /// The weight decay's owner and the time budget's arm are the examples' rules, not these
     /// (the author's answers, 2026-12-10): a budget under Adam cuts its cosine short.
@@ -244,6 +246,10 @@ impl TrainingConfig {
     pub fn validate(&self) -> Result<(), String> {
         let ensure = |ok: bool, message: &str| ok.then_some(()).ok_or(message.to_string());
         let plain_path = self.gauss_newton().is_none() && self.lbfgs().is_none();
+        // the output-space settings' rules (preconditioning CK1.2b), before any data loads
+        if let Some(gn) = self.gauss_newton() {
+            gn.validate()?;
+        }
         ensure(
             self.adam_epochs
                 .is_none_or(|a| self.gauss_newton().is_some() && 0 < a && a < self.epochs),

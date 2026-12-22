@@ -41,8 +41,8 @@ unchanged, and the mini-batch question for C4.
   (`None` for 1 or 2, a record the rule cannot explain); gradient-like calls = backward less
   the adjoint check's.
 - **`runs/gn_steps.rs`:** `GnStepRecord::dual: Option<DualStepRecord>` (`rhs_jvp`, `output:
-  Option<OutputStep>`). A file whose first row is dual gets five more columns after
-  `wall_time_s`: `solve` (`dual`), `rhs_jvp`, `precond_age`, `precond_rebuilt`,
+  Option<OutputStep>`). A file whose first row is dual gets five more columns before
+  `wall_time_s`, which stays last: `solve` (`dual`), `rhs_jvp`, `precond_age`, `precond_rebuilt`,
   `construction_products` (the last three empty without a preconditioner). A primal file's
   header and rows are unchanged. The reader takes `rhs_jvp` and `construction_products` when
   the header has `solve`. `RunDir::gn_construction_products()`: their sum, `None` without

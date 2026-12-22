@@ -13,11 +13,21 @@
 use burn::{module::Module, prelude::*};
 
 use super::{
+    CgStop, OutputPreconditionerConfig, Refresh,
     cg::{CgConfig, CgResult, pcg},
     param_vec::ParamVec,
     products::LeastSquares,
-    step::{Candidate, GaussNewtonConfig, Point, Solved, select_among, squared_norm},
+    step::{
+        ADJOINT_CHECK, CG_PRODUCT, Candidate, GaussNewtonConfig, JVP, OBJECTIVE, Point,
+        Preconditioner, Solve, Solved, StepOracleCalls, StepPasses, VJP, select_among,
+        squared_norm,
+    },
 };
+
+/// The unbalanced (forward − backward) passes of a candidate the dual step tries: its step's
+/// VJP and its Φ ([`dual_oracle_calls`] divides by it).
+const TRIED: usize = (VJP.0 + OBJECTIVE.0) - (VJP.1 + OBJECTIVE.1);
+const _: () = assert!(TRIED == 1);
 
 /// A preconditioner M ≈ K + cI of the output-space system, K = JJᵀ, on flattened output
 /// vectors.
@@ -78,7 +88,7 @@ pub(super) fn solve_dual<M: Module, P: LeastSquares<M>>(
     let shift = lambda + mu;
     // shortcut: a zero right-hand side (r = (μ/c)Jθ exactly) yields no candidate, as a zero
     // gradient does in the primal, where the exact step is −(μ/c)θ; measure zero
-    let rhs = if mu == 0.0 {
+    let rhs = if !cfg.dual_rhs_jvp() {
         at.r.clone()
     } else {
         at.r.clone() - at.jvp(at.theta).mul_scalar(mu / shift)
@@ -100,4 +110,100 @@ pub(super) fn solve_dual<M: Module, P: LeastSquares<M>>(
         }
     });
     Solved::new(&solve, outcome)
+}
+
+impl GaussNewtonConfig {
+    /// The output-space settings' rules (preconditioning CK1.2a, CK1.2b): the Hutchinson
+    /// diagonal only with the primal solve, an output preconditioner only with the dual one, a
+    /// refresh only with an output preconditioner, and a refresh's ratio ≥ 1 and positive
+    /// period. [`GaussNewton::new`](super::GaussNewton::new) panics with the message; `TrainingConfig::validate`
+    /// returns it, so an example refuses a config before it loads its data.
+    ///
+    /// # Errors
+    /// The first rule broken, as a message.
+    pub fn validate(&self) -> Result<(), String> {
+        let dual = self.solve == Some(Solve::Dual);
+        let rules = [
+            (
+                !dual || self.preconditioner == Preconditioner::None,
+                "the Hutchinson diagonal preconditions the primal solve only",
+            ),
+            (
+                self.output_preconditioner.is_none() || dual,
+                "an output preconditioner needs the dual solve",
+            ),
+            (
+                self.output_refresh.is_none() || self.output_preconditioner.is_some(),
+                "an output refresh needs an output preconditioner",
+            ),
+            (
+                match self.output_refresh {
+                    Some(Refresh::Rule { ratio, max_age }) => ratio >= 1.0 && max_age > 0,
+                    Some(Refresh::Every { steps }) => steps > 0,
+                    None => true,
+                },
+                "the refresh needs a ratio >= 1 and a positive period",
+            ),
+        ];
+        match rules.into_iter().find(|(ok, _)| !ok) {
+            Some((_, message)) => Err(message.to_string()),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether the output preconditioner is built from one batch's columns (C4), so the
+    /// trainer must give every step the same batch in the same order (the author's decision of
+    /// 2026-12-21, preconditioning CK1.2b).
+    pub fn needs_fixed_batch(&self) -> bool {
+        matches!(
+            self.output_preconditioner,
+            Some(OutputPreconditionerConfig::Nystrom { .. })
+        )
+    }
+
+    /// Whether the output-space step takes Jθ for its right-hand side r − (μ/c)Jθ: μ ≠ 0.
+    pub fn dual_rhs_jvp(&self) -> bool {
+        self.weight_decay != 0.0
+    }
+}
+
+/// The oracle calls of one output-space step ([`Solve::Dual`]; preconditioning CK1.2b),
+/// recovered from its record as [`ObjectiveEvaluations`](super::ObjectiveEvaluations) recovers a primal step's; stateless,
+/// as the dual keeps no warm start. `rhs_jvp`: the step took Jθ for its right-hand side
+/// (μ > 0); `construction_products`: the kernel products of its output preconditioner's build
+/// ([`OutputStep`](super::OutputStep)), 0 if none.
+///
+/// CG's products are its iterations, one more on a [`CgStop::NegativeCurvature`] stop; each
+/// candidate tried costs a VJP and a Φ, and the judged one (there is one when any was tried) a
+/// J v. So the forward passes left after the gradient, Jθ, CG's and the build's products and
+/// the adjoint check are tried + 2·[tried > 0]: the objective (Φ) evaluations are that less 2,
+/// or 0 when it is 0. The gradient-like calls are the backward passes less the adjoint check's.
+/// `None` for a record this rule cannot explain (forward passes below the count, or one or two
+/// above it).
+pub fn dual_oracle_calls(
+    p: StepPasses,
+    rhs_jvp: bool,
+    construction_products: usize,
+) -> Option<StepOracleCalls> {
+    let products = p.cg_iterations + usize::from(p.cg_stop == CgStop::NegativeCurvature);
+    let unbalanced = usize::from(rhs_jvp) * (JVP.0 - JVP.1)
+        + (products + construction_products) * (CG_PRODUCT.0 - CG_PRODUCT.1)
+        + usize::from(p.adjoint_checked) * (ADJOINT_CHECK.0 - ADJOINT_CHECK.1);
+    // tried · (a VJP and a Φ: one unbalanced pass, `TRIED`) + the judged step's J p (`JVP`)
+    let tried_and_judged = p
+        .forward_passes
+        .checked_sub(p.backward_passes)?
+        .checked_sub(unbalanced)?;
+    let judged = JVP.0 - JVP.1;
+    let objective = match tried_and_judged {
+        0 => 0,
+        x if x > judged => (x - judged) / TRIED,
+        _ => return None,
+    };
+    Some(StepOracleCalls {
+        objective,
+        gradient: p
+            .backward_passes
+            .checked_sub(usize::from(p.adjoint_checked) * ADJOINT_CHECK.1)?,
+    })
 }

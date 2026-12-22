@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::neural_operators::optim::gauss_newton::cg_dual;
+use crate::neural_operators::optim::gauss_newton::{cg_dual, dual_oracle_calls};
 
 /// `TanhFit` with its exact J v: tanh′(x W + b) times the tangent model's forward
 /// x V_W + v_b, so the primal and the output-space system agree to rounding.
@@ -516,7 +516,7 @@ fn check_dual_oracle_calls<P: LeastSquares<Linear, Batch = Data>>(
     data: &Data,
     n: usize,
 ) -> Vec<GnStep> {
-    let rhs_jvp = gn.config().weight_decay != 0.0;
+    let rhs_jvp = gn.config().dual_rhs_jvp();
     let mut reports = Vec::new();
     for _ in 0..n {
         OBJECTIVES.with(|c| c.set(0));

@@ -35,7 +35,7 @@ mod state;
 mod step;
 
 pub use cg::{CgConfig, CgIterate, CgResult, CgStop, cg, lanczos};
-pub use dual::{OutputPreconditioner, cg_dual};
+pub use dual::{OutputPreconditioner, cg_dual, dual_oracle_calls};
 pub use output::{
     Nystrom, OutputFactors, OutputPreconditionerConfig, OutputState, OutputStep, Refresh,
     RefreshState, SineDiagonal,
@@ -47,5 +47,5 @@ pub use products::{LeastSquares, adjoint_error, default_rel_step, jvp, vjp};
 pub use state::GaussNewtonState;
 pub use step::{
     GaussNewton, GaussNewtonConfig, GnStep, ObjectiveEvaluations, Preconditioner, Solve,
-    StepOracleCalls, StepPasses, dual_oracle_calls, hutchinson_diagonal,
+    StepOracleCalls, StepPasses, hutchinson_diagonal,
 };

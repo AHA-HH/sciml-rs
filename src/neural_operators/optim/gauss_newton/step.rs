@@ -193,16 +193,16 @@ const GRADIENT: (usize, usize) = (1, 1);
 /// (forward, backward) passes of one Hutchinson probe (one VJP).
 const PROBE: (usize, usize) = (1, 1);
 /// (forward, backward) passes of one finite-difference J v: two forwards.
-const JVP: (usize, usize) = (2, 0);
+pub(super) const JVP: (usize, usize) = (2, 0);
 /// (forward, backward) passes of one Jᵀu.
-const VJP: (usize, usize) = (1, 1);
+pub(super) const VJP: (usize, usize) = (1, 1);
 /// (forward, backward) passes of one CG product G v + (λ + μ) v: a J v and a VJP; the
 /// output-space product K v + (λ + μ) v costs the same.
-const CG_PRODUCT: (usize, usize) = (JVP.0 + VJP.0, JVP.1 + VJP.1);
+pub(super) const CG_PRODUCT: (usize, usize) = (JVP.0 + VJP.0, JVP.1 + VJP.1);
 /// (forward, backward) passes of one Φ evaluation (the ρ check, a backtracking trial).
-const OBJECTIVE: (usize, usize) = (1, 0);
+pub(super) const OBJECTIVE: (usize, usize) = (1, 0);
 /// (forward, backward) passes of the adjoint check: a J v and a VJP.
-const ADJOINT_CHECK: (usize, usize) = (3, 1);
+pub(super) const ADJOINT_CHECK: (usize, usize) = (3, 1);
 
 // what `ObjectiveEvaluations` relies on: the gradient and the probes cancel in forward −
 // backward, and an objective evaluation is the one pass kind without a backward
@@ -296,47 +296,6 @@ impl ObjectiveEvaluations {
                 .checked_sub(usize::from(p.adjoint_checked) * ADJOINT_CHECK.1)?,
         })
     }
-}
-
-/// The oracle calls of one output-space step ([`Solve::Dual`]; preconditioning CK1.2b),
-/// recovered from its record as [`ObjectiveEvaluations`] recovers a primal step's; stateless,
-/// as the dual keeps no warm start. `rhs_jvp`: the step took Jθ for its right-hand side
-/// (μ > 0); `construction_products`: the kernel products of its output preconditioner's build
-/// ([`OutputStep`](super::OutputStep)), 0 if none.
-///
-/// CG's products are its iterations, one more on a [`CgStop::NegativeCurvature`] stop; each
-/// candidate tried costs a VJP and a Φ, and the judged one (there is one when any was tried) a
-/// J v. So the forward passes left after the gradient, Jθ, CG's and the build's products and
-/// the adjoint check are tried + 2·[tried > 0]: the objective (Φ) evaluations are that less 2,
-/// or 0 when it is 0. The gradient-like calls are the backward passes less the adjoint check's.
-/// `None` for a record this rule cannot explain (forward passes below the count, or one or two
-/// above it).
-pub fn dual_oracle_calls(
-    p: StepPasses,
-    rhs_jvp: bool,
-    construction_products: usize,
-) -> Option<StepOracleCalls> {
-    let products = p.cg_iterations + usize::from(p.cg_stop == CgStop::NegativeCurvature);
-    let unbalanced = usize::from(rhs_jvp) * (JVP.0 - JVP.1)
-        + (products + construction_products) * (CG_PRODUCT.0 - CG_PRODUCT.1)
-        + usize::from(p.adjoint_checked) * (ADJOINT_CHECK.0 - ADJOINT_CHECK.1);
-    // a tried candidate: its VJP (1, 1) and Φ (1, 0); the judged one's J p (2, 0)
-    let tried_and_judged = p
-        .forward_passes
-        .checked_sub(p.backward_passes)?
-        .checked_sub(unbalanced)?;
-    let judged = JVP.0 - JVP.1;
-    let objective = match tried_and_judged {
-        0 => 0,
-        x if x > judged => x - judged,
-        _ => return None,
-    };
-    Some(StepOracleCalls {
-        objective,
-        gradient: p
-            .backward_passes
-            .checked_sub(usize::from(p.adjoint_checked) * ADJOINT_CHECK.1)?,
-    })
 }
 
 #[cfg(test)]
@@ -562,26 +521,9 @@ impl GaussNewton {
             config.chunk_size != Some(0),
             "GaussNewton: chunk_size must be positive"
         );
-        assert!(
-            config.solve != Some(Solve::Dual) || config.preconditioner == Preconditioner::None,
-            "GaussNewton: the Hutchinson diagonal preconditions the primal solve only"
-        );
-        assert!(
-            config.output_preconditioner.is_none() || config.solve == Some(Solve::Dual),
-            "GaussNewton: an output preconditioner needs the dual solve"
-        );
-        assert!(
-            config.output_refresh.is_none() || config.output_preconditioner.is_some(),
-            "GaussNewton: an output refresh needs an output preconditioner"
-        );
-        assert!(
-            match config.output_refresh {
-                Some(Refresh::Rule { ratio, max_age }) => ratio >= 1.0 && max_age > 0,
-                Some(Refresh::Every { steps }) => steps > 0,
-                None => true,
-            },
-            "GaussNewton: the refresh needs a ratio >= 1 and a positive period"
-        );
+        if let Err(e) = config.validate() {
+            panic!("GaussNewton: {e}");
+        }
         let state = GaussNewtonState {
             lambda: config.lambda_init,
             step: 0,

@@ -147,7 +147,7 @@ pub fn train_epoch_gn<M: GridOperator<R>, const R: usize, const RM1: usize>(
         let wall_time_s = start.elapsed().as_secs_f64();
         // an output-space step's extra columns (preconditioning CK1.2b)
         let dual = (gn.config().solve == Some(Solve::Dual)).then(|| DualStepRecord {
-            rhs_jvp: gn.config().weight_decay != 0.0,
+            rhs_jvp: gn.config().dual_rhs_jvp(),
             output: gn.output_step(),
         });
         on_step(&GnStepRecord {

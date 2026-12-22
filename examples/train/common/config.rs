@@ -394,9 +394,8 @@ fn soap(soap: &SoapConfig, weight_decay: f32) -> SoapConfig {
 /// CK1.2b): unset, today's primal solve.
 ///
 /// # Panics
-/// For values other than those the module docs list, an output preconditioner or a refresh
-/// without `GN_SOLVE=dual`, a refresh without an output preconditioner, `c1` without the
-/// example's `grid_side`, or a count of 0.
+/// For values other than those the module docs list, `c1` without the example's
+/// `grid_side`, or a count of 0.
 fn output_space(
     lit: &GnLiterals,
 ) -> (
@@ -435,21 +434,16 @@ fn output_space(
             }),
         }),
     };
-    assert!(
-        preconditioner.is_none() || solve == Some(Solve::Dual),
-        "GN_OUTPUT_PRECONDITIONER needs GN_SOLVE=dual"
-    );
-    assert!(
-        refresh.is_none() || preconditioner.is_some(),
-        "GN_PRECOND_REFRESH needs GN_OUTPUT_PRECONDITIONER"
-    );
+    // their combination is `GaussNewtonConfig::validate`'s, checked by `create_run`
     (solve, preconditioner, refresh)
 }
 
 /// Gauss–Newton from `lit` and the `GN_*` variables, its probes seeded with `seed`.
 fn gauss_newton(seed: u64, lit: &GnLiterals) -> GaussNewtonConfig {
+    let (solve, output_preconditioner, output_refresh) = output_space(lit);
     let preconditioner = match std::env::var("GN_PRECONDITIONER").as_deref() {
-        Err(_) => lit.hutchinson,
+        // the Hutchinson diagonal preconditions the primal solve only
+        Err(_) => lit.hutchinson && solve != Some(Solve::Dual),
         Ok("none") => false,
         Ok("hutchinson") => true,
         Ok(other) => panic!("GN_PRECONDITIONER must be none or hutchinson, got {other:?}"),
@@ -470,7 +464,6 @@ fn gauss_newton(seed: u64, lit: &GnLiterals) -> GaussNewtonConfig {
     );
     let chunk_size = env_var::<usize>("GN_CHUNK");
     assert!(chunk_size != Some(0), "GN_CHUNK must be positive");
-    let (solve, output_preconditioner, output_refresh) = output_space(lit);
     GaussNewtonConfig::new()
         .with_solve(solve)
         .with_output_preconditioner(output_preconditioner)
