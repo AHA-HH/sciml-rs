@@ -90,7 +90,9 @@ review found wrong; its numbers are discarded.
   pairs only.
 
 Of the proposal's list, two controls are not run: Mex as a DST power law (§15.7; Mex itself is
-exact) and D14's Jacobi tail for Mspan (its c = 1 control is). A question for sign-off.
+exact) and D14's Jacobi tail for Mspan (its c = 1 control is). The author's decision,
+2026-12-22: both are left out and the study runs as planned; the report says that the verdict is
+judged without them.
 
 ## Tests that prove it
 
@@ -126,4 +128,4 @@ None yet.
 
 ## Open questions
 
-For sign-off with CF0.3b: whether the two controls not run (above) are wanted.
+None: the two controls not run (above) were decided by the author 2026-12-22.
