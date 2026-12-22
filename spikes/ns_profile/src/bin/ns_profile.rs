@@ -7,8 +7,8 @@
 //! - `vjp`: Jᵀu, one forward and one backward (the gradient, every CG product's Jᵀ, each
 //!   Hutchinson probe);
 //! - `jvp`: J v by central differences, two forwards without autodiff (every CG product's J);
-//! - `cg_vectors`: CG's vector work on the parameter vector for one iteration, taken as two
-//!   dot products, three axpys and one scaling (each dot a host synchronisation).
+//! - `cg_vectors`: CG's vector work on the parameter vector for one iteration, taken as three
+//!   dot products, three axpys and two scalings (each dot a host synchronisation).
 //!
 //! Each part runs once untimed (CubeCL's autotune), then `reps` times; it prints every time
 //! and the median. The step's total and its pass counts come from `train_navier_stokes`'s
@@ -180,7 +180,7 @@ mod tests {
     #[test]
     fn profile_peaks_at_one_graph() {
         // One thread: each of Flex's keeps matmul scratch, so more make the peak vary by run.
-        // SAFETY: the binary's only test, and nothing has started a thread yet.
+        // SAFETY: the binary's only test, so no other thread reads the environment here.
         unsafe { std::env::set_var("RAYON_NUM_THREADS", "1") };
         let device = Device::flex().autodiff();
         let model = FNOConfig::new(vec![2, 2, 2], 2, 1)

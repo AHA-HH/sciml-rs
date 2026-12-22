@@ -37,7 +37,7 @@ change something first (each change a decision for the author).
   `residual` (one forward with the autodiff graph, then an untimed backward that frees it),
   `vjp` (Jᵀu: one forward, one backward),
   `jvp` (J v: two forwards without autodiff), `cg_vectors` (one CG iteration's vector work on
-  the 6.56 M parameters, taken as two dot products, three axpys and one scaling).
+  the 6.56 M parameters, taken as three dot products, three axpys and two scalings).
 - `docs/replication/cp4_4c_profile.sh`: the VM script (below).
 - Nothing in the crate: no profiling hook, no default changed.
 
@@ -45,13 +45,17 @@ change something first (each change a decision for the author).
 The step's time is the step's wall time from `gn_steps.csv`; its parts are the pass counts
 there (forward and backward) times the spike's unit costs per chunk, scaled by the chunks:
 - backward passes × (vjp − residual): the backward share;
-- the J v forwards: CG iterations (plus the warm start's product and the adjoint check's)
-  × jvp;
+- the J v forwards: CG's products (its iterations, plus the warm start's product and the one of a
+  negative-curvature stop) and the adjoint check's × jvp;
 - the tracked forwards (the gradient's, whose residual also gives Φ, and each Jᵀu's: CG's,
   the Hutchinson probes', the adjoint check's) × residual;
-- the backtracking's Φ forwards, which carry no autodiff, × jvp / 2 (corrected 2026-12-22);
-- CG's vector work: CG iterations × `cg_vectors`;
-- the remainder: host overhead (the loader, the metrics' forward, the sync points), set beside
+- the candidates' Φ forwards (ρ's and any backtracking's), which carry no autodiff, × jvp / 2
+  (corrected 2026-12-22);
+- CG's vector work: CG iterations × `cg_vectors` (an underestimate: a preconditioned iteration
+  takes five dot products, four axpys and a division, the part three dots, and each dot is a
+  host synchronisation; to be said in the results);
+- the remainder: host overhead (the sync points; the loader and the metrics' forward run
+  before the step's clock starts, so they are in the epoch's time only), set beside
   the GPU's idle share from `nvidia-smi --query-gpu=utilization.gpu` every 0.5 s (a sample is
   idle at 0 %; the sampling is coarse, so the share is indicative).
 The runs are reduced to fit the budget: 100 samples in chunks of 50 (two chunks; the per-chunk
@@ -69,7 +73,8 @@ and the adjoint check, step 1 is a plain step); two AdamW epochs of 10 batches o
 `cargo fmt --all -- --check`;
 `cargo clippy --release -p ns-profile-spike --all-targets -- -D warnings`;
 `cargo test --release -p ns-profile-spike`; the spike on the Mac (Flex, chunk 2, 1 repetition);
-`bash -n` and a stand-in run of the script; the crate's checks are CP4.4a's (no crate file changes here).
+`bash -n` and a stand-in run of the script; the crate's checks are CP4.4a's (no crate file
+changes here).
 
 Ran 2026-12-18: fmt and clippy of the spike pass; the spike on the Mac (Flex, chunk 2, one
 repetition): residual 14.9 s, vjp 37.8 s, jvp 31.0 s, cg_vectors 0.024 s (4 min with the

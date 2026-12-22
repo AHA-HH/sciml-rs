@@ -455,7 +455,9 @@ issues):
   Burn's f16 and bf16 on the FNO's operations against f32; a member the same way:
   `cargo run -p half-spike --release [--features metal]`; its cuda run `spikes/half/vm.sh`),
   and `sht` (library CM3.1: the spherical harmonic transform against torch_harmonics; a member
-  the same way; references from `tools/parity/probe_sht.py`).
+  the same way; references from `tools/parity/probe_sht.py`),
+  and `ns_profile` (replication CP4.4c: the cost of a Navier–Stokes Gauss–Newton chunk's parts; a
+  member the same way; run by `docs/replication/cp4_4c_profile.sh`).
 - Unit tests sit in `#[cfg(test)] mod tests` in each file. `tests/spectral_init.rs` reseeds
   Flex's process-wide RNG and `tests/run_artifacts_without_gnuplot.rs` clears `PATH`; each
   needs its own test binary, so keep such tests out of `src/`. `tests/gpu_parity.rs` holds
