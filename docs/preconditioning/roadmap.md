@@ -61,7 +61,10 @@ author): a C4 run trains at full batch, unshuffled.
 CK0.5 (C5, a hierarchical matrix of the whole batch, and the hybrid C6) done 2026-12-22, in review
 (`docs/preconditioning/results/CK0.5.md`): by D10's rule neither joins D3's arms. At λ = 1e-5 they
 serve none of the three runs, at 1.6 to 3 times C4's cost at B = 4 and more at 8 and 16, because K̂ + cI is
-indefinite and the shift that mends it is at least 100 c. Waiting for the author's sign-off.
+indefinite and the shift that mends it is at least 100 c. Waiting for the author's sign-off. The result
+covers a HODLR matrix over the whole batch on 2D Poisson, not hierarchical matrices in general (its
+"Scope"). Note, not a task until the author asks: C4 with a hierarchical matrix of each sample's own
+block of the remainder is untested, and is the variant the evidence leaves open.
 
 Next: K0's gate (`/milestone-gate K0`) once CK0.5's verdict is signed off and, beside it, CK1.3 (the first VM runs with a preconditioner) once the GPUs are free. `hmatrix/` stays, shared
 with the side track.
@@ -147,7 +150,8 @@ preconditioner (where C4 failed on the GN runs); λ = 1e-8 is reported, not requ
 measurement. K0 closes with CK0.5 whatever the verdict; K1 is not held by it (D9). CK0.1's
 corrections and D3a's arms go into the proposal's next draft at the gate, and so does §5.2's
 C4: M = K̂ + cI, M⁻¹ = U(Λ + c)⁻¹Uᵀ + c⁻¹(I − UUᵀ), as CK0.4 measured it, in place of the
-Frangella form (the author's decision 2026-12-21, CK1.2a's question 1).
+Frangella form (the author's decision 2026-12-21, CK1.2a's question 1). CK0.5's corrections (its
+"Corrections for K0's gate", §5 and §13) go in at the same time.
 
 - [x] **CK0.1 Literature check.** (`docs/preconditioning/tasks/CK0.1.md`.) No code.
   Proposal §2.3, and any preconditioned dual Gauss–Newton method or NTK analysis for neural operators; the side track's §2.2 (its

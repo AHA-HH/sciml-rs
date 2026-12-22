@@ -227,6 +227,33 @@ None.
 
 Constraint 1: no file of `src/` changes. CK0.4's limits stand: 16 samples, final weights, s = 32.
 
+## Corrections for K0's gate
+
+As CK0.1's: the proposal is not edited here; these go into its next draft at the gate, once the author
+has signed off the verdict. None changes a decision.
+
+1. §5.1, the rows C5 and C6, add: "Measured in CK0.5 (2026-12-22): neither passes D10's rule on 2D Poisson at
+   s = 32, B = 4, 8, 16, built by `peel`; not in D3's arms."
+2. §5.1, the row C3, add: "Dropped for its cost and because it ignores the cross-sample blocks, not for its
+   compression: κ 7–29 times below C1's on average over single samples (2.2–67 individually), at λ = 1e-5
+   with the floored shift (CK0.3)."
+3. §5.1, after the table: "What CK0.5 rules out is a HODLR matrix over the whole batch, alone or beside C4, built by
+   `peel`, on 2D Poisson at s = 32, B = 4–16, by D10's rule. K̂ + cI so built was indefinite at λ = 1e-5 in
+   every setting and needed a shift of at least 100 c (exact truncations 3 c or more), and the ranks at that
+   accuracy grew with B. C4 plus a hierarchical matrix of each sample's own block of the
+   remainder K − K̂_ℓ is untested. With exact blocks it is positive semidefinite (Chen, Avron and
+   Sindhwani's one-level form); compressed blocks need a rule that keeps it so. It is not an arm
+   until the author asks."
+4. §5.2, "may truncate so as to keep K̂ positive semidefinite": "CK0.5 kept it definite by a shift f, at least
+   100 c at λ = 1e-5 for `peel`'s matrices; κ is then mostly close to f/c, and no setting beat C4 there. Scaling-and-compression (Xing, Huang and Chow)
+   needs K's entries or an H² form."
+5. §5.3, "CK0.5 measures the count each needs": it measured `peel`'s only. For HSS it gives a best case charged
+   3k products, B = 4: at least 0.57 of C4's cost on the Adam run, 0.34–0.39 on the GN runs.
+6. §13, draft 0.3's list: verified as this note's R1, R2 and R7–R9 say (R7 and R8 abstract only); of R10 the
+   citation only, not its claim on lagged preconditioners, which §5.5 uses. Add R3 (Zhao, Xu, Huang, Chow, Xi, arXiv:2304.05460), R4 (Xing, Huang, Chow, arXiv:2011.07632;
+   Xing, Chow, SIMAX 39 (2018) 829–855, abstract only), R5 (Yu, Levitt, Reiz, Biros, arXiv:1707.00164) and R6
+   (Ambikasaran, O'Neil, Singh, arXiv:1405.0223, abstract only).
+
 ## Pending runs
 
 None. Measured 2026-12-22: `docs/preconditioning/results/CK0.5.md`. Item 3 carried no setting beyond

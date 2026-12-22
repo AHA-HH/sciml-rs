@@ -18,6 +18,54 @@ macOS 26.6.2), LAPACK (Accelerate) in f64, release build. Plan, reading note and
 The author's sign-off of this verdict, and with it of D3a's C5 and C6, is the open question of this
 task's PR.
 
+## Scope
+
+This is a negative result about two preconditioners, not about hierarchical matrices in general.
+
+**Ruled out.** A HODLR matrix of the *whole batch* kernel (C5) and C4 plus a HODLR matrix of the remainder
+(C6), built by `peel`, as the preconditioner of Gauss–Newton's output-space solve; by D10's rule, on 2D
+Poisson at s = 32, the final weights of three runs, B = 4, 8 and 16. The nested (HSS) form is not ruled
+out in general: its best case misses condition 2 on the Adam run, and on the two GN runs it meets
+conditions 1 and 2 at B = 4, the only B at which it was measured (finding 5).
+
+**Why they fail.**
+
+- *Definiteness at small damping.* At λ = 1e-5 K̂ + cI built by `peel` is indefinite for every setting, the
+  shift that mends it is at least 100 c, and κ is then mostly close to f/c (finding 2). Exact truncations
+  need less, down to 3 c on the Adam run at k = 128 with ℓ = 200, but still 100 c or more on the GN runs. C4
+  needs no such shift: a Nyström matrix is positive semidefinite by construction. It is the cheapest rival at
+  λ = 1e-5, though not a solution there: at ℓ ≤ 200 it serves the Adam run only (CK0.4, finding 3).
+- *Ranks at the accuracy the damping asks for.* At the cut c = Bλ, λ = 1e-5, the coarsest block's rank
+  is 575–1,175 at B = 4 over runs and trees and grows 1.9 to 2.8 times by B = 16 (finding 6). Samples in index order have no
+  distance for a rank to decay with, which is consistent with the growth (ordering them by the forcings'
+  distance was not tried). It is not all of it: at the same cut the largest
+  off-diagonal block *inside* one sample, 512 points square, already has rank 240, 378 and 367 (Adam,
+  GN200-D, GN-D; B = 4). At 1e-2‖K‖ every block, cross-sample ones included, has rank at most 4.
+
+**What stays open.**
+
+- *A hierarchical matrix inside each sample, beside C4 for the cross-sample part.* One sample's kernel
+  compresses well at loose accuracy (CK0.3: ranks ≤ 2 at 1e-1, ≤ 5 at 1e-2), and per-sample HODLR (C3) lowered
+  κ 7–29 times below C1's on average over single samples (2.2–67 individually), at λ = 1e-5 with its shift
+  raised to its own error. C3 had no
+  bar of its own; it was dropped for its cost (B times C2's) and because it ignores the cross-sample
+  blocks. *Alone* it is not supported at λ = 1e-5: on CK0.3's 4-sample matrix even the exact Kᵢ in every
+  block takes 46, 209 and 157 iterations, against 12, 42 and 48 for a 200-column Nyström. (At
+  λ = 1e-8 the order reverses: 97, 406 and 309 against 356, 1,309 and 1,598. Both are at CK0.3's shift
+  100λ and on its synthetic right-hand side, not the runs' residuals.) The combination, C4 plus the
+  per-sample blocks of the remainder K − K̂_ℓ, was not measured. With exact blocks it is positive
+  semidefinite (the reading note's R1); compressed ones can lose that, as C6 did. So it is the
+  variant this evidence leaves open, not one it shows to work.
+- *Other problems*, Navier–Stokes among them, and *hierarchical matrices of the PDE's own operator or its
+  inverse*: not touched by this study. The fitted residual objective tests a fitted inverse of the
+  Poisson operator as a change of metric: `docs/fitted-residual/results/CF0.3.md` (PR #335).
+
+**Would a smaller batch help?** Not on this evidence. B = 4, the smallest measured, already fails. Smaller
+B lowers the ranks, and f/c by a factor 3 to 10 from B = 16 to 4 for the settings carried, but the least
+f/c at B = 4 is still 100. B = 1 was not measured at this damping: CK0.3's single samples used the shift
+100λ, so its λ = 1e-5 column is B = 1 at λ = 1e-3, and B = 1 at λ = 1e-5 lies between its last two columns, where C3's gain over C1
+falls from 7–29 to 0.8–2.5.
+
 ## What was measured
 
 CK0.4's batch matrices K = [Kᵢⱼ], i, j < B, B = 4, 8, 16, at s = 32 (n = 1,024 points a sample), of the
