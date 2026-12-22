@@ -714,7 +714,9 @@ than trusting prose when checking how an API behaves.
   (modules in `examples/predict/ntk_study/`). Since CK0.4 the batch matrix of 16 samples at s = 32
   and the rule on C4 (Nyström of the whole batch): `... -- batch-kernels <out_dir> runs/<run_dir> ...`
   (the cross-sample blocks and `residual.npy`), then `... -- nystrom <out.md> <out_dir>/<run>_s32 ...`
-  (2.9 GB at B = 16; both resume)
+  (2.9 GB at B = 16; both resume). Since CK0.5 a hierarchical matrix of the whole batch (C5, C6)
+  by the gate's rule, on what `nystrom` measured: `... -- hierarchical <out_dir>
+  <out_dir>/<run>_s32 ...` (5 GB at B = 16; resumes)
 - Resolution study (errors 3 and 4 of a Poisson run on finer grids at the run's K, weights
   unchanged, normalisers refit on that n's `_train` split):
   `cargo run --release --example poisson_resolution [--features metal] -- runs/<run_dir> <n> [<n> ...]`

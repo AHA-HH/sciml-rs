@@ -58,7 +58,12 @@ preconditioner's age and builds, its oracle calls follow their own rule, its bui
 `costs.json`; a primal run's files are unchanged. C4 and the batch decided 2026-12-21 (the
 author): a C4 run trains at full batch, unshuffled.
 
-Next: CK0.5 and, beside it, CK1.3 (the first VM runs with a preconditioner) once the GPUs are free. K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
+CK0.5 (C5, a hierarchical matrix of the whole batch, and the hybrid C6) done 2026-12-22, in review
+(`docs/preconditioning/results/CK0.5.md`): by D10's rule neither joins D3's arms. At λ = 1e-5 they
+serve none of the three runs, at 1.6 to 3 times C4's cost at B = 4 and more at 8 and 16, because K̂ + cI is
+indefinite and the shift that mends it is at least 100 c. Waiting for the author's sign-off.
+
+Next: K0's gate (`/milestone-gate K0`) once CK0.5's verdict is signed off and, beside it, CK1.3 (the first VM runs with a preconditioner) once the GPUs are free. `hmatrix/` stays, shared
 with the side track.
 
 ## How to read this file
@@ -191,7 +196,9 @@ Frangella form (the author's decision 2026-12-21, CK1.2a's question 1).
   grows: if so C4 joins D3's arms and K1 can start, if not K1 does not start. *Needs:* CK0.3, D3.
   *Machines:* the Mac. *Sign-off:* the verdict "serves in part" (K1 with C4, or stop at K0):
   decided 2026-12-18 (the author): option (c), stop at K0; reversed 2026-12-21 (the author, D8).
-- [ ] **CK0.5 A hierarchical matrix of the whole batch (C5) and the hybrid (C6).** Added
+- [x] **CK0.5 A hierarchical matrix of the whole batch (C5) and the hybrid (C6).** Done 2026-12-22:
+  `docs/preconditioning/results/CK0.5.md` (verdict by D10: neither C5 nor C6 joins D3's arms; for the
+  author's sign-off). Plan: `docs/preconditioning/tasks/CK0.5.md`. Added
   2026-12-21 (the author, D8; proposal draft 0.3, §0.2, §5.1–§5.3). First a reading note in its
   plan: hierarchical and hybrid (global low rank plus a hierarchical remainder) approximations
   of a kernel over a product index set, and preconditioner refresh for sequences of systems
@@ -284,7 +291,7 @@ file, on which D4a and D5 are revisited.
   keeps the shift above the λ = 1e-5 column (proposal §5.5). *Needs:* CK1.2, D9. *Machines:* the VM (the author's go). *Sign-off:* D4a and D5
   revisited on its counts.
 - [ ] **CK1.4 C5 and C6 in the trainer** (added 2026-12-21, D8; only if CK0.5 passes K0's
-  gate). The arms CK0.5 passed, applied as D6a says (an `OutputPreconditioner` on the example
+  gate; it did not, 2026-12-22, so this task falls away once the author signs that off). The arms CK0.5 passed, applied as D6a says (an `OutputPreconditioner` on the example
   side, behind `datagen`), refreshed by D4a's rule; `GN_OUTPUT_PRECONDITIONER=c5|c6`; a short Mac run per arm and CK1.3's setting on the VM.
   *Done when:* each SPD on random vectors; its products in `costs.json`; CK1.3's table extended
   by the arm. *Needs:* CK1.3, CK0.5 and K0's gate, D3a, D4a, D6a. *Machines:* the Mac, then the VM
