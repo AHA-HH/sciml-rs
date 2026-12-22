@@ -242,11 +242,17 @@ impl Run {
         );
         let own = out.join(dir.file_name().expect("a kernel directory"));
         std::fs::create_dir_all(&own).unwrap_or_else(|e| panic!("create {}: {e}", own.display()));
-        Self {
+        let run = Self {
             kernels: Kernels::open(dir),
             nystrom: Store::open(dir, &columns::settings()),
             store: Store::open(&own, &settings()),
+        };
+        // Panics now, not after hours of measuring, if `nystrom` did not finish.
+        for l in 0..LAMBDAS.len() {
+            run.rivals(l, Arithmetic::Plain);
+            run.rivals(l, Arithmetic::Reorthogonalised);
         }
+        run
     }
 
     /// None, C1 and C4 at the allowed ℓ, with their labels.
@@ -634,6 +640,21 @@ mod tests {
         let best = all.iter().find(|x| x.best).unwrap();
         let run = made_up("best", |_, _| 1.0);
         assert!(!run.carried(best, 1) && run.carried(&FIRST, 3));
+    }
+
+    /// An arm joins only if some setting serves every run.
+    #[test]
+    fn the_verdict_asks_for_every_run() {
+        let only_c5 = |x: &Setting, _| if x.columns == 0 { 5.0 } else { 190.0 };
+        let good = || made_up("verdict", only_c5);
+        let md = verdicts(&[good()], Arithmetic::Plain);
+        assert!(md.contains("C5, λ = 1e-5: serves 1 of the 1 runs"));
+        assert_eq!(md.matches("**it joins D3's arms**").count(), 1);
+        assert_eq!(md.matches("**it does not join D3's arms**").count(), 1);
+        let bad = made_up("verdict", |_, _| 190.0);
+        let md = verdicts(&[good(), bad], Arithmetic::Plain);
+        assert!(md.contains("C5, λ = 1e-5: serves 1 of the 2 runs"));
+        assert_eq!(md.matches("**it does not join D3's arms**").count(), 2);
     }
 
     #[test]
