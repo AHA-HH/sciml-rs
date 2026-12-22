@@ -1,7 +1,7 @@
 # Fitted residual preconditioner roadmap
 
-The tasks of `docs/design/fitted-residual-preconditioner.md` (draft 0.2), Section 10, in the
-order they are taken. The proposal is the full record: where a task's *Done when* and the
+The tasks of `docs/design/fitted-residual-preconditioner.md` (draft 0.6), Section 10 and, from F0b
+on, Section 15.8, in the order they are taken. The proposal is the full record: where a task's *Done when* and the
 proposal differ, the proposal wins. Progress is logged in `docs/fitted-residual/progress.md`;
 each task's plan is `docs/fitted-residual/tasks/<ID>.md`, written when it starts; each
 milestone's gate report is `docs/fitted-residual/gates/<milestone>.md`; results in
@@ -9,15 +9,19 @@ milestone's gate report is `docs/fitted-residual/gates/<milestone>.md`; results 
 This is the side track to the NTK preconditioning objective (`docs/preconditioning/roadmap.md`,
 the main line), whose `hmatrix/` (its CK0.2) it extends.
 
-Status: **Closed at F0 2026-12-16 (the author): a negative result.** HB1 fails
-(`docs/fitted-residual/results/CF0.2.md`): at n = 129 no HODLR matrix fitted to at most 250
-labels preconditions the residual. F0's gate is not met (`docs/fitted-residual/gates/F0.md`),
-and F1–F3 are closed with the track, not started; their tasks stay below as the record. D4 and
-D10 signed off 2026-12-16; D2, D3, D5, D6 and D8 were not needed and stay open. The shared
-`hmatrix/`, with `fit`, stays in the crate. The proposal is at draft 0.3.
+Status: **Reopened 2026-12-21 (the author): F0b is next.** D11–D19 signed off 2026-12-21 (the
+author): D11–D16, D18 and D19 as recommended, D17 changed (designed probes an F0b arm from the
+start). The track closed at
+F0 on 2026-12-16 with a negative result for the residual form: HB1 fails
+(`docs/fitted-residual/results/CF0.2.md`, `docs/fitted-residual/gates/F0.md`). The author
+reopened it on 2026-12-21 with a new main form, reversing D10 (i): a fitted map as a change of
+metric on the data loss (proposal draft 0.6, Section 15). The residual form's F1–F3 (never
+started) are withdrawn, and F1–F3 are redefined below; D2, D3, D5 and D6 are moot with the
+residual form, and D8 stays open for F2's budget and seeds. The shared `hmatrix/`, with `fit`, stays the code base.
 
-Next: nothing. No task of this file is runnable; `/next-task` skips this objective unless the
-author reopens it.
+CF0.3a (the metric study's program) done 2026-12-22.
+
+Next: CF0.3b (the study and its verdicts), running on the Mac since 2026-12-22.
 
 ## How to read this file
 
@@ -40,9 +44,9 @@ author reopens it.
 - **Constraint 1** applies to every task: every existing output stays bit for bit
   identical (proposal §1.4). The new loss is a new `TrainLoss` variant; the fitting code
   extends the main line's new `hmatrix/` module (D7).
-- **Priority** (D9): the side track uses the Mac and the GPUs only when the main line does
-  not, except F0 (CF0.1, CF0.2), which runs right after the main line's CK0.2, beside its
-  CK0.1 and CK0.3; from F1 on the side track yields to the main line.
+- **Priority** (D9; from F0b D19): F0 (CF0.1, CF0.2) ran right after the main line's CK0.2.
+  F0b runs on the Mac beside the NTK objective's reopening; its measurements are CG counts, not
+  timings, so the two need not take turns. VM steps run at the author's go.
 
 ## Decisions
 
@@ -53,15 +57,24 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | --- | --- | --- | --- | --- | --- |
 | D0 | The proposal as the plan of record; the objective's name, folder and IDs | draft 0.1; "Fitted residual preconditioner", `docs/fitted-residual/`, milestones F0–F3, tasks `CF<m>.<n>` | – | every task | signed off 2026-12-14: as recommended (draft 0.1 as the plan of record; "Fitted residual preconditioner", `docs/fitted-residual/`, milestones F0–F3, tasks `CF<m>.<n>`) |
 | D1 | Testbed | stage 3 (n = 129, K = 64), s = 64; F0 also at n = 65 | – | CF0.2 | signed off 2026-12-14: as recommended (stage 3 (n = 129, K = 64), s = 64; F0 also at n = 65) |
-| D2 | Residual grid and norm | CGL interior through T_uc, Clenshaw–Curtis weighted (the error metrics' path) | – | CF1.1 | open |
-| D3 | Arms | P0, P1, P3a, P3b, P4 and labels only; P2 only if F0 asks | CF0.2 | CF1.2 | open |
+| D2 | Residual grid and norm | CGL interior through T_uc, Clenshaw–Curtis weighted (the error metrics' path) | – | – | moot 2026-12-21 (the residual form withdrawn) |
+| D3 | Arms | P0, P1, P3a, P3b, P4 and labels only; P2 only if F0 asks | CF0.2 | – | moot 2026-12-21 (the residual form withdrawn; the metric form's arms are proposal §15.7) |
 | D4 | Fitting route | both in F0; the gate picks one | – | CF0.1 | signed off 2026-12-14: as recommended (both fitting routes in F0; F0's gate picks one). The pick, signed off 2026-12-16, as recommended by CF0.2: `fit_then_compress`, if a fit from fixed labels is used at all |
-| D5 | Boundary | a penalty β, relative, not a hard constraint (which would change the model) | – | CF1.1 | open |
-| D6 | Label budgets and batches | n_ℓ ∈ {25, 100, 250} (Phase 7's nested subsets), the unlabelled pool the rest of the 1,000; batches drawn in proportion | – | CF1.2 | open |
+| D5 | Boundary | a penalty β, relative, not a hard constraint (which would change the model) | – | – | moot 2026-12-21 (the residual form withdrawn) |
+| D6 | Label budgets and batches | n_ℓ ∈ {25, 100, 250} (Phase 7's nested subsets), the unlabelled pool the rest of the 1,000; batches drawn in proportion | – | – | moot 2026-12-21 (the metric form uses every label) |
 | D7 | Code | `fit` in the main line's `hmatrix/`, host f64, behind `datagen`; dense device apply in 2D | – | CF0.1 | signed off 2026-12-14: as recommended (`fit` in the shared `hmatrix/`, host f64, behind `datagen`; dense device apply in 2D) |
-| D8 | Budgets, seeds and the success bars | equal time B = 2,952 s, seeds 42–44, the bars of HB1–HB3 as written | – | CF2.1 | open |
+| D8 | Budgets, seeds and the success bars | equal time B = 2,952 s, seeds 42–44, the bars of HB1–HB3 as written | – | CF2.1 | open for its budget and seeds (F2 of the metric form uses them); its bars moot (HB2, HB3 withdrawn; HM1–HM3 in D16) |
 | D9 | Priority | after the main line: F0 when the main line's K0 is done, F2 on GPUs the main line is not using | – | CF0.1 | signed off 2026-12-14, changed from the draft: F0 (CF0.1, CF0.2) runs right after the main line's CK0.2 (the HODLR core), not after all of K0; the side track pauses after F0: F1 needs a new author decision (D10), taken after F0's gate and the main line's CK0.3, on where a data-fitted map is used (the residual loss as drafted, or as a metric on the data loss) |
-| D10 | Where a data-fitted map is used (added 2026-12-14 with D9's change) | – (the residual loss as drafted, or as a metric on the data loss; CF0.2's open questions) | F0's gate | CF1.1 | signed off 2026-12-16, as recommended by CF0.2. (i) Not pursued: every fitted map is singular to working precision, so a data-loss metric would need a damping or a tail, which would set it off the labels' span. (ii) Fixed smooth labels do not stand in for designed probes (250 leave 0.11 of G undetermined, 0.095 with its symmetry); designed probes would be the classical hierarchical construction from the operator, not a fit from data |
+| D10 | Where a data-fitted map is used (added 2026-12-14 with D9's change) | – (the residual loss as drafted, or as a metric on the data loss; CF0.2's open questions) | F0's gate | CF1.1 | signed off 2026-12-16, as recommended by CF0.2. (i) Not pursued: every fitted map is singular to working precision, so a data-loss metric would need a damping or a tail, which would set it off the labels' span. (ii) Fixed smooth labels do not stand in for designed probes (250 leave 0.11 of G undetermined, 0.095 with its symmetry); designed probes would be the classical hierarchical construction from the operator, not a fit from data. (i) reversed by the author 2026-12-21: the main form is now a fitted map as a metric on the data loss (proposal §15); (ii) stands as a finding, and designed probes and a symmetric fit stay as candidate arms (D17) |
+| D11 | Milestone and IDs from the reopening | F0b, tasks CF0.3 and CF0.4 (F0's numbering continued); F1–F3 redefined (proposal §15.8), reusing the IDs of the residual form's never-started tasks | – | CF0.3 | signed off 2026-12-21 (the author), as recommended |
+| D12 | The metric's form and power | M_α = (ĜĜᵀ)^(−α/2), physical units, learning grid, 1 on the lowest sine mode, per-sample relative by ‖u_j‖²; F0b measures α ∈ {1/2, 1, 3/2, 2, 3}; training α = 2 first, α = 1 only with a symmetric fit | – | CF0.3 | signed off 2026-12-21 (the author), as recommended |
+| D13 | Where M enters | V1 (M in the loss) in F1–F2; V2 (M in Gauss–Newton's matrix only) an extra F2 arm only if V1 raises error 4 | CF0.3 | CF1.1 | signed off 2026-12-21 (the author), as recommended |
+| D14 | Off the labels' span | the span at tolerance τ, swept over {1e-2, 1e-4, 1e-6} in CF0.3, chosen so τ^(−α) stays below the exact metric's largest eigenvalue; Mspan with a constant tail c (control c = 1); Mfit damped with its own extrapolation, δ from the on-span spectrum; Jacobi tail a control | – | CF0.3 | signed off 2026-12-21 (the author), as recommended |
+| D15 | Where to linearise | Poisson: one fixed fit from all training pairs, no refresh; nonlinear maps: the best linear fit, fixed; α refitted from K only if F0b finds it differs between runs | CF0.3 | CF1.1 | signed off 2026-12-21 (the author), as recommended |
+| D16 | F0b's bars | HM1 (a)–(c), HM2 (proposal §15.7): against M0, C1, Mpod, Mspan and the exact map, λ = 1e-5 and 1e-8, all three runs, §15.7's shift convention, M scaled to 1 on the lowest sine mode | – | CF0.3 | signed off 2026-12-21 (the author), as recommended |
+| D17 | Sampling arms | `fit_then_compress` on each run's training pairs in CF0.3, beside Mpod and Mspan; designed probes and the symmetric fit in CF0.4, only if CF0.3's gate asks. Cost of making designed probes an F0b arm now (Mprobe in CF0.3): `peel` takes 2(k + p)·levels + leaf products, with leaves of 64 and 4 levels at s = 32, 6 at s = 64 (CK0.3's counts: 192 and 256 at k = p = 8); at CF0.2's rank 20 with oversampling 10, 304 at s = 32 and 424 at s = 64. Each product is one solver-labelled forcing (a random forcing moved to the CGL grid by T_uc, one `CollocationSolver` solve at n = 129, back by T_cu), the same solves of which CF0.3 already makes 4,096 for the dense G at s = 64; given that G the products are G Ω, so the added Mac time is minutes, not hours (an estimate, not measured). The labels are extra to the training set; on Poisson a probe costs what a training label costs. The code is the real cost: `peel` is symmetric-only, so in CF0.3 it runs on (G + Gᵀ)/2, its error bounded by G's measured asymmetry, with nothing added to `src/`; a nonsymmetric `peel` (products with G and Gᵀ, about twice the count) or Levitt and Martinsson's HSS construction (about 3k products with each, 120 at k = 20, but no HSS format in `hmatrix/`) is new `src/` code, a task of its own (D18). Either way the arm then tests the construction, not a fit from data. | – | CF0.3 | signed off 2026-12-21 (the author), changed from the recommendation: designed probes are an F0b arm from the start (Mprobe in CF0.3), built by the existing symmetric `peel` on (G + Gᵀ)/2 with no `src/` change, G's measured asymmetry reported as its error bound; the nonsymmetric `peel` or an HSS construction is a later task of its own (under D18); the symmetric fit stays a candidate arm (CF0.4) |
+| D18 | Shared code | F0b adds nothing to `src/`; CF0.4's symmetric fit and nonsymmetric `peel` in `hmatrix/`, the latter shared with the NTK objective's C5 if it needs it; a HODLR Cholesky or shifted solve planned by the first task that needs it, with the owner | – | CF0.4 | signed off 2026-12-21 (the author), as recommended; amended by D17 2026-12-21: the nonsymmetric `peel` moves out of CF0.4 to a later task of its own |
+| D19 | Testbed and priority | learning grid s = 32 and 64, CK0.3's three runs and four samples plus a new one-epoch Adam run; F0b on the Mac now beside the NTK reopening; F2 on the VM at the author's go | – | CF0.3 | signed off 2026-12-21 (the author), as recommended |
 
 ## F0: Feasibility
 
@@ -99,51 +112,73 @@ HB1 fails, so the track closes here* (report `docs/fitted-residual/gates/F0.md`)
   CF0.2 reports the error per level as well as on and off the span, and the sweeps the
   in-structure fit needs.
 
-## F1: The residual loss
+## F0b: The metric study
 
-**Not started; closed with the track 2026-12-16.**
+**Gate** (proposal §15.8, D16): HM1 (a)–(c) and HM2 → F1 with Mfit or Mprobe, whichever passes
+(b) with the lower count. HM1 (a) and (c) with Mspan or Mpod as good as Mfit or Mprobe → F1
+with that arm, no hierarchical matrix, no CF0.4. HM1 (a) and (c) without (b), no bar arm
+passing → CF0.4, then this gate again (or, if Mprobe misses (b) by no more than its asymmetry
+bound explains, the nonsymmetric `peel` or HSS task, D18). HM1 without HM2 → F1 for
+Gauss–Newton only, at the author's decision. HM2 without HM1 (a) → F1 for Adam only, at the
+author's decision. Neither → the metric form fails on Poisson whatever the fit, and the track
+closes again. Bar arms pass and compare as defined in proposal §15.7.
 
-**Gate:** with P = L_h⁻¹ the residual term equals the CC relative error of ũ on the CGL grid
-to 1e-12 in f64; the `LeastSquares` residual's ½‖r‖² equals the loss to 1e-5 in f32, its
-adjoint error as small as `GridResidual`'s; constraint 1 shown (proposal §9).
+- [ ] **CF0.3 The metric study.** An example (Mac, `datagen`; nothing in `src/`, D18), proposal
+  §15.8: G dense on the learning grid at s = 32 and 64 (T_cu L_h⁻¹ T_uc), its asymmetry and the
+  labels' numerical rank; the kernels of CK0.3's three runs (s = 32: the 4-sample matrix;
+  s = 64: the three 2-sample matrices with sample 0) and of a new one-epoch Adam run;
+  p per sample from K's sine diagonal; Mprobe_α by the existing `peel` on (G + Gᵀ)/2 from 304
+  and 424 designed, solver-labelled products, ‖G − Gᵀ‖/2 its error bound (D17); for M0, Mex_α
+  (α ∈ {1/2, 1, 3/2, 2, 3}), Mpod_α, Mspan_α, Mfit_α, Mprobe_α and C1, the data arms each from
+  the run's own training pairs: κ and CG counts as a
+  preconditioner, V1's counts and step quality; linearised gradient descent from the runs' own
+  errors; τ swept; one shifted `Hodlr::solve`, (Ĝ + δI)⁻¹, against the dense one. Split
+  2026-12-22 (program and study together are over one reviewable PR); plan of both
+  `docs/fitted-residual/tasks/CF0.3.md`:
+  - [x] **CF0.3a The program.** Done 2026-12-22. `examples/predict/metric_study/`: `measure` and `tables`, the
+    verdict rules included. *Done when:* the plan's tests pass, and at s = 32 M0's counts agree
+    with CK0.3's on the Adam run. *Needs:* CF0.2, CK0.3, D11, D12, D14, D16, D17, D19.
+    *Machines:* the Mac.
+  - [ ] **CF0.3b The study.** The four runs at s = 32 and 64. *Done when:*
+    `docs/fitted-residual/results/CF0.3.md` with HM1 and HM2 judged and the gate's branch
+    named. *Needs:* CF0.3a. *Machines:* the Mac. *Sign-off:* the verdicts, D13 and D15.
+- [ ] **CF0.4 The symmetric fit** (only if CF0.3's gate asks, D17). Msym_1 in CF0.3's study;
+  the symmetric fit in `hmatrix/fit.rs` (D18). *Done when:* `results/CF0.4.md` with HM1 (b)
+  judged for it. *Needs:* CF0.3b, D18. *Machines:* the Mac.
 
-F1's tasks stand as drafted (proposal §4, §6).
+A nonsymmetric `peel` or an HSS construction is a later task of its own (D17, D18), added here
+only if CF0.3's gate asks for it.
 
-- [ ] **CF1.1 The loss and the identity test.** `losses/preconditioned_residual.rs`:
-  proposal §4's loss for any P given as a dense device matrix;
-  `TrainLoss::PreconditionedResidual(PreconditionedResidualConfig)` in `training/config.rs`.
-  *Done when:* the identity test (P = L_h⁻¹, 1e-12 in f64); the default `TrainLoss`
-  unchanged and the `fno_bit_identity` dumps. *Needs:* CF0.2 (and F0's gate), D10, D2, D5.
-  *Machines:* the Mac.
-- [ ] **CF1.2 The data wiring and the Adam arm.** The labelled subset (`SubsetConfig`) and
-  the unlabelled pool, batches drawn in proportion; `train_poisson`'s
-  `LOSS=preconditioned-residual`, `PRECONDITIONER=p0|p1|p3a|p3b|p4`, `N_LABELLED`; run names
-  `_pres_<arm>_L<n_ℓ>`. *Done when:* a short Mac run per arm with Adam; constraint 1 as in
-  CF1.1. *Needs:* CF1.1, D3, D6. *Machines:* the Mac.
-- [ ] **CF1.3 The Gauss–Newton residual.** `PreconditionedResidual` implementing
-  `LeastSquares` in `training/`. *Done when:* ½‖r‖² equals the loss to 1e-5 in f32; its
-  adjoint error as small as `GridResidual`'s; a short Mac Gauss–Newton run. *Needs:* CF1.2.
-  *Machines:* the Mac.
+## F1: The metric in training
+
+**Gate:** M = I gives `SquaredRelL2` to 1e-6 in f32; the `LeastSquares` residual's ½‖R e‖²
+equals Φ_M to 1e-5 in f32, its adjoint error as small as `GridResidual`'s; constraint 1 shown.
+
+The residual form's CF1.1–CF1.3 (never started) are withdrawn 2026-12-21; their text stays in
+the proposal's §10 and git history.
+
+- [ ] **CF1.1 The metric loss.** `TrainLoss::DataMetric` (V1, D13): Φ_M with M or R given as a
+  dense device matrix in 2D. *Done when:* the identity test; the default `TrainLoss` unchanged
+  and the `fno_bit_identity` dumps. *Needs:* F0b's gate, D12, D13, D15. *Machines:* the Mac.
+- [ ] **CF1.2 The Gauss–Newton residual and the arms.** R e through `LeastSquares`;
+  `train_poisson`'s variables for the arm and α; a short Mac run per arm with Adam and
+  Gauss–Newton. *Done when:* ½‖R e‖² equals Φ_M to 1e-5 in f32, the adjoint error, the runs.
+  *Needs:* CF1.1. *Machines:* the Mac.
 
 ## F2: The experiment
 
-**Not started; closed with the track 2026-12-16.** HB2 and HB3 are untested.
+**Gate:** HM3 judged in `docs/fitted-residual/results.md`.
 
-**Gate:** HB2 and HB3 judged in `docs/fitted-residual/results.md`.
+- [ ] **CF2.1 The experiment.** M0, the gate's arm, the best bar arm (Mspan or Mpod) and Mex, Adam and Gauss–Newton, at
+  D8's budget and seeds: 24 runs, about 20 GPU-h (proposal §15.8). *Done when:*
+  `docs/fitted-residual/results.md` with HM3 judged. *Needs:* CF1.2, D8. *Machines:* the VM.
+  *Sign-off:* the verdict.
 
-- [ ] **CF2.1 The experiment.** D3's arms at D6's label budgets, Adam and Gauss–Newton, D8's
-  budget and seeds, beside Phase 7's curve rerun on Burn 0.23 at the n_ℓ rows it needs
-  (proposal §3, §7: about 65 GPU-h), on GPUs the main line is not using (D9). *Done when:*
-  `docs/fitted-residual/results.md` with HB2 and HB3 judged. *Needs:* CF1.3, D3, D6, D8.
-  *Machines:* the VM. *Sign-off:* the verdicts.
+## F3: A nonlinear map
 
-## F3: Successor proposal (optional)
+**Gate:** the metric judged on Darcy, or F3 closed empty by the author.
 
-**Not started; closed with the track 2026-12-16.**
-
-**Gate:** a successor proposal drafted, or F3 closed empty by the author.
-
-- [ ] **CF3.1 The successor proposal.** A variable-coefficient elliptic problem: an operator
-  whose action is cheap and whose inverse has no fast solver (proposal §1.2). *Done when:* a
-  draft proposal in `docs/design/`, or the author closes F3. *Needs:* CF2.1 (and F2's gate).
-  *Machines:* the Mac. *Sign-off:* whether to go on.
+- [ ] **CF3.1 The metric on Darcy.** The fixed best linear fit as the metric (D15): an
+  F0b-style study, then runs; planned when F2's gate passes. *Done when:* its plan and results,
+  or the author closes F3. *Needs:* CF2.1 (and F2's gate). *Machines:* the Mac, then the VM.
+  *Sign-off:* whether to go on.

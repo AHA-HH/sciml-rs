@@ -49,7 +49,7 @@ pub use checkpoint::{CheckpointExtras, CheckpointState, OperatorCheckpoint, Seco
 pub use costs::RunCosts;
 pub use csv::StepFilePasses;
 pub use curve::{CurvePoint, InitialPoint, RunCurve};
-pub use gn_steps::GnStepRecord;
+pub use gn_steps::{DualStepRecord, GnStepRecord};
 pub use lbfgs_steps::LbfgsStepRecord;
 
 /// One row of a second-order run's step file (optimisers CO2.5): what the training loop
@@ -495,6 +495,7 @@ mod tests {
             resumes: Some(1),
             forward_passes: Some(500 * 50),
             backward_passes: Some(500 * 50),
+            construction_products: None,
         };
         run.save_costs(&costs).unwrap();
         // predict completes the file written by training
@@ -646,7 +647,9 @@ mod tests {
 
         let opened = RunDir::open(run.path()).unwrap();
         assert_eq!(opened.model_config::<FNOConfig>().unwrap().padding, Some(2));
-        let ModelConfig::Fno(any) = opened.any_model_config().unwrap();
+        let Ok(ModelConfig::Fno(any)) = opened.any_model_config() else {
+            panic!("not the FNO")
+        };
         assert_eq!(any.modes, model_config().modes);
         let loaded: FNO<4> = opened.load_model(&device).unwrap();
         let x = Array4::from_shape_fn((2, 8, 8, 1), |(k, i, j, _)| {
@@ -698,7 +701,7 @@ mod tests {
         );
         let err = run.any_model_config().unwrap_err().to_string();
         assert!(
-            err.ends_with("unknown model kind `pointwise`; registered: fno"),
+            err.ends_with("unknown model kind `pointwise`; registered: fno, uno"),
             "{err}"
         );
 

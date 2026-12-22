@@ -68,5 +68,7 @@ Ask the author to sign off the gate and the proposed corrections. On their answe
 branch: change the milestone's line to `**Gate (closed <YYYY-MM-DD>):**`; record the
 sign-offs in the decision table in the author's words; apply the signed-off corrections to
 the proposal with a line in its Appendix A (a new draft number if the plan changes); update
-the roadmap's status line; append a progress entry. Commit as
+the roadmap's status line; append a progress entry; if the gate runs or reports an
+experiment, add or update its row in `docs/experiments.md` and take it out of that file's
+Queue (the same for the milestone's tasks whose rows are missing). Commit as
 `docs(<objective>): <milestone> gate`, push, check the remote head, and open the PR.

@@ -234,7 +234,9 @@ impl TrainingConfig {
     /// - an incremental mode schedule never sets an odd count below `max_n_modes` on a
     ///   non-last axis ([`IncrementalModes::check_representable`], CM1.9b3);
     /// - a step schedule's `every_epochs` is at least 1;
-    /// - a mixed-precision `loss_scale` is positive and finite.
+    /// - a mixed-precision `loss_scale` is positive and finite;
+    /// - Gauss–Newton's output-space settings follow [`GaussNewtonConfig::validate`]
+    ///   (preconditioning CK1.2b).
     ///
     /// The weight decay's owner and the time budget's arm are the examples' rules, not these
     /// (the author's answers, 2026-12-10): a budget under Adam cuts its cosine short.
@@ -244,6 +246,10 @@ impl TrainingConfig {
     pub fn validate(&self) -> Result<(), String> {
         let ensure = |ok: bool, message: &str| ok.then_some(()).ok_or(message.to_string());
         let plain_path = self.gauss_newton().is_none() && self.lbfgs().is_none();
+        // the output-space settings' rules (preconditioning CK1.2b), before any data loads
+        if let Some(gn) = self.gauss_newton() {
+            gn.validate()?;
+        }
         ensure(
             self.adam_epochs
                 .is_none_or(|a| self.gauss_newton().is_some() && 0 < a && a < self.epochs),
@@ -540,6 +546,30 @@ mod tests {
     }
 
     /// CM1.9b1 (F2): every arm's default config is valid; each rule names itself.
+    /// Preconditioning CK1.2b: Gauss–Newton's output-space rules reach `validate`, so an
+    /// example refuses such a config before it loads its data.
+    #[test]
+    fn validate_names_gauss_newtons_output_space_rules() {
+        use crate::neural_operators::optim::gauss_newton::{Preconditioner, Refresh, Solve};
+        let gn = |g: GaussNewtonConfig| {
+            TrainingConfig::new().with_optimizer(Some(OptimizerConfig::GaussNewton(g)))
+        };
+        let dual = GaussNewtonConfig::new().with_solve(Some(Solve::Dual));
+        assert!(gn(dual.clone()).validate().is_ok());
+        let hutchinson = dual
+            .clone()
+            .with_preconditioner(Preconditioner::HutchinsonDiagonal { probes: 4 });
+        assert_eq!(
+            gn(hutchinson).validate().unwrap_err(),
+            "the Hutchinson diagonal preconditions the primal solve only"
+        );
+        let refresh = dual.with_output_refresh(Some(Refresh::Every { steps: 3 }));
+        assert_eq!(
+            gn(refresh).validate().unwrap_err(),
+            "an output refresh needs an output preconditioner"
+        );
+    }
+
     #[test]
     fn validate_accepts_every_arm_and_names_each_rule() {
         let gn = || Some(OptimizerConfig::GaussNewton(GaussNewtonConfig::new()));

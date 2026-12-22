@@ -119,13 +119,19 @@ pub fn start_requests(
     now_ms: i64,
 ) -> Result<Vec<Request>, Box<dyn Error>> {
     let name = dir_name(run)?;
-    // one arm per registered kind: a new kind must say here what it exports
-    let ModelConfig::Fno(model) = run.any_model_config()?;
+    // one arm per registered kind: a new kind must say here what it exports. A UNO has no
+    // cell padding (its `domain_padding` is in the params) and its own group
+    let (padding, group, model) = match run.any_model_config()? {
+        ModelConfig::Fno(m) => {
+            let p = m.padding.unwrap_or(0);
+            (p, format!("p{p}"), to_json(&m)?)
+        }
+        ModelConfig::Uno(m) => (0, "uno".to_string(), to_json(&m)?),
+    };
     let train = run.training_config()?;
     let data: PoissonConfig = run.data_config()?;
     let costs = run.costs()?;
 
-    let padding = model.padding.unwrap_or(0);
     let s = data.s();
     let mut tags = vec![(RUN_DIR_TAG.to_string(), name.clone())];
     if let Some(c) = &costs {
@@ -139,10 +145,10 @@ pub fn start_requests(
     }
     tags.push(("seed".into(), train.seed.to_string()));
     tags.push(("N".into(), data.base.n_train.to_string()));
-    tags.push(("group".into(), format!("p{padding}_s{s}")));
+    tags.push(("group".into(), format!("{group}_s{s}")));
 
     let mut params = Vec::new();
-    flatten("model", &to_json(&model)?, &mut params);
+    flatten("model", &model, &mut params);
     flatten("train", &to_json(&train)?, &mut params);
     flatten("data", &to_json(&data)?, &mut params);
     for (k, v) in tags.iter().chain(&params) {
@@ -366,7 +372,7 @@ mod tests {
             poisson::{DatasetSource, SplitSource},
         },
         metrics::stats::ErrorStats,
-        models::fno::FNOConfig,
+        models::{fno::FNOConfig, uno::UNOConfig},
         training::config::TrainingConfig,
     };
     use std::collections::HashSet;
@@ -438,6 +444,7 @@ mod tests {
             resumes: None,
             forward_passes: None,
             backward_passes: None,
+            construction_products: None,
         })
         .unwrap();
     }
@@ -610,6 +617,29 @@ mod tests {
             *json(requests.last().unwrap()),
             serde_json::json!({"run_id": RUN_ID, "status": "FINISHED", "end_time": 1_793_188_748_000_i64})
         );
+        std::fs::remove_dir_all(run.path().parent().unwrap()).unwrap();
+    }
+
+    /// A UNO run (CM2.2d): padding 0, its own group, its config's fields as params.
+    #[test]
+    fn a_uno_run_has_its_group_and_params() {
+        let run = fresh_run("uno", "poisson_uno_1793188648");
+        let uno = UNOConfig::new(
+            1,
+            1,
+            8,
+            vec![8, 8],
+            vec![vec![2, 2]; 2],
+            vec![vec![1.0; 2]; 2],
+        );
+        run.save_configs(&uno, &TrainingConfig::new(), &data(true))
+            .unwrap();
+        let requests = start_requests(&run, "1", 1_000).unwrap();
+        let tags = pairs(&json(&requests[0])["tags"]);
+        assert!(tags.contains(&("padding".into(), "0".into())));
+        assert!(tags.contains(&("group".into(), "uno_s64".into())));
+        let params = pairs(&json(&requests[1])["params"]);
+        assert!(params.contains(&("model.layer_channels".into(), "[8,8]".into())));
         std::fs::remove_dir_all(run.path().parent().unwrap()).unwrap();
     }
 

@@ -124,6 +124,13 @@ required-features = ["datagen"]
 test = true
 
 [[example]]
+name = "metric_study"
+path = "examples/predict/metric_study/main.rs"
+required-features = ["datagen"]
+# its unit tests run under `cargo test --features datagen`
+test = true
+
+[[example]]
 name = "mlflow_export"
 path = "examples/mlflow_export.rs"
 required-features = ["mlflow"]

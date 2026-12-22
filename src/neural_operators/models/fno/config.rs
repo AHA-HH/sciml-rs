@@ -19,7 +19,7 @@ use super::{FNO, FNOBlock};
 use crate::neural_operators::layers::{
     activation::Activation,
     channel_mlp::{ChannelMlp, ChannelMlpConfig},
-    embedding::GridEmbeddingNd,
+    embedding::{GridEmbeddingNd, PositionalEmbedding, coord_channels},
     norm::{Norm, NormKind},
     skip::{Skip, SkipKind},
     spectral_convolution::{BlockPrecision, Factorization, SpectralConv, SpectralInit},
@@ -138,7 +138,8 @@ pub struct FNOConfig {
     /// 2.0.0's `resolution_scaling_factor`, one factor per spatial axis for each layer
     /// (`n_layers` × `D`): layer `l` maps extent `s` to `round(s · r)` (half to even), its
     /// convolution by [`SpectralConv::forward_to`], its skips by
-    /// [`resample`](crate::neural_operators::layers::resample::resample). Domain padding `d` is cropped as `round(d · r)` per side, `r` the product
+    /// [`resample`](crate::neural_operators::layers::resample::resample) (an [`FNOBlock`]'s by
+    /// `resample_separable`, library CM2.2f). Domain padding `d` is cropped as `round(d · r)` per side, `r` the product
     /// of the axis's factors over the layers, as 2.0.0; CONVENTIONS §3's [`FNOConfig::padding`]
     /// changes no extent (library CM1.5d). Scaling with
     /// [`FNOConfig::domain_padding`] works only in a one-layer FNO (as 2.0.0, whose crop fails
@@ -169,17 +170,6 @@ pub struct FNOConfig {
     /// [`FNOConfig::hidden_channels`]; only with that norm ([`FNOConfig::init`] panics
     /// otherwise, where main ignores it). `None` is 1.
     pub norm_groups: Option<usize>,
-}
-
-/// The FNO's coordinate channels other than CONVENTIONS §2's grid
-/// ([`FNOConfig::positional_embedding`], library CM1.4).
-#[derive(Config, Debug)]
-pub enum PositionalEmbedding {
-    /// 2.0.0's `GridEmbeddingND`, its boundaries one per spatial axis: `D` channels in axis
-    /// order, `j / s` on `[0, 1)` for [`GridEmbeddingNd::unit`] (2.0.0's `"grid"`).
-    GridNd(GridEmbeddingNd),
-    /// None (2.0.0's `positional_embedding=None`): `fc0` takes the `C` data channels only.
-    Disabled,
 }
 
 impl FNOConfig {
@@ -488,14 +478,5 @@ impl FNOConfig {
     fn projection_width(&self) -> usize {
         self.projection_channel_ratio
             .map_or(128, |r| self.ratio_width(r))
-    }
-}
-
-/// The coordinate channels `embedding` appends in `d` spatial dimensions: `d`, or 0 when
-/// [`PositionalEmbedding::Disabled`].
-pub(crate) fn coord_channels(embedding: Option<&PositionalEmbedding>, d: usize) -> usize {
-    match embedding {
-        Some(PositionalEmbedding::Disabled) => 0,
-        None | Some(PositionalEmbedding::GridNd(_)) => d,
     }
 }

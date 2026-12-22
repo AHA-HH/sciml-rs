@@ -896,3 +896,58 @@ template:
   `RECIPE=petscml`: 21 with the three configs byte for byte and run names equal, 28 refusals
   equal. No training run or resume: `run.rs` untouched and the configs fix the training.
 - Follow-ups: none.
+
+## 2026-12-21: Amendment: O6, second-order optimisers across GPUs (draft 0.3)
+- Done: the author's request of 2026-12-21. Proposal draft 0.3: Section 14 (Gauss–Newton's
+  batch products over the VM's two A100s on replication CP4.4a's chunks, a host thread per
+  device, parameter-sized vectors the only traffic, CG and the state on the first device;
+  L-BFGS's closure if D18 is taken; SOAP out of scope), Sections 1.2, 1.3, 6–10 and 12,
+  risks R9–R11. Roadmap: milestone O6, tasks CO6.1, CO6.2a, CO6.2b, CO6.3 and CO6.4,
+  decisions D15–D19. Docs only.
+- Tests: none (docs).
+- Checks: none run (no code); numbers and file references checked by an independent agent.
+- Decisions: D15–D19 open.
+- Review: an independent reviewer read the amendment (rounds and fixes in the PR).
+- Follow-ups: none.
+
+## 2026-12-21: D15–D19 signed off
+- Decisions: D15–D19 signed off 2026-12-21 (the author), as recommended (proposal §12 and
+  §14): O6 a milestone of its own; a host thread per device; parameter-sized vectors the
+  only traffic, CG and the state on the first device, every device a whole copy of the
+  split; CO6.4 by CO6.3's 1.2× rule, SOAP out of scope; §14.4's measurements. Next for O6,
+  CO6.1 (the Mac).
+
+## 2026-12-21: CO6.1 The sharded Gauss–Newton step
+- Done: `GaussNewton::step_sharded(model, problems, shards, devices)`
+  (`optim/gauss_newton/step/sharded.rs`): the model and a replica forked onto each other
+  device, one problem and one chunk list per replica; each product's per-replica work (the
+  residual and gradient, J_d v then J_dᵀ(J_d v), the Hutchinson probes, Φ's trials, the
+  adjoint check) on a scoped host thread of its own (D16); one ε; the probes drawn at the
+  full residual length and split by replica, Σ_d J_dᵀ z_d summed before squaring; CG, λ,
+  backtracking and the state with the model (D17); no other device is `step_chunked`,
+  unchanged (§14.5). `products.rs` gains `fd_step`, `jvp_chunks_at` and `adjoint_ratio`,
+  which `jvp`, `jvp_chunks` and `adjoint_error_chunks` call (the same operations). Plan
+  `docs/optimisers/tasks/CO6.1.md`; results `docs/optimisers/results/CO6.1.md`.
+- Tests: `step/tests.rs`: `sharded_products_equal_the_chunked_ones_bit_for_bit` (g, J v,
+  the Hutchinson diagonal, every CG iterate), `a_sharded_step_equals_the_chunked_step`
+  (three steps: θ, the norms, CG, the passes and the state bit for bit; Φ 6.3e-8 relative,
+  ρ 1.5e-7, the adjoint error 5.4e-8), `three_chunks_on_two_replicas_match_the_chunked_step`,
+  `one_replica_is_step_chunked`, `step_sharded_needs_a_chunk_list_per_replica`;
+  `tests/gauss_newton_fno.rs`: `a_sharded_fno_step_equals_the_chunked_step` and the
+  `#[ignore]`d timing `sharded_step_host_time`.
+- Checks: fmt, clippy (lib, examples, all targets), `cargo test`, `cargo doc` (this Mac,
+  flex); the timing in release, four runs: threaded 1.17–2.12× faster than serial, θ bit
+  for bit, so the threads do not serialise on Burn's autodiff locks (R11), not a speed-up
+  estimate (one CPU, load 32–55). `datagen` not run (no `datagen` code); metal on the
+  author's go at `5f468d1`: the `optim::gauss_newton` tests, `tests/gauss_newton_fno.rs` and
+  `gpu_parity` passed, bit for bit as on flex (both replicas on Metal's one device).
+- Decisions: none.
+- Review: plan review (in the PR); code quality APPROVE with findings, no blockers: one
+  model in and out (the step forks its replicas), the products' pieces shared, the Φ bound
+  the plan's, `RelResidual` for chunks, fixed; the repeated step body and `step.rs`'s
+  helpers to CO6.5.
+- Adam and Gauss–Newton: unchanged bit for bit: `fno_bit_identity`'s 8 dumps (release) on
+  `10a7fc6` `cmp`-equal to `main`'s (`877ba10`); the existing suite unedited but for
+  `RelResidual`, which reads its sizes from the batch (the same for the existing batches).
+- Follow-ups: CO6.5 (the sharded step on preconditioning CK1.1's shared step parts); CO6.2a
+  takes a `GridResidual` per replica (its line amended).

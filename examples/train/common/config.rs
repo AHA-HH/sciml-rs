@@ -5,7 +5,9 @@
 use super::env_var;
 use sciml_rs::neural_operators::{
     models::fno::FNOConfig,
-    optim::gauss_newton::{GaussNewtonConfig, Preconditioner},
+    optim::gauss_newton::{
+        GaussNewtonConfig, OutputPreconditionerConfig, Preconditioner, Refresh, Solve,
+    },
     optim::{adamw::NeuralopAdamWConfig, soap::SoapConfig},
     training::{
         config::{
@@ -37,7 +39,17 @@ pub struct GnLiterals {
     /// A hybrid run's Adam epochs before Gauss–Newton (`OPTIMIZER=hybrid`, Phase 10 T5);
     /// `None` for an example that takes no `hybrid`.
     pub hybrid_adam_epochs: Option<usize>,
+    /// The side s of the learning grid, s × s, for C1's sine basis
+    /// (`GN_OUTPUT_PRECONDITIONER=c1`, preconditioning CK1.2b); `None` for an example whose
+    /// output is not one 2D grid, which then takes no `c1`.
+    pub grid_side: Option<usize>,
 }
+
+/// C1's Hutchinson probes per build unless `GN_PRECOND_PROBES` says otherwise (the
+/// proposal's 10–30 batch products, §5.1).
+const C1_PROBES: usize = 20;
+/// C4's columns ℓ per build unless `GN_PRECOND_COLUMNS` says otherwise (D3a: ℓ ≤ 200).
+const C4_COLUMNS: usize = 200;
 
 /// An example's L-BFGS literals, before `LBFGS_*` overrides them (optimisers CO1.9, from
 /// CO2.5's item 6).
@@ -377,10 +389,61 @@ fn soap(soap: &SoapConfig, weight_decay: f32) -> SoapConfig {
         .with_weight_decay(weight_decay)
 }
 
+/// The output-space solve and its preconditioner from `GN_SOLVE`, `GN_OUTPUT_PRECONDITIONER`,
+/// `GN_PRECOND_REFRESH`, `GN_PRECOND_PROBES` and `GN_PRECOND_COLUMNS` (preconditioning
+/// CK1.2b): unset, today's primal solve.
+///
+/// # Panics
+/// For values other than those the module docs list, `c1` without the example's
+/// `grid_side`, or a count of 0.
+fn output_space(
+    lit: &GnLiterals,
+) -> (
+    Option<Solve>,
+    Option<OutputPreconditionerConfig>,
+    Option<Refresh>,
+) {
+    let solve = match std::env::var("GN_SOLVE").as_deref() {
+        Err(_) | Ok("primal") => None,
+        Ok("dual") => Some(Solve::Dual),
+        Ok(other) => panic!("GN_SOLVE must be primal or dual, got {other:?}"),
+    };
+    let count = |name: &str, default: usize| {
+        let n = env_var(name).unwrap_or(default);
+        assert!(n > 0, "{name} must be positive");
+        n
+    };
+    let preconditioner = match std::env::var("GN_OUTPUT_PRECONDITIONER").as_deref() {
+        Err(_) | Ok("none") => None,
+        Ok("c1") => Some(OutputPreconditionerConfig::SineDiagonal {
+            side: lit
+                .grid_side
+                .expect("GN_OUTPUT_PRECONDITIONER=c1 needs a 2D grid, which this example lacks"),
+            probes: count("GN_PRECOND_PROBES", C1_PROBES),
+        }),
+        Ok("c4") => Some(OutputPreconditionerConfig::Nystrom {
+            columns: count("GN_PRECOND_COLUMNS", C4_COLUMNS),
+        }),
+        Ok(other) => panic!("GN_OUTPUT_PRECONDITIONER must be none, c1 or c4, got {other:?}"),
+    };
+    let refresh = match std::env::var("GN_PRECOND_REFRESH").as_deref() {
+        Err(_) | Ok("rule") => None,
+        Ok(t) => Some(Refresh::Every {
+            steps: t.parse().ok().filter(|&t| t > 0).unwrap_or_else(|| {
+                panic!("GN_PRECOND_REFRESH must be rule or a positive T, got {t:?}")
+            }),
+        }),
+    };
+    // their combination is `GaussNewtonConfig::validate`'s, checked by `create_run`
+    (solve, preconditioner, refresh)
+}
+
 /// Gauss–Newton from `lit` and the `GN_*` variables, its probes seeded with `seed`.
 fn gauss_newton(seed: u64, lit: &GnLiterals) -> GaussNewtonConfig {
+    let (solve, output_preconditioner, output_refresh) = output_space(lit);
     let preconditioner = match std::env::var("GN_PRECONDITIONER").as_deref() {
-        Err(_) => lit.hutchinson,
+        // the Hutchinson diagonal preconditions the primal solve only
+        Err(_) => lit.hutchinson && solve != Some(Solve::Dual),
         Ok("none") => false,
         Ok("hutchinson") => true,
         Ok(other) => panic!("GN_PRECONDITIONER must be none or hutchinson, got {other:?}"),
@@ -402,6 +465,9 @@ fn gauss_newton(seed: u64, lit: &GnLiterals) -> GaussNewtonConfig {
     let chunk_size = env_var::<usize>("GN_CHUNK");
     assert!(chunk_size != Some(0), "GN_CHUNK must be positive");
     GaussNewtonConfig::new()
+        .with_solve(solve)
+        .with_output_preconditioner(output_preconditioner)
+        .with_output_refresh(output_refresh)
         .with_chunk_size(chunk_size)
         .with_cg_max_iters(cg_max_iters)
         .with_lambda_init(lit.lambda_init)
@@ -469,7 +535,9 @@ pub fn incremental(train_cfg: TrainingConfig, model_cfg: FNOConfig) -> (Training
 }
 
 /// The run-name tags of the training options: `_incr` for incremental training, then
-/// `_mixed` for mixed precision (library CM1.7h); empty without them.
+/// `_mixed` for mixed precision (library CM1.7h), then `_dual_<arm>` for Gauss–Newton's
+/// output-space solve (`c0d` unpreconditioned, `c1`, `c4`; preconditioning CK1.2b); empty
+/// without them.
 pub(super) fn option_tags(train_cfg: &TrainingConfig) -> String {
     let incr = if train_cfg.incremental.is_some() {
         "_incr"
@@ -481,5 +549,13 @@ pub(super) fn option_tags(train_cfg: &TrainingConfig) -> String {
     } else {
         ""
     };
-    format!("{incr}{mixed}")
+    let dual = match train_cfg.gauss_newton() {
+        Some(gn) if gn.solve == Some(Solve::Dual) => match gn.output_preconditioner {
+            None => "_dual_c0d",
+            Some(OutputPreconditionerConfig::SineDiagonal { .. }) => "_dual_c1",
+            Some(OutputPreconditionerConfig::Nystrom { .. }) => "_dual_c4",
+        },
+        _ => "",
+    };
+    format!("{incr}{mixed}{dual}")
 }

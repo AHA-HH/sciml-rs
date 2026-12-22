@@ -1,8 +1,51 @@
 //! [`cg`]: preconditioned conjugate gradients on a symmetric positive (semi-)definite
 //! operator given as a closure, with Martens' stopping rule and the Lanczos estimates of
-//! the operator's extreme eigenvalues.
+//! the operator's extreme eigenvalues. Its loop, [`pcg`], serves any [`CgVector`]: the
+//! parameter vectors of [`cg`] and the output vectors of
+//! [`cg_dual`](super::cg_dual) (preconditioning CK1.1).
+
+use burn::tensor::Tensor;
 
 use super::param_vec::ParamVec;
+
+/// The vector operations [`pcg`] needs: a [`ParamVec`] in parameter space, or a flattened
+/// `[m]` output tensor in the output space of [`cg_dual`](super::cg_dual).
+pub(super) trait CgVector: Clone {
+    /// ⟨self, other⟩, on the host in f64.
+    fn dot(&self, other: &Self) -> f64;
+    /// self + a · x.
+    fn axpy(&self, a: f64, x: &Self) -> Self;
+    /// A vector of zeros with the same structure.
+    fn zeros_like(&self) -> Self;
+    /// The Euclidean norm.
+    fn norm(&self) -> f64 {
+        self.dot(self).sqrt()
+    }
+}
+
+impl CgVector for ParamVec {
+    fn dot(&self, other: &Self) -> f64 {
+        ParamVec::dot(self, other)
+    }
+    fn axpy(&self, a: f64, x: &Self) -> Self {
+        ParamVec::axpy(self, a, x)
+    }
+    fn zeros_like(&self) -> Self {
+        ParamVec::zeros_like(self)
+    }
+}
+
+impl CgVector for Tensor<1> {
+    fn dot(&self, other: &Self) -> f64 {
+        (self.clone() * other.clone()).sum().into_scalar::<f64>()
+    }
+    fn axpy(&self, a: f64, x: &Self) -> Self {
+        self.clone() + x.clone().mul_scalar(a)
+    }
+    fn zeros_like(&self) -> Self {
+        Tensor::zeros_like(self)
+    }
+}
 
 /// Settings of [`cg`].
 #[derive(Clone, Debug)]
@@ -67,27 +110,28 @@ impl std::str::FromStr for CgStop {
     }
 }
 
-/// One iterate [`cg`] kept for backtracking.
+/// One iterate [`cg`] (or [`cg_dual`](super::cg_dual), `V` a `Tensor<1>`) kept for
+/// backtracking.
 #[derive(Clone, Debug)]
-pub struct CgIterate {
+pub struct CgIterate<V = ParamVec> {
     /// The iteration it was reached at (0 for an unchanged warm start).
     pub iteration: usize,
     /// The iterate.
-    pub x: ParamVec,
+    pub x: V,
     /// The quadratic model q(x) = ½ xᵀA x − bᵀx there, from CG's recurrence residual.
     pub quadratic: f64,
 }
 
-/// The outcome of [`cg`].
+/// The outcome of [`cg`] (or [`cg_dual`](super::cg_dual), `V` a `Tensor<1>`).
 #[derive(Clone, Debug)]
-pub struct CgResult {
+pub struct CgResult<V = ParamVec> {
     /// The final iterate.
-    pub x: ParamVec,
+    pub x: V,
     /// Iterates for backtracking, in order: those at iterations ⌈γʲ⌉ (γ =
     /// [`CgConfig::keep_ratio`]), then the final iterate if it is not among them. The
     /// final iterate is always last: a warm start that already meets the tolerance gives
     /// one entry at iteration 0. Empty only if no iteration was taken from x = 0.
-    pub iterates: Vec<CgIterate>,
+    pub iterates: Vec<CgIterate<V>>,
     /// Iterations taken (operator applications, not counting the one for a warm start's
     /// initial residual).
     pub iterations: usize,
@@ -120,13 +164,12 @@ pub struct CgResult {
 /// If `x0` or `precond` has a different structure from `b`, if an entry of `precond` is not positive,
 /// or if `keep_ratio` ≤ 1.
 pub fn cg(
-    mut apply: impl FnMut(&ParamVec) -> ParamVec,
+    apply: impl FnMut(&ParamVec) -> ParamVec,
     b: &ParamVec,
     x0: Option<&ParamVec>,
     precond: Option<&ParamVec>,
     cfg: &CgConfig,
 ) -> CgResult {
-    assert!(cfg.keep_ratio > 1.0, "cg: keep_ratio must exceed 1");
     if let Some(d) = precond {
         let min = d.to_flat().min().into_scalar::<f64>();
         assert!(
@@ -134,6 +177,26 @@ pub fn cg(
             "cg: preconditioner entries must be positive, min {min}"
         );
     }
+    let precondition = |r: &ParamVec| match precond {
+        Some(d) => r.div(d),
+        None => r.clone(),
+    };
+    pcg(apply, b, x0, precondition, cfg)
+}
+
+/// [`cg`]'s loop for any [`CgVector`], `precondition` giving z = M⁻¹ r for a symmetric
+/// positive definite M (the identity: a clone). Everything else is as [`cg`] says.
+///
+/// # Panics
+/// If `keep_ratio` ≤ 1, or if `x0` has a different structure from `b`.
+pub(super) fn pcg<V: CgVector>(
+    mut apply: impl FnMut(&V) -> V,
+    b: &V,
+    x0: Option<&V>,
+    precondition: impl Fn(&V) -> V,
+    cfg: &CgConfig,
+) -> CgResult<V> {
+    assert!(cfg.keep_ratio > 1.0, "cg: keep_ratio must exceed 1");
     let b_norm = b.norm();
     if b_norm == 0.0 {
         return CgResult {
@@ -145,12 +208,8 @@ pub fn cg(
             stop: CgStop::ZeroRhs,
         };
     }
-    let precondition = |r: &ParamVec| match precond {
-        Some(d) => r.div(d),
-        None => r.clone(),
-    };
     // q(x) = ½ xᵀA x − bᵀx = −½ (xᵀb + xᵀr) with r = b − A x: no extra application.
-    let quadratic = |x: &ParamVec, r: &ParamVec| -0.5 * (x.dot(b) + x.dot(r));
+    let quadratic = |x: &V, r: &V| -0.5 * (x.dot(b) + x.dot(r));
 
     let (mut x, mut r) = match x0 {
         Some(x0) => (x0.clone(), b.axpy(-1.0, &apply(x0))),

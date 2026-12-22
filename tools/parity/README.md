@@ -353,6 +353,20 @@ Since CM2.2c also `uno2d_tucker_f32`: main's `UNO` with Tucker weights of rank 0
 widths 4, 6, 6, 4 at scalings 1, 0.5, 1, 2 with the default horizontal skips, on (2, 1, 16, 14), the
 output and every gradient (P = 3,319, 69 kB; `tests/parity_uno.rs`).
 
+Since CM2.3b2 also `localno2d_tucker_f32`: main's `LocalNO` with Tucker weights of rank 0.5,
+pre-activation with DISCO layers only, instance norm and `tanh`, on (2, 1, 16, 14)
+(`tests/parity_local_no.rs`). Its gradients, unlike the earlier fixtures', are main's f64
+evaluation of the f32 model (`F64_GRADIENTS`: the model cast to f64 after init, its f32 weights
+and DISCO filters kept), stored in f32; the output is the f32 one. The author's answer (a),
+2026-12-18, for gradient fixtures from then on: an f32 gradient summed over every point (a bias's)
+can be ill-conditioned enough that two correct f32 implementations differ by more than D3 (main's
+own f32 error on this lifting bias is 7.8e-6), so the crate is held to the exact values.
+
+`generate.py` writes main's `LocalNO` cases too (CM2.3b2, f32): `localno2d` (its defaults),
+`localno2d_mixed`, `localno2d_scaled`, `localno1d`, `localno3d`. Main's `LocalNO` cannot combine
+domain padding with scaled blocks (it hands the per-block factors to `DomainPadding` unconverted,
+which fails on `round` of a list), so no case does.
+
 ## Training parity (CM1.8)
 
 A result against 2.0.0, not rerun at main (the author, 2026-12-14). `train/` is a separate uv

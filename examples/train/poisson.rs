@@ -107,6 +107,14 @@
 //! MLFLOW_EXPERIMENT_NAME=scratch cargo run --release --features mlflow \
 //!     --example train_poisson -- 0 129 64
 //!
+//! `MODEL=uno` (library CM2.2d) trains a new run's model as `neuraloperator` main's UNO
+//! Darcy example (`examples/models/plot_UNO_darcy.py` at `a6648ee`; the `UNO_*` literals): its
+//! layers halve the resolution and double it back, so in 2D it trains on Flex only until
+//! CM2.2f (Burn's GPU backends have no bicubic interpolation backward). It takes no cell
+//! padding (the first argument must be 0), nor `FNO_PRESET` or the incremental mode schedule;
+//! the run name starts `poisson_uno`. `--resume` takes the model from the run:
+//! MODEL=uno cargo run --release --example train_poisson -- 0 65 64 42
+//!
 //! Besides the configs, metrics, normalizers and weights, the run records `costs.json`
 //! (`RunCosts`, design §13.9): the dataset's generation time from its sidecars, the load,
 //! transfer and training times, host-to-device bytes, the parameter count, the
@@ -137,8 +145,13 @@ use sciml_rs::neural_operators::{
             poisson::{PoissonConfig, SidecarRecord, SubsetConfig, load_poisson_uniform},
         },
     },
-    models::fno::{FNO, FNOConfig},
+    models::{
+        fno::{FNO, FNOConfig},
+        operator::{GridOperator, Operator, OperatorConfig},
+        uno::{UNO, UNOConfig},
+    },
     optim::soap::SoapConfig,
+    runs::RunDir,
     training::config::{LbfgsArm, TrainingConfig},
 };
 use std::fmt::Display;
@@ -208,6 +221,19 @@ const SOAP_BETAS: (f32, f32) = (0.95, 0.95);
 /// Steps between basis refreshes, f (`SOAP_FREQUENCY`).
 const SOAP_FREQUENCY: usize = 10;
 
+/// The UNO's hidden width, after the lifting (main's Darcy example).
+const UNO_HIDDEN: usize = 64;
+/// The UNO's projection MLP width (main's Darcy example; its lifting keeps main's 256).
+const UNO_PROJECTION: usize = 64;
+/// Each UNO layer's output width (main's `uno_out_channels`).
+const UNO_WIDTHS: [usize; 5] = [32, 64, 64, 64, 32];
+/// Each UNO layer's modes on the two axes, counted as `FNOConfig::modes`: main's
+/// `uno_n_modes` [8, 8], [8, 8], [4, 4], [8, 8], [8, 8] count both signs on the first axis
+/// (K − K/2 here) and keep K/2 + 1 on the last.
+const UNO_MODES: [[usize; 2]; 5] = [[4, 5], [4, 5], [2, 3], [4, 5], [4, 5]];
+/// Each UNO layer's scaling factor, the same on both axes (main's `uno_scalings`).
+const UNO_SCALINGS: [f64; 5] = [1.0, 0.5, 1.0, 2.0, 1.0];
+
 /// The `i`-th command-line argument parsed as `T`, or `default` when it is absent.
 ///
 /// # Panics
@@ -264,9 +290,79 @@ fn sidecar(set: &PoissonSet, split: &str) -> SidecarRecord {
         .unwrap_or_else(|e| panic!("could not read the sidecar {}: {e}", path.display()))
 }
 
-/// A new run from the command-line arguments and the literals above: creates its
-/// directory and saves its configs there before training, so `--resume` can read them.
-fn new_run(device: &Device) -> common::Session<FNO<4>, PoissonConfig> {
+/// What a model kind adds to a new run: from the modes per axis, the padding and the training
+/// config, its config, the training config (the incremental schedule may change it), the run
+/// name's padding part and the preset tag.
+type NewModel<M> = fn(
+    usize,
+    usize,
+    TrainingConfig,
+) -> (
+    <M as Operator>::Config,
+    TrainingConfig,
+    String,
+    &'static str,
+);
+
+/// The FNO of the literals above; `FNO_PRESET` and the `INCREMENTAL*` variables apply.
+fn fno_model(
+    modes: usize,
+    padding: usize,
+    train_cfg: TrainingConfig,
+) -> (FNOConfig, TrainingConfig, String, &'static str) {
+    let model_cfg = FNOConfig::new(vec![modes; 2], 1, 1)
+        .with_hidden_channels(WIDTH)
+        .with_n_layers(N_LAYERS)
+        // None keeps the Li et al. U(0, 1/(I·O)) spectral init
+        .with_spectral_init(None)
+        // Poisson is non-periodic: pad each axis with zero cells before the
+        // spectral layers (cropped after). Some(0) means no padding
+        .with_padding(Some(padding));
+    let (model_cfg, preset_tag) = match std::env::var("FNO_PRESET").as_deref() {
+        Err(_) => (model_cfg, ""),
+        Ok("neuralop") => (model_cfg.with_neuralop_defaults(), "_neuralop"),
+        Ok("tfno") => (model_cfg.with_tfno_defaults(), "_tfno"),
+        Ok(other) => panic!("FNO_PRESET must be neuralop or tfno, got {other:?}"),
+    };
+    let (train_cfg, model_cfg) = common::incremental(train_cfg, model_cfg);
+    (model_cfg, train_cfg, format!("_p{padding}"), preset_tag)
+}
+
+/// Main's UNO Darcy example (the `UNO_*` literals; the FNO's modes unused).
+///
+/// # Panics
+/// For a padding other than 0, `FNO_PRESET` or `INCREMENTAL` set.
+fn uno_model(
+    _modes: usize,
+    padding: usize,
+    train_cfg: TrainingConfig,
+) -> (UNOConfig, TrainingConfig, String, &'static str) {
+    assert_eq!(
+        padding, 0,
+        "a UNO takes no cell padding: give 0 as the first argument"
+    );
+    for var in ["FNO_PRESET", "INCREMENTAL"] {
+        assert!(std::env::var(var).is_err(), "a UNO takes no {var}");
+    }
+    let model_cfg = UNOConfig::new(
+        1,
+        1,
+        UNO_HIDDEN,
+        UNO_WIDTHS.to_vec(),
+        UNO_MODES.iter().map(|m| m.to_vec()).collect(),
+        UNO_SCALINGS.iter().map(|&r| vec![r; 2]).collect(),
+    )
+    .with_projection_channels(UNO_PROJECTION);
+    (model_cfg, train_cfg, String::new(), "")
+}
+
+/// A new run from the command-line arguments and the literals above, its model by `model`:
+/// creates its directory and saves its configs there before training, so `--resume` can
+/// read them.
+fn new_run<M: GridOperator<4>>(
+    device: &Device,
+    model: NewModel<M>,
+) -> common::Session<M, PoissonConfig> {
     let padding = arg(1, "padding", PADDING);
     let n = arg(2, "n", DEFAULT_N);
     let set = stage(n).unwrap_or_else(|e| panic!("{e}"));
@@ -301,21 +397,6 @@ fn new_run(device: &Device) -> common::Session<FNO<4>, PoissonConfig> {
     )
     .with_subset(subset);
 
-    let model_cfg = FNOConfig::new(vec![modes; 2], 1, 1)
-        .with_hidden_channels(WIDTH)
-        .with_n_layers(N_LAYERS)
-        // None keeps the Li et al. U(0, 1/(I·O)) spectral init
-        .with_spectral_init(None)
-        // Poisson is non-periodic: pad each axis with zero cells before the
-        // spectral layers (cropped after). Some(0) means no padding
-        .with_padding(Some(padding));
-    let (model_cfg, preset_tag) = match std::env::var("FNO_PRESET").as_deref() {
-        Err(_) => (model_cfg, ""),
-        Ok("neuralop") => (model_cfg.with_neuralop_defaults(), "_neuralop"),
-        Ok("tfno") => (model_cfg.with_tfno_defaults(), "_tfno"),
-        Ok(other) => panic!("FNO_PRESET must be neuralop or tfno, got {other:?}"),
-    };
-
     let lit = Literals {
         epochs: EPOCHS,
         batch_size: BATCH_SIZE,
@@ -332,6 +413,7 @@ fn new_run(device: &Device) -> common::Session<FNO<4>, PoissonConfig> {
             hutchinson_probes: GN_HUTCHINSON_PROBES,
             adjoint_check_every: GN_ADJOINT_CHECK_EVERY,
             hybrid_adam_epochs: Some(HYBRID_ADAM_EPOCHS),
+            grid_side: Some(s),
         }),
         lbfgs: Some(LbfgsLiterals {
             arm: LbfgsArm::new(
@@ -352,7 +434,7 @@ fn new_run(device: &Device) -> common::Session<FNO<4>, PoissonConfig> {
         ),
     };
     let train_cfg = common::training_config(seed, &lit);
-    let (train_cfg, model_cfg) = common::incremental(train_cfg, model_cfg);
+    let (model_cfg, train_cfg, padding_tag, preset_tag) = model(modes, padding, train_cfg);
 
     // Stage 2 at s = n − 1 keeps its run name; other stages carry n, other s carry n and s,
     // then a subset its N and seed, and a seed other than the default is appended
@@ -367,14 +449,40 @@ fn new_run(device: &Device) -> common::Session<FNO<4>, PoissonConfig> {
     };
     // Writes configs, metrics, checkpoints, normalizers and weights to
     // runs/<name>_<timestamp>/; the seed, preset, optimiser and option tags follow the stem
-    let stem = format!("poisson_fno{grid}_p{padding}{subset_tag}");
+    let kind = <M::Config as OperatorConfig>::KIND;
+    let stem = format!("poisson_{kind}{grid}{padding_tag}{subset_tag}");
     common::create_run(&stem, preset_tag, model_cfg, train_cfg, dataset_cfg)
+}
+
+/// The model's kind: the run's with `--resume <dir>`, otherwise `MODEL` (default the FNO).
+///
+/// # Panics
+/// If the run's model config cannot be read.
+fn model_kind() -> String {
+    // the same `--resume <dir>` parse as `common::session`'s, which then reopens the run
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some("--resume") {
+        let dir = args.next().expect("--resume needs a run directory");
+        let run = RunDir::open(&dir).unwrap_or_else(|e| panic!("could not open the run: {e}"));
+        let config = run.any_model_config().unwrap_or_else(|e| panic!("{e}"));
+        return config.kind().to_string();
+    }
+    std::env::var("MODEL").unwrap_or_else(|_| FNOConfig::KIND.to_string())
 }
 
 fn main() {
     let devices = train_devices();
+    match model_kind().as_str() {
+        FNOConfig::KIND => train::<FNO<4>>(&devices, fno_model),
+        UNOConfig::KIND => train::<UNO<4>>(&devices, uno_model),
+        other => panic!("MODEL must be fno or uno, got {other:?}"),
+    }
+}
+
+/// Trains the session's run of an `M`, a new one built by `model` or one resumed.
+fn train<M: GridOperator<4>>(devices: &[Device], model: NewModel<M>) {
     let device = devices[0].clone();
-    let session = common::session::<FNO<4>, PoissonConfig>(&device, || new_run(&device));
+    let session = common::session::<M, PoissonConfig>(&device, || new_run(&device, model));
     // the trainer's own rule, checked before the data loads (CO1.9 Q1; `replicas` checks it
     // again after)
     if let Some(why) = session.train_cfg.one_device_only() {
@@ -422,15 +530,14 @@ fn main() {
         }
     };
     #[cfg(feature = "mlflow")]
-    let also: Option<
-        &mut sciml_rs::neural_operators::training::trainer::EpochObserver<'_, FNO<4>>,
-    > = Some(&mut live_epoch);
+    let also: Option<&mut sciml_rs::neural_operators::training::trainer::EpochObserver<'_, M>> =
+        Some(&mut live_epoch);
     #[cfg(not(feature = "mlflow"))]
     let also = None;
     // y_normalizer is fitted on y_train during loading. The trainer uses it
     // to decode both prediction and target during training, but only the
     // prediction during evaluation - y_test was never encoded
-    common::train_and_save::<FNO<4>, 4, 3, _>(session, data, &device, &devices[1..], also);
+    common::train_and_save::<M, 4, 3, _>(session, data, &device, &devices[1..], also);
     #[cfg(feature = "mlflow")]
     if let Some(o) = live.as_mut() {
         o.finish();

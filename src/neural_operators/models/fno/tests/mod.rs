@@ -15,12 +15,12 @@ use super::*;
 // The layer types the FNO tests build configs with.
 use crate::neural_operators::data::host_float::HostFloat;
 use crate::neural_operators::layers::{
-    embedding::GridEmbeddingNd,
+    embedding::{GridEmbeddingNd, grid_cl},
     pointwise::conv1x1,
     skip::SkipKind,
     spectral_convolution::{BlockPrecision, Factorization, SpectralInit},
 };
-use burn::tensor::Distribution;
+use burn::tensor::{DType, Device, Distribution};
 use burn::{config::Config, tensor::activation::relu};
 use ndarray::{Array1, ArrayD, Dimension, IxDyn};
 
@@ -294,7 +294,7 @@ fn with_old_grid<const R: usize>(x: Tensor<R>) -> Tensor<R> {
 /// `x` with the model's own grid appended (channels-last), for bitwise
 /// comparisons with forwards that expect a grid-augmented input.
 fn with_model_grid<const R: usize>(x: Tensor<R>) -> Tensor<R> {
-    let grid = FNO::<R>::grid_cl(x.dims(), x.dtype(), &x.device());
+    let grid = grid_cl::<R>(x.dims(), x.dtype(), &x.device());
     Tensor::cat(vec![x, grid], R - 1)
 }
 

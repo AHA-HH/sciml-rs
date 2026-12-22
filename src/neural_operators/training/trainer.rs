@@ -25,7 +25,7 @@ use crate::neural_operators::{
         transforms::normalizers::{FlatDecoder, UnitGaussianNormalizer},
     },
     models::operator::GridOperator,
-    optim::gauss_newton::GaussNewton,
+    optim::gauss_newton::{GaussNewton, GaussNewtonConfig},
     runs::{
         CheckpointExtras, CheckpointState, EpochMetrics, InitialPoint, OperatorCheckpoint, RunDir,
         SecondOrderState, StepRow,
@@ -299,12 +299,25 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
     if let Err(e) = train_cfg.validate() {
         panic!("{e}");
     }
-    assert!(
-        train_cfg.lbfgs().is_none() || train_cfg.batch_size >= n_train,
-        "L-BFGS trains on the full batch (D4): the batch size must cover the training set, \
-         got {} for {n_train} samples",
-        train_cfg.batch_size
-    );
+    // L-BFGS (D4) and C4, whose columns are one batch's (preconditioning CK1.2b, the author's
+    // decision of 2026-12-21), train on the full batch, C4's in the same order every epoch
+    let fixed_batch = train_cfg
+        .gauss_newton()
+        .is_some_and(GaussNewtonConfig::needs_fixed_batch);
+    let full_batch = if train_cfg.lbfgs().is_some() {
+        Some("L-BFGS trains on the full batch (D4)")
+    } else if fixed_batch {
+        Some("a C4 run trains on the full batch, its columns being one batch's")
+    } else {
+        None
+    };
+    if let Some(who) = full_batch {
+        assert!(
+            train_cfg.batch_size >= n_train,
+            "{who}: the batch size must cover the training set, got {} for {n_train} samples",
+            train_cfg.batch_size
+        );
+    }
 
     device.seed(train_cfg.seed);
 
@@ -364,7 +377,7 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
         &train_data,
         &train_device,
         train_cfg.batch_size,
-        Some(train_cfg.seed),
+        (!fixed_batch).then_some(train_cfg.seed),
     );
 
     let test_loader =

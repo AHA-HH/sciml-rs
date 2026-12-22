@@ -7,6 +7,14 @@
 //! (u64) and per parameter its `ParamId` (u64), its length (u64) and its values as f64,
 //! which round-trips f32 bit for bit. Read through [`LeReader`], so a short or overlong
 //! input is an error, never a panic.
+//!
+//! Then, only when an output-space preconditioner is held (preconditioning CK1.2a; so a state
+//! without one has the bytes it always had): its kind (0 C1, 1 C4), the dtype, its two
+//! tensors as matrices (rows and columns (u64 each), then the values as f64: C1's S₁ and d̂,
+//! C4's U and Λ as `[1, k]`), then the rule's state: the build's step (u64), the stale flag (a
+//! byte) and the references (a count (u64), then per decade its exponent (i64) and CG count
+//! (u64)). The section is found by bytes remaining after the diagonal, so a further optional
+//! section will need a tag of its own (or a new magic).
 
 use std::io;
 
@@ -16,7 +24,10 @@ use burn::{
     tensor::{DType, TensorData},
 };
 
-use super::param_vec::ParamVec;
+use super::{
+    output::{Nystrom, OutputFactors, OutputState, RefreshState, SineDiagonal},
+    param_vec::ParamVec,
+};
 use crate::neural_operators::utils::bytes::{LeReader, invalid};
 
 const MAGIC: &[u8; 8] = b"SCIMLGN1";
@@ -34,6 +45,9 @@ pub struct GaussNewtonState {
     pub warm_start: Option<ParamVec>,
     /// The current diag(G) estimate and the step it was made at, if any.
     pub diagonal: Option<(u64, ParamVec)>,
+    /// The output-space preconditioner the optimiser built and the rule's state, if any
+    /// (preconditioning CK1.2a; boxed: its tensors would make every state large).
+    pub output: Option<Box<OutputState>>,
 }
 
 impl GaussNewtonState {
@@ -56,6 +70,9 @@ impl GaussNewtonState {
                 write_vector(&mut out, None);
             }
         }
+        if let Some(o) = &self.output {
+            write_output(&mut out, o);
+        }
         out
     }
 
@@ -74,12 +91,18 @@ impl GaussNewtonState {
         let warm_start = read_vector(&mut r, device)?;
         let at = r.u64()?;
         let diagonal = read_vector(&mut r, device)?.map(|d| (at, d));
+        let output = if r.is_empty() {
+            None
+        } else {
+            Some(Box::new(read_output(&mut r, device)?))
+        };
         r.finish()?;
         Ok(Self {
             lambda,
             step,
             warm_start,
             diagonal,
+            output,
         })
     }
 }
@@ -131,4 +154,86 @@ fn read_vector(r: &mut LeReader, device: &Device) -> io::Result<Option<ParamVec>
         parts.push((id, Tensor::<1>::from_data(data, device)));
     }
     Ok(Some(ParamVec::from_parts(parts)))
+}
+
+fn write_output(out: &mut Vec<u8>, o: &OutputState) {
+    let (kind, a, b): (u8, &Tensor<2>, Tensor<2>) = match &o.factors {
+        OutputFactors::SineDiagonal(p) => (0, &p.basis, p.diagonal.clone()),
+        OutputFactors::Nystrom(p) => (1, &p.basis, p.values.clone().unsqueeze()),
+    };
+    out.push(kind);
+    out.push(match a.dtype() {
+        DType::F64 => 1,
+        DType::F32 => 0,
+        other => panic!("GaussNewtonState: only f32 and f64 tensors, got {other:?}"),
+    });
+    for t in [a.clone(), b] {
+        for d in t.dims() {
+            out.extend_from_slice(&(d as u64).to_le_bytes());
+        }
+        let values = t.into_data().convert::<f64>().try_to_vec::<f64>();
+        for x in values.expect("a float tensor converts to f64") {
+            out.extend_from_slice(&x.to_le_bytes());
+        }
+    }
+    let refresh = &o.refresh;
+    out.extend_from_slice(&refresh.built_at.to_le_bytes());
+    out.push(u8::from(refresh.stale));
+    out.extend_from_slice(&(refresh.references.len() as u64).to_le_bytes());
+    for &(decade, count) in &refresh.references {
+        out.extend_from_slice(&decade.to_le_bytes());
+        out.extend_from_slice(&(count as u64).to_le_bytes());
+    }
+}
+
+/// A matrix written by [`write_output`] (a vector comes back as `[1, n]`).
+fn read_matrix(r: &mut LeReader, dtype: DType, device: &Device) -> io::Result<Tensor<2>> {
+    let dims = [r.u64()? as usize, r.u64()? as usize];
+    let data = TensorData::new(r.f64s(dims[0].saturating_mul(dims[1]))?, dims);
+    Ok(Tensor::from_data(data.convert_dtype(dtype), device))
+}
+
+fn read_output(r: &mut LeReader, device: &Device) -> io::Result<OutputState> {
+    let kind = r.u8()?;
+    let dtype = match r.u8()? {
+        0 => DType::F32,
+        1 => DType::F64,
+        _ => return Err(invalid("bad dtype in the Gauss-Newton state")),
+    };
+    let (a, b) = (
+        read_matrix(r, dtype, device)?,
+        read_matrix(r, dtype, device)?,
+    );
+    let factors = match kind {
+        0 => OutputFactors::SineDiagonal(SineDiagonal {
+            basis: a,
+            diagonal: b,
+        }),
+        1 => OutputFactors::Nystrom(Nystrom {
+            basis: a,
+            values: b.squeeze_dim(0),
+        }),
+        _ => {
+            return Err(invalid(
+                "bad output preconditioner in the Gauss-Newton state",
+            ));
+        }
+    };
+    let built_at = r.u64()?;
+    let stale = match r.u8()? {
+        0 => false,
+        1 => true,
+        _ => return Err(invalid("bad stale flag in the Gauss-Newton state")),
+    };
+    let references = (0..r.u64()?)
+        .map(|_| Ok((r.u64()? as i64, r.u64()? as usize)))
+        .collect::<io::Result<_>>()?;
+    Ok(OutputState {
+        factors,
+        refresh: RefreshState {
+            built_at,
+            references,
+            stale,
+        },
+    })
 }
