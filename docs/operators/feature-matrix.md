@@ -175,6 +175,51 @@ name lower-cased: `fno`, `tfno`, `sfno`, `localno`, `uqno`, `fnogno`, `gino`,
 Chebyshev transfers and quadrature, reference Poisson solvers, POD, Gauss–Newton,
 per-run directories, MLflow export and live logging, bit-identity and GPU parity tests.
 
+## Other stacks
+
+The FNOs milestone M5 compares with the crate's, option by option, at D10's 2D configuration
+(width 32, modes 12 × 12, 4 layers, projection 128, ReLU). Read from source (CM5.1, 2026-12-22):
+`neuraloperator` at `a6648ee`, MLX 0.33.0, NeuralOperators.jl 0.7.5 (`src/models/fno.jl`,
+`src/layers.jl`, `src/transform.jl` at
+[`071ee91`](https://github.com/SciML/NeuralOperators.jl/tree/v0.7.5)). None of it has been run
+for M5; versions, machines and evidence are in `docs/operators/results/cm5-1.md`. CM5.7 sets the
+parity results.
+
+- **torch.** Main's stock `FNO` cannot be configured as the crate's (its column), so the
+  comparison's torch model is `CrateFNO` (`tools/parity/generate.py`; CM5.1's question 3): main's legacy corner
+  `SpectralConv` with torch's own layers. It is built as the crate's default FNO
+  and matches it on the crate's weights within D3 in f32 (the `fno2d_crate` fixture, a small
+  configuration; CM5.3 checks D10's), so it has no column.
+- **MLX** has no FNO: CM5.4 writes the crate's from `mlx.core.fft` and `matmul`, with each
+  spectral weight as two real arrays. By construction it has no row that differs.
+- **NeuralOperators.jl** has two constructors: from widths, `FourierNeuralOperator(σ; chs, modes)`,
+  the nearest to the crate's and the one CM5.5 trains; and from options,
+  `FourierNeuralOperator(modes, in, out, hidden; …)`.
+
+| Option | The crate (`FNOConfig`, defaults) | Main's stock `FNO` | NeuralOperators.jl, from widths | NeuralOperators.jl, from options |
+| --- | --- | --- | --- | --- |
+| Constructor used | `modes: [12, 12]`, 1 data channel, 1 output | `n_modes=(24, 24)` | `relu; chs=(3, 32, 32, 32, 32, 32, 128, 1), modes=(12, 12)` | – |
+| Coordinates | appended after the data, last axis first, 0 to 1 with both ends | appended after the data, first axis first, the end point left out | none: the caller appends them (3 = 1 + 2 channels) | `GridEmbedding`, put before the data, both ends; `in_channels` counts them |
+| Lifting | one linear layer | two layers (ratio 2) | one 1×1 convolution with bias: the same | two layers (ratio 2) |
+| Transform | `rfft`, last spatial axis halved, 1/N on the inverse | the same axis; `"forward"` norm | `rfft`, the first (Julia's fastest) axis halved, 1/N on the inverse: the same on the reversed array | as from widths |
+| Modes kept | both corners: 24 × 12 = 288 | centred: 24 × 13 = 312 | the first 12 of each axis: 12 × 12 = 144, no negative frequency (`shift=true` takes the most negative on the axis not halved) | as from widths |
+| Spectral weight | dense, two real parts, no bias | dense, complex, with bias | dense, complex, no bias | as from widths |
+| Spectral initialisation | U(0, 1/(I·O)) for each part | normal, `init_std="auto"` | `glorot_uniform` / (I·O) | as from widths |
+| Skip | 1×1 with bias | 1×1, no bias | 1×1, no bias (`fno_skip`) | the same |
+| Activation | ReLU (`activation`), not after the last layer | GELU, not after the last layer | `σ`, after every layer, the last too | GELU, after every layer |
+| Channel MLP in the block | none (`channel_mlp`) | on, expansion 0.5, soft gating | none | on, 0.5, soft gating, no activation between its two layers |
+| Stabiliser | none (`tanh_stabilizer`) | none | none | `tanh` |
+| Projection | 32 → 128 → 1 | 32 → 64 → 1 (ratio 2 of the width) | 32 → 128 → 1: the same | 32 → 2 → 1 (ratio 2 of `out_channels`) |
+| Parameters (real numbers) | 2,368,001 | – | 1,188,225 | – |
+
+Of `FNOConfig`'s other options NeuralOperators.jl offers none: norms, pre-activation, domain
+padding, resolution scaling, separable or factorised weights, `max_modes`, half precision,
+`conv_bias_kernel`, dropout in the channel MLP.
+
+So NeuralOperators.jl's FNO cannot hold the crate's weights and is judged on trained accuracy
+only (D13). With half of the crate's modes it does about half of the contraction's work, which
+its timings must say.
+
 ## Appendix: options and defaults at `a6648ee`
 
 Each public class's `__init__` or function's signature, `self` dropped, defaults as
