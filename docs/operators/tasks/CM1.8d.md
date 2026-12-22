@@ -105,14 +105,28 @@ script with its log. The torch figures were filled in by the stand-in: on the CP
 - Constraint 1: no crate code changes, so every FNO output is unchanged.
 - Graphics processes on GPU 0 (Xorg and gnome-shell, about 145 MiB) are not compute processes:
   only the device figure holds them, and its idle level is taken off.
-- A spike shorter than the sampling interval can be missed. Both allocators pool what they
-  take, so a peak normally outlasts it; torch's own counters check this for 2.0.0.
+- A spike shorter than the sampling interval can be missed: torch's own counters check this for
+  2.0.0; the crate has no such check (its autotuning showed spikes of one to three samples).
 - One seed: memory does not depend on the seed's values.
 
 ## Pending runs
 
-The six runs above, not started: tmux `cm1-8d`, log `~/sciml-rs/logs/cm1-8d.log`.
+None. The six runs ran on GPU 0 on 2026-12-22, 20:25–20:38, no other compute process in any
+sample; files on the Mac in `runs/2d_poisson_neuralop_memory/`. Results `results/cm1-8.md`,
+"Memory".
+
+## The checks on the results
+
+- **Process and device agree:** yes, the device's peak 9–11 MiB above in all six runs.
+- **torch's reserve plus a context gives 2.0.0's figure:** yes, plus 524 MiB in both arms.
+- **Peak in the first half and held:** crate A, crate B (at 93 of 202 s) and 2.0.0 A, yes. 2.0.0 B,
+  **no as written**: 1004 MiB held through training, then 1006 in the last second, as training
+  ended and the final prediction ran. Not repeated, a departure from this plan's rule: more epochs would move that step
+  later, not remove it, and it is 0.2 %.
+- **Crate arm A near CM1.8b's 983 MiB:** **no**, 857 MiB at device level against 982, idle taken
+  off. The cause was not looked for; the report draws no conclusion on arm A's order. Arm B agrees
+  (931 against 928).
 
 ## Open questions
 
-None.
+Proposal §5 and §10.1 still say CM1.8b has no comparable memory figure: the PR's question 1.

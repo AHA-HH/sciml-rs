@@ -150,7 +150,9 @@ optional AMD GPU task CM5.9a–b added 2026-12-21 at the author's request, and C
 (precision as a cost, moved from the replication objective's D20); D17 signed off 2026-12-21 (the author), as recommended.
 CM2.3b2 done 2026-12-21 (main's `LocalNO` 1D–3D within D3 of main, gradients against main's
 f64 evaluation, the author's answer (a); FNO outputs unchanged bit for bit).
-Next: CM5.1 is runnable; CM2.3c and CM2.3d wait for the author.
+CM1.8d done 2026-12-22 (CM1.8b's follow-up: the training process's peak memory in both libraries,
+one seed; no crate code).
+Next: CM5.1 is in PR #331; CM2.3c and CM2.3d wait for the author.
 
 ## How to read this file
 
@@ -606,7 +608,9 @@ F12, F13), M0's F5 as a `SpectralLayers` hook in CM0.8.
     crate's seed-mean error 4 within 10 % of 2.0.0's). *Needs:* CM1.8a, CM1.8c, CM1.7b (2.0.0's
     step-size order), D7.
     *Machines:* the VM.
-  - [ ] **CM1.8d The peak memory per process.** CM1.8b's follow-up, the author's go of
+  - [x] **CM1.8d The peak memory per process.** Done 2026-12-22: `results/cm1-8.md`, "Memory"
+    (process peak, crate against 2.0.0: arm A 848 and 900 MiB, not settled; arm B 920 and
+    1006 MiB). CM1.8b's follow-up, the author's go of
     2026-12-22; plan `docs/operators/tasks/CM1.8d.md`. Seed 42 of each arm in each library, 30
     epochs (2.0.0: 100), sampled by PID (`docs/operators/cm1_8d_runs.sh`); no crate code. *Done when:*
     `results/cm1-8.md`'s Memory section gives, per arm and library, the process's peak from
@@ -1170,7 +1174,8 @@ that runs there, or says why not; each application meets its acceptance criterio
     CM5.2–CM5.5.
   - [ ] **CM5.6b On the A100.** The crate on cuda, torch on CUDA, Julia through Reactant on
     CUDA and MLX on CUDA where CM5.1 and CM5.5 found they run; the GPU idle (D11 rule 6).
-    Gives CM1.8b's missing per-process memory figure. *Done when:* `results/cm5-6b.md` with
+    CM1.8b's missing per-process memory figure is CM1.8d's since 2026-12-22 (one seed, 2 Hz);
+    this run's are D14's, at ≥ 10 Hz. *Done when:* `results/cm5-6b.md` with
     every record. *Needs:* CM5.2–CM5.5, CM2.2e (D9). *Machines:* the A100 VM, on the
     author's go.
 - [ ] **CM5.7 The comparison report.** `results/cm5.md`: one table per measure across stacks
