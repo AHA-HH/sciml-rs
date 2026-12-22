@@ -16,7 +16,7 @@ use super::{
     COSTS, GN_STEPS_CSV, INITIAL_JSON, LBFGS_STEPS_CSV, METRICS_CSV, RunDir, STEPS_CSV, TRAIN_CFG,
     csv::read_columns, gn_steps,
 };
-use crate::neural_operators::optim::gauss_newton::ObjectiveEvaluations;
+use crate::neural_operators::optim::gauss_newton::{ObjectiveEvaluations, dual_oracle_calls};
 
 /// A run's state at the end of one epoch, or before its first step (the initial point,
 /// replication CP0.4); the counts and the time are cumulative.
@@ -276,7 +276,16 @@ impl RunDir {
         if gn_path.exists() {
             let mut evaluations = ObjectiveEvaluations::default();
             for row in in_file(gn_steps::read_rows(&gn_path), &gn_path)? {
-                let c = evaluations.next(row.step, row.passes).ok_or_else(|| {
+                // an output-space step's passes follow their own rule (preconditioning CK1.2b)
+                let calls = match row.dual {
+                    Some(d) => dual_oracle_calls(
+                        row.passes,
+                        d.rhs_jvp,
+                        d.construction_products.unwrap_or(0),
+                    ),
+                    None => evaluations.next(row.step, row.passes),
+                };
+                let c = calls.ok_or_else(|| {
                     invalid(format!(
                         "{}: step {}: passes below the rule's",
                         gn_path.display(),
@@ -488,6 +497,7 @@ mod tests {
                 epoch,
                 step: step.clone(),
                 wall_time_s: 1.0,
+                dual: None,
             };
             run.append_gn_step(&record).unwrap();
             run.append_metrics(&EpochMetrics {
@@ -587,6 +597,33 @@ mod tests {
                 .unwrap_err();
             assert!(err.ends_with("line 2: could not parse cg_stop"), "{err}");
         }
+    }
+
+    // preconditioning CK1.2b: an output-space step's oracle calls by the dual rule. Jθ, 2 CG
+    // products, a build of 5, the last iterate taken: passes (1 + 2 + 6 + 15 + 2 + 2,
+    // 1 + 2 + 5 + 1), so 1 Φ and 9 gradient-like calls, 2 · 9 + 1; the primal rule would
+    // read 15 Φ evaluations from the same passes
+    #[test]
+    fn a_dual_steps_oracle_calls_follow_the_dual_rule() {
+        let step = gn_step(0, Some(2), (2, CgStop::Converged), false, (28, 9));
+        // the five dual columns before the wall time, as the writer puts them
+        let dual = |text: String| {
+            let insert = |l: &str, cols: &str| {
+                let (rest, wall) = l.rsplit_once(',').unwrap();
+                format!("{rest},{cols},{wall}")
+            };
+            let mut lines = text.lines();
+            let header = insert(
+                lines.next().unwrap(),
+                "solve,rhs_jvp,precond_age,precond_rebuilt,construction_products",
+            );
+            let rows: Vec<String> = lines.map(|l| insert(l, "dual,true,0,true,5")).collect();
+            format!("{header}\n{}\n", rows.join("\n"))
+        };
+        let c = read_ours_with_gn_steps("dual", std::slice::from_ref(&step), dual).unwrap();
+        assert_eq!(c.points[0].oracle_calls, 19.0);
+        let primal = read_ours_with_gn_steps("primal", &[step], |t| t).unwrap();
+        assert_eq!(primal.points[0].oracle_calls, 33.0);
     }
 
     // 7 steps over 3 epochs: ⌊7k/3⌋ = 2, 4, 7; 2 oracle calls an epoch; no loss

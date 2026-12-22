@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::neural_operators::optim::gauss_newton::cg_dual;
+use crate::neural_operators::optim::gauss_newton::{cg_dual, dual_oracle_calls};
 
 /// `TanhFit` with its exact J v: tanh′(x W + b) times the tangent model's forward
 /// x V_W + v_b, so the primal and the output-space system agree to rounding.
@@ -501,4 +501,107 @@ fn new_rejects_a_refresh_without_an_output_preconditioner() {
             .with_solve(Some(Solve::Dual))
             .with_output_refresh(Some(Refresh::Every { steps: 10 })),
     );
+}
+
+// --- Preconditioning CK1.2b: the dual step's oracle calls ---
+
+/// Steps `gn` `n` times on `problem`, checking each step's oracle calls by
+/// [`dual_oracle_calls`], fed the report and the build's products alone (as `RunDir::curve` is
+/// fed `gn_steps.csv`), against the Φ evaluations counted in the step's `phi_at` and the
+/// backward passes less the adjoint check's; returns the reports.
+fn check_dual_oracle_calls<P: LeastSquares<Linear, Batch = Data>>(
+    gn: &mut GaussNewton,
+    mut model: Linear,
+    problem: &P,
+    data: &Data,
+    n: usize,
+) -> Vec<GnStep> {
+    let rhs_jvp = gn.config().dual_rhs_jvp();
+    let mut reports = Vec::new();
+    for _ in 0..n {
+        OBJECTIVES.with(|c| c.set(0));
+        let (next, s) = gn.step(model, problem, data);
+        model = next;
+        let construction = gn.output_step().map_or(0, |o| o.construction_products);
+        let expected = StepOracleCalls {
+            objective: OBJECTIVES.with(Cell::get),
+            gradient: s.backward_passes - usize::from(s.adjoint_error.is_some()),
+        };
+        let recovered = dual_oracle_calls((&s).into(), rhs_jvp, construction);
+        assert_eq!(recovered, Some(expected), "step {}: {s:?}", s.step);
+        reports.push(s);
+    }
+    reports
+}
+
+/// The rule against real dual steps: μ = 0 and μ > 0, C1 and C4 building and reused, the
+/// adjoint check on and off, and rejected steps that try every kept iterate.
+#[test]
+fn dual_oracle_calls_counts_the_steps_phi_evaluations() {
+    let device = Device::default().autodiff();
+    // 18 outputs: B = 2 samples of side 3 for C1
+    let data = linear_data(9, &device);
+    let dual = || converged().with_solve(Some(Solve::Dual));
+    for cfg in [
+        dual(),
+        dual().with_weight_decay(0.0).with_adjoint_check_every(2),
+        building(OutputPreconditionerConfig::Nystrom { columns: 5 }).with_adjoint_check_every(1),
+        building(OutputPreconditionerConfig::SineDiagonal { side: 3, probes: 4 }),
+    ] {
+        let mut gn = GaussNewton::new(cfg);
+        let reports = check_dual_oracle_calls(&mut gn, tiny_linear(&device), &ExactTanh, &data, 3);
+        assert!(reports.iter().all(|s| s.accepted), "{reports:?}");
+    }
+
+    let mut gn = GaussNewton::new(
+        dual()
+            .with_lambda_init(1e-10)
+            .with_lambda_min(1e-12)
+            .with_weight_decay(0.0),
+    );
+    let rejected = check_dual_oracle_calls(
+        &mut gn,
+        tiny_linear(&device),
+        &QuarterJvp,
+        &linear_data(6, &device),
+        2,
+    );
+    assert!(rejected.iter().all(|s| !s.accepted), "{rejected:?}");
+    assert!(rejected.iter().any(|s| s.cg_iterations > 1), "{rejected:?}");
+}
+
+/// Records the rule cannot explain: forward passes one or two above the balanced count, or
+/// below it.
+#[test]
+fn dual_oracle_calls_refuses_records_it_cannot_explain() {
+    let passes = |forward, backward| StepPasses {
+        forward_passes: forward,
+        backward_passes: backward,
+        cg_iterations: 2,
+        cg_stop: CgStop::Converged,
+        adjoint_checked: false,
+    };
+    // the gradient (1, 1) and 2 products (6, 2): balanced at 7 forward, 3 backward
+    assert_eq!(
+        dual_oracle_calls(passes(7, 3), false, 0),
+        Some(StepOracleCalls {
+            objective: 0,
+            gradient: 3
+        })
+    );
+    // one tried candidate: its VJP (1, 1), its Φ (1, 0) and the judged J p (2, 0)
+    assert_eq!(
+        dual_oracle_calls(passes(11, 4), false, 0),
+        Some(StepOracleCalls {
+            objective: 1,
+            gradient: 4
+        })
+    );
+    for forward in [6, 8, 9] {
+        assert_eq!(
+            dual_oracle_calls(passes(forward, 3), false, 0),
+            None,
+            "{forward}"
+        );
+    }
 }

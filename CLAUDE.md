@@ -387,7 +387,11 @@ issues):
   `truncate_lbfgs_steps` and `lbfgs_passes`; since CO2.5 `SecondOrderState` (the
   checkpoint's one second-order section, `CheckpointExtras::second_order`), `StepRow` and
   `append_step` (either step file), `StepFilePasses` (was `GnPasses`; the alias deleted in CO1.9)
-  and its `with_metrics_forwards`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); `open(dir)`, `load_model::<M>`, `model_config`,
+  and its `with_metrics_forwards`; since preconditioning CK1.2b `GnStepRecord::dual`
+  (`DualStepRecord`: a dual run's `gn_steps.csv` has `solve`, `rhs_jvp`, `precond_age`,
+  `precond_rebuilt`, `construction_products` before the wall time; a primal file unchanged),
+  `gn_construction_products` and `RunCosts::construction_products`; `curve` reads a dual row
+  by `optim::gauss_newton::dual_oracle_calls`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); `open(dir)`, `load_model::<M>`, `model_config`,
   `training_config`, `data_config::<C>`, `normalizers()`, `costs()`, `metrics()`, `artifacts()` (the files the MLflow export uploads). Run-file names appear
   nowhere else; examples pass `CARGO_MANIFEST_DIR/runs` as the root.
 - `tracking/` (behind `mlflow`, Phase 8 T1): `export_requests` (pure: a Poisson
@@ -646,7 +650,10 @@ than trusting prose when checking how an API behaves.
   `TIME_BUDGET_S`; one device; run name `_lbfgs`; writes `lbfgs_steps.csv`).
   `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP on Adam's batch and cosine (the
   `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`;
-  `TIME_BUDGET_S`; one device; run name `_soap`. `MIXED_PRECISION=1` (library CM1.7h, every training
+  `TIME_BUDGET_S`; one device; run name `_soap`. Gauss–Newton's output-space solve
+  (preconditioning CK1.2b): `GN_SOLVE=dual`, `GN_OUTPUT_PRECONDITIONER=none|c1|c4`
+  (`GN_PRECOND_PROBES`, 20; `GN_PRECOND_COLUMNS`, 200; C4 at full batch, unshuffled),
+  `GN_PRECOND_REFRESH=rule|<T>`, run names `_dual_c0d|_dual_c1|_dual_c4`. `MIXED_PRECISION=1` (library CM1.7h, every training
   example) runs each training forward in f16 on f32 master weights, `LOSS_SCALE` its static
   loss scale (e.g. `1024`; none by default); plain optimiser path, one device; run name
   `_mixed`)
