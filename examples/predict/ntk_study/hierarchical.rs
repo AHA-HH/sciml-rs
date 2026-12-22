@@ -23,8 +23,8 @@ use super::{BATCHES, CG_TOL, LAMBDAS, LEAF, SEED};
 const RANKS: [usize; 4] = [4, 8, 16, 24];
 const LARGER: [usize; 3] = [32, 64, 128];
 /// The ranks of the best case, the truncated SVD of every block; one seed.
-const BEST: [usize; 4] = [8, 24, 64, 128];
-/// The Nyström columns under a rank of [`LARGER`] or [`BEST`]; 0 is C5.
+const BEST: [usize; 8] = [8, 16, 24, 32, 48, 64, 96, 128];
+/// The Nyström columns under a rank of [`LARGER`]; 0 is C5.
 const FEW_COLUMNS: [usize; 2] = [0, ALLOWED];
 const DRAWS: u64 = 3;
 /// The λ of [`LAMBDAS`] the gate decides on, and those at which a setting that passes goes on to
@@ -54,7 +54,7 @@ impl Setting {
         let groups: [(&[usize], &[usize], bool); 3] = [
             (&RANKS, &every, false),
             (&LARGER, &FEW_COLUMNS, false),
-            (&BEST, &FEW_COLUMNS, true),
+            (&BEST, &every, true),
         ];
         let mut all = Vec::new();
         for (ranks, columns, best) in groups {
@@ -92,9 +92,14 @@ impl Setting {
         format!("{arm}, {}, k = {}{how}", self.order.name(), self.rank)
     }
 
-    /// A, the construction's batch products at any `b`.
+    /// A, the construction's batch products at any `b`. For the best case the least a nested (HSS)
+    /// construction takes, 3k, its blocks being of rank k at most.
     fn products(&self, b: usize, s: usize) -> f64 {
-        c4_products(self.columns, b) + self.order.products(b, s, 2 * self.rank) as f64
+        let hierarchical = match self.best {
+            true => 3 * self.rank,
+            false => self.order.products(b, s, 2 * self.rank),
+        };
+        c4_products(self.columns, b) + hierarchical as f64
     }
 
     /// K̂ of `k`, `b` samples on the s × s grid.
@@ -363,6 +368,7 @@ pub fn hierarchical(out: &Path, dirs: &[PathBuf]) {
     md += &verdicts(&runs, Arithmetic::Reorthogonalised);
     md += &rivals_table(&runs);
     md += &growth_table(&runs);
+    md += &nested_table(&runs);
     md += &ranks_table(&runs);
     for run in &runs {
         md += &first_batch_table(run);
@@ -480,6 +486,57 @@ fn growth_table(runs: &[Run]) -> String {
     table("C5 and C6 as B grows", &text, columns, rows)
 }
 
+/// Plan item 5: whether a nested construction could serve, by the best case at the first B.
+fn nested_table(runs: &[Run]) -> String {
+    let mut rows = Vec::new();
+    for run in runs {
+        for columns in [0, 50, 100, ALLOWED] {
+            for order in Order::ALL {
+                let all = Setting::all().into_iter();
+                let of_kind = all.filter(|x| x.best && x.columns == columns && x.order == order);
+                let judged = of_kind.map(|x| (x, run.judge(&x, DECIDING, Arithmetic::Plain)));
+                let least = judged
+                    .filter(|(_, judged)| judged.kappa_ratio <= KAPPA_BAR)
+                    .min_by(|a, b| a.1.cost_ratio.total_cmp(&b.1.cost_ratio));
+                rows.push(match least {
+                    None => format!(
+                        "`{}` | {columns} | {} | none | | | |",
+                        run.kernels.run,
+                        order.name()
+                    ),
+                    Some((x, judged)) => {
+                        let arm = run.contender(&x, DECIDING, Arithmetic::Plain);
+                        format!(
+                            "`{}` | {columns} | {} | {} | {} | {} | {} | {:.2}",
+                            run.kernels.run,
+                            order.name(),
+                            x.rank,
+                            count(arm.products[0]),
+                            sci(judged.kappa_ratio),
+                            count(arm.points[0].cg),
+                            judged.cost_ratio
+                        )
+                    }
+                });
+            }
+        }
+    }
+    let text = format!(
+        "At B = {} and λ = {:e}, with every block's truncated SVD and a nested construction's least \
+         products, 3k beside C4's: of k ∈ {BEST:?} meeting condition 1, the one of least t. Above \
+         {COST_BAR} in the last column no such construction serves, by these ranks.",
+        BATCHES[0], LAMBDAS[DECIDING]
+    );
+    let columns =
+        "run | ℓ | tree | k | products | κ(best case)/κ(rival) | CG | t(best case)/t(rival)";
+    table(
+        "Whether a nested construction could serve",
+        &text,
+        columns,
+        rows,
+    )
+}
+
 fn ranks_table(runs: &[Run]) -> String {
     let relative = CUTS.map(|cut| format!("{cut:e}‖K‖"));
     let shifts = LAMBDAS.map(|l| format!("Bλ, λ = {l:e}"));
@@ -527,10 +584,7 @@ fn first_batch_table(run: &Run) -> String {
         };
         let floors: Vec<[f64; 1]> = run.store.all(&floor_key(b, &setting));
         let floors = floors.iter().map(|f| f[0] / (b as f64 * LAMBDAS[DECIDING]));
-        let products = match setting.best {
-            true => "–".to_owned(),
-            false => count(setting.products(b, run.kernels.s)),
-        };
+        let products = count(setting.products(b, run.kernels.s));
         format!(
             "{} | {products} | {} | {} | {} | {}",
             setting.label(),
@@ -544,7 +598,7 @@ fn first_batch_table(run: &Run) -> String {
         "Every setting at B = {b}: the construction's batch products; f/(Bλ) at λ = {:e}, above 1 where \
          K̂ + cI is indefinite; κ; CG on the residual, plain and without rounding, {CAP} the cap. The \
          geometric mean and the range over {DRAWS} seeds. \"Best case\": the blocks' truncated SVDs in \
-         place of `peel`, one seed.",
+         place of `peel`, one seed, with a nested construction's least products, 3k.",
         LAMBDAS[DECIDING]
     );
     let columns = format!(
@@ -664,6 +718,6 @@ mod tests {
         keys.sort();
         keys.dedup();
         assert_eq!(keys.len(), all.len());
-        assert_eq!(all.len(), 2 * (4 * 4 + 3 * 2 + 4 * 2));
+        assert_eq!(all.len(), 2 * (4 * 4 + 3 * 2 + 8 * 4));
     }
 }
