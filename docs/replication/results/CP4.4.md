@@ -1,7 +1,7 @@
 # CP4.4 Our Navier–Stokes runs: results
 
 *The memory probe, 2026-12-18; D7 signed off the same day. The AdamW and Gauss–Newton runs at
-seeds 42–44 are CP4.4b's, after CP4.4a and a new go.*
+seeds 42–44 (CP4.4b), 2026-12-19 to 2026-12-22, are in the last section.*
 
 ## The memory probe
 
@@ -85,3 +85,174 @@ From the same pass cost, an AdamW step at batch 10 (one forward and one backward
 is at least 2 × 3 s, so an epoch of 100 steps is about 10 min and 500 epochs (Fig. 3's REF,
 `fourier_3d.py`'s schedule) about 3.5 days a seed on one GPU, against PETScML's 44 s an epoch
 (CP4.2a's 2,192 s for 50). An estimate, not a measurement; the runs' plan measures it first.
+
+## CP4.4b: AdamW and Gauss–Newton at seeds 42–44
+
+*Runs 2026-12-19 to 2026-12-22, written 2026-12-22. Plan: `docs/replication/tasks/CP4.4b.md`.*
+
+**Our Gauss–Newton stalls.** At all three seeds it stays at or above a test metric of 0.56 for
+every step that ends within D5's 24 h, and never falls below 0.5. AdamW has no stall, and
+follows PETScML's REF epoch by epoch within a factor 1.12 at the epochs compared.
+
+Run by the orchestrator on the VM (2× A100 80GB PCIe, cuda, f32) through
+`docs/replication/cp4_4b_runs.sh`, AdamW on GPU 0 and Gauss–Newton on GPU 1; all six runs at
+commit `3828594` (`costs.json`), none resumed, all `ok` in `summary.csv`. AdamW: batch 10,
+learning rate 1e-3 halved every 100 epochs (500-epoch schedule), decay 1e-4. Gauss–Newton: the
+full batch of 1,000 in chunks of 50 (D7), λ₀ 1, λ × 2/3 after a step with ρ > 0.75, CG to 1e-4
+or 100 iterations, Hutchinson with 10 probes, μ 1e-4. The chunk check passed at 50 (one step at
+batch 100, peak 50,472 MiB), so no run fell back to 25. Run directories, logs and `summary.csv`
+on the Mac: `~/Code/sciml-rs/runs/2d_ns_adamw_gauss_newton_seeds/`.
+
+### Per seed
+
+Each run stops after the epoch (for Gauss–Newton, the step) that crosses 24 h. "Within 24 h"
+counts those that end by 86,400 s of summed `epoch_time_s`, as CP4.2 read TR-GN; the crossing
+one is in the files and is shown apart. Steps are counted from 1.
+
+| Run | Chunk | Within 24 h | Test metric: initial | at 24 h | after the crossing epoch or step (ends at) | Peak memory (`nvidia-smi`, MiB) |
+|---|---|---|---|---|---|---|
+| AdamW 42 | – | 273 epochs | 0.5662 | 0.0188 (best 0.0185, epoch 270) | 0.0188 (86,481 s) | 30,466 |
+| AdamW 43 | – | 264 epochs | 0.5664 | 0.0171 (best) | 0.0171 (86,668 s) | 30,468 |
+| AdamW 44 | – | 269 epochs | 0.5663 | 0.0181 (best 0.0174) | 0.0174 (86,747 s) | 30,468 |
+| Gauss–Newton 42 | 50 | 13 steps (81,397 s) | 0.5662 | 0.5625 (best) | 0.5556 (92,367 s) | 60,474 |
+| Gauss–Newton 43 | 50 | 13 steps (75,753 s) | 0.5664 | 0.5624 (best) | 0.5542 (86,897 s) | 60,474 |
+| Gauss–Newton 44 | 50 | 13 steps (76,285 s) | 0.5663 | 0.5615 (best) | 0.5511 (88,204 s) | 60,474 |
+
+### The plateau (D5)
+
+"At the top" counts steps (REF, AdamW: epochs) at or above 0.56, as in `results/CP4.2.md`.
+
+| Run | At the top | First below 0.5 |
+|---|---|---|
+| Our Gauss–Newton, each seed | 13 of 13 steps within 24 h | not within 24 h (open: at least 13 steps; the 14th, past the cap, is at 0.551–0.556) |
+| PETScML LS-GN | 4 | step 6 (6,767 s) |
+| PETScML TR-GN, δ₀ 0.2 | 3 | step 6 (9,006 s) |
+| PETScML L-BFGS | 8 | step 16 (589 s) |
+| Our AdamW, each seed | 0 | epoch 1 (0.216–0.232) |
+| PETScML REF | 0 | epoch 1 (0.230) |
+
+So the stall has a lower bound here, not a length. Within the cap the three seeds agree to
+0.0011 in the test metric (0.5615–0.5625).
+
+### AdamW beside REF
+
+| Epoch | AdamW 42 | 43 | 44 | REF (CP4.2) | Ours / REF |
+|---|---|---|---|---|---|
+| 10 | 0.0638 | 0.0655 | 0.0608 | 0.0609 | 1.00–1.08 |
+| 25 | 0.0435 | 0.0404 | 0.0432 | 0.0396 | 1.02–1.10 |
+| 50 | 0.0318 | 0.0305 | 0.0307 | 0.0284 | 1.07–1.12 |
+
+REF has one seed and stopped at epoch 50, so nothing after that is compared. Our training
+metric ends at 0.0060–0.0069 against a test metric of 0.0171–0.0188.
+
+### Gauss–Newton, step by step
+
+| Step | 1 | 5 | 10 | 11 | 12 | 13 | 14 (past the cap) |
+|---|---|---|---|---|---|---|---|
+| λ | 1 | 0.198 | 0.0260 | 0.0173 | 0.0116 | 0.0077 | 0.0051 |
+| ρ | 1.00 | 0.98–1.00 | 1.00–1.05 | 1.08–1.13 | 1.29–1.35 | 1.64–1.75 | 1.72–1.83 |
+| Step norm | 0.0041–0.0043 | 0.007–0.010 | 0.056–0.061 | 0.091–0.096 | 0.16–0.18 | 0.33–0.37 | 0.59–0.72 |
+| CG iterations | 3 | 4 | 6–7 | 7–9 | 9–11 | 12 | 13 |
+| Test metric after | 0.5662–0.5664 | 0.5661–0.5663 | 0.5659 | 0.5657 | 0.5649–0.5652 | 0.5615–0.5625 | 0.5511–0.5556 |
+
+Every step was accepted at its last CG iterate, and λ fell by 2/3 at every one. CG never came
+near its cap of 100. Φ goes from 0.1653–0.1655 to 0.1565–0.1590 over the 14 steps, and 93–94 %
+of that fall is in the last three.
+
+**A reading, not a conclusion.** Three observations fit a stall made by the damping ramp:
+
+- The steps are short because λ is large: for 11 steps they are below 0.1, half of TR-GN's
+  *first* radius (0.2), and they grow at every step from the third as λ falls.
+- ρ rises well above 1 from step 11 (1.08 to 1.83 by step 14): the quadratic model under-predicts the decrease, so nothing in
+  ρ asks for that much damping, but the rule can lower λ by no more than 2/3 a step.
+- The metric starts to move when the step norm reaches the size of TR-GN's while it was still at
+  the top (0.2, 0.4, 0.8 over its steps 1–3). TR-GN got there in three steps, by doubling δ.
+
+It is not shown, for two reasons. No run here changes λ. And the same schedule from λ₀ = 1 left
+the plateau in 3–5 steps on Burgers, at λ ≈ 0.2–0.3 (`results/CP2.4.md`); here λ had to fall some
+40 to 60 times lower for steps of the same length, so the problem's curvature, not the schedule
+alone, sets how long such a ramp lasts. Nor do the files say what happens after step 14: the
+metric was falling faster at each step when the runs stopped. CP5.6 (H10) is the test, at batch
+200: GN-fixed against LM-200, which differ only in the damping.
+
+### On the four axes, beside CP4.2
+
+`replication_plots` on the six runs and CP4.2's four (its counts include the crossing epoch or
+step; plateau in optimiser steps, so 100 is one AdamW or REF epoch):
+
+| run | plateau steps | plateau s | best test | final test | epochs | steps | oracle calls | passes (fwd / bwd) | time (s) | peak memory |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| AdamW-42 | 100 | 425.4 | 1.852e-2 | 1.878e-2 | 274 | 27400 | 548 | 27400 / 27400 | 86529.4 | unavailable |
+| AdamW-43 | 100 | 320.4 | 1.708e-2 | 1.708e-2 | 265 | 26500 | 530 | 26500 / 26500 | 86706.3 | unavailable |
+| AdamW-44 | 100 | 421.2 | 1.736e-2 | 1.736e-2 | 270 | 27000 | 540 | 27000 / 27000 | 86795.6 | unavailable |
+| GN-42 | ≥ 14 | ≥ 92366.9 | 5.556e-1 | 5.556e-1 | 14 | 14 | 290 | 380 / 140 | 92391.5 | unavailable |
+| GN-43 | ≥ 14 | ≥ 86897.4 | 5.542e-1 | 5.542e-1 | 14 | 14 | 274 | 356 / 132 | 86945.2 | unavailable |
+| GN-44 | ≥ 14 | ≥ 88204.0 | 5.511e-1 | 5.511e-1 | 14 | 14 | 274 | 356 / 132 | 88229.6 | unavailable |
+| PETScML-REF | 100 | 44.7 | 2.838e-2 | 2.838e-2 | 50 | 5000 | 150 | 10002 / 5001 | 2191.6 | 24014 MiB |
+| PETScML-TR-GN | 6 | 9006.5 | 5.674e-2 | 5.674e-2 | 25 | 25 | 1305 | 1277 / 626 | 187876.7 | 32138 MiB |
+| PETScML-LS-GN | 6 | 6767.5 | 2.466e-1 | 2.466e-1 | 11 | 11 | 401 | 389 / 187 | 56375.2 | – |
+| PETScML-L-BFGS | 16 | 589.2 | 1.973e-1 | 1.973e-1 | 60 | 60 | 262 | 201 / 61 | 2078.4 | 39985 MiB |
+
+- **Epochs and steps.** Our Gauss–Newton is the only curve still at the top after step 8 (it is until 13); LS-GN and
+  TR-GN are at 0.391 and 0.416 at step 8.
+- **Oracle calls.** Our Gauss–Newton spends 274–290 without leaving the plateau, where LS-GN's
+  whole 11 steps take 401. An AdamW epoch counts 2 and a REF epoch 3 (their
+  log also books the objective), so AdamW's curve lies left of REF's on this axis at equal
+  epochs.
+- **Wall clock.** An AdamW epoch takes about 316 s (the medians, 315–317 s) against REF's 44 s,
+  about 7 times, so REF's 50 epochs in 2,192 s take us 15,672–15,824 s. A Gauss–Newton step
+  takes 0.96–3.30 h.
+
+The figures (`cp4-4b_test.png`, `cp4-4b_loss.png`) and the table are not committed (`*.png` is
+ignored, as for CP4.2); they are beside the runs, in `2d_ns_adamw_gauss_newton_seeds/plots/`.
+
+### Caveats
+
+- **Wall clock is each code's time to a result**, not a controlled comparison: ours is f32 in
+  Burn, theirs f64 in PyTorch and PETSc (proposal §4).
+- **Two clocks.** Our cap counts training time (`TIME_BUDGET_S`: no data load, no initial
+  evaluation), CP4.2's counted wall time. Ours leaves out about 9 s of loading and 22–31 s of
+  evaluation a run.
+- **A shared host.** Each run had a GPU to itself, but the two queues shared the machine. AdamW's
+  epochs range from 309 to 510 s (above 330 s: 4 epochs at seed 42, 65 at 43, 24 at 44), which is
+  why the seeds reach different epochs. The cause of the slow epochs was not recorded.
+- **AdamW's `costs.json` over-counts.** These runs recorded the 50,000 steps and passes of the
+  planned 500 epochs, not the 27,400, 26,500 and 27,000 taken: the count assumed that AdamW takes
+  no budget. Fixed in this task (`examples/train/common/run.rs`); the runs' files are left as
+  written, and the table above was made from copies with the three counts corrected. Times and
+  metrics are not affected.
+
+```sh
+S=~/Code/sciml-rs/runs/2d_ns_adamw_gauss_newton_seeds
+R=~/Code/sciml-rs/runs/2d_ns_petscml_four_solvers/runs-cp4-2
+C=target/cp4-4b; mkdir -p $C
+for d in $S/navier_stokes_fno*_adamw_*; do   # 100 steps an epoch, one row an epoch
+  cp -R $d $C/; n=$((100 * ($(wc -l < $d/metrics.csv) - 1)))
+  jq ".optimisation_steps=$n | .forward_passes=$n | .backward_passes=$n" $d/costs.json \
+    > $C/$(basename $d)/costs.json
+done
+cargo run --release --example replication_plots -- $C/cp4-4b.md \
+  AdamW-42=$C/navier_stokes_fno_adamw_1797694808 \
+  AdamW-43=$C/navier_stokes_fno_seed43_adamw_1797781376 \
+  AdamW-44=$C/navier_stokes_fno_seed44_adamw_1797868118 \
+  GN-42=$S/navier_stokes_fno_gn_1797688107 \
+  GN-43=$S/navier_stokes_fno_seed43_gn_1797780530 \
+  GN-44=$S/navier_stokes_fno_seed44_gn_1797867513 \
+  PETScML-REF=$R/navier_stokes_petscml_ref_seed42_1796837303 \
+  PETScML-TR-GN=$R/navier_stokes_petscml_tr-gn_chunk20_seed42_1796846080 \
+  PETScML-LS-GN=$R/navier_stokes_petscml_ls-gn_chunk20_seed42_1796896930 \
+  PETScML-L-BFGS=$R/navier_stokes_petscml_l-bfgs_seed42_1796835061
+```
+
+### What it means for P5 (D22)
+
+D22 has the author re-scope P5 before its runs *if our Gauss–Newton shows no stall here*. It
+shows one, at every seed, so that condition is not met: P5 stands as signed off, and D22 no
+longer holds back its VM runs once this report is on `main` (each still at the author's go).
+Two points for P5's plans:
+
+- The baseline's stall is open at 24 h, so D21's "differs from the baseline's by more than its
+  spread" cannot compare lengths. An arm that falls below 0.5 within 24 h differs; for one that
+  does not, the test metric at 24 h against 0.5615–0.5625 is what there is.
+- P5 has no full-batch arm that changes only λ₀ or the rate at which λ falls; CP5.6 tests the
+  damping at batch 200.

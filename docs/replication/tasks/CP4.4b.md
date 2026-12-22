@@ -85,7 +85,14 @@ under their names, the lock refusing a second queue on one GPU and keeping the h
 - The GPUs share the host: a run's seconds depend on the other GPU's load (as CP4.2's).
 
 ## Pending runs
-Both queues.
+None. Both queues done 2026-12-22, every run `ok` (`results/CP4.4.md`, the CP4.4b section).
+
+## Found while reporting
+`passes` in `examples/train/common/run.rs` counted AdamW's planned steps ("it takes no budget"),
+which this task's `TIME_BUDGET_S` for AdamW made wrong: the three runs' `costs.json` record
+50,000 steps and passes instead of 27,400, 26,500 and 27,000. Fixed: every plain arm counts the
+epochs run, as SOAP did (the same number for a run that finishes its epochs). The runs' files are
+left as written.
 
 ## Open questions
 None.
