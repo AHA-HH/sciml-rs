@@ -242,44 +242,66 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    use super::metrics::Spectrum;
     use super::*;
 
-    /// Each row holds the counts of its own arm, shift and system, solved alone.
+    /// Each row holds the measures of its own arm, shift and system, taken alone.
     #[test]
-    fn a_row_holds_its_own_arms_counts() {
+    fn a_row_holds_its_own_arms_measures() {
         let (s, n) = (4, 32); // two samples
         let g = gaussian(n, n, 1);
         let k = linalg::dot(g.view(), g.t()) / n as f64 + Array2::<f64>::eye(n) * 0.2;
         let e = gaussian(n, 1, 2).remove_axis(Axis(1));
-        let d = Array1::linspace(40.0, 1.0, s * s);
-        let family = Family::sine(d, s);
+        let family = Family::sine(Array1::linspace(40.0, 1.0, s * s), s);
         let mut arms = family.arms.clone();
-        arms.push(Arm {
-            name: "swept",
-            tau: TAUS[1],
-            ..arms[0].clone()
-        });
+        for (name, tau) in [("fixed", f64::NAN), ("swept", TAUS[1])] {
+            arms.push(Arm {
+                name,
+                tau,
+                spectrum: Spectrum::Fixed(Array1::linspace(1.0, 9.0, s * s)),
+                ..arms[0].clone()
+            });
+        }
         let rows = measure_arms("01", &k, &e, &family.basis, &arms);
-        assert_eq!(rows.len(), 2 * LAMBDAS.len());
+        assert_eq!(rows.len(), arms.len() * LAMBDAS.len());
         let a = rotate(k.view(), family.basis.v.view());
         let e = rotate_vector(e.view(), family.basis.v.view());
-        for (row, lambda) in rows.chunks(2).zip(LAMBDAS) {
-            assert!(row.iter().all(|row| row.lambda == lambda));
-            let m = family.basis.eigenvalues(&arms[0], B * lambda);
-            let d = Array1::from_shape_fn(n, |p| m[p % (s * s)].sqrt());
+        let root = |arm: &Arm, lambda: f64| {
+            let m = family.basis.eigenvalues(arm, B * lambda);
+            Array1::from_shape_fn(n, |p| m[p % (s * s)].sqrt())
+        };
+        let close = |x: f64, y: f64| (x / y - 1.0).abs() < 1e-3;
+        for (row, i) in rows.iter().zip(0..) {
+            let (arm, lambda) = (&arms[i % arms.len()], LAMBDAS[i / arms.len()]);
+            assert_eq!((row.arm.as_str(), row.lambda), (arm.name, lambda));
+            let (d, c, swept) = (root(arm, lambda), B * lambda, arm.name == "swept");
             for (slot, (damping, own)) in SYSTEMS.into_iter().enumerate() {
                 let white = gaussian(n, 1, 0).remove_axis(Axis(1));
                 let column = Column {
                     d: &d,
                     damping,
-                    c: B * lambda,
+                    c,
                     b: if own { &e * &d } else { white },
                     unscaled_stop: slot == OWN,
                 };
-                let count = cg(a.view(), &[column])[0] as f64;
-                assert_eq!(row[0].counts[slot], count, "{slot}");
-                assert_eq!(row[1].counts[slot].is_nan(), slot != WHITE);
+                if swept && slot != WHITE {
+                    assert!(row.counts[slot].is_nan());
+                } else {
+                    assert_eq!(row.counts[slot], cg(a.view(), &[column])[0] as f64);
+                }
             }
+            let system = linalg::scaled((&a + &(Array2::<f64>::eye(n) * c)).view(), &d, &d);
+            let w = linalg::eigh(system.view()).0;
+            assert!(close(row.kappa, w[n - 1] / w[0]));
+            if swept || lambda == LAMBDAS[0] {
+                assert!(row.step.is_nan());
+            } else {
+                assert!(close(row.step, step_error(a.view(), &d, c, &e)));
+            }
+            // The least shift's metric at every λ.
+            let last = root(arm, LAMBDAS[LAMBDAS.len() - 1]);
+            let alone = descent(a.view(), &[last], &e)[0];
+            assert!(row.descent.iter().zip(alone).all(|(&x, y)| close(x, y)));
         }
     }
 }

@@ -6,7 +6,7 @@ use std::path::Path;
 
 use super::data::{id, matrices};
 use super::solve::STEPS;
-use super::{ALPHAS, CG_CAP, JUDGED_TAU, LAMBDAS, OWN, TAUS, WHITE};
+use super::{ALPHAS, CG_CAP, JUDGED_TAU, LAMBDAS, OWN, TAUS, V1_OWN, V1_WHITE, WHITE};
 
 /// The runs: the end of the directory's name, the label, and whether the verdicts count it.
 const RUNS: [(&str, &str, bool); 4] = [
@@ -183,11 +183,11 @@ struct Case<'a> {
 }
 
 impl<'a> Case<'a> {
-    /// Every arm at `alpha`, or each at its best.
+    /// Every arm at `alpha`, or each at its best, that of fewest white iterations.
     fn new(rows: &'a [Row], lambda: f64, which: usize, alpha: Option<f64>) -> Self {
         let arm = |arm| match alpha {
             Some(alpha) => (alpha, select(rows, arm, alpha, JUDGED_TAU, lambda)),
-            None => best(rows, arm, JUDGED_TAU, lambda, |r| r.counts[which]),
+            None => best(rows, arm, JUDGED_TAU, lambda, |r| r.counts[WHITE]),
         };
         Self {
             none: select(rows, "M0", 0.0, JUDGED_TAU, lambda),
@@ -226,11 +226,13 @@ impl<'a> Case<'a> {
         all(self.arm(name), &self.none, |x, none| x.step <= none.step)
     }
 
-    /// A bar arm as good as the maps: within twice the count of both.
+    /// A bar arm as good as the maps: within twice the count of both, and converged, since a
+    /// capped count is only a lower bound.
     fn as_good(&self, name: &str) -> bool {
-        ["Mfit", "Mprobe"]
-            .iter()
-            .all(|map| self.within(name, 2.0, self.arm(map)))
+        let converged = |r: &&Row| r.counts[self.which] < CG_CAP as f64;
+        let mut maps = ["Mfit", "Mprobe"].iter();
+        self.arm(name).iter().all(converged)
+            && maps.all(|map| self.within(name, 2.0, self.arm(map)))
     }
 }
 
@@ -323,7 +325,7 @@ fn heads(names: &[&str]) -> Vec<String> {
 }
 
 /// The counts of HM1 at each arm's best α, and its conditions in every case, on the white or the
-/// runs' own right-hand side (`which`). In brackets: not judged.
+/// runs' own right-hand side (`which`), which is not judged. In brackets: not judged.
 fn hm1(out: &mut String, groups: &[Group], which: usize) {
     let mut head = heads(&["run", "s", "λ", "M0", "C1"]);
     head.extend(JUDGED_ARMS.map(|arm| format!("{arm} (α)")));
@@ -349,7 +351,7 @@ fn hm1(out: &mut String, groups: &[Group], which: usize) {
             let mut row = start.to_vec();
             row.extend(CONDITIONS.iter().map(|c| {
                 let holds = mark((c.holds)(&case));
-                if c.judges(g.judged, g.s) {
+                if which == WHITE && c.judges(g.judged, g.s) {
                     holds.to_owned()
                 } else {
                     format!("({holds})")
@@ -439,7 +441,7 @@ fn sweep(out: &mut String, groups: &[Group]) {
     table(out, &head, &body);
 }
 
-/// Every arm and α at the judged τ on one run and grid, means over its matrices.
+/// Every arm and α at the judged τ on one run and grid, geometric means over its matrices.
 fn full(out: &mut String, g: &Group) {
     let mut head = heads(&["arm", "α"]);
     for lambda in &LAMBDAS[1..] {
@@ -463,11 +465,15 @@ fn full(out: &mut String, g: &Group) {
             let rows = select(&g.rows, arm, alpha, JUDGED_TAU, lambda);
             let none = select(&g.rows, "M0", 0.0, JUDGED_TAU, lambda);
             row.push(format!("{:.1e}", geometric_mean(&rows, |r| r.kappa)));
-            row.extend([0, 1, 2, 3].map(|i| count(geometric_mean(&rows, |r| r.counts[i]).round())));
+            row.extend([WHITE, OWN, V1_WHITE, V1_OWN].map(|i| {
+                let capped = rows.iter().any(|r| r.counts[i] >= CG_CAP as f64);
+                let least = if capped { "≥ " } else { "" };
+                format!("{least}{:.0}", geometric_mean(&rows, |r| r.counts[i]))
+            }));
             let ratio = geometric_mean(&rows, |r| r.step) / geometric_mean(&none, |r| r.step);
             row.push(format!("{ratio:.2}"));
         }
-        // C1's metric depends on λ; its descent is the last's.
+        // Descent is the same at every λ.
         let lambda = LAMBDAS[LAMBDAS.len() - 1];
         let rows = select(&g.rows, arm, alpha, JUDGED_TAU, lambda);
         let none = select(&g.rows, "M0", 0.0, JUDGED_TAU, lambda);
@@ -481,6 +487,20 @@ fn full(out: &mut String, g: &Group) {
     table(out, &head, &body.collect::<Vec<_>>());
 }
 
+/// The judged runs and grids that `groups` lacks.
+///
+/// # Panics
+/// If a run and grid is there twice.
+fn missing(groups: &[(&str, usize)]) -> Vec<String> {
+    for (i, group) in groups.iter().enumerate() {
+        assert!(!groups[..i].contains(group), "{group:?}: given twice");
+    }
+    let judged = RUNS.iter().filter(|r| r.2).map(|r| r.1);
+    let wanted = judged.flat_map(|run| [(run, 32), (run, 64)]);
+    let missing = wanted.filter(|group| !groups.contains(group));
+    missing.map(|(run, s)| format!("{run}, s = {s}")).collect()
+}
+
 /// The Markdown tables of the measured `files`.
 pub fn write(path: &Path, files: &[&str]) {
     let groups: Vec<Group> = files.iter().map(|f| Group::read(f)).collect();
@@ -488,6 +508,11 @@ pub fn write(path: &Path, files: &[&str]) {
     let section = |out: &mut String, title: &str| {
         writeln!(out, "### {title}\n").expect("a string");
     };
+    let given: Vec<(&str, usize)> = groups.iter().map(|g| (g.label, g.s)).collect();
+    let missing = missing(&given);
+    if !missing.is_empty() {
+        writeln!(out, "**No verdict: missing {}.**\n", missing.join("; ")).expect("a string");
+    }
     section(&mut out, "The maps and the kernels");
     let mut head = heads(&[""]);
     head.extend(groups.iter().map(|g| format!("{}, s = {}", g.label, g.s)));
@@ -626,14 +651,27 @@ mod tests {
         assert!(!holds(&spoiled("Mex", |r| r.step = 1.1), "(c) Mex"));
         assert!(!holds(&spoiled("Mex", |r| r.step = f64::NAN), "(c) Mex"));
 
-        // As good as the maps: within twice the better of the two.
-        let near = |n: f64| made_up(move |arm, _| if arm == "Mspan" { n } else { 30.0 });
-        assert!(holds(&near(60.0), "Mspan as good") && !holds(&near(61.0), "Mspan as good"));
+        // As good as the maps: within twice the better of the two, and converged.
+        let near = |bar: f64, fit: f64, probe: f64| {
+            let rows = made_up(move |arm, _| match arm {
+                "Mspan" => bar,
+                "Mfit" => fit,
+                _ => probe,
+            });
+            holds(&rows, "Mspan as good")
+        };
+        assert!(near(60.0, 30.0, 40.0) && near(60.0, 40.0, 30.0));
+        assert!(!near(61.0, 30.0, 40.0) && !near(61.0, 40.0, 30.0));
+        assert!(!near(CG_CAP as f64, 3000.0, 3000.0));
     }
 
     #[test]
-    fn descent_is_judged_at_the_last_step() {
+    fn descent_is_judged_at_the_last_step_and_ties_go_to_the_least_power() {
         let rows = typical();
+        assert_eq!(
+            best(&rows, "Mfit", JUDGED_TAU, LAMBDAS[0], |r| r.counts[WHITE]).0,
+            ALPHAS[0]
+        );
         let (alpha, _, halved) = descends(&rows, "Mex", None);
         assert!(alpha == 2.0 && halved);
         assert!(!descends(&rows, "Mex", Some(1.0)).2);
@@ -642,9 +680,22 @@ mod tests {
 
     #[test]
     fn what_is_judged_and_how_counts_print() {
-        let of = |name: &str| CONDITIONS.iter().find(|c| c.name == name).unwrap();
-        assert!(of("(a) Mex").judges(true, 32) && !of("(a) Mex").judges(false, 64));
-        assert!(of("(c) Mfit").judges(true, 64) && !of("(c) Mfit").judges(true, 32));
+        let fine: Vec<&str> = CONDITIONS
+            .iter()
+            .filter(|c| c.judges(true, 64) && !c.judges(true, 32))
+            .map(|c| c.name)
+            .collect();
+        let expected = "(b) Mfit|(b) Mprobe|(c) Mfit|(c) Mprobe|Mspan as good|Mpod as good";
+        assert_eq!(fine.join("|"), expected);
+        assert!(CONDITIONS.iter().all(|c| !c.judges(false, 64)));
         assert_eq!([count(12.0), count(CG_CAP as f64)], ["12", "≥ 5000"]);
+    }
+
+    #[test]
+    fn a_verdict_needs_every_judged_run_at_both_grids() {
+        let all = ["Adam", "GN200-D", "GN-D, N = 100"].map(|run| [(run, 32), (run, 64)]);
+        let all = all.concat();
+        assert!(missing(&all).is_empty());
+        assert_eq!(missing(&all[1..]), ["Adam, s = 32"]);
     }
 }

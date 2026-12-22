@@ -146,14 +146,24 @@ template:
   (`docs/fitted-residual/tasks/CF0.3.md`). `examples/predict/metric_study/`: `measure` puts
   every metric in its own eigenbasis, where all powers, tolerances, shifts and right-hand sides
   of a family share one matrix product per CG iteration; `tables` applies the rules.
-- Tests: 15 in the example: block CG against CK0.3's recursion on a dense eigendecomposition and
+- Tests: 17 in the example: block CG against CK0.3's recursion on a dense eigendecomposition and
   against dense CG with the unpreconditioned stop; κ, the metric loss's step and gradient descent
   against dense formulas; G against the solver with the transfers; the labels' span of enough
   pairs against the exact metric; every arm's scaling; the shifted hierarchical solve on several
   leaves; each row's counts against its system solved alone; the verdict rules, their bounds
   included, on made-up counts.
-- Checks: CHECKS
+- M0 against CK0.3 (Adam run, s = 32, four samples, Accelerate on the M2 Pro): 6, 108 and 3,685
+  iterations at λ = 1e-2, 1e-5 and 1e-8, against 6, 107 and 3,469 with another white right-hand
+  side. Counts carry a few per cent of rounding: the same system gave 114 and 3,732 when other
+  columns shared its products.
+- Checks: ran fmt, clippy (default, examples, all targets, `datagen` all targets), `cargo doc`,
+  `cargo test` (980 passed), `cargo test --features datagen` (1,155 passed); after the last fixes,
+  which touch only this example, fmt, clippy on all targets with and without `datagen` and the
+  example's tests again.
 - Decisions: none.
-- Review: REVIEW
+- Review: plan review (blocking: M0's count as every arm's cap, a one-leaf solve test; both
+  fixed, the ridge moved to the run's own pairs); code quality BLOCKED → APPROVE (2 rounds: one
+  type for fixed and shifted metrics, one list of conditions; round 2's plan check found that a
+  capped bar arm could pass as good as the maps, fixed with a test).
 - Existing outputs: not touched (nothing in `src/`; the diff against `main` there is empty).
 - Follow-ups: CF0.3b (running).

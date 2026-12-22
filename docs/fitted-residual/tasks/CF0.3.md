@@ -77,7 +77,7 @@ HM1 and HM2 as proposal §15.7 states them; the gate's branches as §15.8 lists 
 - A condition holds when it holds for every matrix of the three runs of CK0.3 at λ = 1e-5 and
   1e-8. The one-epoch run is reported, not judged.
 - (b), (c) for Mfit and Mprobe, and "does as well as" are judged at s = 64 only. A bar arm does
-  as well when its count is within 2× of Mfit's and of Mprobe's.
+  as well when its count is within 2× of Mfit's and of Mprobe's and below the cap.
 - HM2 takes its own best α, per run and grid. It asks for Mex and Mfit both.
 
 ### Changed after the trial, 2026-12-22
@@ -126,4 +126,4 @@ None yet.
 
 ## Open questions
 
-None yet.
+For sign-off with CF0.3b: whether the two controls not run (above) are wanted.

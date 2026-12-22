@@ -570,6 +570,44 @@ mod tests {
             let (a, b) = (dense(&exact, a), dense(&span, b));
             assert!(norm((&a - &b).view()) < 1e-8 * norm(a.view()));
         }
+
+        // A coarser span: the control is the data loss off it, the other arm continued.
+        let span = Span::all(&Pairs {
+            u: fortran(pairs.u.slice(s![.., ..9])),
+            f: fortran(pairs.f.slice(s![.., ..9])),
+        });
+        let span = span.into_iter().next_back().unwrap();
+        let (gains, off) = (span.h.clone(), S * S - span.h.len());
+        let span = span.family(TAUS[2], S);
+        for (continued, control) in span.arms.iter().zip(&span.arms[ALPHAS.len()..]) {
+            let m = span.basis.eigenvalues(continued, 0.0);
+            assert!(
+                m.iter()
+                    .take(off)
+                    .all(|x| (x / m[S * S - 1] - 1.0).abs() < 1e-10)
+            );
+            let m = span.basis.eigenvalues(control, 0.0);
+            let weight = span.basis.weight.slice(s![off..]);
+            let on = gains.mapv(|h| h.powf(-control.alpha / 2.0));
+            let mean = on.dot(&weight) / weight.sum();
+            assert!((m[off] / m[0] / (on[0] / mean) - 1.0).abs() < 1e-10);
+        }
+    }
+
+    /// The kept fit is that of every pair at the chosen ridge.
+    #[test]
+    fn the_fit_uses_every_pair() {
+        let f = gaussian(S * S, 40, 4);
+        let pairs = Pairs {
+            u: dot(exact_map(17, S).view(), f.view()),
+            f,
+        };
+        let (found, rho, _) = fit(&pairs, S);
+        let ridge = rho * norm(pairs.f.view()).powi(2);
+        let tree = ClusterTree::new(&[S, S], LEAF);
+        let all = fit_then_compress(tree, pairs.f.view(), pairs.u.view(), ridge, at_rank());
+        assert_eq!(found.to_dense(), all.to_dense());
+        assert!(pairs.split(32).1.u == pairs.u.slice(s![.., 32..]));
     }
 
     /// C1 is 1/(d + c), and "Mex, shifted" tends to Mex as c → 0.
@@ -583,6 +621,11 @@ mod tests {
 
         let exact = exact_family(exact_map(17, S).view(), S).0;
         let arms = exact.with_shifted(2.0);
+        // On the lowest mode's scale the two terms are d₁₁ and c.
+        let of = |arm: &Arm, c| exact.basis.eigenvalues(arm, c);
+        let m = of(&arms[1], 0.0);
+        let flat = of(&arms[1 + ALPHAS.len()], 0.5) * m.mapv(|m| 2.0 / m + 0.5);
+        assert!(flat.iter().all(|x| (x / flat[0] - 1.0).abs() < 1e-9));
         let (m, shifted) = (&arms[1], &arms[1 + ALPHAS.len()]);
         assert_eq!(m.alpha, shifted.alpha);
         let ratio = exact.basis.eigenvalues(shifted, 1e-9) / exact.basis.eigenvalues(m, 1e-9);
