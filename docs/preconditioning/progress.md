@@ -308,7 +308,7 @@ template:
   serve 0 of 3 runs (t 1.6–3.0 times C4's at B = 4, against the 0.5 asked), nor at 1e-2 or 1e-8. K̂ + cI is
   indefinite for every setting at 1e-5, its mending shift at least 100 c. B = 32 not run (nothing passed
   at B = 4). No HSS construction coded: a best-case bound, added after the verdict was known, fails on the
-  Adam run (t ≥ 0.57) and passes on the GN runs at B = 4 (0.34–0.38).
+  Adam run (t ≥ 0.57) and passes on the GN runs at B = 4 (0.34–0.39).
 - Tests: @TESTS@
 - Checks: @CHECKS@
 - Decisions: none; question for sign-off: the verdict, and D3a's C5 and C6 with it.

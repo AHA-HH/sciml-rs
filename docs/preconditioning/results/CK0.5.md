@@ -30,8 +30,8 @@ that makes K̂ positive definite. κ by Lanczos; CG to 1e-2 on the run's own Gau
 
 At B = 4: k = p ∈ {4, 8, 16, 24} with ℓ ∈ {0, 50, 100, 200} and k = p ∈ {32, 64, 128} with
 ℓ ∈ {0, 200}, 3 seeds each, 44 settings. No setting met conditions 1 and 2 there at λ = 1e-5 or
-1e-8, so only the C5 and the C6 of least t went on to B = 8 and 16, and B = 32 (D12) was not run: its
-verdict was already decided.
+1e-8, so only the C5 and the C6 of least t among k ≤ 24 (the plan's item 3) went on
+to B = 8 and 16, and B = 32 (D12) was not run: its verdict was already decided.
 
 **Checks.** `src/` is unchanged by this task. CK0.4's tables, regenerated from its stored measurements
 with this task's code, are byte for byte the same, and its stored measurements unchanged. The ratios of
@@ -41,40 +41,40 @@ product count is asserted equal to the formula in every measurement.
 
 ## Findings
 
-1. **C5 and C6 cost more than C4 alone, not less, and it gets worse with B.** t = CG iterations plus a
-   tenth of the construction's products, against the cheapest rival, C4 at ℓ = 200 in every case of
-   λ = 1e-5; the rule asks for at most 0.5. The least over all settings at B = 4, then the
-   carried settings:
+1. **C5 and C6 cost more than C4 alone, not less, and more at B = 8 and 16 than at 4.** t = CG
+   iterations plus a tenth of the construction's products, against the cheapest rival, C4 at ℓ = 200 in
+   every case of λ = 1e-5; the rule asks for at most 0.5. The least over all settings at B = 4, then
+   the settings carried on, the least among k ≤ 24:
 
-   | run | C5, B = 4 | C6, B = 4 | C5, B = 8 / 16 | C6, B = 8 / 16 |
+   | run | C5, least at B = 4 | C5 carried, B = 4 / 8 / 16 | C6, least at B = 4 | C6 carried, B = 4 / 8 / 16 |
    | --- | --- | --- | --- | --- |
-   | Adam | 3.00 | 2.12 | 4.75 / 4.69 | 2.63 / 3.43 |
-   | GN200-D | 2.06 | 1.78 | 4.51 / 4.22 | 3.35 / 3.48 |
-   | GN-D | 2.16 | 1.58 | 4.05 / 3.83 | 2.95 / 2.99 |
+   | Adam | 3.00 | 3.45 / 4.75 / 4.69 | 2.12 | 2.12 / 2.63 / 3.43 |
+   | GN200-D | 2.06 | 4.12 / 4.51 / 4.22 | 1.78 | 1.87 / 3.35 / 3.48 |
+   | GN-D | 2.16 | 2.64 / 4.05 / 3.83 | 1.58 | 1.79 / 2.95 / 2.99 |
 
    Nor does κ fall: no setting of either arm meets condition 1 at λ = 1e-5 at any B.
 2. **The cause is definiteness (the plan's R4).** At λ = 1e-5 K̂ + cI is indefinite for every setting,
    seed worst, run and B: f is at least 100 c, and 1e4 c (Adam) and 1e5 c (GN runs) for C5 at k = 24.
-   κ under P is then about f/c, whatever the ranks resolve above f. D10's plain form P = K̂ + cI fails
-   every case for that reason alone. Only at λ = 1e-2 on the Adam run is it ever definite (13 of 48
-   pairs of setting and B).
+   κ under P is then mostly close to f/c (at B = 4 within a factor 2 in 369 of the
+   396 draws), and D10's plain form P = K̂ + cI fails every case of λ = 1e-5 for that reason alone. Only
+   at λ = 1e-2 on the Adam run is it ever definite (13 of 48 pairs of setting and B).
 3. **At small ranks the gain is round-off, not conditioning.** Without rounding, C5 at k ≤ 24 takes
    109–116 iterations on the Adam run and 236–244 on the GN runs at B = 4, λ = 1e-5; no preconditioner
-   takes 115, 238 and 243. The plain counts do fall (Adam 392 → 172 at k = 24, samples first), because the
-   Krylov space is shorter, as CK0.4's finding 5.
+   takes 115, 238 and 243. The plain counts do fall (Adam 392 → 172 at k = 24, samples first), so what
+   these ranks buy is less loss of orthogonality.
 4. **`peel` loses one to two decades against the best HODLR matrix of the same rank.** With every
    block's truncated SVD at k = 24, C5's f falls from 1e4 c to 3e2 c on the Adam run and from about
    1e5 c to 1e4 c on the GN runs, and CG at B = 4 from 172–179 to 54–59 (Adam) and from 599–742 to 251–289
-   (GN runs). So both fail: the construction, and on the GN runs the format at the ranks a step can pay
-   for.
-5. **A nested construction could not serve all three runs, but the GN runs do not rule it out.** The
+   (GN runs). So both fail: the construction, and the format at the ranks `peel` can pay for on the
+   Adam run (k ≤ 9; the best case at k = 8 still takes 122–148 iterations).
+5. **A nested construction would evidently not serve the Adam run; the GN runs do not rule it out.** The
    plan codes one only if 3k products fit the budget at B = 16, k the least best-case rank meeting
-   condition 1. Read literally that holds (k = 128, 384 products, against 398 on the Adam run), but
-   the budget assumes CG takes no iteration. So, after the verdict was known, the best case was measured at
+   condition 1. Read literally that holds (for C5 k = 128, 384 products, against 398 on the Adam
+   run; C6 at ℓ = 200 needs k = 48 there), but the budget assumes CG takes no iteration. So, after the verdict was known, the best case was measured at
    B = 4 for k ∈ {8, …, 128} and all four ℓ and charged 3k products, the least Levitt and Martinsson's
    construction takes (without oversampling or leaves). On the Adam run t is then at least 0.57 of C4's at every k and ℓ,
    condition 1 set aside, and 0.60 with it: it fails condition 2, so no such arm could join, and none was
-   coded. On the GN runs the best case passes 1 and 2 at B = 4, at t 0.34–0.38 of C4's. That is a bound at
+   coded. On the GN runs the best case passes 1 and 2 at B = 4, at t 0.34–0.39 of C4's. That is a bound at
    one B from exact truncations, not a construction: `peel`'s loss (finding 4) and the growth of the ranks
    (finding 6) both count against it.
 6. **The ranks grow with B, as the plan feared.** Between samples there is no distance for the rank to
@@ -84,15 +84,17 @@ product count is asserted equal to the formula in every measurement.
    accuracy CK0.3 asked for, not at the one this damping needs. An HSS basis needs at each finer level
    a rank well above HODLR's.
 7. **The tree hardly matters.** Neither order is better throughout (GN200-D, ℓ = 200: 607 iterations
-   longest first against 689 at k = 4, 530 against 409 at k = 8), and none changes an outcome.
+   longest first against 689 at k = 4, 530 against 409 at k = 8), and none changes an outcome of
+   the rule. In the bound of finding 5, GN200-D at ℓ = 0 meets condition 1 longest first only.
 
 ## Limitations
 
 - CK0.4's: s = 32, B ≤ 16, the first 16 samples, the runs' final weights and residuals. At B = 100 only
   CK0.4's extrapolation, which is not needed for the verdict.
 - P is applied by a dense Cholesky factor; a HODLR solve would give the same matrix up to rounding.
-- A cure for definiteness that whitens by the diagonal blocks before truncating (Xia and Xin's
-  scaling-and-compression, the plan's R4) needs the entries or an H² form of K and was not tried.
+- A cure for definiteness that whitens by the diagonal blocks before truncating
+  (scaling-and-compression, Xing, Huang and Chow, the plan's R4) needs the entries or an H² form of K
+  and was not tried.
 - The best case is one deterministic truncation, B = 4 only, and enters no verdict. The best block
   approximation need not give the fewest CG iterations, so finding 5's bound is strong evidence, not a proof.
 - Wall times are not compared: the Mac was shared.
@@ -111,7 +113,7 @@ cargo run --release --features datagen --example ntk_study -- hierarchical \
 
 It resumes from `<out>/<run>_s32/measurements.tsv` and writes `<out>/tables.md`, copied below. Measured
 with 1c1331f (the Adam run's first pass), b0d6b10 (the rest) and fe07f97 (the best case's further
-ranks and the tables); the measurements' code is the same in all three. About 10 h at `nice -n 10` and 4 threads
+ranks); the measurements' code is the same in all three, and later commits change only the tables' text. About 10 h at `nice -n 10` and 4 threads
 beside other work, and 2 h for the bound; about 5 GB at B = 16; 14 MB on disk, the program included.
 
 ## Tables
@@ -167,7 +169,7 @@ From CK0.4's counts, by the worst draw: the cheapest of none, C1 and C4 at ℓ �
 
 ### C5 and C6 as B grows
 
-By the worst draw, over the measured B of [4, 8, 16]: on each run the C5 and the C6 of least t at λ = 1e-5 and B = 4, and every setting that passes 1 and 2 there at a λ below 1e-2, to the last B it was carried to. f/(Bλ) above 1: K̂ + cI is indefinite. The conditions: 1, κ(arm)/κ(rival) ≤ 0.1 at every B; 2, t(arm)/t(rival) ≤ 0.5 at every B; 3, at B = 100, at most 150 iterations and 2.
+By the worst draw, over the measured B of [4, 8, 16]: on each run the C5 and the C6 of least t among k ≤ 24 at λ = 1e-5 and B = 4, and every setting that passes 1 and 2 there at a λ below 1e-2, to the last B it was carried to. f/(Bλ) above 1: K̂ + cI is indefinite. The conditions: 1, κ(arm)/κ(rival) ≤ 0.1 at every B; 2, t(arm)/t(rival) ≤ 0.5 at every B; 3, at B = 100, at most 150 iterations and 2.
 
 | run | arm | λ | products | f/(Bλ) | κ | CG | largest κ(arm)/κ(rival) | largest t(arm)/t(rival) | CG at B = 100 | t(arm)/t(rival) at B = 100 | outcome |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

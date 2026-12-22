@@ -230,7 +230,7 @@ Constraint 1: no file of `src/` changes. CK0.4's limits stand: 16 samples, final
 ## Pending runs
 
 None. Measured 2026-12-22: `docs/preconditioning/results/CK0.5.md`. Item 3 carried no setting beyond
-the C5 and the C6 of least t; item 4 did not run (no setting passed at B = 4). Item 5: its product test
+the C5 and the C6 of least t among k ≤ 24; item 4 did not run (no setting passed at B = 4). Item 5: its product test
 holds only if CG takes no iteration (384 products against 398 on the Adam run), so a bound was added
 after the verdict was known, `best` at k ∈ {8, 16, 24, 32, 48, 64, 96, 128} and ℓ ∈ {0, 50, 100, 200}, B = 4, charged 3k
 products; it fails condition 2 on the Adam run at every k, so no HSS construction was coded.
@@ -239,4 +239,5 @@ Time: about 12 h in all, against the 4–6 h estimated.
 ## Open questions
 
 1. For the author's sign-off: D10's verdict, neither C5 nor C6 joins D3's arms (D3a), so CK1.4 falls
-   away. Recommended: accept it.
+   away; and that no HSS construction was coded, although item 5's product test, read literally, held
+   ("Pending runs" above says why). Recommended: accept both.

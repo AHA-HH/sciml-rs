@@ -480,7 +480,7 @@ fn growth_table(runs: &[Run]) -> String {
     }
     let text = format!(
         "By the worst draw, over the measured B of {BATCHES:?}: on each run the C5 and the C6 of least t \
-         at λ = {:e} and B = {}, and every setting that passes 1 and 2 there at a λ below 1e-2, to the \
+         among k ≤ 24 at λ = {:e} and B = {}, and every setting that passes 1 and 2 there at a λ below 1e-2, to the \
          last B it was carried to. f/(Bλ) above 1: K̂ + cI is indefinite. The conditions: \
          1, κ(arm)/κ(rival) ≤ {KAPPA_BAR} at every B; 2, t(arm)/t(rival) ≤ {COST_BAR} at every B; 3, at \
          B = {FULL_BATCH}, at most {STEP_CAP} iterations and 2.",
