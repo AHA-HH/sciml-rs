@@ -93,8 +93,10 @@ backend-specific code; CI's datagen job runs it).
 
 Stage 3 (n = 129, K = 64), s = 32 for time (s = 64 is CK1.3's, on the VM), Phase 7's N = 100
 subset 0, full batch (`GN_BATCH_SIZE=100`), μ = 1e-4, CG cap 50 (GN-D's setting otherwise),
-seed 42, a few epochs (one step each): C0p (primal), C0d, C1 (20 probes), C4 (ℓ = 50, for
-time). Flex. Run folder `runs/2d_poisson_preconditioner_smoke/`. What they show: per step the
+seed 42, 25 epochs (one step each, GN-D's count): C0p (primal), C0d, C1 (20 probes), C4
+(ℓ = 200: a step took about 14 s, so the default fitted). Flex. Run folder
+`/Users/aneeshussain/Code/sciml-rs/runs/2d_poisson_preconditioner_smoke/` (the main
+checkout's `runs/`, as a worktree's is removed after the merge). What they show: per step the
 CG iterations, λ, the preconditioner's age and rebuilds, and the construction's products, in
 `docs/preconditioning/results/CK1.2b.md`. A smoke test of the wiring, not a comparison (that
 is CK1.3's). Each run's time is measured on its first step before the rest; any run over an
@@ -114,7 +116,8 @@ None (CK1.3 is the first VM run with a preconditioner).
 
 ## Pending runs
 
-None yet.
+None: the four Mac runs finished 2026-12-22 (1,367–2,429 s each), results in
+`docs/preconditioning/results/CK1.2b.md`.
 
 ## Open questions
 
