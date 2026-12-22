@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
-use ndarray::{Array2, ArrayView2, s};
+use ndarray::{Array1, Array2, ArrayView2, s};
 use ndarray_npy::read_npy;
 
 use super::kernels::block_path;
@@ -350,6 +350,14 @@ impl Kernels {
             }
         }
         k
+    }
+
+    /// The Gauss–Newton residual of the first `b` samples.
+    pub fn residual(&self, b: usize) -> Array1<f64> {
+        let path = self.dir.join("residual.npy");
+        let all: Array2<f32> =
+            read_npy(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+        Array1::from_iter(all.slice(s![..b, ..]).iter().map(|&r| f64::from(r)))
     }
 
     /// Every measurement not yet in the directory's [`Store`]. The arms' keys: "own" from the

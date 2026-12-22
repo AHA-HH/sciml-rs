@@ -98,6 +98,12 @@ pub fn per_lambda(what: &str) -> String {
     LAMBDAS.map(|l| format!("{what}, λ = {l:e}")).join(" | ")
 }
 
+/// The cells of `value(l)` over λ's index, joined by `between`.
+pub fn over_lambdas(value: impl Fn(usize) -> String, between: &str) -> String {
+    let cells: Vec<String> = (0..LAMBDAS.len()).map(value).collect();
+    cells.join(between)
+}
+
 /// Cells of one measure per λ, `value(l)` its values over the samples.
 fn lambda_cells(value: impl Fn(usize) -> Vec<f64>, show: impl Fn(f64) -> String) -> String {
     let cells: Vec<String> = (0..LAMBDAS.len())

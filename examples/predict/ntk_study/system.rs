@@ -32,11 +32,28 @@ impl System {
         }
     }
 
+    /// K itself, back in both triangles: the factor is gone and c = 0, as after [`Self::new`].
+    pub fn matrix(&mut self) -> &Array2<f64> {
+        for p in 0..self.a.nrows() {
+            let (upper, lower) = self.a.view_mut().split_at(Axis(0), p + 1);
+            let mut row = upper.index_axis_move(Axis(0), p);
+            row[p] = self.diagonal[p];
+            row.slice_mut(s![p + 1..]).assign(&lower.column(p));
+        }
+        self.c = 0.0;
+        &self.a
+    }
+
     /// Sets the shift c and factorises K + cI.
     ///
     /// # Panics
     /// If K + cI is not positive definite.
     pub fn shift(&mut self, c: f64) {
+        assert!(self.try_shift(c), "K + cI is not positive definite");
+    }
+
+    /// [`Self::shift`], or false, without a factor, if K + cI is not positive definite.
+    pub fn try_shift(&mut self, c: f64) -> bool {
         let n = self.a.nrows();
         self.c = c;
         for p in 0..n {
@@ -47,7 +64,7 @@ impl System {
         }
         let a = self.a.as_slice_mut().expect("row-major");
         // LAPACK is column-major: its lower triangle is the upper one here.
-        f64::potrf(PotrfUplo::Lower, n, a, n).expect("K + cI is not positive definite");
+        f64::potrf(PotrfUplo::Lower, n, a, n).is_ok()
     }
 
     /// (K + cI) x, from K's lower triangle.
@@ -76,20 +93,57 @@ impl System {
     }
 
     /// (K + cI)⁻¹ b for [`Self::shift`]'s c.
-    fn solve(&self, mut b: Array1<f64>) -> Array1<f64> {
-        let n = b.len();
-        for p in 0..n {
-            b[p] /= self.a[[p, p]];
-            let z = b[p];
-            b.slice_mut(s![p + 1..])
-                .scaled_add(-z, &self.a.slice(s![p, p + 1..]));
-        }
-        for p in (0..n).rev() {
-            let known = self.a.slice(s![p, p + 1..]).dot(&b.slice(s![p + 1..]));
-            b[p] = (b[p] - known) / self.a[[p, p]];
-        }
-        b
+    pub fn solve(&self, b: Array1<f64>) -> Array1<f64> {
+        self.half(Half::InverseT, self.half(Half::Inverse, b))
     }
+
+    /// The factor S = Rᵀ of K + cI = S Sᵀ, applied as `side` says.
+    pub fn half(&self, side: Half, mut x: Array1<f64>) -> Array1<f64> {
+        let n = x.len();
+        let row = |p: usize| self.a.slice(s![p, p + 1..]);
+        match side {
+            Half::Inverse => {
+                for p in 0..n {
+                    x[p] /= self.a[[p, p]];
+                    let z = x[p];
+                    x.slice_mut(s![p + 1..]).scaled_add(-z, &row(p));
+                }
+            }
+            Half::InverseT => {
+                for p in (0..n).rev() {
+                    let known = row(p).dot(&x.slice(s![p + 1..]));
+                    x[p] = (x[p] - known) / self.a[[p, p]];
+                }
+            }
+            Half::Forward => {
+                for p in (0..n).rev() {
+                    let z = x[p];
+                    x.slice_mut(s![p + 1..]).scaled_add(z, &row(p));
+                    x[p] = z * self.a[[p, p]];
+                }
+            }
+            Half::ForwardT => {
+                for p in 0..n {
+                    let rest = row(p).dot(&x.slice(s![p + 1..]));
+                    x[p] = x[p] * self.a[[p, p]] + rest;
+                }
+            }
+        }
+        x
+    }
+}
+
+/// A factor S of a preconditioner P = S Sᵀ, as [`kappa_under`] applies it.
+#[derive(Clone, Copy)]
+pub enum Half {
+    /// S⁻¹.
+    Inverse,
+    /// S⁻ᵀ.
+    InverseT,
+    /// S.
+    Forward,
+    /// Sᵀ.
+    ForwardT,
 }
 
 /// The approximation V diag(w) Vᵀ a preconditioner P = V diag(w) Vᵀ + c'I is made from, the
@@ -157,9 +211,26 @@ pub fn cg(
     cap: usize,
     arithmetic: Arithmetic,
 ) -> usize {
+    cg_under(
+        system,
+        |r| basis.power(c_p, -1.0, r.view()),
+        b,
+        cap,
+        arithmetic,
+    )
+}
+
+/// [`cg`] under any preconditioner, `inverse` its P⁻¹.
+pub fn cg_under(
+    system: &System,
+    inverse: impl Fn(&Array1<f64>) -> Array1<f64>,
+    b: &Array1<f64>,
+    cap: usize,
+    arithmetic: Arithmetic,
+) -> usize {
     let mut r = b.clone();
     let target = CG_TOL * b.dot(b).sqrt();
-    let mut z = basis.power(c_p, -1.0, r.view());
+    let mut z = inverse(&r);
     let mut p = z.clone();
     let mut rz = r.dot(&z);
     // Each residual r and P⁻¹r / (r · P⁻¹r).
@@ -179,7 +250,7 @@ pub fn cg(
         if r.dot(&r).sqrt() <= target {
             return iteration;
         }
-        z = basis.power(c_p, -1.0, r.view());
+        z = inverse(&r);
         let next = r.dot(&z);
         p = &z + &(p * (next / rz));
         rz = next;
@@ -189,11 +260,32 @@ pub fn cg(
 
 /// κ of P^(−1/2) (K + cI) P^(−1/2), P from `basis` with the shift `c_p`.
 pub fn kappa(system: &System, basis: &Basis, c_p: f64) -> f64 {
+    kappa_under(system, |side, x| {
+        let e = match side {
+            Half::Inverse | Half::InverseT => -0.5,
+            Half::Forward | Half::ForwardT => 0.5,
+        };
+        basis.power(c_p, e, x.view())
+    })
+}
+
+/// κ of S⁻¹ (K + cI) S⁻ᵀ, `half` the factor S of any P = S Sᵀ.
+pub fn kappa_under(system: &System, half: impl Fn(Half, Array1<f64>) -> Array1<f64>) -> f64 {
     let n = system.a.nrows();
-    let half = |e: f64, x: ArrayView1<f64>| basis.power(c_p, e, x);
-    let top = largest_eigenvalue(n, |x| half(-0.5, system.apply(half(-0.5, x).view()).view()));
-    let inverse = largest_eigenvalue(n, |x| half(0.5, system.solve(half(0.5, x)).view()));
+    let top = largest_eigenvalue(n, |x| {
+        let x = half(Half::InverseT, x.to_owned());
+        half(Half::Inverse, system.apply(x.view()))
+    });
+    let inverse = largest_eigenvalue(n, |x| {
+        let x = half(Half::Forward, x.to_owned());
+        half(Half::ForwardT, system.solve(x))
+    });
     top * inverse
+}
+
+/// ‖K + cI‖₂.
+pub fn norm(system: &System) -> f64 {
+    largest_eigenvalue(system.a.nrows(), |x| system.apply(x))
 }
 
 /// The largest eigenvalue of a symmetric positive definite operator on n unknowns, by Lanczos
@@ -273,6 +365,7 @@ mod tests {
             let b = k.dot(&x) + &(c * &x);
             assert!(distance(&system.apply(x.view()), &b) < 1e-14);
             assert!(distance(&system.solve(b), &x) < 1e-10);
+            assert_eq!(system.matrix(), &k);
         }
     }
 
@@ -332,6 +425,41 @@ mod tests {
                 assert_eq!(cg(&system, basis, c, &b, 5000, arithmetic), expected, "{i}");
             }
         }
+    }
+
+    /// Under a Cholesky factor of P, κ and the CG count are those of the same P by eigenvectors.
+    #[test]
+    fn a_cholesky_preconditioner_matches_the_dense_path() {
+        let (s, c) = (8, 1e-3);
+        let (k, _) = kernel(s);
+        let approx = nystrom(k.view(), 6);
+        let dense = Precond::new(approx.view());
+        let expected = dense.measure(k.view(), &[c]).plain.kappa[0];
+        let (mut system, mut p) = (System::new(k.clone()), System::new(approx));
+        system.shift(c);
+        p.shift(c);
+        let found = kappa_under(&system, |side, x| p.half(side, x));
+        assert!((found / expected - 1.0).abs() < 1e-4, "{found} {expected}");
+        let b = white(k.nrows(), 7);
+        let d = dense.w.mapv(|w| (w + c).recip());
+        let inverse = (&dense.v * &d).dot(&dense.v.t());
+        let expected = galerkin_count(&(&k + &(c * &Array2::eye(k.nrows()))), &inverse, &b);
+        let plain = Arithmetic::Plain;
+        let found = cg_under(&system, |r| p.solve(r.clone()), &b, 5000, plain);
+        assert_eq!(found, expected);
+        let (w, _) = eigh(k.view(), false);
+        assert!((norm(&system) / (w[w.len() - 1] + c) - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn an_indefinite_matrix_is_reported() {
+        let mut system = System::new(Array2::from_diag(&Array1::from(vec![1.0, -0.5, 2.0])));
+        assert!(!system.try_shift(0.4));
+        assert!(system.try_shift(0.6));
+        assert_eq!(
+            system.apply(Array1::ones(3).view()).to_vec(),
+            [1.6, 0.6 - 0.5, 2.6]
+        );
     }
 
     /// The smallest m for which y in span{(P⁻¹A)ʲ P⁻¹b, j < m} with Qᵀ(b − Ay) = 0 has ‖b − Ay‖ ≤

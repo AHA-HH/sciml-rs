@@ -216,7 +216,7 @@ pub fn tree(s: usize) -> ClusterTree {
     ClusterTree::new(&[s, s], LEAF)
 }
 
-fn at_rank(max_rank: usize) -> Truncation {
+pub fn at_rank(max_rank: usize) -> Truncation {
     Truncation {
         max_rank,
         rel_tol: 0.0,
