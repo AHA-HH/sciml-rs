@@ -35,12 +35,14 @@ by the same method, on CM1.8b's two arms.
 - **Four measured runs:** arms A and B of CM1.8 in each library, seed 42, CM1.8b's commands with
   fewer epochs. The code is this branch's (`main` at `834c80a`), not CM1.8b's `606ed7d`; 2.0.0's
   environment is CM1.8b's lock.
-- **30 epochs.** The peak comes early and stays. In CM1.8b's log of GPU 1, crate arm A's seed 42,
+- **30 epochs for the crate, 100 for 2.0.0.** The peak comes early and stays. In CM1.8b's log of GPU 1, crate arm A's seed 42,
   alone on the GPU, reached 983 MiB within 17 s, during epoch 0 (15.8 s), and did not move in the
   next 30 minutes, about 300 epochs and 12 checkpoints. 30 epochs cover epoch 0, the test passes,
-  the checkpoint at epoch 25 and the one at the end; the final prediction runs in both. Arm B has
-  no such record, so the samples must show it: a run counts only if its peak is reached in the
-  first half and held (`peak_at_s`, `samples_at_peak`); otherwise it is repeated with more epochs.
+  the checkpoint at epoch 25 and the one at the end; the final prediction runs in both. 2.0.0's
+  epochs take 0.7 to 1 s, so it runs 100, for the training to outlast Python's start. Arm B has no
+  such record, so the samples must show it: a run counts only if its peak is reached in the first
+  half and held (`peak_at_s`, `samples_at_peak`); otherwise it is repeated with more epochs
+  (`EPOCHS`, `REF_EPOCHS`: the script skips a case only at the epochs it was run at).
 - **Two warm-up runs** of the crate, 2 epochs an arm, first. A new worktree has no autotune
   cache, and Burn tunes its kernels during epoch 0 (60–80 s cold against 16–18 s warm in
   CM1.8b); CM1.8b's runs were warm. They are sampled too, so tuning's own peak is known.
@@ -48,7 +50,7 @@ by the same method, on CM1.8b's two arms.
   run's GPU, the row of the run's own PID. Each run is one process, launched directly (the
   environment's Python, not `uv run`), so its PID is its whole tree. The same samples hold the
   number of other compute processes and the GPU's total. A run starts only on a GPU without
-  compute processes; one that arrives later is counted (`samples_with_others`) and leaves the
+  compute processes (checked before the build too); one that arrives later is counted (`samples_with_others`) and leaves the
   per-process figure valid, not the device's.
 
 | Figure | Crate | 2.0.0 | Includes |
@@ -75,7 +77,7 @@ gives 2.0.0's process figure; crate arm A is near CM1.8b's 983 MiB (device level
 
 `docs/operators/cm1_8d_runs.sh`, GPU 0 (`GPU` overrides). About 25 min: 5 min of build (CM1.8b's
 took 5 min 1 s), the Python environment, then about 15 min of runs, from CM1.8b's s/epoch:
-warm-ups about 3 min, crate A 3.5 min, crate B 4 min, 2.0.0 under 1 min each.
+warm-ups about 3 min, crate A 3.5 min, crate B 4 min, 2.0.0 1.5–2 min each.
 
 ```sh
 git -C ~/sciml-rs fetch origin && git -C ~/sciml-rs show origin/operators/cm1-8d:docs/operators/cm1_8d_runs.sh > /tmp/cm1_8d_runs.sh
@@ -92,7 +94,8 @@ It decides nothing: memory is reported, not gated (CM1.8, decision 2).
 
 The script under a fake `$HOME`, `nvidia-smi`, `cargo` and `uv`, with stubs for the crate's
 binaries and the real `train_poisson.py` in 2.0.0's locked environment on the CPU (2 epochs, 40
-samples). Five cases: a full run writes the six rows, and a second one skips all six; a kill
+samples). Five cases: a full run writes the six rows, and a second one at another `EPOCHS`
+skips all but the two crate runs it changes; a kill
 during the second case leaves no process, and a rerun redoes only from there; a GPU with a
 foreign compute process is refused; a run whose PID is never seen fails; a failing run stops the
 script with its log. The torch figures were filled in by the stand-in: on the CPU they are null.

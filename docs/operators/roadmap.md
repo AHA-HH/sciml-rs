@@ -608,7 +608,7 @@ F12, F13), M0's F5 as a `SpectralLayers` hook in CM0.8.
     *Machines:* the VM.
   - [ ] **CM1.8d The peak memory per process.** CM1.8b's follow-up, the author's go of
     2026-12-22; plan `docs/operators/tasks/CM1.8d.md`. Seed 42 of each arm in each library, 30
-    epochs, sampled by PID (`docs/operators/cm1_8d_runs.sh`); no crate code. *Done when:*
+    epochs (2.0.0: 100), sampled by PID (`docs/operators/cm1_8d_runs.sh`); no crate code. *Done when:*
     `results/cm1-8.md`'s Memory section gives, per arm and library, the process's peak from
     `nvidia-smi --query-compute-apps` on an otherwise idle A100, with each library's own figure
     beside it, and M1's gate report points to it. *Needs:* CM1.8b.
