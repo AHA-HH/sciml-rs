@@ -317,7 +317,7 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
 
 /// The optimisation steps and the forward and backward passes of a run trained on `n_train`
 /// samples for `epochs` epochs (`metrics.csv`'s rows, every session's), for `costs.json`.
-/// Adam, AdamW and SOAP: every step of the epochs run (a budget may stop AdamW and SOAP
+/// Adam, AdamW, 2.0.0's AdamW and SOAP: every step of the epochs run (a budget may stop AdamW and SOAP
 /// before the last), one forward and one backward each (D7).
 /// Gauss–Newton: the steps taken, from `gn_steps.csv`, every session's (a budget may stop it
 /// before the last epoch), plus a hybrid run's Adam steps, from the epochs. L-BFGS: one step
