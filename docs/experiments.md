@@ -216,8 +216,8 @@ Planned experiments not yet run: machine, cost as the plan states it, and what e
 
 ### Fitted residual preconditioner
 
-- CF0.3: the metric study: dense G at s = 32 and 64, the kernels of CK0.3's three runs and of a new one-epoch Adam run (`EPOCHS=1 train_poisson -- 0 129 64 42`, Mac), Mprobe_α by the existing `peel` on (G + Gᵀ)/2 from 304 and 424 designed, solver-labelled products (D17), κ and CG counts of M0, Mex_α, Mpod_α, Mspan_α, Mfit_α, Mprobe_α and C1, linearised gradient descent, τ swept; Mac; no estimate; waits on the reopening PR #323 (every decision signed off 2026-12-21).
-- CF0.4: the symmetric fit (Msym_1) in CF0.3's study; Mac; no estimate; only if CF0.3's gate asks; waits on CF0.3. A nonsymmetric `peel` or HSS construction is a later task of its own (D17, D18).
+- CF0.3b: the metric study: dense G at s = 32 and 64, the kernels of CK0.3's three runs and of a new one-epoch Adam run (`EPOCHS=1 train_poisson -- 0 129 64 42`, Mac), Mprobe_α by the existing `peel` on (G + Gᵀ)/2 from 304 and 424 designed, solver-labelled products (D17), κ and CG counts of M0, Mex_α, Mpod_α, Mspan_α, Mfit_α, Mprobe_α and C1, linearised gradient descent, τ swept; Mac; running since 2026-12-22, about 10–14 hours beside other work.
+- CF0.4: the symmetric fit (Msym_1) in CF0.3's study; Mac; no estimate; only if CF0.3b's gate asks; waits on CF0.3b. A nonsymmetric `peel` or HSS construction is a later task of its own (D17, D18).
 - CF1.2 (replaces main's withdrawn CF1.1–CF1.3, per #323): a short Mac run per metric arm with Adam and Gauss–Newton; Mac; no estimate; waits on F0b's gate and CF1.1 (code).
 - CF2.1: the experiment: M0, the gate's arm, the best bar arm and Mex, Adam and Gauss–Newton, D8's budget and seeds: 24 runs; VM; about 20 GPU-h (proposal draft 0.6 §15.8); waits on CF1.2, D8.
 - CF3.1: the metric on Darcy, an F0b-style study then runs; Mac then VM; no estimate; planned when F2's gate passes.

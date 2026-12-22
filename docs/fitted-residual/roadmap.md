@@ -19,7 +19,9 @@ metric on the data loss (proposal draft 0.6, Section 15). The residual form's F1
 started) are withdrawn, and F1–F3 are redefined below; D2, D3, D5 and D6 are moot with the
 residual form, and D8 stays open for F2's budget and seeds. The shared `hmatrix/`, with `fit`, stays the code base.
 
-Next: CF0.3 (the metric study), runnable once this reopening's PR is merged.
+CF0.3a (the metric study's program) done 2026-12-22.
+
+Next: CF0.3b (the study and its verdicts), running on the Mac since 2026-12-22.
 
 ## How to read this file
 
@@ -133,7 +135,7 @@ closes again. Bar arms pass and compare as defined in proposal §15.7.
   errors; τ swept; one shifted `Hodlr::solve`, (Ĝ + δI)⁻¹, against the dense one. Split
   2026-12-22 (program and study together are over one reviewable PR); plan of both
   `docs/fitted-residual/tasks/CF0.3.md`:
-  - [ ] **CF0.3a The program.** `examples/predict/metric_study/`: `measure` and `tables`, the
+  - [x] **CF0.3a The program.** Done 2026-12-22. `examples/predict/metric_study/`: `measure` and `tables`, the
     verdict rules included. *Done when:* the plan's tests pass, and at s = 32 M0's counts agree
     with CK0.3's on the Adam run. *Needs:* CF0.2, CK0.3, D11, D12, D14, D16, D17, D19.
     *Machines:* the Mac.

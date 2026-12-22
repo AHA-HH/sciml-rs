@@ -139,3 +139,22 @@ template:
 - Decisions: D17 signed off as changed; every decision of the reopening is now signed off.
 - Existing outputs: not touched.
 - Follow-ups: CF0.3, after this PR merges.
+
+## 2026-12-22: CF0.3a The metric study's program
+- Done: CF0.3 split into CF0.3a (the program) and CF0.3b (the study); its plan, with every
+  definition and the verdict rules fixed before measuring
+  (`docs/fitted-residual/tasks/CF0.3.md`). `examples/predict/metric_study/`: `measure` puts
+  every metric in its own eigenbasis, where all powers, tolerances, shifts and right-hand sides
+  of a family share one matrix product per CG iteration; `tables` applies the rules.
+- Tests: 11 in the example: block CG against CK0.3's recursion on a dense eigendecomposition and
+  against dense CG with the unpreconditioned stop; κ, the metric loss's step and gradient descent
+  against dense formulas; G against the solver with the transfers; the labels' span of enough
+  pairs against the exact metric; the verdict rules on made-up counts.
+- Trial (Adam run, s = 32, four samples, M2 Pro, Accelerate): M0 needs 6, 114 and 3,732
+  iterations at λ = 1e-2, 1e-5 and 1e-8, against CK0.3's 6, 107 and 3,469 with another white
+  right-hand side; 12 minutes beside other work.
+- Checks: CHECKS
+- Decisions: none.
+- Review: REVIEW
+- Existing outputs: not touched (nothing in `src/`; the diff against `main` there is empty).
+- Follow-ups: CF0.3b (running).

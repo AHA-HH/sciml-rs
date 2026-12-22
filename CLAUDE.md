@@ -63,7 +63,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   (draft 0.6, 2026-12-21). Reopened 2026-12-21 (the author): the main form is now a fitted
   map as a change of metric on the data loss (§15; D10 (i) reversed). The residual form
   closed at F0 2026-12-16 with a negative result (docs/fitted-residual/results/CF0.2.md), its
-  F1–F3 withdrawn. Next F0b (CF0.3, the metric study, Mac, no trainer code), with designed
+  F1–F3 withdrawn. Next F0b (CF0.3b, the metric study with CF0.3a's program, Mac, no trainer code), with designed
   probes an arm (D17); D11–D19 signed off 2026-12-21; milestones F0, F0b, F1–F3, tasks
   `CF<m>.<n>`, decisions D0–D19 in docs/fitted-residual/roadmap.md; log
   docs/fitted-residual/progress.md. Builds on the shared `hmatrix/` (`fit.rs`). Constraint 1:
@@ -721,3 +721,10 @@ than trusting prose when checking how an API behaves.
   the Poisson inverse from 25–250 labels, κ(P L); about 2 h and 9 GB for both n; modules in
   `examples/predict/fit_study/`):
   `cargo run --release --features datagen --example fit_study -- <out.md> [<n> ...]`
+- Metric study of the fitted residual preconditioner (fitted-residual CF0.3a; `datagen`, Mac):
+  metrics M_α from the exact, fitted, probed and label-spanned map on `ntk_study`'s dense
+  kernels: κ, CG counts, the metric loss's step, gradient descent, and HM1 and HM2 judged.
+  `cargo run --release --features datagen --example metric_study -- measure <out_dir> <s>
+  <kernels_dir> runs/<run_dir> ...` (resumes per matrix; about an hour a matrix at s = 64),
+  then `... -- tables <out.md> <out_dir>/<run>_s<s>.tsv ...` (modules in
+  `examples/predict/metric_study/`)
