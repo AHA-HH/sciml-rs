@@ -19,10 +19,18 @@
 //! - `cargo run … --example ntk_study -- nystrom <out.md> <kernel_dir> ...`: the tables and the
 //!   verdict. Needs 2.9 GB at B = 16.
 //!
+//! and for CK0.5 (docs/preconditioning/tasks/CK0.5.md), C5, a HODLR matrix of the whole B-sample
+//! matrix, and C6, C4 plus one of the remainder:
+//! - `cargo run … --example ntk_study -- hierarchical <out_dir> <kernel_dir> ...`: on the
+//!   directories `nystrom` measured, into `<out_dir>/<its name>/` and `<out_dir>/tables.md`.
+//!   Resumes. Needs about 5 GB at B = 16.
+//!
 //! K is the f64 Gram of the f32 gradients, not a sequence of products J(Jᵀv): the
 //! finite-difference J v's error, times the largest eigenvalue, would hide the small ones.
 
+mod batch_tree;
 mod columns;
+mod hierarchical;
 mod kernels;
 mod linalg;
 mod measure;
@@ -81,7 +89,8 @@ fn cross_pairs(s: usize, samples: usize) -> Vec<(usize, usize)> {
 
 fn main() {
     let usage = "usage: ntk_study kernels <out_dir> <s> <run_dir> ... | tables <out.md> <kernel_dir> ... \
-         | batch-kernels <out_dir> <run_dir> ... | nystrom <out.md> <kernel_dir> ...";
+         | batch-kernels <out_dir> <run_dir> ... | nystrom <out.md> <kernel_dir> ... \
+         | hierarchical <out_dir> <kernel_dir> ...";
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["kernels", out, s, ref runs @ ..] if !runs.is_empty() => {
@@ -108,6 +117,10 @@ fn main() {
         ["nystrom", out, ref dirs @ ..] if !dirs.is_empty() => {
             let dirs: Vec<PathBuf> = dirs.iter().map(PathBuf::from).collect();
             columns::nystrom(Path::new(out), &dirs);
+        }
+        ["hierarchical", out, ref dirs @ ..] if !dirs.is_empty() => {
+            let dirs: Vec<PathBuf> = dirs.iter().map(PathBuf::from).collect();
+            hierarchical::hierarchical(Path::new(out), &dirs);
         }
         _ => panic!("{usage}"),
     }

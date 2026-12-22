@@ -10,7 +10,7 @@ pub const ALLOWED: usize = 200;
 /// T, the steps between two constructions (D4's default).
 pub const REFRESH: f64 = 10.0;
 /// C1's construction in batch products, the fewest probes of proposal §5.1.
-const C1_PRODUCTS: f64 = 10.0;
+pub const C1_PRODUCTS: f64 = 10.0;
 /// Plain CG within this many iterations needs no preconditioner.
 const FEW: f64 = 20.0;
 /// The largest κ(C4)/κ(C1) and t(C4)/t(rival) that serve.
@@ -22,7 +22,7 @@ pub const FULL_BATCH: f64 = B;
 pub const STEP_CAP: f64 = 150.0;
 
 /// The batch products of C4's construction: a VJP on one sample and a J v on all B per column.
-fn c4_products(l: usize, b: usize) -> f64 {
+pub fn c4_products(l: usize, b: usize) -> f64 {
     (1.0 + 1.0 / b as f64) * l as f64 / 2.0
 }
 
@@ -31,6 +31,28 @@ fn c4_products(l: usize, b: usize) -> f64 {
 pub struct Point {
     pub kappa: f64,
     pub cg: f64,
+}
+
+impl Point {
+    /// The largest κ and the largest count of an arm's draws.
+    ///
+    /// # Panics
+    /// If one is not finite: `f64::max` would pass over a NaN.
+    pub fn worst(draws: impl Iterator<Item = (f64, f64)>) -> Self {
+        draws.fold(
+            Self {
+                kappa: 0.0,
+                cg: 0.0,
+            },
+            |worst, (kappa, cg)| {
+                assert!(kappa.is_finite() && cg.is_finite());
+                Self {
+                    kappa: worst.kappa.max(kappa),
+                    cg: worst.cg.max(cg),
+                }
+            },
+        )
+    }
 }
 
 /// One (run, λ) as B grows over [`BATCHES`].
@@ -44,15 +66,47 @@ pub struct Case {
 /// C4 at one ℓ against the plan's three conditions.
 #[derive(Debug, PartialEq)]
 pub struct Judged {
-    /// The largest κ(C4)/κ(C1) over B.
+    /// The largest κ(arm)/κ(rival) over B; CK0.4's rival for κ is C1.
     pub kappa_ratio: f64,
-    /// The largest t(C4)/t(rival) over B.
+    /// The largest t(arm)/t(rival) over B.
     pub cost_ratio: f64,
-    /// N(C4) extrapolated to [`FULL_BATCH`], and t(C4)/t(rival) there.
-    pub full_cg: f64,
-    pub full_cost_ratio: f64,
+    /// N(arm) extrapolated to [`FULL_BATCH`], and t(arm)/t(rival) there; none if a B is missing.
+    pub full: Option<(f64, f64)>,
     /// The numbers of the conditions that fail.
     pub failed: Vec<usize>,
+}
+
+impl Judged {
+    /// From (κ(arm)/κ(rival), t(arm)/t(rival)) at each B.
+    fn new(ratios: impl Iterator<Item = (f64, f64)>, full: Option<(f64, f64)>) -> Self {
+        let (kappa_ratio, cost_ratio) =
+            ratios.fold((0.0, 0.0), |m, r| (f64::max(m.0, r.0), f64::max(m.1, r.1)));
+        let conditions = [
+            kappa_ratio <= KAPPA_BAR,
+            cost_ratio <= COST_BAR,
+            full.is_none_or(|(cg, cost)| cg <= STEP_CAP && cost <= COST_BAR),
+        ];
+        Self {
+            kappa_ratio,
+            cost_ratio,
+            full,
+            failed: (1..=3).filter(|i| !conditions[i - 1]).collect(),
+        }
+    }
+
+    /// Passes at every B, and at [`FULL_BATCH`].
+    pub fn serves(&self) -> bool {
+        self.full.is_some() && self.failed.is_empty()
+    }
+
+    /// "serves", or the conditions that fail.
+    pub fn outcome(&self) -> String {
+        if self.failed.is_empty() {
+            return "serves".into();
+        }
+        let failed: Vec<String> = self.failed.iter().map(usize::to_string).collect();
+        format!("fails {}", failed.join(", "))
+    }
 }
 
 /// a Bᵠ, the least-squares fit in logarithms to `n` over [`BATCHES`], at [`FULL_BATCH`].
@@ -71,9 +125,65 @@ fn extrapolate(n: impl Iterator<Item = f64>) -> f64 {
     (y + slope * (FULL_BATCH.ln() - x)).exp()
 }
 
+/// Whether plain CG alone will do, by its counts over [`BATCHES`].
+pub fn needs_none(none: &[Point]) -> bool {
+    none.last().expect("≥ 1 batch").cg <= FEW
+}
+
+/// CK0.5: an arm over the first of [`BATCHES`], with its construction's batch products.
+pub struct Contender {
+    pub points: Vec<Point>,
+    /// At each of [`BATCHES`].
+    pub products: [f64; BATCHES.len()],
+    /// At [`FULL_BATCH`].
+    pub full_products: f64,
+}
+
+impl Contender {
+    /// t at the i-th batch.
+    pub fn cost(&self, i: usize) -> f64 {
+        self.points[i].cg + self.products[i] / REFRESH
+    }
+
+    /// N and t at [`FULL_BATCH`], if every batch was measured.
+    fn full(&self) -> Option<(f64, f64)> {
+        (self.points.len() == BATCHES.len()).then(|| {
+            let n = extrapolate(self.points.iter().map(|p| p.cg));
+            (n, n + self.full_products / REFRESH)
+        })
+    }
+
+    /// The gate's rule (D10; docs/preconditioning/tasks/CK0.5.md): at each measured B against
+    /// the [`cheapest`] of `rivals`, which cover every B.
+    pub fn judge(&self, rivals: &[Self]) -> Judged {
+        let ratios = self.points.iter().enumerate().map(|(i, p)| {
+            let rival = &rivals[cheapest(rivals, i)];
+            (
+                p.kappa / rival.points[i].kappa,
+                self.cost(i) / rival.cost(i),
+            )
+        });
+        let full = self.full().map(|(n, t)| {
+            let rivals = rivals
+                .iter()
+                .map(|r| r.full().expect("a rival at every B").1);
+            (n, t / rivals.fold(f64::INFINITY, f64::min))
+        });
+        Judged::new(ratios, full)
+    }
+}
+
+/// The index of the arm of least t at the i-th batch.
+pub fn cheapest(arms: &[Contender], i: usize) -> usize {
+    let t = |a: &usize| arms[*a].cost(i);
+    (0..arms.len())
+        .min_by(|a, b| t(a).total_cmp(&t(b)))
+        .expect("≥ 1 arm")
+}
+
 impl Case {
     pub fn needs_none(&self) -> bool {
-        self.none.last().expect("≥ 1 batch").cg <= FEW
+        needs_none(&self.none)
     }
 
     pub fn judge(&self, column: usize) -> Judged {
@@ -82,28 +192,13 @@ impl Case {
         let ratio = |i: usize, b: usize| {
             (c4[i].cg + c4_products(l, b) / REFRESH) / rival(self.none[i].cg, self.c1[i].cg)
         };
-        let over_b = |f: &dyn Fn(usize, usize) -> f64| {
-            let each = BATCHES.iter().enumerate().map(|(i, &b)| f(i, b));
-            each.fold(0.0, f64::max)
-        };
-        let kappa_ratio = over_b(&|i, _| c4[i].kappa / self.c1[i].kappa);
-        let cost_ratio = over_b(&ratio);
+        let ratios = BATCHES.iter().enumerate();
+        let ratios = ratios.map(|(i, &b)| (c4[i].kappa / self.c1[i].kappa, ratio(i, b)));
         let full = |arm: &[Point]| extrapolate(arm.iter().map(|p| p.cg));
         let full_cg = full(c4);
         let full_cost_ratio = (full_cg + c4_products(l, FULL_BATCH as usize) / REFRESH)
             / rival(full(&self.none), full(&self.c1));
-        let conditions = [
-            kappa_ratio <= KAPPA_BAR,
-            cost_ratio <= COST_BAR,
-            full_cg <= STEP_CAP && full_cost_ratio <= COST_BAR,
-        ];
-        Judged {
-            kappa_ratio,
-            cost_ratio,
-            full_cg,
-            full_cost_ratio,
-            failed: (1..=3).filter(|i| !conditions[i - 1]).collect(),
-        }
+        Judged::new(ratios, Some((full_cg, full_cost_ratio)))
     }
 
     /// The smallest ℓ that serves at every B, of all of [`COLUMNS`].
@@ -197,6 +292,34 @@ mod tests {
             made_up([200.0; 3], [29.0; 3], [20.0; 3]).judge(0).failed,
             [2, 3]
         );
+    }
+
+    /// D10's rule: the rival is the cheapest at each B, for κ too, and a missing B leaves
+    /// condition 3 open.
+    #[test]
+    fn the_gate_is_judged_against_the_cheapest_rival() {
+        let arm = |kappa, cg: &[f64], products| Contender {
+            points: cg.iter().map(|&cg| Point { kappa, cg }).collect(),
+            products: [products; 3],
+            full_products: 2.0 * products,
+        };
+        let rivals = [
+            arm(1e8, &[100.0, 300.0, 300.0], 0.0),
+            arm(1e4, &[190.0; 3], 100.0),
+        ];
+        assert_eq!([0, 1, 2].map(|i| cheapest(&rivals, i)), [0, 1, 1]);
+        let judged = arm(1e2, &[20.0; 3], 200.0).judge(&rivals);
+        assert_eq!((judged.kappa_ratio, judged.cost_ratio), (1e-2, 0.4));
+        let (n, ratio) = judged.full.unwrap();
+        // 20 + 400/10 against 190 + 200/10.
+        assert!((n - 20.0).abs() < 1e-9 && (ratio - 60.0 / 210.0).abs() < 1e-9);
+        assert!(judged.serves());
+        assert_eq!(arm(2e3, &[20.0; 3], 200.0).judge(&rivals).failed, [1]);
+        assert_eq!(arm(1e2, &[31.0; 3], 200.0).judge(&rivals).failed, [2]);
+        let grows = arm(1e2, &[5.0, 20.0, 70.0], 0.0).judge(&rivals);
+        assert_eq!(grows.failed, [3]);
+        let partial = arm(1e2, &[20.0], 200.0).judge(&rivals);
+        assert!(partial.failed.is_empty() && !partial.serves());
     }
 
     #[test]

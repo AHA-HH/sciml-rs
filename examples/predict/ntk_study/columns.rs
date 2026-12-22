@@ -3,8 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ndarray::{Array1, Array2, s};
-use ndarray_npy::read_npy;
+use ndarray::Array2;
 
 use super::linalg::{nystrom_factor, sine_diagonal};
 use super::measure::{Kernels, Store, mean_of};
@@ -18,7 +17,7 @@ use super::{B, BATCHES, CG_TOL, LAMBDAS, SEED, shifts};
 /// The column draws, seeds [`SEED`]`..`, for ℓ ≤ [`ALLOWED`]; one above.
 const DRAWS: u64 = 3;
 /// The CG cap.
-const CAP: usize = 1000;
+pub const CAP: usize = 1000;
 /// Seed of the white right-hand side.
 const WHITE_SEED: u64 = 100;
 
@@ -66,7 +65,7 @@ impl Candidate {
 }
 
 /// The [`Store`]'s first line.
-fn settings() -> String {
+pub fn settings() -> String {
     format!(
         "# CK0.4 batches={BATCHES:?} lambdas={LAMBDAS:?} columns={COLUMNS:?} draws={DRAWS} \
          allowed={ALLOWED} cg_tol={CG_TOL} cg_cap={CAP} seed={SEED} white={WHITE_SEED}\n"
@@ -114,10 +113,7 @@ fn measure(kernels: &Kernels, store: &mut Store, b: usize) {
         return;
     }
     let k = kernels.batch_matrix(b);
-    let path = kernels.dir.join("residual.npy");
-    let residuals: Array2<f32> =
-        read_npy(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-    let residual = Array1::from_iter(residuals.slice(s![..b, ..]).iter().map(|&r| f64::from(r)));
+    let residual = kernels.residual(b);
     let bases: Vec<(String, Basis)> = candidates
         .iter()
         .map(|candidate| (candidate.key(), candidate.basis(&k, kernels.s)))
@@ -226,30 +222,23 @@ pub fn nystrom(out: &Path, dirs: &[PathBuf]) {
     println!("wrote {}", out.display());
 }
 
+/// An arm's worst draw at each B, at λ's index `l`, with the CG counts of `arithmetic`; `arm` a
+/// [`Candidate::key`] without its draw.
+pub fn worst(store: &Store, l: usize, arm: &str, arithmetic: Arithmetic) -> Vec<Point> {
+    let at = |&b: &usize| {
+        let own: Vec<[f64; 4]> = store.all(&own_key(b, l, arm));
+        let counts: Vec<f64> = match arithmetic {
+            Arithmetic::Plain => own.iter().map(|d| d[1]).collect(),
+            Arithmetic::Reorthogonalised => exact_counts(store, b, l, arm),
+        };
+        Point::worst(own.iter().map(|d| d[0]).zip(counts))
+    };
+    BATCHES.iter().map(at).collect()
+}
+
 /// The case of λ's index `l`, with the CG counts of `arithmetic`.
 fn case(store: &Store, l: usize, arithmetic: Arithmetic) -> Case {
-    let worst = |arm: &str| -> Vec<Point> {
-        let at = |&b: &usize| {
-            let own: Vec<[f64; 4]> = store.all(&own_key(b, l, arm));
-            let counts: Vec<f64> = match arithmetic {
-                Arithmetic::Plain => own.iter().map(|d| d[1]).collect(),
-                Arithmetic::Reorthogonalised => exact_counts(store, b, l, arm),
-            };
-            let kappas = own.iter().map(|d| d[0]);
-            // `f64::max` would pass over a NaN.
-            assert!(
-                kappas
-                    .clone()
-                    .chain(counts.iter().copied())
-                    .all(f64::is_finite)
-            );
-            Point {
-                kappa: kappas.fold(0.0, f64::max),
-                cg: counts.into_iter().fold(0.0, f64::max),
-            }
-        };
-        BATCHES.iter().map(at).collect()
-    };
+    let worst = |arm: &str| worst(store, l, arm, arithmetic);
     Case {
         none: worst("none"),
         c1: worst("c1"),
@@ -273,7 +262,7 @@ fn labelled() -> Vec<(String, String)> {
 }
 
 /// The cells of `value(l)` over λ's index, joined by `between`.
-fn over_lambdas(value: impl Fn(usize) -> String, between: &str) -> String {
+pub fn over_lambdas(value: impl Fn(usize) -> String, between: &str) -> String {
     let cells: Vec<String> = (0..LAMBDAS.len()).map(value).collect();
     cells.join(between)
 }
@@ -304,18 +293,16 @@ fn judged_table(title: &str, measured: &[(Kernels, Store)], cases: &[Vec<Case>])
                 let j = case.judge(i);
                 let outcome = if case.needs_none() {
                     "needs no preconditioner".to_owned()
-                } else if j.failed.is_empty() {
-                    "serves".to_owned()
                 } else {
-                    let failed: Vec<String> = j.failed.iter().map(usize::to_string).collect();
-                    format!("fails {}", failed.join(", "))
+                    j.outcome()
                 };
+                let (full_cg, full_cost_ratio) = j.full.expect("measured at every B");
                 rows.push(format!(
                     "{head} | {l} | {} | {:.2} | {} | {:.2} | {outcome}",
                     sci(j.kappa_ratio),
                     j.cost_ratio,
-                    count(j.full_cg),
-                    j.full_cost_ratio
+                    count(full_cg),
+                    full_cost_ratio
                 ));
             }
         }
