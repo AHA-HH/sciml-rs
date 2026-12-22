@@ -387,7 +387,7 @@ issues):
   `truncate_lbfgs_steps` and `lbfgs_passes`; since CO2.5 `SecondOrderState` (the
   checkpoint's one second-order section, `CheckpointExtras::second_order`), `StepRow` and
   `append_step` (either step file), `StepFilePasses` (was `GnPasses`; the alias deleted in CO1.9)
-  and its `with_metrics_forwards`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); `open(dir)`, `load_model::<M>`, `model_config`,
+  and its `with_metrics_forwards`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); since CP5.3 `save_epoch_weights` (`model_weights_epoch<k>.bpk`, the examples' `SAVE_EPOCHS`), `save_init_weights` / `init_weights` (`init_weights.json`, the source of the examples' `INIT_WEIGHTS`) and `runs::load_weights` (any weights file into a model, refusing a partial load); `open(dir)`, `load_model::<M>`, `model_config`,
   `training_config`, `data_config::<C>`, `normalizers()`, `costs()`, `metrics()`, `artifacts()` (the files the MLflow export uploads). Run-file names appear
   nowhere else; examples pass `CARGO_MANIFEST_DIR/runs` as the root.
 - `tracking/` (behind `mlflow`, Phase 8 T1): `export_requests` (pure: a Poisson
@@ -520,7 +520,8 @@ issues):
   and `reopen`'s dispatch), `create_run` (name and configs; since CO1.9, as `reopen`, a whole `Session`), `session` (a `Session`: new
   run or `--resume`), `Data` and `train_and_save` (timed training, `costs.json`, the save
   tail); `docs/optimisers/train_vars.sh` the run scripts' variables to clear; every item must be used by all five, `train_navier_stokes` (replication
-  CP4.3) included (no `dead_code` allows). `examples/train/fourier_3d.rs` is no example
+  CP4.3) included (no `dead_code` allows); its unit tests run in `train_navier_stokes`'s test
+  target (`test = true`, replication CP5.3). `examples/train/fourier_3d.rs` is no example
   either: `mod fourier_3d;` of `train_navier_stokes`, `#[path]`-included by `tests/navier_stokes_fno.rs`.
   `examples/predict/poisson_score.rs` (library CM1.8a) is no example either: the scoring tail
   (`poisson_errors`, `evaluate`, `errors.json`) that `predict_poisson` and `poisson_parity`
@@ -653,7 +654,13 @@ than trusting prose when checking how an API behaves.
 - Train on Navier–Stokes (replication CP4.3; `fourier_3d.py` at PETScML's reference):
   `OPTIMIZER=adamw cargo run --release --example train_navier_stokes`
   (`NS_FILE`, `N_TRAIN`, `N_TEST`, `EPOCHS`, `SEED`; needs the file in `datasets/`; on
-  the Mac use Flex: Metal's GPU watchdog killed the first epoch, CP4.3's plan)
+  the Mac use Flex: Metal's GPU watchdog killed the first epoch, CP4.3's plan). P5's arms
+  (replication CP5.3, every training example): `GN_LAMBDA_FIXED=<λ>` fixes Gauss–Newton's
+  damping (λ₀ = λ_min = λ_max), `SAVE_EPOCHS=<k,...>` writes `model_weights_epoch<k>.bpk`
+  after those epochs, `INIT_WEIGHTS=<file>` starts a new run from saved weights (run name
+  `_init`). κ of G + μI at saved weights: `cargo run --release --example
+  navier_stokes_conditioning -- <out.md> runs/<run_dir> <weights.bpk> ...` (`SAMPLES` 200,
+  `LANCZOS_ITERS` 30, `GN_CHUNK` 50)
 - Training parity with 2.0.0 (library CM1.8): `train_poisson` takes `FNO_PRESET=neuralop`
   (`FNOConfig::with_neuralop_defaults`, run name `_neuralop`) and `OPTIMIZER=neuralop-adamw`
   (`_nadamw`); `cargo run --release --example poisson_parity -- export <out.npz> | predict

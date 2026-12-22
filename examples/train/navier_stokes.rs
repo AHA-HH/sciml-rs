@@ -25,6 +25,9 @@
 //!   and `TIME_BUDGET_S` (Gauss–Newton) as in `train_burgers`.
 //!   Gauss–Newton's full batch of 1,000 does not fit on an A100 in one pass: `GN_CHUNK=50`
 //!   takes it in chunks (D7, replication CP4.4a; `docs/replication/results/CP4.4.md`).
+//! - P5's arms (replication CP5.3; `common`'s docs): `GN_LAMBDA_FIXED=1e-8` (GN-fixed, D17),
+//!   `SAVE_EPOCHS` and `INIT_WEIGHTS` (the hybrid, D18); `navier_stokes_conditioning`
+//!   measures κ of G + μI at saved weights.
 //!
 //! A run checkpoints every 25 epochs and after the last, and resumes with
 //! `-- --resume runs/<run_dir>`; it writes `costs.json` and its normalisers.
