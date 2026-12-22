@@ -278,7 +278,11 @@ impl RunDir {
             for row in in_file(gn_steps::read_rows(&gn_path), &gn_path)? {
                 // an output-space step's passes follow their own rule (preconditioning CK1.2b)
                 let calls = match row.dual {
-                    Some(d) => dual_oracle_calls(row.passes, d.rhs_jvp, d.construction_products),
+                    Some(d) => dual_oracle_calls(
+                        row.passes,
+                        d.rhs_jvp,
+                        d.construction_products.unwrap_or(0),
+                    ),
                     None => evaluations.next(row.step, row.passes),
                 };
                 let c = calls.ok_or_else(|| {

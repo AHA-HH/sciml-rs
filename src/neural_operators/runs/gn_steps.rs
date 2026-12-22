@@ -119,8 +119,8 @@ pub(super) fn append_gn_step_row(path: impl AsRef<Path>, r: &GnStepRecord) -> io
 pub(super) struct DualColumns {
     /// [`DualStepRecord::rhs_jvp`].
     pub rhs_jvp: bool,
-    /// The build's kernel products, 0 for an empty field (no build, or no preconditioner).
-    pub construction_products: usize,
+    /// The build's kernel products; `None` for an empty field (no output preconditioner).
+    pub construction_products: Option<usize>,
 }
 
 /// Whether the header of the CSV at `path` names `column`.
@@ -148,7 +148,8 @@ fn read_dual_columns(path: &Path) -> io::Result<Option<Vec<DualColumns>>> {
                     .and_then(|x| x.parse().ok())
                     .ok_or_else(|| csv::unparsed(i, "rhs_jvp"))?,
                 construction_products: construction
-                    .map_or(Ok(0), |x| x.parse())
+                    .map(|x| x.parse())
+                    .transpose()
                     .map_err(|_| csv::unparsed(i, "construction_products"))?,
             })
         })
@@ -268,8 +269,8 @@ impl RunDir {
     }
 
     /// The output preconditioner's construction products summed over `gn_steps.csv`
-    /// (preconditioning CK1.2b), for `costs.json`; `None` for a run without the file or
-    /// without the dual columns (a primal or Adam run).
+    /// (preconditioning CK1.2b), for `costs.json`; `None` for a run without the file, without
+    /// the dual columns (a primal or Adam run) or without an output preconditioner (C0d).
     ///
     /// # Errors
     /// If the file can't be read or a dual column doesn't parse
@@ -279,10 +280,10 @@ impl RunDir {
         if !path.exists() {
             return Ok(None);
         }
-        Ok(
-            read_dual_columns(&path)?
-                .map(|rows| rows.iter().map(|d| d.construction_products).sum()),
-        )
+        Ok(read_dual_columns(&path)?.and_then(|rows| {
+            let built = rows.iter().filter_map(|d| d.construction_products);
+            built.reduce(|a, b| a + b)
+        }))
     }
 }
 
@@ -382,8 +383,8 @@ mod tests {
 
     /// Preconditioning CK1.2b: a dual file has the primal columns, the five dual ones, then the
     /// wall time;
-    /// they read back, and the construction products sum (empty fields as 0); a primal run
-    /// has no sum.
+    /// they read back, and the construction products sum; a run without an output
+    /// preconditioner, and a primal run, have no sum.
     #[test]
     fn a_dual_file_has_its_columns_and_reads_them_back() {
         use crate::neural_operators::runs::RunDir;
@@ -427,11 +428,18 @@ mod tests {
                 construction_products,
             })
         };
-        assert_eq!(
-            read,
-            [columns(true, 5), columns(true, 0), columns(false, 0)]
-        );
+        let read_back = [
+            columns(true, Some(5)),
+            columns(true, Some(0)),
+            columns(false, None),
+        ];
+        assert_eq!(read, read_back);
         assert_eq!(run.gn_construction_products().unwrap(), Some(5));
+
+        // C0d: dual columns, no preconditioner, no sum
+        let c0d = RunDir::create(&root, "c0d").unwrap();
+        c0d.append_gn_step(&dual(true, None)).unwrap();
+        assert_eq!(c0d.gn_construction_products().unwrap(), None);
 
         let primal_run = RunDir::create(&root, "primal").unwrap();
         assert_eq!(primal_run.gn_construction_products().unwrap(), None);
