@@ -71,6 +71,11 @@ forward over 50 samples: the spike's jvp / 2 at the same arithmetic (f32 for the
 whose evaluation is f32) is subtracted first, an approximation, as the evaluation's batches are
 smaller than 50.
 
+Changed in the results (2026-12-22): that subtraction is not used. The same evaluation, timed
+before training (`initial.json`), took 6.76 s in f32, tuning included, less than the 11.5 s of
+jvp / 2. The time per batch is given as a range instead: the median epoch less that 6.76 s, and
+the median epoch whole, each over 10 batches.
+
 ## VM runs
 `docs/replication/cp4_4c_profile.sh`, GPU 1, about 2 h (spike 2 × ~10 min, Gauss–Newton
 2 × ~30 min, AdamW 3 × ~10 min, the 8.65 GB file read by each run). Copy back
@@ -125,12 +130,10 @@ its `cubek.toml`, which is restored; with `EPOCHS=2` put back the script stops i
 any case, with the trainer's message and no directory left.
 
 ## Pending runs
-`gn_f32` and `gn_tf32` done on the VM 2026-12-22 (1,071 s and 1,025 s); `adamw_f32` was refused
-at once (two epochs, above) and stopped the script. Next, in one go at the orchestrator's run:
-`CASES="adamw_f32 adamw_tf32 adamw_mixed spike_f32 spike_tf32"`, the spike last, so a failure
-there costs no AdamW case. The script now has the trainer check every training case's settings
-before the first case runs (started without a data file, it stops at the missing file only if
-the settings are valid).
+None. All seven cases done on the VM 2026-12-22, exit code 0, 57 min in all without the builds
+(`gn_f32` 1,071 s, `gn_tf32` 1,025 s, `adamw_f32` 258 s, `adamw_tf32` 189 s, `adamw_mixed` 392 s,
+`spike_f32` and `spike_tf32` 251 s each). `spike_f32` passed Jᵀu at a chunk of 50, where it had
+run out of memory. Results: `results/CP4.4.md`, "CP4.4c: the profile".
 
 ## Open questions
 None.
