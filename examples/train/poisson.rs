@@ -413,6 +413,7 @@ fn new_run<M: GridOperator<4>>(
             hutchinson_probes: GN_HUTCHINSON_PROBES,
             adjoint_check_every: GN_ADJOINT_CHECK_EVERY,
             hybrid_adam_epochs: Some(HYBRID_ADAM_EPOCHS),
+            grid_side: Some(s),
         }),
         lbfgs: Some(LbfgsLiterals {
             arm: LbfgsArm::new(

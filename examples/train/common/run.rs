@@ -298,6 +298,9 @@ pub fn train_and_save<M: GridOperator<R>, const R: usize, const RM1: usize, C>(
         resumes: Some(resumes),
         forward_passes: Some(forward_passes),
         backward_passes: Some(backward_passes),
+        construction_products: run
+            .gn_construction_products()
+            .expect("could not read gn_steps.csv"),
     };
 
     run.save_plot(&metrics);

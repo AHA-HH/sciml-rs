@@ -270,7 +270,7 @@ fn refresh<const D: usize>(state: &mut SoapState<D>) {
 }
 
 /// SOAP's host arithmetic, in f64: the first basis and the refreshes.
-mod host {
+pub(crate) mod host {
     use burn::{prelude::*, tensor::TensorData};
     use ndarray::{Array1, Array2, ArrayViewMut2, Axis, s};
 
@@ -280,7 +280,7 @@ mod host {
     const EIGEN_SWEEPS: usize = 100;
 
     /// A matrix to the host, in f64.
-    pub(super) fn read(t: &Tensor<2>) -> Array2<f64> {
+    pub(crate) fn read(t: &Tensor<2>) -> Array2<f64> {
         let [rows, cols] = t.dims();
         let values = t
             .clone()
@@ -293,7 +293,7 @@ mod host {
 
     /// A matrix to the device and dtype of `like`, row-major whatever `a`'s memory layout
     /// (`select` along columns can return a column-major array).
-    pub(super) fn write(a: Array2<f64>, like: &Tensor<2>) -> Tensor<2> {
+    pub(crate) fn write(a: Array2<f64>, like: &Tensor<2>) -> Tensor<2> {
         let shape = [a.nrows(), a.ncols()];
         let data = TensorData::new(a.iter().copied().collect(), shape);
         Tensor::from_data(data.convert_dtype(like.dtype()), &like.device())
@@ -330,7 +330,7 @@ mod host {
     /// against the diagonal. After [`EIGEN_SWEEPS`] sweeps it stops where it is: V is then
     /// still orthogonal (a product of rotations) but may not diagonalise A fully. A zero row
     /// and column are left alone, so any rank works.
-    pub(super) fn symmetric_eigen(mut a: Array2<f64>) -> (Vec<f64>, Array2<f64>) {
+    pub(crate) fn symmetric_eigen(mut a: Array2<f64>) -> (Vec<f64>, Array2<f64>) {
         let n = a.nrows();
         let mut v = Array2::<f64>::eye(n);
         for _ in 0..EIGEN_SWEEPS {

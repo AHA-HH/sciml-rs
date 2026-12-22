@@ -2209,3 +2209,145 @@ template:
 - FNO: unchanged bit for bit (`fno_bit_identity`).
 - Matrix: the `UNO`, `FNO` and `resample` rows.
 - Follow-ups: CM2.2e (VM benchmark), which may cache the matrices as `FourierContinuation` does.
+
+## 2026-12-21: Planning M5 (other stacks and an application)
+- Done: proposal draft 0.4 (`docs/design/neural-operator-library.md` §10.1–10.2, §7, §8 R6–R8,
+  §12, §13, Appendix A) and the roadmap's M5, CM5.1–CM5.8, at the author's request of
+  2026-12-21: comparisons with `neuraloperator` on PyTorch, MLX and NeuralOperators.jl, and one
+  application of the library. The stacks read 2026-12-21 through the GitHub API:
+  NeuralOperators.jl v0.7.5 (GPU through Reactant.jl), MLX v0.33.0, no MLX neural-operator
+  library to compare against.
+- Tests: none (docs only).
+- Checks: none (docs only; CI's `changes` job skips the Rust jobs).
+- Decisions: D9–D15 open, each with a recommendation; D15 recommends application A (the FNO
+  as the initial guess of the crate's Q1 CG solver).
+- Review: an independent fact-check of every number and reference (10 mismatches fixed, among
+  them NeuralOperators.jl's FNO not being the crate's: other kept modes, last activation,
+  unbiased skip); review against the proposal round 1 FAIL (3 blockers: the torch side's pin,
+  the timing rules' gaps, application A's residual estimate), fixed; round 2 PASS, its D13
+  advisory applied.
+- FNO: not touched.
+- Matrix: none (CM5.1 adds the "Other stacks" section).
+- Follow-ups: CM5.1 once D9–D12 are signed off.
+
+## 2026-12-21: M5 decisions D9–D14 signed off
+- Done: D9–D14 signed off 2026-12-21 (the author), as recommended: M5 beside M2 and M3 (VM runs
+  after CM2.2e), its configurations, the nine fair-comparison rules, `tools/bench/` and
+  `spikes/ops_bench`, cross-stack parity, the per-process memory sampler. Recorded in the
+  roadmap's decisions table and the proposal's draft 0.4 entry. D15 (the application) open.
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: D9–D14 signed off; D15 open.
+- Review: none (records the author's decisions).
+- FNO: not touched.
+- Matrix: none.
+- Follow-ups: CM5.1 is runnable; D15 before CM5.8.
+
+## 2026-12-21: M5's optional AMD GPU task
+- Done: CM5.9a–b (optional) and D16 added at the author's request of 2026-12-21: enable and
+  check the crate's `rocm` backend, then M5's comparison on an AMD GPU, waiting on access to
+  one; proposal §10.1 "AMD GPUs", R9, D16 and the draft 0.4 entry. Read from Burn's sources at
+  the pin (`burn-rocm`, `cubecl-hip` and `cubecl-hip-sys` 7.14.6085001: HIP loaded at run time,
+  ROCm 6.4.0 to 7.14, Linux) and by plain HTTP (torch 2.9.0's ROCm 6.3 and 6.4 wheels, x86_64;
+  Reactant.jl's ROCm backend; MLX without AMD support).
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: D16 open; D15 open.
+- Review: an independent fact-check of every quoted fact against Burn's sources and the
+  projects' pages; one mismatch (CLAUDE.md's decision range) fixed.
+- FNO: not touched.
+- Matrix: none.
+- Follow-ups: CM5.9a once D16 is signed off and an AMD GPU is accessible.
+
+## 2026-12-21: M5's D15 and D16 signed off; precision as a cost
+- Done: D15 signed off 2026-12-21 (the author): application B first (one binary, no Python),
+  then A (CM5.8a–c); D16 signed off (ROCm 6.4). f16 and TF32 moved into M5 from the
+  replication objective's D20 (the author, 2026-12-21): proposal §10.3 and CM5.10, AdamW on
+  Navier–Stokes and 2D Poisson in three arms per stack against PyTorch, a two-epoch probe
+  before any full run, TF32 switched per run by a `cubek.toml` in `runs/tf32/`, a git-ignored
+  directory inside the checkout (read from CubeK's sources at the pin), `Arm::AdamW` added to
+  `train_poisson` by CM5.10, Gauss–Newton in f16 a known limit; D17 open.
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: D15, D16 signed off; D17 open.
+- Review: an independent fact-check, round 1 four mismatches (`train_poisson` without AdamW,
+  the autotune cache outside the checkout, `fourier_3d.py`'s own optimiser and loss, missing
+  *Machines*) and three smaller points, fixed; round 2 one (this entry), fixed.
+- FNO: not touched.
+- Matrix: none.
+- Follow-ups: CM5.10 after D17, CM5.2 and CM5.3.
+
+## 2026-12-21: CM2.2e The UNO's benchmark run
+- Done: main's UNO (`MODEL=uno`, CM2.2d's preset) and the FNO trained one after the other on 2D
+  Poisson at the Phase 5 baseline (`train_poisson -- 0 129 64 42`, 500 epochs) on one A100 (GPU 0,
+  cuda, commit `2744b98`), each scored by `predict_poisson`; script `docs/operators/cm2_2e_runs.sh`;
+  report `docs/operators/results/cm2-2e.md`; runs in `runs/2d_poisson_uno_benchmark/` (Mac). The
+  FNO was rerun at this commit, not quoted from Phase 5, whose 1.7 s/epoch is the Burn fork's
+  (the plan's decision).
+- Result: mean error 4 UNO 4.658e-3, FNO 9.761e-3 (2.10× lower); parameters 1,405,761 against
+  2,368,001; s/epoch 10.09 against 5.34 (1.89×); training 5123 s against 2738 s. The UNO passes the
+  FNO's final error at epoch 245 (2523 s). Error 2 2.455e-5 for both; error 5 below the 0.1
+  boundary threshold for both. The FNO matches CM1.8's arm A seed 42 (9.858e-3, 5.97 s/epoch).
+- Tests: none (no code change); both runs' `predict_poisson` cross-checks passed.
+- Checks: `bash -n` on the script; the report's numbers checked against the run files by an
+  independent agent. CI's `changes` job skips (docs and a script only).
+- Decisions: none.
+- Review: plan review; code quality not run (docs and a run script only).
+- FNO: not touched (no code change).
+- Matrix: the `UNO` row (the benchmark).
+- Follow-ups: the UNO's spread over seeds and the cost of its host-built resize matrices (the
+  roadmap's CM2.2e line), neither a task until the author asks.
+
+## 2026-12-21: M5's D17 signed off
+- Done: D17 signed off 2026-12-21 (the author), as recommended: `Arm::AdamW` added to
+  `train_poisson` by CM5.10 (AdamW's step schedule); PyTorch's Navier–Stokes arm on Li et al.'s
+  `fourier_3d.py` at `fd7b0ded5370` adapted in `tools/bench/torch/`; PyTorch's AMP with its
+  dynamic `GradScaler`, the crate's f16 without a loss scale (a `LOSS_SCALE=1024` probe only on
+  a non-finite loss); full runs at seed 42 (Poisson 500 epochs, Navier–Stokes the replication's
+  24 h AdamW budget). Every M5 decision, D9–D17, is now signed off.
+- Tests: none (docs only).
+- Checks: none (docs only).
+- Decisions: D17 signed off.
+- Review: none (records the author's decision).
+- FNO: not touched.
+- Matrix: none.
+- Follow-ups: CM5.1 runnable; CM5.10 after CM5.2 and CM5.3.
+
+## 2026-12-21: CM2.3b2 The LocalNO
+- Done: main's `LocalNO` (`a6648ee`: `models/local_no.py`, `layers/local_no_block.py`) as
+  `models/local_no/`: `LocalNOConfig` (flat, each block a one-layer `FNOConfig`), `LocalNO<R>` and
+  `LocalNOBlock<R>`. A block runs the FNO's `BlockRef` with an optional local term (`LocalTerms`: a
+  finite-difference and a DISCO convolution), which the FNO, `FNOBlock` and the UNO leave `None`;
+  `BlockRef`'s norms are `[Option<&Norm>; 2]`. `init` panics on AdaIN, on DISCO outside 2D, on a
+  differential layer above 3D or with pre-activation (LA32), and on lists of the wrong length.
+  Domain padding with scaled blocks runs, cropped as the UNO's, where main fails (MO34). Fixtures
+  `localno*` from `tools/parity/generate.py` and `generate_factorized.py`; `localno2d_tucker`'s
+  gradients from main's f64 evaluation of the f32 model (the author's answer (a), 2026-12-18).
+  Paused 2026-12-18 at `416bab8`; resumed 2026-12-21: `origin/main` `877ba10` merged, the checks
+  rerun, code-quality round 2 and its fixes.
+- Tests: `tests/parity_local_no.rs` (6, f32, D3): `localno2d` 1.1e-6, `localno2d_mixed` 6.0e-7,
+  `localno2d_scaled` 5.1e-7, `localno1d` 5.6e-7, `localno3d` 1.2e-6, `localno2d_tucker` output
+  1.5e-6 and every gradient within 6.1e-6 of main's f64 evaluation; `models/local_no/tests.rs`
+  (8): the norm count, the layer flags, the extents under domain padding and scaling, the four
+  rejections, the activations.
+- Checks: ran at `01217dc`: `cargo fmt -- --check`, clippy (lib, `--examples`, `--all-targets`),
+  `cargo test` (every binary passed), `cargo doc --no-deps`, `fno_bit_identity` (release) on the
+  branch and on `origin/main` `877ba10`, each its own target directory: the eight dumps identical
+  (also at `c8f15a6`, before the round-2 fixes). Metal: `cargo test --features metal --test parity_local_no` 6/6 and `--test gpu_parity` 9/9. The generators' `--check`s ran at
+  `5903aaa` (every fixture `same`); neither generator nor fixture changed since but a comment
+  (N6), so not rerun (the parity environment is gone). No datagen code touched.
+- Decisions: CM2.3a's questions 2–4 (the author, 2026-12-18, (a) each) and this task's question 1
+  (a) (2026-12-18) applied. CM2.3b1's review follow-ups F4, F5, F8 and R1's rest, and this
+  task's F2 (with F8), F3 and F4, moved to CM2.3c: signed off 2026-12-21 (the author), yes.
+- Review: plan review PASS (advisories: the activation and AdaIN tests, added; the generators'
+  `--check`s, run). Code quality round 1 BLOCKED (B−): blockers 1 (the `BlockRef` copied) and 2 (a
+  third "no domain padding" contract) fixed at `47c7a6b` with F5–F7, F10, F11. Round 2 APPROVE with
+  findings (B+): N1–N6 fixed at `01217dc` (N2 but `FnoSkip`, which `BlockRef`'s struct update from
+  `local_no/` needs visible); N7 left (the f32 backward computed and dropped with
+  `F64_GRADIENTS`, harmless).
+- FNO: unchanged bit for bit (`fno_bit_identity` against `origin/main`; the FNO, UNO and block
+  parity tests unedited).
+- Matrix: the `LocalNO` and `LocalNOBlocks` rows; `differences.md` MO27, MO30, MO32, MO34–MO36,
+  LA29, LA31, LA32 and one line of upstream behaviour copied.
+- Follow-ups: CM2.3c's roadmap line (CM2.3b1's F4, F5, F8, R1's rest; this task's F2 with F8, F3,
+  F4).

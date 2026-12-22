@@ -81,6 +81,7 @@ fn new_run() -> common::Session<FNO<5>, NavierStokesConfig> {
             hutchinson_probes: 10,
             adjoint_check_every: 10,
             hybrid_adam_epochs: None,
+            grid_side: None,
         }),
         lbfgs: None,
         soap: None,
