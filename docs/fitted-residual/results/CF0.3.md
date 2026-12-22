@@ -39,31 +39,46 @@ without them: Mex as a sine-transform power law, and D14's Jacobi tail for Mspan
 
 ## How firm the verdict is
 
-- **Noise.** Counts carry about 5% of rounding noise. Four of (a)'s eleven failures are within
-  8% of their bar: Adam and "GN-D, N = 100" at s = 32, λ = 1e-5 (0.53 of M0, bar 0.50), and at
-  λ = 1e-8 "GN-D, N = 100" at s = 64 (1.05 of C1, on one matrix) and GN200-D at s = 32 (1.07 of
-  C1). The other seven fail by 14% or more, so (a) fails without the close ones.
+- **What decides (a).** The three cases at s = 64, λ = 1e-5. There Mex's worst matrix takes 0.61,
+  0.64 and 0.78 of M0's iterations against a bar of 0.50, with nothing capped. (a) asks for every
+  case, so these are enough.
+- **Noise.** Rounding alone moves a count by about 5%. Each count is also from one random
+  right-hand side, which moves it more. At s = 32, λ = 1e-5, CK0.3 found with other right-hand
+  sides:
+
+  | | M0, here | M0, CK0.3's table | C1, here | C1, CK0.3's table |
+  | --- | --- | --- | --- | --- |
+  | Adam | 108 | 107 | 120 | 135 |
+  | GN200-D | 502 | 474 | 1,127 | 1,050 |
+  | GN-D, N = 100 | 447 | 418 | 1,010 | 986 |
+
+  CK0.3's own check on a white right-hand side gave C1 99, 1,251 and 847. So M0 is good to about 7%
+  and C1 to some 10–20%. Mex's two failures at s = 32, λ = 1e-5 (0.53 of M0) and all six at
+  λ = 1e-8, which fail on C1 by 5–28%, are therefore not firm one by one.
 - **The cap of 5,000.** M0 reaches it in the four Gauss–Newton cases at λ = 1e-8, where ½ of the
-  cap is a stricter bar than ½ of M0's true count. None of the four turns on it: each also has a
-  matrix on which Mex needs more iterations than C1. In (b)'s two such cases Mfit, Mprobe, Mspan
-  and Mpod all reach the cap, so those two are undecided rather than shown to fail; the other
-  four fail clearly.
+  cap is a stricter bar than ½ of M0's true count. In each of them Mex also needs more iterations
+  than C1 on some matrix, so none fails by the cap alone; in two that margin is within the noise
+  (1.05× and 1.07×). In (b)'s two such cases Mfit, Mprobe, Mspan and Mpod all reach the cap, so
+  those two are undecided; the other four fail clearly.
 - **α.** No single α brings Mex above 2 of 12 cases, and none brings HM2 above 0 of 6.
 - **Missing values.** None: every step (c) compares was computed.
 - **Size.** Three trained runs and four samples: a feasibility study, not statistics.
 
 ## What the numbers say
 
-- **At λ = 1e-5 a metric halves the count, and no more.** Mfit takes 0.43–0.50 of M0's
-  iterations, Mex 0.42–0.78.
-- **At λ = 1e-8 the measured sine diagonal is better.** C1 beats every fitted arm by 1.2× to 3.1×
-  at the judged α. Mex, which uses the exact map, is within 0.73–1.28× of C1.
+- **At λ = 1e-5 the fitted metrics about halve the count.** At the judged α Mfit takes 0.43–0.50
+  of M0's iterations (at each case's best α down to 0.34), Mex 0.42–0.78.
+- **At λ = 1e-8 the measured sine diagonal is better.** At the judged α Mfit and Mprobe take
+  2.1–3.1× C1's iterations on the Adam run and reach the cap on the Gauss–Newton runs, which C1
+  does not. Mex, which uses the exact map, is within 0.73–1.28× of C1.
 - **The hierarchical fit adds almost nothing.** Mfit takes 0.82–0.96 of Mspan's count wherever
   neither is capped. Mspan uses the same pairs and no hierarchical matrix. (b) asked for 0.5.
 - **Mex is not a ceiling at λ = 1e-5.** The fitted arms, damped at τ = 1e-2, mostly need fewer
   iterations than the exact map. So Mex's failure alone does not rule them out; their own counts
-  do. In Mex's place Mfit and Mprobe each meet (a) in all six cases at λ = 1e-5 and in none at
-  1e-8.
+  do. In Mex's place Mfit and Mprobe each meet (a) in all six cases at λ = 1e-5, several of them exactly
+  on the bar (0.500 of M0) or within 5% of C1, and in none at 1e-8.
+- **The missing shift is not the reason.** "Mex, shifted" adds the shift that C1 has and Mex lacks.
+  It meets (a) in at most 2 of 12 cases at any one α, as Mex does.
 - **Gradient descent gains little.** After 1,000 steps Mex leaves 0.86–0.97 of M0's error and
   Mfit 0.67–0.90. The least of any judged arm at any α is Mpod's 0.57. From the one-epoch run
   (not judged) Mfit's error is 1.4–1.6× M0's on three of four matrices.
@@ -77,25 +92,26 @@ without them: Mex as a sine-transform power law, and D14's Jacobi tail for Mspan
 D14's rule admits τ = 1e-2 only. In the sweep a smaller τ helps at λ = 1e-8: for the Adam run at
 s = 64 Mfit falls from 1,243–1,456 iterations to 335–385 (τ = 1e-4, α = 2), below C1's 471–697.
 No single (α, τ) meets (a) for any arm in more than 6 of 12 cases. Choosing both per case brings
-Mspan and Mfit to 8; the four left are the Gauss–Newton runs at λ = 1e-8, where M0's cap makes the
-bar too strict, so some of them may be wrong failures. Mspan gains as much as Mfit. This was seen
-after the fact and changes no verdict; if it is worth following, it is as a labels-only
-preconditioner, not as a fitted map.
+Mspan, Mfit and Mprobe to 8 each. Mspan and Mfit then fail only on the Gauss–Newton runs at
+λ = 1e-8. For Mfit the two GN200-D cases there may be wrong failures, by M0's cap; the two
+"GN-D, N = 100" cases also lose to C1. Mspan gains as much as Mfit. This was seen after the fact
+and changes no verdict; if it is worth following, it is as a labels-only preconditioner, not as a
+fitted map.
 
 ## For the author's sign-off
 
 1. **The verdicts and the branch.** Recommended: accept both failures and close the track.
    CF0.4 and F1–F3 are then not run; `hmatrix/` stays, as the NTK objective uses it.
-2. **D13 (V1, the metric in the loss).** (c) holds everywhere, but V1 does not make the solve
+2. **D13 (V1, the metric in the loss).** (c) holds in every judged case, but V1 does not make the solve
    cheaper: at λ = 1e-5 its system takes 6.3–9.4× M0's iterations with Mfit, and at 1e-8 it
    reaches the cap in every judged case. At the same λ it acts like a smaller damping, so its
    smaller error is not evidence for the metric. Moot if the track closes; if not, D13 should be
    reopened towards V2, the metric as a preconditioner only.
 3. **D15 (one fixed fit, α refitted from K only if it differs between runs).** Over the judged
-   runs the best α per run is the same for Mex (1), Mspan and Mpod (2); Mfit and Mprobe take 3 on
-   the Adam run and 2 on the others. It moves more with λ (one grid step up from 1e-5 to 1e-8) and
-   with training (0.5–1.5 after one epoch). p on k, l ≤ 12 is 1.8–2.4. No reason to refit between
-   trained runs. Moot if the track closes.
+   runs the best α per run is the same for Mex (1), Mspan and Mpod (2). Mfit and Mprobe take 3 on
+   the Adam run and 2 on the others, a difference without weight: on the Adam run Mfit averages
+   0.42 of M0 at α = 3 and 0.43 at α = 2. After one epoch the best α is lower (0.5–1.5). p on
+   k, l ≤ 12 is 1.8–2.4. So no reason to refit between trained runs. Moot if the track closes.
 
 ## Provenance
 
@@ -723,4 +739,3 @@ preconditioner, not as a fitted map.
 | Mprobe | 1.5 | 2.5e5 | 222 | 224 | 1817 | 1418 | 0.26 | 2.4e8 | ≥ 5000 | ≥ 4857 | ≥ 5000 | ≥ 5000 | 0.20 | 0.95 | 0.92 | 0.83 |
 | Mprobe | 2 | 7.9e4 | 191 | 194 | 3276 | 2221 | 0.15 | 7.4e7 | ≥ 5000 | ≥ 4571 | ≥ 5000 | ≥ 5000 | 0.15 | 0.95 | 0.94 | 0.84 |
 | Mprobe | 3 | 2.3e4 | 149 | 176 | ≥ 5000 | ≥ 5000 | 0.04 | 2.0e7 | ≥ 5000 | 3853 | ≥ 5000 | ≥ 5000 | 0.17 | 1.06 | 1.16 | 1.41 |
-
