@@ -579,8 +579,8 @@ P2's ablations that mattered; our AdamW and Gauss–Newton beside theirs.
     the author's go. *Machines:* the VM. Started 2026-12-19 (the author's go; plan
     `tasks/CP4.4b.md`; a profiling probe asked for 2026-12-18 set aside by the author, its draft
     #313). Our Gauss–Newton stalls at every seed (13 steps within 24 h, all at or above 0.56;
-    never below 0.5), so D22's re-scoping condition is not met; AdamW within 1.12× of REF at
-    epochs 10, 25 and 50, 0.0171–0.0188 at 24 h.
+    never below 0.5), so D22's re-scoping condition is not met; AdamW 0.90–1.20× REF over
+    epochs 1–50, 0.0171–0.0188 at 24 h.
 - [x] **CP4.5 The driver's harness (P1's gate, Q4; added 2026-12-10, the author, as
   "CP2.8").** (Plan and record `docs/replication/tasks/CP4.5.md`;
   implemented 2026-12-14, done 2026-12-16: the Navier–Stokes TR-GN, LS-GN and L-BFGS
@@ -656,7 +656,11 @@ CP5.1's recommendation on stochastic arms; every arm on the four axes beside CP4
   comparison of the methods: libraries, precision and solver internals differ): `CP0.3.md`,
   `CP1.1.md`, `CP1.2.md`, `CP1.3.md`, `CP1.4.md`, `CP2.1.md`, `CP2.2.md`, `CP2.4.md`,
   `CP2.5.md`, `CP2.7.md`, `CP4.2.md`, and `CP4.4.md` once #319 (CP4.4b) has merged; every P5
-  results file uses it. *Done when:* the unit test; the existing table and the two existing
+  results file uses it. From CP4.4b
+  (2026-12-22, the orchestrator's request): one colour family per solver, our runs solid and
+  PETScML's dashed, needs a change to the example (it has no style option, and gnuplot's colours
+  repeat after eight curves); in the new figure, or in the two existing ones if the author lifts
+  their byte-for-byte condition. *Done when:* the unit test; the existing table and the two existing
   PNGs byte for byte against `main`'s on every regenerated run set (constraint 1 for this
   example's outputs); the twelve results files (eleven if CP4.4b has not merged, CP4.4's then
   added by CP4.4b's or the next P5 task) updated. *Needs:* CP0.3 (done), D14. *Machines:* the
