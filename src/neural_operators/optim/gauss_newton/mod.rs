@@ -35,7 +35,7 @@ mod state;
 mod step;
 
 pub use cg::{CgConfig, CgIterate, CgResult, CgStop, cg, lanczos};
-pub use dual::{OutputPreconditioner, cg_dual};
+pub use dual::{OutputPreconditioner, cg_dual, dual_oracle_calls};
 pub use output::{
     Nystrom, OutputFactors, OutputPreconditionerConfig, OutputState, OutputStep, Refresh,
     RefreshState, SineDiagonal,

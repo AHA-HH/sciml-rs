@@ -63,7 +63,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   (draft 0.6, 2026-12-21). Reopened 2026-12-21 (the author): the main form is now a fitted
   map as a change of metric on the data loss (§15; D10 (i) reversed). The residual form
   closed at F0 2026-12-16 with a negative result (docs/fitted-residual/results/CF0.2.md), its
-  F1–F3 withdrawn. Next F0b (CF0.3, the metric study, Mac, no trainer code), with designed
+  F1–F3 withdrawn. Next F0b (CF0.3b, the metric study with CF0.3a's program, Mac, no trainer code), with designed
   probes an arm (D17); D11–D19 signed off 2026-12-21; milestones F0, F0b, F1–F3, tasks
   `CF<m>.<n>`, decisions D0–D19 in docs/fitted-residual/roadmap.md; log
   docs/fitted-residual/progress.md. Builds on the shared `hmatrix/` (`fit.rs`). Constraint 1:
@@ -387,7 +387,11 @@ issues):
   `truncate_lbfgs_steps` and `lbfgs_passes`; since CO2.5 `SecondOrderState` (the
   checkpoint's one second-order section, `CheckpointExtras::second_order`), `StepRow` and
   `append_step` (either step file), `StepFilePasses` (was `GnPasses`; the alias deleted in CO1.9)
-  and its `with_metrics_forwards`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); `open(dir)`, `load_model::<M>`, `model_config`,
+  and its `with_metrics_forwards`; since preconditioning CK1.2b `GnStepRecord::dual`
+  (`DualStepRecord`: a dual run's `gn_steps.csv` has `solve`, `rhs_jvp`, `precond_age`,
+  `precond_rebuilt`, `construction_products` before the wall time; a primal file unchanged),
+  `gn_construction_products` and `RunCosts::construction_products`; `curve` reads a dual row
+  by `optim::gauss_newton::dual_oracle_calls`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); `open(dir)`, `load_model::<M>`, `model_config`,
   `training_config`, `data_config::<C>`, `normalizers()`, `costs()`, `metrics()`, `artifacts()` (the files the MLflow export uploads). Run-file names appear
   nowhere else; examples pass `CARGO_MANIFEST_DIR/runs` as the root.
 - `tracking/` (behind `mlflow`, Phase 8 T1): `export_requests` (pure: a Poisson
@@ -646,7 +650,10 @@ than trusting prose when checking how an API behaves.
   `TIME_BUDGET_S`; one device; run name `_lbfgs`; writes `lbfgs_steps.csv`).
   `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP on Adam's batch and cosine (the
   `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`;
-  `TIME_BUDGET_S`; one device; run name `_soap`. `MIXED_PRECISION=1` (library CM1.7h, every training
+  `TIME_BUDGET_S`; one device; run name `_soap`. Gauss–Newton's output-space solve
+  (preconditioning CK1.2b): `GN_SOLVE=dual`, `GN_OUTPUT_PRECONDITIONER=none|c1|c4`
+  (`GN_PRECOND_PROBES`, 20; `GN_PRECOND_COLUMNS`, 200; C4 at full batch, unshuffled),
+  `GN_PRECOND_REFRESH=rule|<T>`, run names `_dual_c0d|_dual_c1|_dual_c4`. `MIXED_PRECISION=1` (library CM1.7h, every training
   example) runs each training forward in f16 on f32 master weights, `LOSS_SCALE` its static
   loss scale (e.g. `1024`; none by default); plain optimiser path, one device; run name
   `_mixed`)
@@ -721,3 +728,10 @@ than trusting prose when checking how an API behaves.
   the Poisson inverse from 25–250 labels, κ(P L); about 2 h and 9 GB for both n; modules in
   `examples/predict/fit_study/`):
   `cargo run --release --features datagen --example fit_study -- <out.md> [<n> ...]`
+- Metric study of the fitted residual preconditioner (fitted-residual CF0.3a; `datagen`, Mac):
+  metrics M_α from the exact, fitted, probed and label-spanned map on `ntk_study`'s dense
+  kernels: κ, CG counts, the metric loss's step, gradient descent, and HM1 and HM2 judged.
+  `cargo run --release --features datagen --example metric_study -- measure <out_dir> <s>
+  <kernels_dir> runs/<run_dir> ...` (resumes per matrix; about an hour a matrix at s = 64),
+  then `... -- tables <out.md> <out_dir>/<run>_s<s>.tsv ...` (modules in
+  `examples/predict/metric_study/`)

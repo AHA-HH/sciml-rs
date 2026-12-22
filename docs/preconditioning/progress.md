@@ -257,3 +257,45 @@ template:
   one batch's outputs); for the CO6.1 fold, the boxes on `GaussNewton`'s config and
   the held preconditioner could move to the trainer's enum variants; SOAP's `host` helpers
   to a shared `optim/host.rs`; `ntk_study` on the library's C1 and C4.
+
+## 2026-12-22: CK1.2b The trainer, the run files and the Mac runs
+- Done: `optim::gauss_newton::dual_oracle_calls`, the output-space step's oracle-call rule
+  (stateless; tried + 2·[tried > 0] left after the gradient, Jθ, CG's and the build's products
+  and the adjoint check); `gn_steps.csv`'s dual columns (`solve`, `rhs_jvp`, `precond_age`,
+  `precond_rebuilt`, `construction_products`, before the wall time; a primal file unchanged)
+  from `GnStepRecord::dual`, read by `RunDir::curve` with the dual rule;
+  `RunCosts::construction_products` (`gn_construction_products`, `None` for C0d and primal
+  runs); `build_components` trains a C4 run at full batch with an unshuffled loader; the
+  examples' `GN_SOLVE`, `GN_OUTPUT_PRECONDITIONER`, `GN_PRECOND_PROBES`, `GN_PRECOND_COLUMNS`,
+  `GN_PRECOND_REFRESH`, `GnLiterals::grid_side` (C1's s), run names `_dual_c0d|_dual_c1|_dual_c4`.
+  Mac runs, one per arm (C0p, C0d, C1, C4), stage 3 at s = 32, N = 100 subset 0, full batch,
+  μ = 1e-4, 25 steps: `docs/preconditioning/results/CK1.2b.md`, run folders in the main
+  checkout's `runs/2d_poisson_preconditioner_smoke/`.
+- Tests: the dual rule against real dual steps (μ = 0 and > 0, C1 and C4 building and reused,
+  the adjoint check, rejected steps trying every iterate) and against records it cannot
+  explain; the dual file's columns, read-back and sums (C0d no sum); `curve` on a dual row;
+  dual runs of C4 (full batch) and C1 (mini-batch) through the trainer resuming bit for bit,
+  their first row a build; C4 below the full batch refused; C4's loader in order every epoch.
+- Checks: ran `cargo fmt -- --check`, `cargo clippy --no-deps -- -D warnings`, the same with
+  `--examples`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (987 passed, 0
+  failed), `cargo doc --no-deps` (no warnings after the last fix): all pass. Not run: the
+  datagen clippy and tests (no datagen code changed; CI's `run-tests-datagen` runs them) and
+  metal (no backend-specific operation).
+- Decisions: C4 and the batch, decided 2026-12-21 (the author): (a), a C4 run trains at full
+  batch with an unshuffled loader, `build_components` refusing a smaller batch; C1
+  unrestricted; existing runs and configs unchanged. For CK1.3: C4 on a fixed sample order,
+  C0p and C0d shuffled; at full batch only the summation order differs. (b) and (c) not taken;
+  (c), a permutation-aware C4, a possible later task (roadmap, CK1.2b's line).
+- Review: plan review FAIL on one item (a clippy lint in a new test) → fixed, its advisory
+  taken (`rhs_jvp` as μ ≠ 0, from one method); code quality BLOCKED → APPROVE (two rounds:
+  `step.rs` over 1,000 lines through the dual rule, moved to `dual.rs`; C4-only logic in the
+  trainer, replaced by `GaussNewtonConfig::needs_fixed_batch` and one full-batch rule; also
+  `GaussNewtonConfig::validate`, reached by `TrainingConfig::validate`, and the examples'
+  Hutchinson default off under a dual solve). Left as follow-ups: λ's and the other inline
+  asserts of `GaussNewton::new` into `validate`; `curve`'s "passes below the rule's" text for a
+  dual record one or two above; the curve test's hand-spliced dual columns.
+- Existing outputs: unchanged bit for bit: `tests/fno_bit_identity.rs`'s 8 dumps `cmp`-equal to
+  99d2077's (debug on both sides, separate target folders); a primal `gn_steps.csv` unchanged
+  (the existing round-trip test); existing tests unedited but for the new optional fields in
+  four struct literals; new runs' `costs.json` gain `"construction_products": null`.
+- Follow-ups: CK1.3's line (C4's fixed sample order); (c) in CK1.2b's line.

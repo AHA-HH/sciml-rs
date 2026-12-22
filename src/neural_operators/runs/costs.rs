@@ -64,6 +64,10 @@ pub struct RunCosts {
     /// Backward passes of training (Phase 10 T3): one per step for Adam, the optimiser's
     /// for Gauss–Newton. `None` in files written before Phase 10 T3.
     pub backward_passes: Option<usize>,
+    /// Kernel products of the output preconditioner's builds (preconditioning CK1.2b), each a
+    /// VJP and a JVP, already counted in the passes above; `None` for a run without an output
+    /// preconditioner and in files written before CK1.2b.
+    pub construction_products: Option<usize>,
 }
 
 impl RunDir {

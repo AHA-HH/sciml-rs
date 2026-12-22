@@ -193,16 +193,16 @@ const GRADIENT: (usize, usize) = (1, 1);
 /// (forward, backward) passes of one Hutchinson probe (one VJP).
 const PROBE: (usize, usize) = (1, 1);
 /// (forward, backward) passes of one finite-difference J v: two forwards.
-const JVP: (usize, usize) = (2, 0);
+pub(super) const JVP: (usize, usize) = (2, 0);
 /// (forward, backward) passes of one Jᵀu.
-const VJP: (usize, usize) = (1, 1);
+pub(super) const VJP: (usize, usize) = (1, 1);
 /// (forward, backward) passes of one CG product G v + (λ + μ) v: a J v and a VJP; the
 /// output-space product K v + (λ + μ) v costs the same.
-const CG_PRODUCT: (usize, usize) = (JVP.0 + VJP.0, JVP.1 + VJP.1);
+pub(super) const CG_PRODUCT: (usize, usize) = (JVP.0 + VJP.0, JVP.1 + VJP.1);
 /// (forward, backward) passes of one Φ evaluation (the ρ check, a backtracking trial).
-const OBJECTIVE: (usize, usize) = (1, 0);
+pub(super) const OBJECTIVE: (usize, usize) = (1, 0);
 /// (forward, backward) passes of the adjoint check: a J v and a VJP.
-const ADJOINT_CHECK: (usize, usize) = (3, 1);
+pub(super) const ADJOINT_CHECK: (usize, usize) = (3, 1);
 
 // what `ObjectiveEvaluations` relies on: the gradient and the probes cancel in forward −
 // backward, and an objective evaluation is the one pass kind without a backward
@@ -521,26 +521,9 @@ impl GaussNewton {
             config.chunk_size != Some(0),
             "GaussNewton: chunk_size must be positive"
         );
-        assert!(
-            config.solve != Some(Solve::Dual) || config.preconditioner == Preconditioner::None,
-            "GaussNewton: the Hutchinson diagonal preconditions the primal solve only"
-        );
-        assert!(
-            config.output_preconditioner.is_none() || config.solve == Some(Solve::Dual),
-            "GaussNewton: an output preconditioner needs the dual solve"
-        );
-        assert!(
-            config.output_refresh.is_none() || config.output_preconditioner.is_some(),
-            "GaussNewton: an output refresh needs an output preconditioner"
-        );
-        assert!(
-            match config.output_refresh {
-                Some(Refresh::Rule { ratio, max_age }) => ratio >= 1.0 && max_age > 0,
-                Some(Refresh::Every { steps }) => steps > 0,
-                None => true,
-            },
-            "GaussNewton: the refresh needs a ratio >= 1 and a positive period"
-        );
+        if let Err(e) = config.validate() {
+            panic!("GaussNewton: {e}");
+        }
         let state = GaussNewtonState {
             lambda: config.lambda_init,
             step: 0,

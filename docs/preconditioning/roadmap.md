@@ -50,7 +50,15 @@ counted in the step's passes, resume bit for bit; the primal step and every exis
 unchanged. C4's form: CK0.4's M = K̂ + cI, as implemented, decided 2026-12-21 (the author);
 §5.2 corrected at K0's gate.
 
-Next: CK0.5 and, beside it, CK1.2b (the trainer, the run files, the Mac runs). K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
+CK1.2b (the trainer, the run files, the Mac runs) done 2026-12-22, in review
+(`docs/preconditioning/tasks/CK1.2b.md`, `docs/preconditioning/results/CK1.2b.md`):
+`train_poisson` trains dual runs with C0d, C1 or C4 (`GN_SOLVE`, `GN_OUTPUT_PRECONDITIONER`,
+`GN_PRECOND_*`, run names `_dual_<arm>`); a dual step's row names its solve and the
+preconditioner's age and builds, its oracle calls follow their own rule, its builds are in
+`costs.json`; a primal run's files are unchanged. C4 and the batch decided 2026-12-21 (the
+author): a C4 run trains at full batch, unshuffled.
+
+Next: CK0.5 and, beside it, CK1.3 (the first VM runs with a preconditioner) once the GPUs are free. K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
 with the side track.
 
 ## How to read this file
@@ -235,7 +243,15 @@ file, on which D4a and D5 are revisited.
     counts; a dual step with each counting its construction's passes; resume equal to the
     uninterrupted steps; constraint 1 (the dumps, every existing test unedited). *Needs:*
     CK1.1, D3a, D4a. *Machines:* the Mac.
-  - [ ] **CK1.2b The trainer, the run files and the Mac runs.** The step record and
+  - [x] **CK1.2b The trainer, the run files and the Mac runs.** Done 2026-12-22: plan and
+    record `docs/preconditioning/tasks/CK1.2b.md`, the Mac runs
+    `docs/preconditioning/results/CK1.2b.md`. C4 and the batch, decided 2026-12-21 (the
+    author, option (a) of the plan's question 1): a C4 run trains at full batch with an
+    unshuffled training loader, `build_components` refusing a smaller batch as for L-BFGS;
+    C1 is unrestricted; existing runs and configs unchanged. Not taken: (b) C4 under shuffle
+    or mini-batches, rebuilt by D4a's rule; (c) a permutation-aware C4, which maps its columns
+    through the loader's sample order, a possible later task should C4 be wanted with
+    mini-batches. The step record and
     `ObjectiveEvaluations`' rule for a dual step (below), the construction's products in
     `costs.json`, `train_poisson`'s `GN_SOLVE`, `GN_OUTPUT_PRECONDITIONER`,
     `GN_PRECOND_REFRESH`, run names `_dual_<arm>`, existing run files unchanged; the short Mac
@@ -260,7 +276,9 @@ file, on which D4a and D5 are revisited.
   subset 0, full batch, μ = 1e-4, CG cap 50 as GN-D), one seed first, each arm to the same number of steps as
   Phase 10 T4's GN-D (25); per step the CG iterations, λ, the preconditioner's age and
   rebuilds (D4a's rule and fixed T = 10), the construction's products, Φ and the test error
-  against wall-clock. *Done when:* `docs/preconditioning/results/CK1.3.md`: CG iterations
+  against wall-clock. From CK1.2b (the author's decision of 2026-12-21): C4 trains on a fixed
+  sample order (full batch, unshuffled) while C0p and C0d keep the shuffled one; at full batch
+  only the summation order differs. *Done when:* `docs/preconditioning/results/CK1.3.md`: CG iterations
   per step and wall-clock to GN-D's final Φ for each arm, and where along the run C4 stops
   paying; its gain is bounded (GN-D's steps already take at most 50 iterations) and μ = 1e-4
   keeps the shift above the λ = 1e-5 column (proposal §5.5). *Needs:* CK1.2, D9. *Machines:* the VM (the author's go). *Sign-off:* D4a and D5
