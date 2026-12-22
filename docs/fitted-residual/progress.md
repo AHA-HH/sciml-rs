@@ -176,10 +176,15 @@ template:
   labels' span alone; at 1e-8 the measured sine diagonal C1 is better.
 - `tables` judges at one α per arm, HM2 at its own, and shows each case's best beside it.
 - Tests: 18 in the example, one new: the one α on made-up counts.
-- Checks: CHECKS_HERE
+- Checks: fmt, clippy (default, examples, all targets, `datagen` all targets), `cargo doc`,
+  `cargo test` (988 passed), `cargo test --features datagen` (1,166 passed). Metal not run (no
+  backend code changed).
 - Decisions (the author, 2026-12-22): the verdict at a single α for all runs, grids and λ; it is
   one per arm, and HM2 has its own; the two controls (Mex as a sine-transform power law, D14's
   Jacobi tail for Mspan) left out, the verdict judged without them.
-- Review: REVIEW_HERE
+- Review: plan review PASS (it recomputed the verdicts from the raw rows; six wording findings, the
+  main one that the counts' spread over right-hand sides exceeds the rounding noise, all fixed in
+  the report); code quality APPROVE (1 round; its findings fixed, the tables unchanged but for one
+  heading).
 - Existing outputs: not touched (nothing in `src/`; the diff against `main` there is empty).
 - Follow-ups: the author's sign-off of the verdicts, D13 and D15; then F0b's gate.
