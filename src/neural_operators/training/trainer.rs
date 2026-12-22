@@ -25,7 +25,7 @@ use crate::neural_operators::{
         transforms::normalizers::{FlatDecoder, UnitGaussianNormalizer},
     },
     models::operator::GridOperator,
-    optim::gauss_newton::GaussNewton,
+    optim::gauss_newton::{GaussNewton, OutputPreconditionerConfig},
     runs::{
         CheckpointExtras, CheckpointState, EpochMetrics, InitialPoint, OperatorCheckpoint, RunDir,
         SecondOrderState, StepRow,
@@ -305,6 +305,20 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
          got {} for {n_train} samples",
         train_cfg.batch_size
     );
+    // C4's columns are positions in one batch's residual (preconditioning CK1.2b, the
+    // author's decision of 2026-12-21): one batch, in the same order every epoch
+    let c4 = train_cfg.gauss_newton().is_some_and(|g| {
+        matches!(
+            g.output_preconditioner,
+            Some(OutputPreconditionerConfig::Nystrom { .. })
+        )
+    });
+    assert!(
+        !c4 || train_cfg.batch_size >= n_train,
+        "a C4 run trains on the full batch, its columns being one batch's: the batch size must \
+         cover the training set, got {} for {n_train} samples",
+        train_cfg.batch_size
+    );
 
     device.seed(train_cfg.seed);
 
@@ -364,7 +378,7 @@ pub fn build_components<M: GridOperator<R>, const R: usize, const RM1: usize, T:
         &train_data,
         &train_device,
         train_cfg.batch_size,
-        Some(train_cfg.seed),
+        (!c4).then_some(train_cfg.seed),
     );
 
     let test_loader =

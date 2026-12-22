@@ -495,6 +495,7 @@ mod tests {
             resumes: Some(1),
             forward_passes: Some(500 * 50),
             backward_passes: Some(500 * 50),
+            construction_products: None,
         };
         run.save_costs(&costs).unwrap();
         // predict completes the file written by training

@@ -91,3 +91,108 @@ fn gn_smoke_run_resumes_exactly(
     let _ = fs::remove_dir_all(&dir);
     (straight.metrics, straight.step_rows, init)
 }
+
+// --- Preconditioning CK1.2b: output-space runs ---
+
+/// A dual Gauss–Newton config building `kind` (CG capped at 5 iterations).
+fn dual_config(
+    kind: crate::neural_operators::optim::gauss_newton::OutputPreconditionerConfig,
+    batch_size: usize,
+) -> TrainingConfig {
+    use crate::neural_operators::{
+        optim::gauss_newton::{GaussNewtonConfig, Solve},
+        training::config::OptimizerConfig,
+    };
+    let gn = GaussNewtonConfig::new()
+        .with_cg_max_iters(5)
+        .with_solve(Some(Solve::Dual))
+        .with_output_preconditioner(Some(kind));
+    TrainingConfig::new()
+        .with_epochs(3)
+        .with_batch_size(batch_size)
+        .with_test_batch_size(2)
+        .with_optimizer(Some(OptimizerConfig::GaussNewton(gn)))
+}
+
+/// Output-space runs of `train_poisson_smoke`'s fixture (4 samples on the 8 × 8 grid): C4 at
+/// full batch and C1 in mini-batches write the dual columns, build on the first step, count
+/// the builds in `costs.json`'s source, and resume bit for bit on flex.
+#[test]
+fn dual_runs_record_their_preconditioner_and_resume_exactly() {
+    use crate::neural_operators::optim::gauss_newton::OutputPreconditionerConfig as Kind;
+    for (tag, kind, batch_size, products) in [
+        ("dual_c4", Kind::Nystrom { columns: 5 }, POISSON_N_TRAIN, 5),
+        ("dual_c1", Kind::SineDiagonal { side: 8, probes: 3 }, 2, 3),
+    ] {
+        let dir = temp_root(tag);
+        let fixture = PoissonFixture::new(&dir);
+        let train_cfg = dual_config(kind, batch_size);
+        let device = Device::default().autodiff();
+        let init = fixture.components(&train_cfg, &device).model;
+        let straight =
+            second_order_resumes_exactly(&fixture, &dir, &train_cfg, &init, "gn_steps.csv");
+        let header = &straight.step_rows[0];
+        assert!(
+            header.ends_with("solve,rhs_jvp,precond_age,precond_rebuilt,construction_products"),
+            "{tag}: {header}"
+        );
+        // the first step builds (age 0); the default D4a rule may rebuild later
+        let first = &straight.step_rows[1];
+        assert!(
+            first.ends_with(&format!(",dual,true,0,true,{products}")),
+            "{tag}: {first}"
+        );
+        let built = straight.run.gn_construction_products().unwrap().unwrap();
+        assert!(built >= products && built % products == 0, "{tag}: {built}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+/// C4 is built from one batch's columns: a C4 run below the full batch is refused (the
+/// author's decision, 2026-12-21).
+#[test]
+#[should_panic(expected = "a C4 run trains on the full batch")]
+fn c4_below_the_full_batch_is_refused() {
+    use crate::neural_operators::optim::gauss_newton::OutputPreconditionerConfig as Kind;
+    let dir = temp_root("dual_c4_minibatch");
+    let fixture = PoissonFixture::new(&dir);
+    let device = Device::default().autodiff();
+    let _ = fixture.components(&dual_config(Kind::Nystrom { columns: 5 }, 2), &device);
+}
+
+/// C4's training loader keeps the samples' order in every epoch; a run without C4 still
+/// shuffles.
+#[test]
+fn c4s_loader_keeps_the_sample_order() {
+    use crate::neural_operators::optim::gauss_newton::OutputPreconditionerConfig as Kind;
+    let dir = temp_root("dual_c4_order");
+    let fixture = PoissonFixture::new(&dir);
+    let device = Device::default().autodiff();
+    let epochs = |cfg: &TrainingConfig| -> Vec<Vec<f32>> {
+        let c = fixture.components(cfg, &device);
+        (0..4)
+            .map(|_| {
+                let batch = c.train_loader.iter().next().unwrap().unwrap();
+                batch
+                    .inputs
+                    .into_data()
+                    .convert::<f32>()
+                    .try_to_vec::<f32>()
+                    .unwrap()
+            })
+            .collect()
+    };
+    let c4 = epochs(&dual_config(Kind::Nystrom { columns: 5 }, POISSON_N_TRAIN));
+    assert!(c4.iter().all(|e| e == &c4[0]));
+    let (train, _, _) = fixture.load();
+    assert_eq!(c4[0], train.inputs().iter().copied().collect::<Vec<f32>>());
+    let shuffled = epochs(&dual_config(
+        Kind::SineDiagonal { side: 8, probes: 3 },
+        POISSON_N_TRAIN,
+    ));
+    assert!(
+        shuffled.iter().any(|e| e != &shuffled[0]),
+        "the loader no longer shuffles"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
