@@ -2351,3 +2351,21 @@ template:
   LA29, LA31, LA32 and one line of upstream behaviour copied.
 - Follow-ups: CM2.3c's roadmap line (CM2.3b1's F4, F5, F8, R1's rest; this task's F2 with F8, F3,
   F4).
+
+## 2026-12-22: CM1.8d The peak memory per process
+- Done: CM1.8b's follow-up, on the author's go of 2026-12-22. `docs/operators/cm1_8d_runs.sh`
+  samples each training process by PID; `train_poisson.py` also records
+  `torch.cuda.max_memory_reserved`. Six runs on the VM's GPU 0 (seed 42, both arms, both libraries,
+  two crate warm-ups), 20:25–20:38. Report: `results/cm1-8.md`, "Memory".
+- Result: process peak, crate against 2.0.0: arm A 848 and 900 MiB, arm B 920 and 1006 MiB. Arm A's
+  order is not settled: CM1.8b's three crate runs stood 125 MiB higher at device level, the cause
+  not looked for. A cold autotune cache took the crate to 2,894 MiB for a moment.
+- Tests: none (no crate code). The script's stand-in on the Mac (the plan's "Stand-in").
+- Checks: ran `bash -n`; the report's numbers checked against the run files by an independent
+  agent. No Rust check applies.
+- Decisions: none.
+- Review: plan review PASS before the runs (its three script advisories fixed); code quality not run
+  (docs, a run script and one line of Python).
+- FNO: not touched (no crate code).
+- Matrix: none; `differences.md` NU8.
+- Follow-ups: none new; M5's CM5.6b measures memory again at ≥ 10 Hz (D14).
