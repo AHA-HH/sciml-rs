@@ -143,7 +143,7 @@ None. The study ran 2026-12-22, 10:27 to 22:09 UTC, on the Mac
 (`runs/2d_poisson_metric_study/`, log `logs/study.log`): four runs at s = 32 and 64. Its binary is the code of `6fd4766`, built just
 before that commit from the uncommitted tree; a rebuild of the commit from a clean checkout is
 identical byte for byte (`PROVENANCE.md` there). What `measure` runs is the same at #332's head
-`a104615`; the report's tables come from `bdfe9a1`'s `tables`, with the later fixes and the one α.
+`a104615`; the report's tables come from `99e2530`'s `tables`, with the later fixes and the one α.
 
 ## Open questions
 

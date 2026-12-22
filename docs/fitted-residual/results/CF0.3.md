@@ -103,7 +103,7 @@ preconditioner, not as a fitted map.
 - `measure` ran as one binary, SHA-256 `b6fce736…`, the code of commit `6fd4766`. It was built
   from the uncommitted tree just before that commit; a rebuild of the commit from a clean checkout
   is identical byte for byte (`runs/2d_poisson_metric_study/PROVENANCE.md`).
-- The tables were made by `tables` of commit `bdfe9a1`, which has the later fixes of the verdict
+- The tables were made by `tables` of commit `99e2530`, which has the later fixes of the verdict
   rules and the one α. `measure` stored every α, so nothing was run again.
 - An earlier trial under two wrong definitions was discarded (the plan, "Changed after the trial").
 
@@ -261,7 +261,7 @@ preconditioner, not as a fitted map.
 | GN200-D | 64 | 1e-5 | (no) | (yes) | (no) | (no) | (no) | (yes) | (yes) | (yes) | (yes) | (yes) | (yes) | (yes) |
 | GN200-D | 64 | 1e-8 | (no) | (no) | (no) | (no) | (no) | (yes) | (yes) | (yes) | (yes) | (yes) | (no) | (no) |
 
-### HM1, not judged: CG iterations on the runs' own errors, one α per arm
+### HM1, not judged: CG iterations on the runs' own errors, at the α chosen on the white ones
 
 | run | s | λ | M0 | C1 | Mex (α) | Mspan (α) | Mpod (α) | Mfit (α) | Mprobe (α) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
