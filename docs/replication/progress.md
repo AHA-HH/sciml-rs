@@ -1164,3 +1164,26 @@ template:
 - Follow-ups: CP5.6 (H10) tests the damping reading; CP5.10 adds the runtime figure to `CP4.4.md`
   and, in its roadmap line, a colour family per solver in `replication_plots`;
   P4's gate.
+
+## 2026-12-22: CP4.4c done, the profile (#313)
+- Done: the profiling spike's memory fixed (one autodiff graph at a time), the script's AdamW
+  cases at five epochs with every training case's settings checked before the first case runs,
+  the seven VM cases run, and the results written (`results/CP4.4.md`, "CP4.4c: the profile"): about
+  90 % of a Gauss–Newton step is forward passes, over half of it the finite-difference J v; the
+  parts add up to CP4.4b's 42 steps to −1.0 % overall; TF32 and f16 save no time; a CG iteration
+  costs 2.2–2.4 times PETScML's.
+- Tests: `profile_peaks_at_one_graph` in the spike (live heap bytes on Flex; 1.04 times one Jᵀu,
+  bound 1.25).
+- Checks: the spike's fmt, clippy and test, again after merging `main`; crate-wide clippy, doc
+  and `cargo test` before that merge (2026-12-22; no crate file changed); the script end to end
+  on stand-ins; the VM's seven cases, exit code 0.
+- Decisions: none new. The recommendation (keep CP4.4b's runs, TF32 and f16 off, the forward
+  pass's cost as the lever) is for the author.
+- Review: the memory fix PASS against the plan and APPROVE on code quality (F5–F8, on the script,
+  left; PR text); the script's fix PASS; the results' numbers checked against the raw files by an
+  independent agent (FAIL on small errors: two numbers, three claims, the cost per pass
+  missing; all fixed and not reviewed a second time).
+- Existing outputs: unchanged; no crate code or default changes.
+- Deviation: the plan's correction for AdamW's evaluation time (half a J v) not used, as the
+  measured evaluation is shorter; the time per batch is a range.
+- Follow-ups, none started: a forward's split by layer; what the GPU waits for inside a pass.

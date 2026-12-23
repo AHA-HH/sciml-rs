@@ -192,10 +192,10 @@ datagen = [
 mlflow = ["dep:ureq", "dep:serde_json"]
 
 # The crate is the only default member, so root `cargo test` / `clippy` / `doc` build only
-# it. `spikes/{fno3d_cost,metal_diag,transfer_floor,linalg,half,sht}` share this lock, target
-# directory and Burn pin; the other spikes are standalone (their own `[workspace]`).
+# it. `spikes/{fno3d_cost,metal_diag,transfer_floor,linalg,half,sht,ns_profile}` share this
+# lock, target directory and Burn pin; the other spikes are standalone (their own `[workspace]`).
 [workspace]
-members = [".", "spikes/fno3d_cost", "spikes/metal_diag", "spikes/transfer_floor", "spikes/linalg", "spikes/half", "spikes/sht"]
+members = [".", "spikes/fno3d_cost", "spikes/metal_diag", "spikes/transfer_floor", "spikes/linalg", "spikes/half", "spikes/sht", "spikes/ns_profile"]
 default-members = ["."]
 
 [workspace.dependencies]

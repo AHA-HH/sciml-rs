@@ -44,7 +44,7 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
 - Objective replication (PETScML's FNO results, Burgers 1D then Navier–Stokes, for REF,
   TR-GN, LS-GN and L-BFGS in their own library, and why their second-order solvers
   plateau): proposal docs/design/petscml-replication.md (draft 0.5, 2026-12-21; active: P0–P2
-  closed, P4 open with CP4.4b's runs (#319), P5 added 2026-12-21, why the Navier–Stokes stall
+  closed, P4's runs done 2026-12-22 (CP4.4b, CP4.4c), its gate next, P5 added 2026-12-21, why the Navier–Stokes stall
   happens, D14–D22 signed off or decided 2026-12-21 (f16 to the library's M5); D0–D8 signed off 2026-12-03); milestones P0–P5, tasks `CP<m>.<n>`, decisions in
   docs/replication/roadmap.md; log docs/replication/progress.md. Python in
   `tools/petscml/` (GPL-3.0, outside the crate and CI). Constraint 1: every existing output
@@ -504,7 +504,9 @@ issues):
   Burn's f16 and bf16 on the FNO's operations against f32; a member the same way:
   `cargo run -p half-spike --release [--features metal]`; its cuda run `spikes/half/vm.sh`),
   and `sht` (library CM3.1: the spherical harmonic transform against torch_harmonics; a member
-  the same way; references from `tools/parity/probe_sht.py`).
+  the same way; references from `tools/parity/probe_sht.py`),
+  and `ns_profile` (replication CP4.4c: the cost of a Navier–Stokes Gauss–Newton chunk's parts; a
+  member the same way; run by `docs/replication/cp4_4c_profile.sh`).
 - Unit tests sit in `#[cfg(test)] mod tests` in each file. `tests/spectral_init.rs` reseeds
   Flex's process-wide RNG and `tests/run_artifacts_without_gnuplot.rs` clears `PATH`; each
   needs its own test binary, so keep such tests out of `src/`. `tests/gpu_parity.rs` holds
