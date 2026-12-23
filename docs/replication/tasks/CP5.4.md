@@ -125,12 +125,13 @@ GN-μ0, when the author asks: `RUNS='gnmu0:42'`, on either GPU.
 
 ## Pending runs
 `adam:42` (GPU 0, tmux `p5-g0`, `~/sciml-rs/logs/p5-g0.log`) and `gn200:42` (GPU 1, `p5-g1`,
-`p5-g1.log`): not started when this was written. They decide H11's verdict, H12's arm and Adam's
+`p5-g1.log`): being launched 2026-12-23 by the orchestrator, at `8c1cc28`. They decide H11's verdict, H12's arm and Adam's
 half of H8.
 
 ## Open questions
-Both depart from the plan signed off 2026-12-21 and need the author's yes before the launch.
-1. **The build.** The proposal's §7.1 has GN-200 run CP4.4b's exact build. Recommended: this
-   branch's, for the reason above.
+None open. Both below depart from the plan signed off 2026-12-21; decided 2026-12-23 (the author,
+through the orchestrator), each as recommended.
+1. **The build.** The proposal's §7.1 has GN-200 run CP4.4b's exact build. Decided: GN-200
+   and Adam run this branch's, for the reason above.
 2. **CP5.10's order.** The roadmap and §7.1 put the runtime figure before P5's VM runs. It only draws
-   finished runs. Recommended: run now, and take CP5.10 before P5's reports.
+   finished runs. Decided: CP5.10 after the runs, before P5's reports.

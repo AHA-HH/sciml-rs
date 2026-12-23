@@ -203,7 +203,7 @@ Planned experiments not yet run: machine, cost as the plan states it, and what e
 - CP5.6 (PR #322): GN-fixed and LM-200, the damping (H10), with `lanczos` κ; VM; about 54 GPU-hours (96 more for seeds); waits on CP5.3 (code, Mac) and #319's merge.
 - CP5.7 (PR #322): the hybrid on Navier–Stokes, AdamW 1 and 10 epochs then Gauss–Newton (H9); VM; about 50 GPU-hours (100 more for seeds); waits on CP5.3 and #319's merge.
 - CP5.9 (PR #322): their curvature on Navier–Stokes (H5; CP4.2c folded in); VM; about 10 GPU-hours; waits on nothing but scheduling (D19 signed off).
-- P5 as a whole (PR #322): about 185 GPU-hours at seed 42 (proposal draft 0.5 §7.1), about 340 more if every arm takes seeds 43–44; every decision signed off or decided 2026-12-21 (D20: f16 and TF32 moved to the library's M5, #320; CP5.8 removed); waits on CP4.4b's results (in: it stalls, so D22's re-scoping condition is not met). CP5.10 (the runtime figure), CP5.3 (code) and CP5.1 (reading) are Mac work before the VM runs.
+- P5 as a whole (PR #322): about 185 GPU-hours at seed 42 (proposal draft 0.5 §7.1), about 340 more if every arm takes seeds 43–44; every decision signed off or decided 2026-12-21 (D20: f16 and TF32 moved to the library's M5, #320; CP5.8 removed); waits on CP4.4b's results (in: it stalls, so D22's re-scoping condition is not met). CP5.3 (code) and CP5.1 (reading) are Mac work beside the VM runs; CP5.10 (the runtime figure) comes after the first runs, before P5's reports (the author, 2026-12-23).
 - CP3.1: P3's tasks (a trust-region and a line-search globalisation of our Gauss–Newton, and their runs), or P3 closed; Mac; no estimate; waits on #319's merge.
 
 ### NTK preconditioning

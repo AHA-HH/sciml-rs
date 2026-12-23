@@ -1198,7 +1198,7 @@ template:
   (2 steps), every column of `metrics.csv` and `gn_steps.csv` equal but the times; pending the two VM runs.
 - Review: plan review PASS (four advisories fixed); code quality APPROVE (findings fixed but one, the
   launch loop's third copy, in the PR text).
-- Decisions: none new; two questions for sign-off in the PR (`tasks/CP5.4.md`, "Open questions"): the
-  runs' build, and CP5.10 after the runs.
+- Decisions (the author, 2026-12-23): GN-200 and Adam run this branch's build, not CP4.4b's commit;
+  CP5.10 comes after the runs, before P5's reports. Both change the proposal's §7.1, whose text is not edited.
 - Existing outputs: not touched.
 - Follow-ups: the results (`results/CP5.4.md`, Adam in `results/CP5.5.md`) once the runs are back.
