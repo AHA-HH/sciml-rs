@@ -299,3 +299,52 @@ template:
   (the existing round-trip test); existing tests unedited but for the new optional fields in
   four struct literals; new runs' `costs.json` gain `"construction_products": null`.
 - Follow-ups: CK1.3's line (C4's fixed sample order); (c) in CK1.2b's line.
+
+## 2026-12-23: Draft 0.4, a 1D Burgers stage in K1
+- Done: the author's request of 2026-12-23. Proposal §5.7 (draft 0.4): CK1.5, Gauss–Newton training with
+  the output-space preconditioners end to end on the Mac on 1D Burgers (`RECIPE=petscml`, G0),
+  to test L² 1e-3; arms A1, C0p, C0d, C1f (C1 in a 1D periodic Fourier form) and C4, C4b
+  optional; each preconditioner's build, apply and refresh with its cost in s, B and ℓ; what the
+  stage cannot show (the stall, 2D and 3D structure, K1's verdict); reruns and replans: none.
+  §7, §10 and Appendix A updated; roadmap CK1.5a–c and D19–D23; the Queue in
+  `docs/experiments.md`.
+- Checked in the code (no build): `train_burgers` already takes `GN_SOLVE`,
+  `GN_OUTPUT_PRECONDITIONER` and `GN_PRECOND_*` through `examples/train/common` (CK1.2b), so
+  C0p, C0d and C4 need no code; C1 is refused there (`grid_side` is `None`) and is a 2D Dirichlet
+  sine basis, hence C1f; `RECIPE=petscml` fixes N = 1,000 (an `N_TRAIN` override would be
+  new). No Mac timing of our Burgers Gauss–Newton exists, so CK1.5a starts with a probe.
+- Checks: none (docs only).
+- Review: the reviewer against the request: FAIL on one item, C4b's definiteness claimed without
+  saying it holds in exact arithmetic only (fixed: each block's eigenvalues clamped, which also
+  makes a new shift cheap); advisories fixed (the step-time basis, A1 missing the target, C1f's
+  rationale with the coordinate channel, C4's memory, single-sample call overhead, C1f's files,
+  K1's gate line, the plateau's attribution, the draft number in `docs/README.md` and
+  `CLAUDE.md`).
+- Decisions: D19–D23 open, for the author's sign-off.
+- Existing outputs: not touched.
+- Follow-ups: CK1.5a once D19–D21 are signed off.
+
+## 2026-12-23: Sign-offs to draft 0.4
+- Done: D19–D23 signed off 2026-12-23 (the author), as recommended: D19 CK1.5 in K1, on the
+  Mac, beside CK1.3, holding neither it nor K1's gate; D20 `RECIPE=petscml`, G0 at D12 with
+  μ = 0, target test L² 1e-3 within 100 steps, seed 42 then 43–44 only where arms separate,
+  N = 200 if a C0d step exceeds 120 s; D21 C1f, the 1D periodic real-Fourier C1; D22 A1 on the
+  Mac to the same target, at most 500 epochs; D23 C4b not now, CK1.5c only on its condition.
+  Recorded in the roadmap's table and the proposal (§12, Appendix A).
+- Checks: none (docs only).
+- Follow-ups: CK1.5a, at the author's go.
+
+## 2026-12-23: D19 changed: CK1.5 before CK1.3
+- Done: the author changed D19 on 2026-12-23, after its sign-off: strictly 1D first. CK1.5 runs
+  before CK1.3; CK1.3 needs CK1.5b (the comparison done, its report written), and its ℓ,
+  refresh rule and CG cap are chosen from CK1.5's results; K1's gate follows CK1.3 as before;
+  CK1.5c stays conditional (D23) and holds nothing. Recorded in the roadmap (D19's row,
+  CK1.3's *Needs*, CK1.5, the K1 order, the status and Next lines), the proposal (§5.7: the
+  order, the delay and its cost, CK1.3's replan; §10; §12; Appendix A) and the Queue.
+- The delay to CK1.3: CK1.5a's C1f (about 200 lines) and probe, then CK1.5b's runs: at t s a
+  batch product about 6,000 t s a Gauss–Newton arm, so about 1.7 h an arm and 7–10 h for seed
+  42 at t = 1 s and N = 1,000, a fifth at N = 200, up to 3× with seeds 43–44. Mac time only.
+- Reruns: none. Replanned: CK1.3 (its *Needs* and settings); if its CG cap changes from 50,
+  Phase 10 T4's GN-D is a reference rather than a like-for-like arm. Outside the objective
+  nothing changes (the replication's P5 continues on the VM).
+- Checks: none (docs only).
