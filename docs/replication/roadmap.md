@@ -702,7 +702,7 @@ CP5.1's recommendation on stochastic arms; every arm on the four axes beside CP4
   about 18 min). *Done when:* `docs/replication/results/CP5.4.md` with H11's verdict and
   H12's arm; the stall per epoch on the test metric (5 steps an epoch) and per step on
   `gn_steps.csv`'s batch Φ. *Needs:* CP4.4b, D19, D21, D22. *Machines:* the VM. About 24 GPU-hours (48
-  more for seeds 43–44). Started 2026-12-23 (the author's go; `tasks/CP5.4.md`, `p5_runs.sh`),
+  more for seeds 43–44). Started 2026-12-23 (the author's go; #337, `tasks/CP5.4.md`, `p5_runs.sh`),
   with CP5.5's Adam arm beside it on the other GPU.
 - [ ] **CP5.5 Adam and GN-μ0: the problem (H8).** Adam (D15: AdamW at `WEIGHT_DECAY=0`, or
   CP5.2's arm) and the baseline Gauss–Newton at `GN_WEIGHT_DECAY=0` (D16), seed 42, to

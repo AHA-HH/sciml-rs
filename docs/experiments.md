@@ -198,7 +198,7 @@ Planned experiments not yet run: machine, cost as the plan states it, and what e
 ### PETScML replication
 
 - CP4.2c: folded into CP5.9 by PR #322 (D19 signed off 2026-12-21): H5's curvature kept, H1 answered by CP4.2a, H6's seeds dropped.
-- CP5.4 (PR #322): GN-200, our Gauss–Newton at batch 200 (H11, H12); VM; about 24 GPU-hours (48 more for seeds 43–44); script and plan ready 2026-12-23 (`docs/replication/p5_runs.sh`, `docs/replication/tasks/CP5.4.md`), the author's go given, to be launched with CP5.5's Adam on the other GPU (D21); output `runs/2d_ns_stall_causes/`.
+- CP5.4 (PR #322; in progress, PR #337): GN-200, our Gauss–Newton at batch 200 (H11, H12); VM; about 24 GPU-hours (48 more for seeds 43–44); script and plan ready 2026-12-23 (`docs/replication/p5_runs.sh`, `docs/replication/tasks/CP5.4.md`), the author's go given, to be launched with CP5.5's Adam on the other GPU (D21); output `runs/2d_ns_stall_causes/`.
 - CP5.5 (PR #322): Adam (AdamW at `WEIGHT_DECAY=0`, D15 (a)) and GN-μ0 (H8); VM; about 48 GPU-hours (96 more for seeds). Adam at seed 42 runs with CP5.4 (2026-12-23); GN-μ0 waits on the author's go (`RUNS='gnmu0:42'` of `docs/replication/p5_runs.sh`).
 - CP5.6 (PR #322): GN-fixed and LM-200, the damping (H10), with `lanczos` κ; VM; about 54 GPU-hours (96 more for seeds); waits on CP5.3 (code, Mac) and #319's merge.
 - CP5.7 (PR #322): the hybrid on Navier–Stokes, AdamW 1 and 10 epochs then Gauss–Newton (H9); VM; about 50 GPU-hours (100 more for seeds); waits on CP5.3 and #319's merge.
