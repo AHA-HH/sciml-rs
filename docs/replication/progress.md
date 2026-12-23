@@ -1193,7 +1193,11 @@ template:
   code: `adam`, `gn200` and `gnmu0` (the last not to be run yet), each CP4.4b's run with one setting
   changed. No run started when this was written.
 - Tests: none new (no code).
-- Checks: see `tasks/CP5.4.md`, "Checks"; pending the two VM runs.
+- Checks: ran `bash -n`, the script on a stand-in VM, and the real trainer on the Mac (Flex, tiny splits)
+  against CP4.4b's `3828594`: AdamW at decay 0 (5 steps) and Gauss–Newton at batch 4 in chunks of 2
+  (2 steps), every column of `metrics.csv` and `gn_steps.csv` equal but the times; pending the two VM runs.
+- Review: plan review PASS (four advisories fixed); code quality APPROVE (findings fixed but one, the
+  launch loop's third copy, in the PR text).
 - Decisions: none new; two questions for sign-off in the PR (`tasks/CP5.4.md`, "Open questions"): the
   runs' build, and CP5.10 after the runs.
 - Existing outputs: not touched.
