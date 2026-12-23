@@ -65,7 +65,10 @@ recommended; D19 changed the same day by the author: strictly 1D first, CK1.5 be
 existing task, result or run is rerun because of it; CK1.3 is replanned (§5.7, "Reruns and
 replans").
 
-Next: CK0.5 and, beside it, CK1.5a and CK1.5b (the 1D Burgers stage, Mac), then CK1.3 (the first VM runs with a preconditioner, its settings from CK1.5) once the GPUs are free. K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
+CK1.5a done 2026-12-23 (in review): the probe (t ≈ 0.135 s a batch product on Metal, N = 1,000)
+and C1f.
+
+Next: CK0.5 and, beside it, CK1.5b (the 1D Burgers stage, Mac, on Metal), then CK1.3 (the first VM runs with a preconditioner, its settings from CK1.5) once the GPUs are free. K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
 with the side track.
 
 ## How to read this file
@@ -311,7 +314,9 @@ file, on which D4a and D5 are revisited.
   §5.7, D19–D23): Gauss–Newton training with the output-space preconditioners end to end on the
   Mac, before CK1.3 (D19 as changed 2026-12-23: CK1.3 needs CK1.5b and takes its ℓ, refresh
   rule and CG cap from CK1.5's results). Split at planning into:
-  - [ ] **CK1.5a The timing probe and C1's periodic form.** A probe first: 3 steps each of
+  - [x] **CK1.5a The timing probe and C1's periodic form.** Done 2026-12-23: plan, record and
+    the probe's table `docs/preconditioning/tasks/CK1.5a.md`; t ≈ 0.135 s a batch product on
+    Metal (0.96 on Flex), so CK1.5b runs on Metal at N = 1,000 (no D20 fallback). A probe first: 3 steps each of
     C0p, C0d and C4 at D20's setting (`train_burgers`, `RECIPE=petscml`,
     `OPTIMIZER=gauss-newton GN_WEIGHT_DECAY=0`, `GN_SOLVE=dual`, `GN_OUTPUT_PRECONDITIONER=c4`)
     on Flex and Metal, seconds per step and per C4 build, which fixes the backend and D20's
@@ -323,7 +328,11 @@ file, on which D4a and D5 are revisited.
     resume bit for bit; constraint 1 (the `fno_bit_identity` dumps, every existing test
     unedited). *Needs:* CK1.2b, D19, D20, D21. *Machines:* the Mac.
   - [ ] **CK1.5b The runs.** A1, C0p, C0d, C1f and C4 at D20's setting, seed 42, each to test
-    L² 1e-3 or 100 steps (A1 500 epochs), D4a's rule; seeds 43–44 where D20 asks. *Done when:*
+    L² 1e-3 or 100 steps (A1 500 epochs), D4a's rule; seeds 43–44 where D20 asks. On Metal at
+    N = 1,000 (CK1.5a's probe), every arm on Metal (Flex starts from other weights). From
+    CK1.5a's code review: if C1f pays, C1 and C1f become one basis-diagonal preconditioner
+    (one build loop, a per-basis transform; C1's 2D path bit for bit), and the Rademacher probe
+    draw (four copies) one helper. *Done when:*
     `docs/preconditioning/results/CK1.5.md`: per arm and step the CG iterations, λ, the
     preconditioner's age, builds and their products, seconds; per arm the seconds, steps and
     passes (builds included) to 1e-3 and the final test L² (an arm that misses 1e-3, A1 among

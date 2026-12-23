@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::neural_operators::optim::gauss_newton::{cg_dual, dual_oracle_calls};
+use crate::neural_operators::optim::gauss_newton::{OutputFactors, cg_dual, dual_oracle_calls};
 
 /// `TanhFit` with its exact J v: tanh′(x W + b) times the tangent model's forward
 /// x V_W + v_b, so the primal and the output-space system agree to rounding.
@@ -604,4 +604,38 @@ fn dual_oracle_calls_refuses_records_it_cannot_explain() {
             "{forward}"
         );
     }
+}
+
+/// Preconditioning CK1.5a: C1f (3 periodic points on 18 outputs, B = 6) after the state's
+/// round trip through its bytes takes the uninterrupted run's next step, bit for bit.
+#[test]
+fn a_step_after_save_and_load_with_c1f_equals_one_without() {
+    let device = Device::default().autodiff();
+    let data = linear_data(9, &device);
+    let kind = OutputPreconditionerConfig::FourierDiagonal {
+        points: 3,
+        probes: 4,
+    };
+    let mut gn = GaussNewton::new(building(kind.clone()));
+    let mut model = tiny_linear(&device);
+    for _ in 0..3 {
+        model = gn.step(model, &ExactTanh, &data).0;
+    }
+    let bytes = gn.state().to_bytes();
+    let state = GaussNewtonState::from_bytes(&bytes, &device.clone().inner()).unwrap();
+    assert_eq!(state.to_bytes(), bytes);
+    assert!(matches!(
+        state.output.as_deref().map(|o| &o.factors),
+        Some(OutputFactors::FourierDiagonal(_))
+    ));
+    let mut resumed = GaussNewton::from_state(building(kind), state);
+    let (a, report_a) = gn.step(model.clone(), &ExactTanh, &data);
+    let (b, report_b) = resumed.step(model, &ExactTanh, &data);
+    assert_eq!(report_a, report_b);
+    assert_eq!(gn.output_step(), resumed.output_step());
+    assert_eq!(
+        params(&a).to_flat().into_data(),
+        params(&b).to_flat().into_data()
+    );
+    assert_eq!(gn.state().to_bytes(), resumed.state().to_bytes());
 }

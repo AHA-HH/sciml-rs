@@ -319,7 +319,9 @@ issues):
   the step shares its tail (`Point`, `Solved`, `Outcome`) between the two solves (its
   tests in `step/tests/dual.rs`); since CK1.2a `output.rs`: C1 (`SineDiagonal`, the per-sample
   sine basis with the batch's mean sine diagonal from Hutchinson probes) and C4 (`Nystrom`,
-  column-sampled Nyström, M = UΛUᵀ + cI) built by `GaussNewton` from its own kernel products
+  column-sampled Nyström, M = UΛUᵀ + cI), and since CK1.5a C1f (`FourierDiagonal`, the 1D
+  periodic real-Fourier form, state kind 2; `train_burgers`'s `c1` through
+  `GnLiterals::periodic_points`) built by `GaussNewton` from its own kernel products
   for `GaussNewtonConfig::output_preconditioner`, rebuilt by `output_refresh` (`Refresh::D4A`
   or every T), counted in the step's passes, reported by `GaussNewton::output_step`, held in
   `GaussNewtonState::output` (a trailing section of its bytes only when present); since

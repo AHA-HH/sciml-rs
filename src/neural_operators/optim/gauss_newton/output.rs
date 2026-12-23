@@ -1,7 +1,7 @@
 //! The output-space preconditioners [`GaussNewton`](super::GaussNewton) builds from its own
-//! kernel products (preconditioning CK1.2a; proposal §5.1, §5.2, §5.5): C1 ([`SineDiagonal`])
-//! and C4 ([`Nystrom`]) as [`OutputPreconditioner`]s, both applied on the device for any
-//! shift, and D4a's rebuild rule ([`Refresh`], [`RefreshState`]). The definitions are CK0.4's,
+//! kernel products (preconditioning CK1.2a; proposal §5.1, §5.2, §5.5): C1 ([`SineDiagonal`]),
+//! its 1D periodic form C1f ([`FourierDiagonal`], CK1.5a, §5.7) and C4 ([`Nystrom`]) as
+//! [`OutputPreconditioner`]s, all applied on the device for any shift, and D4a's rebuild rule ([`Refresh`], [`RefreshState`]). The definitions are CK0.4's,
 //! the measured ones (`examples/predict/ntk_study/linalg.rs`, `system.rs`).
 
 use burn::{config::Config, prelude::*, tensor::TensorData};
@@ -31,6 +31,15 @@ pub enum OutputPreconditionerConfig {
         /// ℓ, the columns.
         columns: usize,
     },
+    /// C1f (preconditioning CK1.5a, D21): each sample's block in the orthonormal real Fourier
+    /// basis of its `points` periodic points, with the batch's mean diagonal of FᵀKᵢF there,
+    /// estimated from `probes` kernel products.
+    FourierDiagonal {
+        /// The points s of a sample: the residual is `[B · s]`, sample-major.
+        points: usize,
+        /// Hutchinson probes per build, one kernel product each.
+        probes: usize,
+    },
 }
 
 impl OutputPreconditionerConfig {
@@ -38,7 +47,7 @@ impl OutputPreconditionerConfig {
     /// `[m]`), and the products it took.
     ///
     /// # Panics
-    /// As [`SineDiagonal::build`] or [`Nystrom::build`].
+    /// As [`SineDiagonal::build`], [`Nystrom::build`] or [`FourierDiagonal::build`].
     pub(super) fn build(
         &self,
         seed: u64,
@@ -54,17 +63,26 @@ impl OutputPreconditionerConfig {
                 OutputFactors::Nystrom(Nystrom::build(columns, seed, like, kernel)),
                 columns,
             ),
+            OutputPreconditionerConfig::FourierDiagonal { points, probes } => (
+                OutputFactors::FourierDiagonal(FourierDiagonal::build(
+                    points, probes, seed, like, kernel,
+                )),
+                probes,
+            ),
         }
     }
 
-    /// Whether `factors` is of this kind (for C1, on this grid): a state built under another
-    /// config is not resumed under this one.
+    /// Whether `factors` is of this kind (for C1 and C1f, on this grid): a state built under
+    /// another config is not resumed under this one.
     pub(super) fn matches(&self, factors: &OutputFactors) -> bool {
         match (self, factors) {
             (Self::SineDiagonal { side, .. }, OutputFactors::SineDiagonal(p)) => {
                 p.basis.dims()[0] == *side
             }
             (Self::Nystrom { .. }, OutputFactors::Nystrom(_)) => true,
+            (Self::FourierDiagonal { points, .. }, OutputFactors::FourierDiagonal(p)) => {
+                p.basis.dims()[0] == *points
+            }
             _ => false,
         }
     }
@@ -207,6 +225,67 @@ impl OutputPreconditioner for SineDiagonal {
     }
 }
 
+/// C1f built: F and d̂. M = F(diag(d̂) + cI)Fᵀ on each sample's block (preconditioning CK1.5a).
+#[derive(Clone, Debug)]
+pub struct FourierDiagonal {
+    /// F, `[s, s]`: the orthonormal real Fourier basis of s periodic points, one mode a column:
+    /// the constant, then cos and sin of each frequency below s/2, and at even s the
+    /// alternating mode.
+    pub basis: Tensor<2>,
+    /// d̂ in Fourier coordinates, `[s]`, ≥ 0.
+    pub diagonal: Tensor<1>,
+}
+
+impl FourierDiagonal {
+    /// d̂ from `probes` Rademacher probes z in Fourier coordinates, drawn by `seed`: the mean
+    /// over probes and samples of (Fᵀ K F z) ⊙ z, clamped at 0 (proposal §5.7). `kernel`
+    /// computes K v; `like` is the residual, `[m]`, m = B s (its device and dtype).
+    ///
+    /// # Panics
+    /// If `points` < 2, `probes` is 0, or m is not a multiple of s.
+    pub fn build(
+        points: usize,
+        probes: usize,
+        seed: u64,
+        like: &Tensor<1>,
+        mut kernel: impl FnMut(&Tensor<1>) -> Tensor<1>,
+    ) -> Self {
+        assert!(
+            points >= 2 && probes > 0,
+            "FourierDiagonal: need points >= 2 and probes > 0"
+        );
+        let [m] = like.dims();
+        assert!(
+            m % points == 0,
+            "FourierDiagonal: {m} outputs are not samples of {points}"
+        );
+        let basis = fourier_basis(points, like);
+        let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        let mut sum = like.zeros_like().reshape([m / points, points]);
+        for _ in 0..probes {
+            let signs: Vec<f64> = (0..m)
+                .map(|_| if rng.next_u32() & 1 == 0 { -1.0 } else { 1.0 })
+                .collect();
+            let z = vector(signs, like).reshape([m / points, points]);
+            let kz = kernel(&from_modes(&basis, z.clone()));
+            sum = sum + to_modes(&basis, &kz) * z;
+        }
+        let diagonal = sum
+            .mean_dim(0)
+            .reshape([points])
+            .div_scalar(probes as f64)
+            .clamp_min(0.0);
+        Self { basis, diagonal }
+    }
+}
+
+impl OutputPreconditioner for FourierDiagonal {
+    fn apply(&self, r: &Tensor<1>, shift: f64) -> Tensor<1> {
+        let scale = self.diagonal.clone().add_scalar(shift).unsqueeze::<2>();
+        from_modes(&self.basis, to_modes(&self.basis, r) / scale)
+    }
+}
+
 /// C4 built: U and Λ. M = UΛUᵀ + cI, as CK0.4 measured it.
 #[derive(Clone, Debug)]
 pub struct Nystrom {
@@ -301,6 +380,8 @@ pub enum OutputFactors {
     SineDiagonal(SineDiagonal),
     /// C4.
     Nystrom(Nystrom),
+    /// C1f.
+    FourierDiagonal(FourierDiagonal),
 }
 
 impl OutputFactors {
@@ -310,6 +391,7 @@ impl OutputFactors {
         match self {
             OutputFactors::SineDiagonal(p) => m.is_multiple_of(p.basis.dims()[0].pow(2)),
             OutputFactors::Nystrom(p) => p.basis.dims()[0] == m,
+            OutputFactors::FourierDiagonal(p) => m.is_multiple_of(p.basis.dims()[0]),
         }
     }
 }
@@ -319,6 +401,7 @@ impl OutputPreconditioner for OutputFactors {
         match self {
             OutputFactors::SineDiagonal(p) => p.apply(r, shift),
             OutputFactors::Nystrom(p) => p.apply(r, shift),
+            OutputFactors::FourierDiagonal(p) => p.apply(r, shift),
         }
     }
 }
@@ -417,6 +500,40 @@ fn sine_basis(side: usize, like: &Tensor<1>) -> Tensor<2> {
         }
     });
     write(s1, &like_matrix(like))
+}
+
+/// Fᵀx per sample for x `[m]` read as `[B, s]`: the Fourier coefficients, `[B, s]`.
+fn to_modes(basis: &Tensor<2>, x: &Tensor<1>) -> Tensor<2> {
+    let [points, _] = basis.dims();
+    let [m] = x.dims();
+    x.clone()
+        .reshape([m / points, points])
+        .matmul(basis.clone())
+}
+
+/// F c per sample for coefficients `[B, s]`: the values, `[m]`.
+fn from_modes(basis: &Tensor<2>, c: Tensor<2>) -> Tensor<1> {
+    let [samples, points] = c.dims();
+    c.matmul(basis.clone().transpose())
+        .reshape([samples * points])
+}
+
+/// The orthonormal real Fourier basis of `points` periodic points, one mode a column, on
+/// `like`'s device and dtype: the constant, then cos and sin of each frequency j < s/2, and at
+/// even s the alternating mode (−1)ᵃ.
+fn fourier_basis(points: usize, like: &Tensor<1>) -> Tensor<2> {
+    let s = points as f64;
+    let f = Array2::from_shape_fn((points, points), |(a, k)| {
+        let j = k.div_ceil(2);
+        let angle = 2.0 * std::f64::consts::PI * ((a * j) % points) as f64 / s;
+        match k {
+            0 => s.sqrt().recip(),
+            _ if 2 * j == points => (if a % 2 == 0 { 1.0 } else { -1.0 }) / s.sqrt(),
+            k if k % 2 == 1 => (2.0 / s).sqrt() * angle.cos(),
+            _ => (2.0 / s).sqrt() * angle.sin(),
+        }
+    });
+    write(f, &like_matrix(like))
 }
 
 /// `values` as a `[n]` tensor on `like`'s device and dtype.

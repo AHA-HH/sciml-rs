@@ -348,3 +348,28 @@ template:
   Phase 10 T4's GN-D is a reference rather than a like-for-like arm. Outside the objective
   nothing changes (the replication's P5 continues on the VM).
 - Checks: none (docs only).
+
+## 2026-12-23: CK1.5a The timing probe and C1's periodic form
+- Done: the probe (3 Gauss–Newton steps each of C0p, C0d, C1f and C4 on 1D Burgers at D20's
+  setting, Flex and Metal; table in `tasks/CK1.5a.md`): t ≈ 0.96 s a batch product on Flex and
+  0.135 s on Metal, C4's build 0.97 and 0.25 s a product; a 140-product G0 step about 19 s on
+  Metal, so CK1.5b runs on Metal at N = 1,000 (D20's fallback not needed). C1f
+  (`FourierDiagonal`, `OutputPreconditionerConfig::FourierDiagonal`): each sample's block in the
+  orthonormal real Fourier basis of s periodic points, d̂ the batch's mean diagonal from q probes;
+  state kind 2; `GnLiterals::periodic_points`, so Burgers' `GN_OUTPUT_PRECONDITIONER=c1` builds
+  C1f (run tag `_dual_c1f`).
+- Tests: the Fourier basis orthonormal at s = 16 and 7; C1f exact on a kernel diagonal in that
+  basis (d̂ to 1e-5, `apply` against the dense (K + cI)⁻¹ to 1e-4); symmetric positive definite on
+  random vectors; a run resumed from its state bytes takes the same next step bit for bit.
+- Checks: fmt, the three clippys, `cargo test` (994 passed, 33 ignored), `cargo doc`: pass; after
+  the review fixes clippy (all targets, examples), `cargo doc` and the Gauss–Newton tests again.
+  Not run: datagen (no datagen code; CI runs it).
+- Decisions: none (D19–D21 signed off). Interpretation: the probe also ran C1f (3 steps), which
+  smoke-tests `c1` on Burgers end to end.
+- Review: plan review FAIL on the plan's own text (C1f's test tolerance and sizes as written,
+  the grid design, the Flex/Metal explanation; the dumps then pending), fixed in the plan, the
+  dumps then identical; code quality APPROVE (findings fixed: docs, a grid of both kinds refused,
+  an import; left: C1 and C1f as one preconditioner, and one probe-draw helper, in CK1.5b's line).
+- Existing outputs: unchanged bit for bit: `tests/fno_bit_identity.rs`'s 8 dumps `cmp`-equal to
+  8abe309's (debug, separate target folders); every existing test passing unedited.
+- Follow-ups: CK1.5b on Metal at N = 1,000 (its roadmap line).

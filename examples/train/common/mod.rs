@@ -38,12 +38,13 @@
 //!   graph held at a time: the same step in less memory (unset, the batch is taken whole).
 //! - The output-space solve (preconditioning CK1.2b): `GN_SOLVE` (`primal`, the default, or
 //!   `dual`); with `dual`, `GN_OUTPUT_PRECONDITIONER` (`none`, the default, `c1`, the sine
-//!   diagonal, for an example with a 2D grid, or `c4`, Nyström of the whole batch, which needs
+//!   diagonal for an example with a 2D grid or, since CK1.5a, the Fourier diagonal (C1f) for
+//!   a periodic one (Burgers), or `c4`, Nyström of the whole batch, which needs
 //!   the full batch), `GN_PRECOND_PROBES` (C1's probes, 20) and `GN_PRECOND_COLUMNS` (C4's ℓ,
 //!   200), and `GN_PRECOND_REFRESH` (`rule`, D4a's, the default, or a fixed T in steps). The
 //!   Hutchinson diagonal preconditions the primal solve only: with `dual` the literal's default
 //!   is off, and `GN_PRECONDITIONER=hutchinson` is refused. The run name gains `_dual_c0d`,
-//!   `_dual_c1` or `_dual_c4`.
+//!   `_dual_c1`, `_dual_c1f` or `_dual_c4`.
 //! - Incremental training (2.0.0's schedules, library CM1.7f; on Adam's path, one device;
 //!   the run name gains `_incr`): `INCREMENTAL` (`loss-gap` or `grad`, at 2.0.0's defaults)
 //!   grows Fourier layer 0's modes from `INCREMENTAL_N_MODES` to `INCREMENTAL_MAX_N_MODES`

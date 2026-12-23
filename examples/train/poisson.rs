@@ -414,6 +414,7 @@ fn new_run<M: GridOperator<4>>(
             adjoint_check_every: GN_ADJOINT_CHECK_EVERY,
             hybrid_adam_epochs: Some(HYBRID_ADAM_EPOCHS),
             grid_side: Some(s),
+            periodic_points: None,
         }),
         lbfgs: Some(LbfgsLiterals {
             arm: LbfgsArm::new(
