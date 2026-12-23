@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::neural_operators::optim::gauss_newton::{cg_dual, dual_oracle_calls};
+use crate::neural_operators::optim::gauss_newton::{OutputFactors, cg_dual, dual_oracle_calls};
 
 /// `TanhFit` with its exact J v: tanh′(x W + b) times the tangent model's forward
 /// x V_W + v_b, so the primal and the output-space system agree to rounding.
@@ -626,7 +626,7 @@ fn a_step_after_save_and_load_with_c1f_equals_one_without() {
     assert_eq!(state.to_bytes(), bytes);
     assert!(matches!(
         state.output.as_deref().map(|o| &o.factors),
-        Some(crate::neural_operators::optim::gauss_newton::OutputFactors::FourierDiagonal(_))
+        Some(OutputFactors::FourierDiagonal(_))
     ));
     let mut resumed = GaussNewton::from_state(building(kind), state);
     let (a, report_a) = gn.step(model.clone(), &ExactTanh, &data);

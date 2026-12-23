@@ -11,8 +11,8 @@
 //! Then, only when an output-space preconditioner is held (preconditioning CK1.2a; so a state
 //! without one has the bytes it always had): its kind (0 C1, 1 C4, 2 C1f since CK1.5a), the
 //! dtype, its two tensors as matrices (rows and columns (u64 each), then the values as f64:
-//! C1's S₁ and d̂, C4's U and Λ as `[1, k]`, C1f's F and d̂ as `[1, s]`), then the rule's state: the build's step (u64), the stale flag (a
-//! byte) and the references (a count (u64), then per decade its exponent (i64) and CG count
+//! C1's S₁ and d̂, C4's U and Λ as `[1, k]`, C1f's F and d̂ as `[1, s]`), then the rule's
+//! state: the build's step (u64), the stale flag (a byte) and the references (a count (u64), then per decade its exponent (i64) and CG count
 //! (u64)). The section is found by bytes remaining after the diagonal, so a further optional
 //! section will need a tag of its own (or a new magic).
 

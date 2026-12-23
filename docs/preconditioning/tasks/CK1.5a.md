@@ -33,8 +33,7 @@ and samples, clamped at 0 (s values) … *Apply:* M⁻¹r = F diag(d̂ + c)⁻¹
 
 ## The probe
 
-Release builds of `train_burgers` from this branch before any code change (main at 8abe309),
-nothing else computing on the Mac (M2 Pro), `RECIPE=petscml OPTIMIZER=gauss-newton
+Release builds of `train_burgers`, nothing else computing on the Mac (M2 Pro), `RECIPE=petscml OPTIMIZER=gauss-newton
 GN_WEIGHT_DECAY=0 EPOCHS=3`, per arm: C0p (as is: D12's Hutchinson diagonal), C0d
 (`GN_SOLVE=dual`), C4 (`GN_SOLVE=dual GN_OUTPUT_PRECONDITIONER=c4`, ℓ = 200); on Flex, then on
 Metal (`--features metal`). Seconds per step from `gn_steps.csv`, the C4 build from its first step
@@ -65,10 +64,10 @@ products are (forward + backward passes) / 4; t is a step's wall time over them.
   builds 50 s each. `N_TRAIN` is not needed.
 - These first steps take 1–8 CG iterations at λ ≈ 1; later steps take more (up to the cap of
   100), which t covers and these step times do not.
-- Flex and Metal take the same CG counts but drift apart in Φ (C0d after step 2: 0.4702 Flex,
-  0.4539 Metal), f32 and finite-difference rounding in different kernels: CK1.5b compares its
-  arms on one backend (Metal), and Metal's results can differ between checkouts (its autotune
-  cache), so its runs are compared with each other, not with Flex runs.
+- Flex and Metal start from different weights (each backend's own initialisation RNG: Φ at
+  step 0 is 0.5109 on Flex, 0.5003 on Metal) and take the same CG counts: CK1.5b compares its
+  arms on one backend (Metal), and Metal's results can also differ between checkouts (its
+  autotune cache), so its runs are compared with each other, not with Flex runs.
 
 ## Changes
 
@@ -79,19 +78,21 @@ products are (forward + backward passes) / 4; t is a step's wall time over them.
   clamped at 0); `apply` M⁻¹r = F diag(d̂ + c)⁻¹ Fᵀ r per sample; `OutputFactors::FourierDiagonal`.
 - **`state.rs`:** kind 2 in the output section (F and d̂ as `[1, s]`); kinds 0 and 1 and a state
   without the section read as before, so older checkpoints load.
-- **`examples/train/common/config.rs`:** `GnLiterals::grid_side: Option<usize>` becomes `grid:
-  Option<OutputGrid>` (`Square(s)` for C1's sine basis, `Periodic(s)` for C1f), so
-  `GN_OUTPUT_PRECONDITIONER=c1` builds the example's form; run-name tag `_dual_c1f` for C1f.
-  `burgers.rs` passes `Periodic(8192 / subsample)`; `poisson.rs` `Square(s)`; the others `None`.
-  `N_TRAIN` for Burgers only if the probe asks (D20).
+- **`examples/train/common/config.rs`:** `GnLiterals::periodic_points: Option<usize>` beside
+  `grid_side`, so `GN_OUTPUT_PRECONDITIONER=c1` builds C1 on a 2D grid and C1f on a periodic
+  one; run-name tag `_dual_c1f` for C1f. `burgers.rs` passes `dataset_cfg.s()` (SUBSAMPLE's
+  grid); the other examples `None`. (An enum `OutputGrid` was tried first: `common/` is compiled
+  into every training example with no `dead_code` allows, and its variants are not all
+  constructed in each.) `N_TRAIN` for Burgers only if the probe asks (D20): it does not.
 - Conventions: none. Dependencies: none.
 
 ## Tests that prove it
 
 - C1f's basis orthonormal (FᵀF = I to 1e-6) at even and odd s.
-- C1f on a small dense kernel (B = 3, s = 8): K block-diagonal with each block diagonal in F's
-  coordinates, so one probe recovers the mean diagonal exactly; d̂ equal to it, and `apply` equal
-  to the dense F diag(d̂ + c)⁻¹ Fᵀ per sample, to 1e-5.
+- C1f on a small dense kernel (B = 2, s = 16, the m = 32 of C1's tests, whose fixtures it
+  reuses): K block-diagonal with each block diagonal in F's coordinates, so every probe recovers
+  the mean diagonal exactly; d̂ equal to it to 1e-5, and `apply` equal to the dense (K + cI)⁻¹ to
+  1e-4 at c = 1e-2 and 1 (f32, as C1's twin).
 - SPD on random vectors: rᵀM⁻¹r > 0 and ⟨M⁻¹a, b⟩ = ⟨a, M⁻¹b⟩ to 1e-5.
 - The state's bytes round-trip C1f bit for bit; C1 and C4 states read as before (the existing
   state tests unedited); a Gauss–Newton run with C1f resumed from its state takes the same next

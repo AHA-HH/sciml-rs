@@ -45,7 +45,7 @@ pub struct GnLiterals {
     pub grid_side: Option<usize>,
     /// The s periodic points of a 1D output, for C1f's real Fourier basis in `c1`'s place
     /// (preconditioning CK1.5a, D21); `None` for an example whose output is not periodic 1D.
-    /// An example with neither takes no `c1`.
+    /// An example with neither takes no `c1`; one with both is refused.
     pub periodic_points: Option<usize>,
 }
 
@@ -423,13 +423,16 @@ fn output_space(
         Ok("c1") => {
             let probes = count("GN_PRECOND_PROBES", C1_PROBES);
             Some(match (lit.grid_side, lit.periodic_points) {
-                (Some(side), _) => OutputPreconditionerConfig::SineDiagonal { side, probes },
+                (Some(side), None) => OutputPreconditionerConfig::SineDiagonal { side, probes },
                 (None, Some(points)) => {
                     OutputPreconditionerConfig::FourierDiagonal { points, probes }
                 }
                 (None, None) => panic!(
                     "GN_OUTPUT_PRECONDITIONER=c1 needs a 2D or periodic 1D grid, which this example lacks"
                 ),
+                (Some(_), Some(_)) => {
+                    panic!("an example's grid is either 2D (grid_side) or periodic 1D, not both")
+                }
             })
         }
         Ok("c4") => Some(OutputPreconditionerConfig::Nystrom {

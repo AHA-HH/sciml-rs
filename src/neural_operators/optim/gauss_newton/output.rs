@@ -1,8 +1,7 @@
 //! The output-space preconditioners [`GaussNewton`](super::GaussNewton) builds from its own
 //! kernel products (preconditioning CK1.2a; proposal §5.1, §5.2, §5.5): C1 ([`SineDiagonal`]),
 //! its 1D periodic form C1f ([`FourierDiagonal`], CK1.5a, §5.7) and C4 ([`Nystrom`]) as
-//! [`OutputPreconditioner`]s, both applied on the device for any
-//! shift, and D4a's rebuild rule ([`Refresh`], [`RefreshState`]). The definitions are CK0.4's,
+//! [`OutputPreconditioner`]s, all applied on the device for any shift, and D4a's rebuild rule ([`Refresh`], [`RefreshState`]). The definitions are CK0.4's,
 //! the measured ones (`examples/predict/ntk_study/linalg.rs`, `system.rs`).
 
 use burn::{config::Config, prelude::*, tensor::TensorData};
@@ -229,8 +228,9 @@ impl OutputPreconditioner for SineDiagonal {
 /// C1f built: F and d̂. M = F(diag(d̂) + cI)Fᵀ on each sample's block (preconditioning CK1.5a).
 #[derive(Clone, Debug)]
 pub struct FourierDiagonal {
-    /// F, `[s, s]`: the orthonormal real Fourier basis of s periodic points, one mode a column
-    /// ([`fourier_basis`]).
+    /// F, `[s, s]`: the orthonormal real Fourier basis of s periodic points, one mode a column:
+    /// the constant, then cos and sin of each frequency below s/2, and at even s the
+    /// alternating mode.
     pub basis: Tensor<2>,
     /// d̂ in Fourier coordinates, `[s]`, ≥ 0.
     pub diagonal: Tensor<1>,
