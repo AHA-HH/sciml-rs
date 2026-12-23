@@ -323,3 +323,13 @@ template:
 - Decisions: D19–D23 open, for the author's sign-off.
 - Existing outputs: not touched.
 - Follow-ups: CK1.5a once D19–D21 are signed off.
+
+## 2026-12-23: Sign-offs to draft 0.4
+- Done: D19–D23 signed off 2026-12-23 (the author), as recommended: D19 CK1.5 in K1, on the
+  Mac, beside CK1.3, holding neither it nor K1's gate; D20 `RECIPE=petscml`, G0 at D12 with
+  μ = 0, target test L² 1e-3 within 100 steps, seed 42 then 43–44 only where arms separate,
+  N = 200 if a C0d step exceeds 120 s; D21 C1f, the 1D periodic real-Fourier C1; D22 A1 on the
+  Mac to the same target, at most 500 epochs; D23 C4b not now, CK1.5c only on its condition.
+  Recorded in the roadmap's table and the proposal (§12, Appendix A).
+- Checks: none (docs only).
+- Follow-ups: CK1.5a, at the author's go.

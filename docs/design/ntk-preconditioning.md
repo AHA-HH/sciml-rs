@@ -2,7 +2,8 @@
 
 Draft 0.4, 2026-12-23 (the author's request of the same day; §5.7 and Appendix A): a 1D
 Burgers stage in K1, CK1.5, Gauss–Newton training with C1 and C4 end to end on the Mac, with
-each preconditioner's algorithm and cost stated; decisions D19–D23 open (Section 12).
+each preconditioner's algorithm and cost stated; decisions D19–D23 signed off by the author
+2026-12-23, as recommended (Section 12).
 
 Draft 0.3, 2026-12-21 (the reopening; Section 0 and Appendix A). The objective stopped at K0
 on 2026-12-18 (the author, CK0.4's option (c)); the author reopened it on 2026-12-21, with a
@@ -716,7 +717,7 @@ Milestones K0–K4 (K0–K3 until 2026-12-21; K4 the old optional K3, D18), task
 
 ## 12. Decisions needed
 
-Draft 0.4 adds D19–D23 (§5.7), open. D0, D1 and D6 signed off by the author 2026-12-14, as recommended; D3 and D4 2026-12-16; D8,
+Draft 0.4 adds D19–D23 (§5.7), signed off by the author 2026-12-23, as recommended. D0, D1 and D6 signed off by the author 2026-12-14, as recommended; D3 and D4 2026-12-16; D8,
 the reopening, 2026-12-21; D2, D5, D7, D3a, D4a, D6a and D9–D12 signed off 2026-12-21 (the
 author), as recommended. D13, K3 on Navier–Stokes, requested by the author 2026-12-21; D14–D18 signed off 2026-12-21 (the author), as recommended. The roadmap's table (`docs/preconditioning/roadmap.md`)
 records each when it is taken, with the answers given so far.
@@ -829,3 +830,5 @@ Draft 0.3 adds, from memory and unverified until CK0.5's reading:
   its cost in s, B and ℓ, what the stage cannot show, and the reruns it causes (none); §7 and
   §10 updated; decisions D19–D23 (open). §5's other subsections and §13 untouched (CK0.5's
   corrections for K0's gate stay separate).
+- Sign-offs to draft 0.4, 2026-12-23: D19–D23 signed off by the author, as recommended; no
+  other change.

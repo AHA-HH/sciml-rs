@@ -60,7 +60,8 @@ author): a C4 run trains at full batch, unshuffled.
 
 Draft 0.4 of the proposal (2026-12-23, the author's request): a 1D Burgers stage in K1, CK1.5
 (proposal §5.7), Gauss–Newton training with C1 and C4 end to end on the Mac to a target test
-error, each preconditioner's algorithm and cost stated; D19–D23 open. No existing task, result
+error, each preconditioner's algorithm and cost stated; D19–D23 signed off 2026-12-23 (the author), as
+recommended. No existing task, result
 or run is rerun because of it (§5.7, "Reruns and replans").
 
 Next: CK0.5 and, beside it, CK1.3 (the first VM runs with a preconditioner) once the GPUs are free. K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
@@ -124,11 +125,11 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D16 | K3's construction budget | the previous steps' CG Krylov vectors first; sketched products at most 10 per build at full batch and 50 at GN-200 (about 3 h each); D4a's rule; none where CK3.1 finds CG below 10 iterations a step | CK3.1 | CK3.2 | signed off 2026-12-21 (the author), as recommended |
 | D17 | K3's arms, seeds and comparison | the baseline (full batch, chunks of 50), GN-200 and Hybrid-1's second stage, preconditioned; seed 42 first, 43–44 only where an arm separates; against CP4.4b's seeds and P5's arms, reused; the four axes and wall clock | CK3.1 | CK3.3 | signed off 2026-12-21 (the author), as recommended |
 | D18 | K4, the old K3 | optional: a successor proposal for 3D Poisson with H² and Burgers; nothing in K3 waits for it | – | CK4.1 | signed off 2026-12-21 (the author), as recommended |
-| D19 | A 1D Burgers stage in K1 (draft 0.4) | yes: CK1.5 on the Mac, beside CK1.3, holding neither CK1.3 nor K1's gate; CK1.3's ℓ and refresh may be chosen from it if it finishes first | the author's request 2026-12-23 | CK1.5a | open |
-| D20 | CK1.5's setting (draft 0.4) | `RECIPE=petscml`, Gauss–Newton at D12 with μ = 0 (G0), target test L² 1e-3 within 100 steps, seed 42 then 43–44 only where arms separate (best preconditioned arm outside 0.8–1.25× C0d's time to target); N = 200 by `N_TRAIN` if a C0d step takes over 120 s on the Mac (likely: about 140 batch products a step) | – | CK1.5a | open |
-| D21 | C1 on Burgers (draft 0.4) | C1f: the real Fourier basis of s points per sample, the batch's mean diagonal from 20 probes, built in CK1.5a | – | CK1.5a | open |
-| D22 | CK1.5's first-order reference (draft 0.4) | A1 (AdamW, PETScML's reference) on the Mac to the same target, at most 500 epochs | – | CK1.5b | open |
-| D23 | C4b, C4 plus dense per-sample blocks of the remainder (draft 0.4) | not now: CK1.5c only if CK1.5b shows C4 at λ ≤ 1e-5 above half of C0d's CG iterations a step | – | CK1.5c | open |
+| D19 | A 1D Burgers stage in K1 (draft 0.4) | yes: CK1.5 on the Mac, beside CK1.3, holding neither CK1.3 nor K1's gate; CK1.3's ℓ and refresh may be chosen from it if it finishes first | the author's request 2026-12-23 | CK1.5a | signed off 2026-12-23 (the author), as recommended |
+| D20 | CK1.5's setting (draft 0.4) | `RECIPE=petscml`, Gauss–Newton at D12 with μ = 0 (G0), target test L² 1e-3 within 100 steps, seed 42 then 43–44 only where arms separate (best preconditioned arm outside 0.8–1.25× C0d's time to target); N = 200 by `N_TRAIN` if a C0d step takes over 120 s on the Mac (likely: about 140 batch products a step) | – | CK1.5a | signed off 2026-12-23 (the author), as recommended |
+| D21 | C1 on Burgers (draft 0.4) | C1f: the real Fourier basis of s points per sample, the batch's mean diagonal from 20 probes, built in CK1.5a | – | CK1.5a | signed off 2026-12-23 (the author), as recommended |
+| D22 | CK1.5's first-order reference (draft 0.4) | A1 (AdamW, PETScML's reference) on the Mac to the same target, at most 500 epochs | – | CK1.5b | signed off 2026-12-23 (the author), as recommended |
+| D23 | C4b, C4 plus dense per-sample blocks of the remainder (draft 0.4) | not now: CK1.5c only if CK1.5b shows C4 at λ ≤ 1e-5 above half of C0d's CG iterations a step | – | CK1.5c | signed off 2026-12-23 (the author), as recommended |
 
 ## K0: Feasibility
 
