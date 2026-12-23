@@ -41,7 +41,34 @@ Metal (`--features metal`). Seconds per step from `gn_steps.csv`, the C4 build f
 less its later ones (per product), t = a step's seconds over its batch products (passes / 4). Runs
 in `runs/1d_burgers_ntk_probe/` of the main checkout. Results below.
 
-(filled in)
+Run 2026-12-23 at e0cf446 (C1f added, so the probe also smoke-tests `c1` on Burgers), M2 Pro,
+nothing else computing, binaries built once and copied out (no rebuild between runs). A batch
+product is a VJP and a finite-difference JVP, 4 passes (3 forward, 1 backward), so a step's
+products are (forward + backward passes) / 4; t is a step's wall time over them.
+
+| Backend | Arm | Step 0 (s; products) | Steps 1, 2 (s) | CG its (0, 1, 2) | t (s a product) |
+| --- | --- | --- | --- | --- | --- |
+| Flex | C0p | 12.6; 11.8 | 7.35, 9.46 | 5, 6, 8 | 0.95–0.98 |
+| Flex | C0d | 5.64; 5.75 | 4.66, 4.61 | 3, 3, 3 | 0.97–0.98 |
+| Flex | C1f | 26.1; 25.75 (20 probes) | 4.86, 4.84 | 3, 3, 3 | 1.01–1.02 |
+| Flex | C4 | 197.0; 203.75 (200 columns) | 3.67, 3.70 | 1, 2, 2 | 0.97–0.99 |
+| Metal | C0p | 32.7; 12.75 | 1.50, 1.19 | 6, 8, 7 | 0.136–0.153 (step 0: autotune) |
+| Metal | C0d | 4.16; 5.75 | 0.64, 0.64 | 3, 3, 3 | 0.135 |
+| Metal | C1f | 12.7; 25.75 | 0.65, 0.65 | 3, 3, 3 | 0.136 |
+| Metal | C4 | 50.7; 203.75 | 0.55, 0.52 | 1, 2, 2 | 0.139–0.146 (the build 0.25) |
+
+- **t ≈ 0.96 s on Flex and 0.135 s on Metal** (steady steps), the C4 build 0.97 s a product on
+  Flex and 0.25 s on Metal (its first step also pays Metal's kernel autotune).
+- **D20's fallback does not apply: N = 1,000, on Metal.** A G0 step of about 140 batch products
+  (CP2.4) is about 19 s on Metal, under 120 s (about 135 s on Flex, over it). A Gauss–Newton arm
+  to 1e-3 (about 6,000 t s, §5.7) is then about 14 min, up to 32 min at the 100-step cap; C4's
+  builds 50 s each. `N_TRAIN` is not needed.
+- These first steps take 1–8 CG iterations at λ ≈ 1; later steps take more (up to the cap of
+  100), which t covers and these step times do not.
+- Flex and Metal take the same CG counts but drift apart in Φ (C0d after step 2: 0.4702 Flex,
+  0.4539 Metal), f32 and finite-difference rounding in different kernels: CK1.5b compares its
+  arms on one backend (Metal), and Metal's results can differ between checkouts (its autotune
+  cache), so its runs are compared with each other, not with Flex runs.
 
 ## Changes
 
