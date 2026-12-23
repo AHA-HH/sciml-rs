@@ -333,3 +333,18 @@ template:
   Recorded in the roadmap's table and the proposal (§12, Appendix A).
 - Checks: none (docs only).
 - Follow-ups: CK1.5a, at the author's go.
+
+## 2026-12-23: D19 changed: CK1.5 before CK1.3
+- Done: the author changed D19 on 2026-12-23, after its sign-off: strictly 1D first. CK1.5 runs
+  before CK1.3; CK1.3 needs CK1.5b (the comparison done, its report written), and its ℓ,
+  refresh rule and CG cap are chosen from CK1.5's results; K1's gate follows CK1.3 as before;
+  CK1.5c stays conditional (D23) and holds nothing. Recorded in the roadmap (D19's row,
+  CK1.3's *Needs*, CK1.5, the K1 order, the status and Next lines), the proposal (§5.7: the
+  order, the delay and its cost, CK1.3's replan; §10; §12; Appendix A) and the Queue.
+- The delay to CK1.3: CK1.5a's C1f (about 200 lines) and probe, then CK1.5b's runs: at t s a
+  batch product about 6,000 t s a Gauss–Newton arm, so about 1.7 h an arm and 7–10 h for seed
+  42 at t = 1 s and N = 1,000, a fifth at N = 200, up to 3× with seeds 43–44. Mac time only.
+- Reruns: none. Replanned: CK1.3 (its *Needs* and settings); if its CG cap changes from 50,
+  Phase 10 T4's GN-D is a reference rather than a like-for-like arm. Outside the objective
+  nothing changes (the replication's P5 continues on the VM).
+- Checks: none (docs only).
