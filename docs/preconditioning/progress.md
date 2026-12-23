@@ -299,3 +299,27 @@ template:
   (the existing round-trip test); existing tests unedited but for the new optional fields in
   four struct literals; new runs' `costs.json` gain `"construction_products": null`.
 - Follow-ups: CK1.3's line (C4's fixed sample order); (c) in CK1.2b's line.
+
+## 2026-12-23: Draft 0.4, a 1D Burgers stage in K1
+- Done: the author's request of 2026-12-23. Proposal §5.7 (draft 0.4): CK1.5, Gauss–Newton training with
+  the output-space preconditioners end to end on the Mac on 1D Burgers (`RECIPE=petscml`, G0),
+  to test L² 1e-3; arms A1, C0p, C0d, C1f (C1 in a 1D periodic Fourier form) and C4, C4b
+  optional; each preconditioner's build, apply and refresh with its cost in s, B and ℓ; what the
+  stage cannot show (the stall, 2D and 3D structure, K1's verdict); reruns and replans: none.
+  §7, §10 and Appendix A updated; roadmap CK1.5a–c and D19–D23; the Queue in
+  `docs/experiments.md`.
+- Checked in the code (no build): `train_burgers` already takes `GN_SOLVE`,
+  `GN_OUTPUT_PRECONDITIONER` and `GN_PRECOND_*` through `examples/train/common` (CK1.2b), so
+  C0p, C0d and C4 need no code; C1 is refused there (`grid_side` is `None`) and is a 2D Dirichlet
+  sine basis, hence C1f; `RECIPE=petscml` fixes N = 1,000 (an `N_TRAIN` override would be
+  new). No Mac timing of our Burgers Gauss–Newton exists, so CK1.5a starts with a probe.
+- Checks: none (docs only).
+- Review: the reviewer against the request: FAIL on one item, C4b's definiteness claimed without
+  saying it holds in exact arithmetic only (fixed: each block's eigenvalues clamped, which also
+  makes a new shift cheap); advisories fixed (the step-time basis, A1 missing the target, C1f's
+  rationale with the coordinate channel, C4's memory, single-sample call overhead, C1f's files,
+  K1's gate line, the plateau's attribution, the draft number in `docs/README.md` and
+  `CLAUDE.md`).
+- Decisions: D19–D23 open, for the author's sign-off.
+- Existing outputs: not touched.
+- Follow-ups: CK1.5a once D19–D21 are signed off.

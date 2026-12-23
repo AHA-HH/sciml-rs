@@ -58,6 +58,11 @@ preconditioner's age and builds, its oracle calls follow their own rule, its bui
 `costs.json`; a primal run's files are unchanged. C4 and the batch decided 2026-12-21 (the
 author): a C4 run trains at full batch, unshuffled.
 
+Draft 0.4 of the proposal (2026-12-23, the author's request): a 1D Burgers stage in K1, CK1.5
+(proposal §5.7), Gauss–Newton training with C1 and C4 end to end on the Mac to a target test
+error, each preconditioner's algorithm and cost stated; D19–D23 open. No existing task, result
+or run is rerun because of it (§5.7, "Reruns and replans").
+
 Next: CK0.5 and, beside it, CK1.3 (the first VM runs with a preconditioner) once the GPUs are free. K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
 with the side track.
 
@@ -119,6 +124,11 @@ The proposal's Section 12. A decision is recorded here when the author takes it:
 | D16 | K3's construction budget | the previous steps' CG Krylov vectors first; sketched products at most 10 per build at full batch and 50 at GN-200 (about 3 h each); D4a's rule; none where CK3.1 finds CG below 10 iterations a step | CK3.1 | CK3.2 | signed off 2026-12-21 (the author), as recommended |
 | D17 | K3's arms, seeds and comparison | the baseline (full batch, chunks of 50), GN-200 and Hybrid-1's second stage, preconditioned; seed 42 first, 43–44 only where an arm separates; against CP4.4b's seeds and P5's arms, reused; the four axes and wall clock | CK3.1 | CK3.3 | signed off 2026-12-21 (the author), as recommended |
 | D18 | K4, the old K3 | optional: a successor proposal for 3D Poisson with H² and Burgers; nothing in K3 waits for it | – | CK4.1 | signed off 2026-12-21 (the author), as recommended |
+| D19 | A 1D Burgers stage in K1 (draft 0.4) | yes: CK1.5 on the Mac, beside CK1.3, holding neither CK1.3 nor K1's gate; CK1.3's ℓ and refresh may be chosen from it if it finishes first | the author's request 2026-12-23 | CK1.5a | open |
+| D20 | CK1.5's setting (draft 0.4) | `RECIPE=petscml`, Gauss–Newton at D12 with μ = 0 (G0), target test L² 1e-3 within 100 steps, seed 42 then 43–44 only where arms separate (best preconditioned arm outside 0.8–1.25× C0d's time to target); N = 200 by `N_TRAIN` if a C0d step takes over 120 s on the Mac (likely: about 140 batch products a step) | – | CK1.5a | open |
+| D21 | C1 on Burgers (draft 0.4) | C1f: the real Fourier basis of s points per sample, the batch's mean diagonal from 20 probes, built in CK1.5a | – | CK1.5a | open |
+| D22 | CK1.5's first-order reference (draft 0.4) | A1 (AdamW, PETScML's reference) on the Mac to the same target, at most 500 epochs | – | CK1.5b | open |
+| D23 | C4b, C4 plus dense per-sample blocks of the remainder (draft 0.4) | not now: CK1.5c only if CK1.5b shows C4 at λ ≤ 1e-5 above half of C0d's CG iterations a step | – | CK1.5c | open |
 
 ## K0: Feasibility
 
@@ -212,6 +222,7 @@ Frangella form (the author's decision 2026-12-21, CK1.2a's question 1).
 ## K1: The output-space solve
 
 Beside CK0.5 (D9, signed off 2026-12-21): CK1.1–CK1.3 do not wait for K0's gate; CK1.4 does.
+CK1.5 (draft 0.4, D19) is outside K1's gate: the gate does not wait for it.
 
 **Gate:** the dual step equals the primal step at full CG convergence, at μ = 0 and μ > 0;
 each preconditioner symmetric positive definite; the construction's products counted in
@@ -289,6 +300,36 @@ file, on which D4a and D5 are revisited.
   *Done when:* each SPD on random vectors; its products in `costs.json`; CK1.3's table extended
   by the arm. *Needs:* CK1.3, CK0.5 and K0's gate, D3a, D4a, D6a. *Machines:* the Mac, then the VM
   (the author's go).
+- **CK1.5 The 1D Burgers stage** (added 2026-12-23, the author's request; proposal draft 0.4
+  §5.7, D19–D23): Gauss–Newton training with the output-space preconditioners end to end on the
+  Mac, beside CK1.3, holding neither it nor K1's gate. Split at planning into:
+  - [ ] **CK1.5a The timing probe and C1's periodic form.** A probe first: 3 steps each of
+    C0p, C0d and C4 at D20's setting (`train_burgers`, `RECIPE=petscml`,
+    `OPTIMIZER=gauss-newton GN_WEIGHT_DECAY=0`, `GN_SOLVE=dual`, `GN_OUTPUT_PRECONDITIONER=c4`)
+    on Flex and Metal, seconds per step and per C4 build, which fixes the backend and D20's
+    fallback. Then C1f (D21): a periodic 1D variant of `OutputPreconditionerConfig` (the real
+    Fourier basis of s points, the mean diagonal from probes; its factors in the state's bytes)
+    and Burgers' grid in its `GnLiterals` so `GN_OUTPUT_PRECONDITIONER=c1` builds it; `N_TRAIN`
+    only if the probe asks. *Done when:* the probe's table in the task's plan; C1f symmetric
+    positive definite on random vectors and equal to its dense definition on a small kernel;
+    resume bit for bit; constraint 1 (the `fno_bit_identity` dumps, every existing test
+    unedited). *Needs:* CK1.2b, D19, D20, D21. *Machines:* the Mac.
+  - [ ] **CK1.5b The runs.** A1, C0p, C0d, C1f and C4 at D20's setting, seed 42, each to test
+    L² 1e-3 or 100 steps (A1 500 epochs), D4a's rule; seeds 43–44 where D20 asks. *Done when:*
+    `docs/preconditioning/results/CK1.5.md`: per arm and step the CG iterations, λ, the
+    preconditioner's age, builds and their products, seconds; per arm the seconds, steps and
+    passes (builds included) to 1e-3 and the final test L² (an arm that misses 1e-3, A1 among
+    them, reports its best and the time to it); the algorithms' measured build and
+    apply cost against §5.7's formulas; what it implies for CK1.3's ℓ and refresh. *Needs:*
+    CK1.5a, D22. *Machines:* the Mac. *Sign-off:* whether CK1.3's settings change, and D23.
+  - [ ] **CK1.5c C4b (optional, D23).** C4 plus the dense diagonal blocks of the Nyström
+    remainder (§5.7): single-sample kernel products, each block's eigendecomposition with
+    negative eigenvalues clamped, and the Woodbury apply, recomputed per shift. *Done when:* SPD
+    on random vectors and equal to its dense definition; definite also with the step's own
+    finite-difference products (the smallest eigenvalue of each Dᵢ and of the k × k matrix
+    recorded); its products and the single-sample calls' time in `costs.json` and the results;
+    CK1.5's table extended by the arm. *Needs:*
+    CK1.5b and D23's condition met. *Machines:* the Mac.
 
 ## K2: The experiment
 
