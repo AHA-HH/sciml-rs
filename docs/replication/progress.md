@@ -1194,7 +1194,7 @@ template:
   changed. No run started when this was written.
 - Tests: none new (no code).
 - Checks: see `tasks/CP5.4.md`, "Checks"; pending the two VM runs.
-- Decisions: none new. The runs use this branch's build, not CP4.4b's commit as the proposal's §7.1
-  has it (`costs.json`'s AdamW step count was wrong there); CP5.10 may follow the runs, not the reports.
+- Decisions: none new; two questions for sign-off in the PR (`tasks/CP5.4.md`, "Open questions"): the
+  runs' build, and CP5.10 after the runs.
 - Existing outputs: not touched.
 - Follow-ups: the results (`results/CP5.4.md`, Adam in `results/CP5.5.md`) once the runs are back.

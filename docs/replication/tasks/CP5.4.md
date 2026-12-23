@@ -118,8 +118,6 @@ GN-μ0, when the author asks: `RUNS='gnmu0:42'`, on either GPU.
 
 ## Constraints and risks
 - Constraint 1: no code changes.
-- CP5.10 (the runtime figure) was planned before P5's VM runs; it only draws finished runs, so it
-  must precede the reports, not the runs.
 - Each GPU has its own worktree (`~/sciml-rs-wt/cp5-4-g<GPU>`) and target directory: the binary
   writes into the checkout it was built in, and two Gauss–Newton arms have the same run name. The
   finished run is moved to the output folder under its arm's name.
@@ -131,4 +129,8 @@ GN-μ0, when the author asks: `RUNS='gnmu0:42'`, on either GPU.
 half of H8.
 
 ## Open questions
-None.
+Both depart from the plan signed off 2026-12-21; launching as below takes the recommendation.
+1. **The build.** The proposal's §7.1 has GN-200 run CP4.4b's exact build. Recommended: this
+   branch's, for the reason above.
+2. **CP5.10's order.** The roadmap and §7.1 put the runtime figure before P5's VM runs. It only draws
+   finished runs. Recommended: run now, and take CP5.10 before P5's reports.

@@ -15,7 +15,8 @@
 # an interrupted one resumes from its checkpoint.
 # Each GPU has its own worktree and build, so the one new directory in its runs/ is the run just
 # started, and a binary never writes into the other queue's checkout. A worktree stays at the
-# commit it was made at: remove it to run newer code.
+# commit it was made at (a warning says if the branch has moved on). To run newer code, with no
+# interrupted run in its runs/: git -C ~/sciml-rs worktree remove --force ~/sciml-rs-wt/cp5-4-g<GPU>
 set -euo pipefail
 
 GPU=${GPU:?GPU (0 or 1)}
@@ -52,13 +53,13 @@ mkdir -p "$OUT" "$HOME/sciml-rs-wt"
 # still refuses a second queue
 exec 9> "$WT.lock"
 flock -n 9 || { echo "error: a queue on GPU $GPU is already running" >&2; exit 1; }
-if [ ! -d "$WT" ]; then
-  exec 8> "$HOME/sciml-rs-wt/cp5-4.setup.lock" # the two queues fetch in turn
-  flock 8
-  git -C "$REPO" fetch origin
-  git -C "$REPO" worktree add --detach "$WT" "$BRANCH"
-  exec 8>&-
-fi
+exec 8> "$HOME/sciml-rs-wt/cp5-4.setup.lock" # the two queues fetch in turn
+flock 8
+git -C "$REPO" fetch origin
+[ -d "$WT" ] || git -C "$REPO" worktree add --detach "$WT" "$BRANCH"
+exec 8>&-
+[ "$(git -C "$WT" rev-parse HEAD)" = "$(git -C "$REPO" rev-parse "$BRANCH")" ] ||
+  echo "warning: $WT stays at $(git -C "$WT" rev-parse --short HEAD), $BRANCH has moved on" >&2
 cd "$WT" # cubek.toml (no TF32) is found from here
 mkdir -p runs
 ln -sfn "$REPO/datasets/$DATA" "datasets/$DATA"
@@ -83,18 +84,21 @@ trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null || true' EXIT
 trap 'exit 1' HUP INT TERM
 run_dirs() { ls -d "$WT"/runs/navier_stokes_fno_* 2>/dev/null | sort || true; }
 
+# find_dir <case> <earlier dirs>: sets `dir`, if unset, to the run directory that has appeared
+# since, and keeps it in $OUT/<case>.dir
+find_dir() {
+  [ -z "$dir" ] || return 0
+  dir=$(comm -13 <(echo "$2") <(run_dirs) | head -1)
+  [ -z "$dir" ] || echo "$dir" > "$OUT/$1.dir"
+}
+
 # launch <case> <limit_s> [--resume <dir>]: one training process on $GPU with $ENVS; sets
-# `status` (ok, guard, failed) and `dir`, kept in $OUT/<case>.dir as soon as it appears
+# `status` (ok, guard, failed), `dir`, `peak` (MiB) and `elapsed` (s)
 launch() {
-  local c=$1 limit=$2 before peak=0 mib start=$SECONDS code=0
+  local c=$1 limit=$2 before mib start=$SECONDS code=0
   shift 2
   dir=${2:-}
   before=$(run_dirs)
-  find_dir() {
-    [ -z "$dir" ] || return 0
-    dir=$(comm -13 <(echo "$before") <(run_dirs) | head -1)
-    [ -z "$dir" ] || echo "$dir" > "$OUT/$c.dir"
-  }
   env "${TRAIN_UNSET[@]}" "${ENVS[@]}" CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="$GPU" \
     "$BIN" "$@" >> "$OUT/$c.log" 2>&1 &
   pid=$!
@@ -103,7 +107,7 @@ launch() {
     mib=$(nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits |
       awk -F', *' -v p="$pid" '$1 == p && $2 + 0 > m { m = $2 + 0 } END { print m + 0 }' || true)
     [ "${mib:-0}" -le "$peak" ] || peak=$mib
-    find_dir
+    find_dir "$c" "$before"
     if [ $((SECONDS - start)) -ge "$limit" ]; then
       status=guard
       kill "$pid" 2>/dev/null || true
@@ -113,12 +117,12 @@ launch() {
   done
   wait "$pid" || code=$?
   pid=
-  find_dir # it may have ended before a poll saw its directory
+  find_dir "$c" "$before" # it may have ended before a poll saw its directory
   # stopped with no checkpoint there is nothing to keep
   [ "$status" != guard ] || [ -f "$dir/checkpoint.bin" ] || status=failed
   [ -n "$status" ] || { [ "$code" -eq 0 ] && status=ok || status=failed; }
-  echo "== $(date +%FT%T) $c: $status, exit $code, peak $peak MiB, $((SECONDS - start)) s, ${dir:-no run}"
-  echo "$c,$GPU,$status,$peak,$((SECONDS - start)),${dir##*/}" >> "$CSV"
+  elapsed=$((SECONDS - start))
+  echo "== $(date +%FT%T) $c: $status, exit $code, peak $peak MiB, $elapsed s, ${dir:-no run}"
 }
 
 for r in $RUNS; do
@@ -128,12 +132,13 @@ for r in $RUNS; do
   if compgen -G "$OUT/${c}_navier_stokes_fno_*" > /dev/null; then echo "== $c: done"; continue; fi
   arm_env "${r%%:*}" "${r##*:}"
   prev=$(cat "$OUT/$c.dir" 2>/dev/null || true)
+  peak=0 elapsed=0
   if [ -n "$prev" ] && [ -f "$prev/costs.json" ]; then # its last file
     echo "== $c: $prev finished after this script was stopped"
     status=ok dir=$prev
   elif [ -n "$prev" ] && [ -f "$prev/checkpoint.bin" ]; then
-    # the guard counts wall time from the first launch, across resumes
-    left=$((GUARD - $(date +%s) + $(cat "$OUT/$c.first")))
+    # the guard counts wall time from the first launch, the second the run's name ends in
+    left=$((GUARD - $(date +%s) + ${prev##*_}))
     if [ "$left" -le 0 ]; then
       echo "== $c: its guard ran out while it was stopped"
       status=guard dir=$prev
@@ -144,16 +149,16 @@ for r in $RUNS; do
   else
     [ -z "$prev" ] || echo "== $c: $prev has no checkpoint, starting again"
     rm -f "$OUT/$c.dir"
-    date +%s > "$OUT/$c.first"
     launch "$c" "$GUARD"
   fi
+  echo "$c,$GPU,$status,$peak,$elapsed,${dir##*/}" >> "$CSV"
   if [ "$status" = failed ]; then
     tail -20 "$OUT/$c.log"
-    echo "error: $c failed; fix, then run this script again (it resumes from a checkpoint)" >&2
+    echo "error: $c failed; fix, then run this script again (it resumes if there is a checkpoint)" >&2
     exit 1
   fi
   mv "$dir" "$OUT/${c}_${dir##*/}" # what marks it done
-  rm -f "$OUT/$c.dir" "$OUT/$c.first"
+  rm -f "$OUT/$c.dir"
 done
 echo "== summary"
 cat "$CSV"
