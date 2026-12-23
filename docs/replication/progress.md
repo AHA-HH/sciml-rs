@@ -1187,3 +1187,14 @@ template:
 - Deviation: the plan's correction for AdamW's evaluation time (half a J v) not used, as the
   measured evaluation is shorter; the time per batch is a range.
 - Follow-ups, none started: a forward's split by layer; what the GPU waits for inside a pass.
+
+## 2026-12-23: CP5.4 GN-200, with CP5.5's Adam: the script (runs pending)
+- Done: the plan (`tasks/CP5.4.md`) and `p5_runs.sh`, one queue per GPU for P5's arms that need no
+  code: `adam`, `gn200` and `gnmu0` (the last not to be run yet), each CP4.4b's run with one setting
+  changed. No run started when this was written.
+- Tests: none new (no code).
+- Checks: see `tasks/CP5.4.md`, "Checks"; pending the two VM runs.
+- Decisions: none new. The runs use this branch's build, not CP4.4b's commit as the proposal's §7.1
+  has it (`costs.json`'s AdamW step count was wrong there); CP5.10 may follow the runs, not the reports.
+- Existing outputs: not touched.
+- Follow-ups: the results (`results/CP5.4.md`, Adam in `results/CP5.5.md`) once the runs are back.
