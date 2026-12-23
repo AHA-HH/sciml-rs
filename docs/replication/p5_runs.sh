@@ -18,6 +18,7 @@
 # commit it was made at (a warning says if the branch has moved on). To run newer code, with no
 # interrupted run in its runs/: git -C ~/sciml-rs worktree remove --force ~/sciml-rs-wt/cp5-4-g<GPU>
 set -euo pipefail
+{ # bash reads the whole block first, so replacing this file cannot break a running queue
 
 GPU=${GPU:?GPU (0 or 1)}
 RUNS=${RUNS:?RUNS, e.g. 'gn200:42'}
@@ -55,7 +56,7 @@ exec 9> "$WT.lock"
 flock -n 9 || { echo "error: a queue on GPU $GPU is already running" >&2; exit 1; }
 exec 8> "$HOME/sciml-rs-wt/cp5-4.setup.lock" # the two queues fetch in turn
 flock 8
-git -C "$REPO" fetch origin
+git -C "$REPO" fetch origin || [ -d "$WT" ] # a resume needs no network
 [ -d "$WT" ] || git -C "$REPO" worktree add --detach "$WT" "$BRANCH"
 exec 8>&-
 [ "$(git -C "$WT" rev-parse HEAD)" = "$(git -C "$REPO" rev-parse "$BRANCH")" ] ||
@@ -163,3 +164,5 @@ done
 echo "== summary"
 cat "$CSV"
 echo "EXIT 0"
+exit 0
+}

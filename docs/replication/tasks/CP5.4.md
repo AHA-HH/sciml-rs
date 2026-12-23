@@ -56,14 +56,14 @@ The script records each process's peak.
 Estimates, from CP4.4c's fit of plain full-batch steps, 1,281 s + 755 s a CG iteration for 20
 chunks; a batch of 200 is 4 chunks, a fifth:
 
-| CG iterations | s a step | Steps in 24 h |
+| CG iterations | s a plain step | Steps in 24 h, probes included |
 |---|---|---|
-| 3 | about 710 | about 120 |
-| 13 (the baseline's most) | about 2,220 | about 39 |
+| 3 | about 710 | about 110 |
+| 13 (the baseline's most) | about 2,220 | about 38 |
 | 100 (the cap) | about 15,400 | 5 |
 
 The first step, with the probes, takes about 1,300 s, every tenth after it about 750 s more
-than a plain one. CG's iterations grew as λ fell in CP4.4b, so expect fewer than 120 steps;
+than a plain one. CG's iterations grew as λ fell in CP4.4b, so expect fewer than 110 steps;
 how many is the run's to measure. This replaces the proposal's 18 min a step, which used the memory
 probe's slower pass. A step at the cap would make an epoch about 21 h: the guard then stops the run
 at 30 h with its last epoch's checkpoint.
@@ -76,7 +76,7 @@ Adam: as AdamW, about 316 s an epoch, some 270 epochs.
   the 14th. So **in wall clock**, GN-200 differs if it falls below 0.5 within 24 h; **in steps or
   epochs** only if it does so by step or epoch 14, and later is undecided. Per step, the test
   metric's resolution is 5 steps.
-- λ falls by at most 2/3 a step in both, so GN-200 goes through the same ramp in a fifth of the
+- λ falls to no less than 2/3 of itself a step in both, so GN-200 goes through the same ramp in a fifth of the
   time. If it leaves the top at the λ and step norm where the baseline began to move (λ about 0.005–0.008,
   steps 13–14), that says the stall is counted in steps, not that the batch removed it; the report
   gives λ and the step norm beside the metric.
@@ -129,7 +129,7 @@ GN-μ0, when the author asks: `RUNS='gnmu0:42'`, on either GPU.
 half of H8.
 
 ## Open questions
-Both depart from the plan signed off 2026-12-21; launching as below takes the recommendation.
+Both depart from the plan signed off 2026-12-21 and need the author's yes before the launch.
 1. **The build.** The proposal's §7.1 has GN-200 run CP4.4b's exact build. Recommended: this
    branch's, for the reason above.
 2. **CP5.10's order.** The roadmap and §7.1 put the runtime figure before P5's VM runs. It only draws
