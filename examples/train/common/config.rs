@@ -41,8 +41,12 @@ pub struct GnLiterals {
     pub hybrid_adam_epochs: Option<usize>,
     /// The side s of the learning grid, s × s, for C1's sine basis
     /// (`GN_OUTPUT_PRECONDITIONER=c1`, preconditioning CK1.2b); `None` for an example whose
-    /// output is not one 2D grid, which then takes no `c1`.
+    /// output is not one 2D grid.
     pub grid_side: Option<usize>,
+    /// The s periodic points of a 1D output, for C1f's real Fourier basis in `c1`'s place
+    /// (preconditioning CK1.5a, D21); `None` for an example whose output is not periodic 1D.
+    /// An example with neither takes no `c1`.
+    pub periodic_points: Option<usize>,
 }
 
 /// C1's Hutchinson probes per build unless `GN_PRECOND_PROBES` says otherwise (the
@@ -396,7 +400,7 @@ fn soap(soap: &SoapConfig, weight_decay: f32) -> SoapConfig {
 ///
 /// # Panics
 /// For values other than those the module docs list, `c1` without the example's
-/// `grid_side`, or a count of 0.
+/// `grid_side` or `periodic_points`, or a count of 0.
 fn output_space(
     lit: &GnLiterals,
 ) -> (
@@ -416,12 +420,18 @@ fn output_space(
     };
     let preconditioner = match std::env::var("GN_OUTPUT_PRECONDITIONER").as_deref() {
         Err(_) | Ok("none") => None,
-        Ok("c1") => Some(OutputPreconditionerConfig::SineDiagonal {
-            side: lit
-                .grid_side
-                .expect("GN_OUTPUT_PRECONDITIONER=c1 needs a 2D grid, which this example lacks"),
-            probes: count("GN_PRECOND_PROBES", C1_PROBES),
-        }),
+        Ok("c1") => {
+            let probes = count("GN_PRECOND_PROBES", C1_PROBES);
+            Some(match (lit.grid_side, lit.periodic_points) {
+                (Some(side), _) => OutputPreconditionerConfig::SineDiagonal { side, probes },
+                (None, Some(points)) => {
+                    OutputPreconditionerConfig::FourierDiagonal { points, probes }
+                }
+                (None, None) => panic!(
+                    "GN_OUTPUT_PRECONDITIONER=c1 needs a 2D or periodic 1D grid, which this example lacks"
+                ),
+            })
+        }
         Ok("c4") => Some(OutputPreconditionerConfig::Nystrom {
             columns: count("GN_PRECOND_COLUMNS", C4_COLUMNS),
         }),
@@ -537,7 +547,8 @@ pub fn incremental(train_cfg: TrainingConfig, model_cfg: FNOConfig) -> (Training
 
 /// The run-name tags of the training options: `_incr` for incremental training, then
 /// `_mixed` for mixed precision (library CM1.7h), then `_dual_<arm>` for Gauss–Newton's
-/// output-space solve (`c0d` unpreconditioned, `c1`, `c4`; preconditioning CK1.2b); empty
+/// output-space solve (`c0d` unpreconditioned, `c1`, `c4`, `c1f`; preconditioning CK1.2b,
+/// CK1.5a); empty
 /// without them.
 pub(super) fn option_tags(train_cfg: &TrainingConfig) -> String {
     let incr = if train_cfg.incremental.is_some() {
@@ -555,6 +566,7 @@ pub(super) fn option_tags(train_cfg: &TrainingConfig) -> String {
             None => "_dual_c0d",
             Some(OutputPreconditionerConfig::SineDiagonal { .. }) => "_dual_c1",
             Some(OutputPreconditionerConfig::Nystrom { .. }) => "_dual_c4",
+            Some(OutputPreconditionerConfig::FourierDiagonal { .. }) => "_dual_c1f",
         },
         _ => "",
     };

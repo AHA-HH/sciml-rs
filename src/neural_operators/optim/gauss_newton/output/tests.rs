@@ -192,3 +192,59 @@ fn the_age_cap_and_a_fixed_period_trigger() {
     counted.record(&every, 1.0, 500);
     assert!(!counted.due(&every, 2) && counted.references.is_empty());
 }
+
+// --- Preconditioning CK1.5a: C1f, 2 samples of 16 periodic points (m = 32 as above) ---
+
+const POINTS: usize = 16;
+
+/// FᵀF = I at even s (with the alternating mode) and at odd s.
+#[test]
+fn the_fourier_basis_is_orthonormal() {
+    for points in [POINTS, 7] {
+        let f = read(&fourier_basis(points, &like()));
+        let error = (&f.t().dot(&f) - &Array2::<f64>::eye(points))
+            .iter()
+            .fold(0.0_f64, |m, x| m.max(x.abs()));
+        assert!(error < 1e-6, "s = {points}: max |FᵀF − I| {error}");
+    }
+}
+
+/// K blockwise F diag(d) Fᵀ, the same d on both samples: diagonal in the Fourier basis.
+fn fourier_diagonal_kernel(d: &Array1<f64>) -> Array2<f64> {
+    let f = read(&fourier_basis(POINTS, &like()));
+    let block = f.dot(&Array2::from_diag(d)).dot(&f.t());
+    let mut k = Array2::zeros((M, M));
+    for b in 0..2 {
+        let r = b * POINTS..(b + 1) * POINTS;
+        k.slice_mut(ndarray::s![r.clone(), r]).assign(&block);
+    }
+    k
+}
+
+/// On a kernel diagonal in the Fourier basis every probe gives the diagonal, so d̂ is exact and
+/// M = K + cI: C1f equals its dense definition, (K + cI)⁻¹.
+#[test]
+fn c1f_is_exact_on_a_kernel_diagonal_in_the_fourier_basis() {
+    let d = Array1::from_iter((0..POINTS).map(|i| 1.0 / (1.0 + i as f64)));
+    let k = fourier_diagonal_kernel(&d);
+    let c1f = FourierDiagonal::build(POINTS, 3, 7, &like(), kernel(&k));
+    let diagonal = host(c1f.diagonal.clone());
+    assert!(max_rel(&diagonal, &d) < 1e-5, "{diagonal} vs {d}");
+    let r = Array1::from(wave(M, 0.5));
+    for c in [1e-2, 1.0] {
+        let got = host(c1f.apply(&vector(r.to_vec(), &like()), c));
+        let want = dense_solve(&k, c, &r);
+        assert!(max_rel(&got, &want) < 1e-4, "c = {c}");
+    }
+}
+
+#[test]
+fn c1f_is_symmetric_positive_definite() {
+    assert_spd(&FourierDiagonal::build(
+        POINTS,
+        8,
+        1,
+        &like(),
+        kernel(&low_rank_kernel()),
+    ));
+}
