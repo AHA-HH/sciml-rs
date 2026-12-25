@@ -51,12 +51,13 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
   stays bit for bit identical.
 - Objective NTK preconditioning (a hierarchical-matrix preconditioner of Gauss–Newton's
   output-space solve, the FNO's empirical NTK, on 2D Poisson; main line): proposal
-  docs/design/ntk-preconditioning.md (draft 0.3, 2026-12-21; D0, D1 and D6 signed off
+  docs/design/ntk-preconditioning.md (draft 0.4, 2026-12-23: a 1D Burgers stage in K1, CK1.5,
+  D19–D23 signed off 2026-12-23; draft 0.3, 2026-12-21; D0, D1 and D6 signed off
   2026-12-14, D3 and D4 2026-12-16; stopped at K0 2026-12-18, reopened 2026-12-21 by the
   author, D8: C5, a hierarchical matrix of the whole batch kernel, in CK0.5; K1 beside it
   with C4, D9; D2–D12 signed off 2026-12-21; K3 planned on Navier–Stokes, the stall, D13,
   if K1's gate shows a speed-up, D14–D18 signed off 2026-12-21; K4 the optional successor); milestones K0–K4, tasks
-  `CK<m>.<n>`, decisions D0–D18 in docs/preconditioning/roadmap.md; log docs/preconditioning/progress.md. Owns the shared
+  `CK<m>.<n>`, decisions D0–D23 in docs/preconditioning/roadmap.md; log docs/preconditioning/progress.md. Owns the shared
   `hmatrix/` (CK0.2). Constraint 1: every existing output stays bit for bit identical.
 - Objective fitted residual preconditioner (a hierarchical map fitted from data pairs; side
   track to NTK preconditioning): proposal docs/design/fitted-residual-preconditioner.md
@@ -318,7 +319,9 @@ issues):
   the step shares its tail (`Point`, `Solved`, `Outcome`) between the two solves (its
   tests in `step/tests/dual.rs`); since CK1.2a `output.rs`: C1 (`SineDiagonal`, the per-sample
   sine basis with the batch's mean sine diagonal from Hutchinson probes) and C4 (`Nystrom`,
-  column-sampled Nyström, M = UΛUᵀ + cI) built by `GaussNewton` from its own kernel products
+  column-sampled Nyström, M = UΛUᵀ + cI), and since CK1.5a C1f (`FourierDiagonal`, the 1D
+  periodic real-Fourier form, state kind 2; `train_burgers`'s `c1` through
+  `GnLiterals::periodic_points`) built by `GaussNewton` from its own kernel products
   for `GaussNewtonConfig::output_preconditioner`, rebuilt by `output_refresh` (`Refresh::D4A`
   or every T), counted in the step's passes, reported by `GaussNewton::output_step`, held in
   `GaussNewtonState::output` (a trailing section of its bytes only when present); since

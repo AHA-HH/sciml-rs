@@ -9,10 +9,10 @@
 //! input is an error, never a panic.
 //!
 //! Then, only when an output-space preconditioner is held (preconditioning CK1.2a; so a state
-//! without one has the bytes it always had): its kind (0 C1, 1 C4), the dtype, its two
-//! tensors as matrices (rows and columns (u64 each), then the values as f64: C1's S₁ and d̂,
-//! C4's U and Λ as `[1, k]`), then the rule's state: the build's step (u64), the stale flag (a
-//! byte) and the references (a count (u64), then per decade its exponent (i64) and CG count
+//! without one has the bytes it always had): its kind (0 C1, 1 C4, 2 C1f since CK1.5a), the
+//! dtype, its two tensors as matrices (rows and columns (u64 each), then the values as f64:
+//! C1's S₁ and d̂, C4's U and Λ as `[1, k]`, C1f's F and d̂ as `[1, s]`), then the rule's
+//! state: the build's step (u64), the stale flag (a byte) and the references (a count (u64), then per decade its exponent (i64) and CG count
 //! (u64)). The section is found by bytes remaining after the diagonal, so a further optional
 //! section will need a tag of its own (or a new magic).
 
@@ -25,7 +25,7 @@ use burn::{
 };
 
 use super::{
-    output::{Nystrom, OutputFactors, OutputState, RefreshState, SineDiagonal},
+    output::{FourierDiagonal, Nystrom, OutputFactors, OutputState, RefreshState, SineDiagonal},
     param_vec::ParamVec,
 };
 use crate::neural_operators::utils::bytes::{LeReader, invalid};
@@ -160,6 +160,7 @@ fn write_output(out: &mut Vec<u8>, o: &OutputState) {
     let (kind, a, b): (u8, &Tensor<2>, Tensor<2>) = match &o.factors {
         OutputFactors::SineDiagonal(p) => (0, &p.basis, p.diagonal.clone()),
         OutputFactors::Nystrom(p) => (1, &p.basis, p.values.clone().unsqueeze()),
+        OutputFactors::FourierDiagonal(p) => (2, &p.basis, p.diagonal.clone().unsqueeze()),
     };
     out.push(kind);
     out.push(match a.dtype() {
@@ -212,6 +213,10 @@ fn read_output(r: &mut LeReader, device: &Device) -> io::Result<OutputState> {
         1 => OutputFactors::Nystrom(Nystrom {
             basis: a,
             values: b.squeeze_dim(0),
+        }),
+        2 => OutputFactors::FourierDiagonal(FourierDiagonal {
+            basis: a,
+            diagonal: b.squeeze_dim(0),
         }),
         _ => {
             return Err(invalid(

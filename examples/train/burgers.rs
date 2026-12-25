@@ -131,6 +131,8 @@ fn new_run() -> common::Session<FNO<3>, BurgersConfig> {
             adjoint_check_every: 10,
             hybrid_adam_epochs: None,
             grid_side: None,
+            // C1f's periodic points (`GN_OUTPUT_PRECONDITIONER=c1`): SUBSAMPLE's grid, s
+            periodic_points: Some(dataset_cfg.s()),
         }),
         lbfgs: None,
         soap: None,

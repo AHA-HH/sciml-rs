@@ -37,8 +37,8 @@ mod step;
 pub use cg::{CgConfig, CgIterate, CgResult, CgStop, cg, lanczos};
 pub use dual::{OutputPreconditioner, cg_dual, dual_oracle_calls};
 pub use output::{
-    Nystrom, OutputFactors, OutputPreconditionerConfig, OutputState, OutputStep, Refresh,
-    RefreshState, SineDiagonal,
+    FourierDiagonal, Nystrom, OutputFactors, OutputPreconditionerConfig, OutputState, OutputStep,
+    Refresh, RefreshState, SineDiagonal,
 };
 pub use param_vec::{ParamVec, params, with_params};
 #[cfg(test)]
