@@ -1187,3 +1187,34 @@ template:
 - Deviation: the plan's correction for AdamW's evaluation time (half a J v) not used, as the
   measured evaluation is shorter; the time per batch is a range.
 - Follow-ups, none started: a forward's split by layer; what the GPU waits for inside a pass.
+
+## 2026-12-23: CP5.4 GN-200, with CP5.5's Adam: the script (runs pending)
+- Done: the plan (`tasks/CP5.4.md`) and `p5_runs.sh`, one queue per GPU for P5's arms that need no
+  code: `adam`, `gn200` and `gnmu0` (the last not to be run yet), each CP4.4b's run with one setting
+  changed. No run started when this was written.
+- Tests: none new (no code).
+- Checks: ran `bash -n`, the script on a stand-in VM, and the real trainer on the Mac (Flex, tiny splits)
+  against CP4.4b's `3828594`: AdamW at decay 0 (5 steps) and Gauss–Newton at batch 4 in chunks of 2
+  (2 steps), every column of `metrics.csv` and `gn_steps.csv` equal but the times; pending the two VM runs.
+- Review: plan review PASS (four advisories fixed); code quality APPROVE (findings fixed but one, the
+  launch loop's third copy, in the PR text).
+- Decisions (the author, 2026-12-23): GN-200 and Adam run this branch's build, not CP4.4b's commit;
+  CP5.10 comes after the runs, before P5's reports. Both change the proposal's §7.1, whose text is not edited.
+- Existing outputs: not touched.
+- Follow-ups: the results (`results/CP5.4.md`, Adam in `results/CP5.5.md`) once the runs are back.
+
+## 2026-12-25: CP5.4 GN-200 done at seed 42, with CP5.5's Adam (#337)
+- Done: both runs (2026-12-23 to 2026-12-24, `8c1cc28`) written up in `results/CP5.4.md` and `results/CP5.5.md`,
+  beside CP4.4b and CP4.2 on the four axes. GN-200 takes the full batch's steps over the 14 both have (step norms
+  within 2.4 %), leaves the plateau between steps 16 and 20 and is at 0.194 after 20 (21.2 h); H11 is not the stall's
+  cause. Adam follows AdamW to within 0.4 % for 100 epochs, with no stall.
+- Tests: none new (no code).
+- Checks: the reports' numbers from the raw files; the VM runs `ok` (Adam) and `guard` (GN-200: complete to step 20; no
+  `costs.json` or `model_weights.bpk`, its weights in `checkpoint.bin`).
+- Decisions (the author, 2026-12-25): GN-200's seeds 43–44 run at `EPOCHS=4`, budget and guard unchanged; #337 stays a
+  draft until CP5.10 is merged, whose figure then goes into both reports. `p5_runs.sh` sets `EPOCHS=4` for `gn200`; the
+  whole script again on the stand-in, both seeds at once at `8c1cc28` included.
+- Review: an independent recomputation of every number from the raw files: the tables and verdicts hold; FAIL on three sentences
+  that were wrong or overclaimed, and six advisories; all fixed, not reviewed a second time.
+- Existing outputs: not touched.
+- Follow-ups: CP5.6 must run LM-200 (its roadmap line); GN-μ0 (CP5.5); CP5.10's figure in both reports.
