@@ -1142,6 +1142,52 @@ template:
   0.23.0-pre.2 lacks; central differences err by about ε^(2/3), about 1e-2 in f16). Every
   draft 0.5 decision now signed off or decided.
 
+## 2026-12-22: CP4.4b Our Navier–Stokes runs
+- Done: AdamW and Gauss–Newton at seeds 42–44 on the VM, 2026-12-19 to 2026-12-22, all six `ok` at
+  `3828594`, the Gauss–Newton runs at chunk 50; `results/CP4.4.md`, the CP4.4b section, beside CP4.2
+  on the four axes. Gauss–Newton stalls at every seed: 13 steps within 24 h, all at or above 0.56
+  (0.5615–0.5625 at the cap), never below 0.5. AdamW does not: 0.0171–0.0188 at 24 h (264–273
+  epochs), 0.90–1.20× REF over epochs 1–50. Code: `TIME_BUDGET_S` for AdamW, `CHECKPOINT_EVERY`,
+  `cp4_4b_runs.sh`; and a fix found while reporting: `costs.json` counted AdamW's planned steps
+  (50,000), not those taken under a budget. The runs' files are left as written; the table is from
+  corrected copies.
+- Tests: none new; a budget-stopped AdamW run on Burgers (1 of 5 epochs) records 52 steps, not 260.
+- Checks: ran fmt, clippy (lib, examples, all targets), `cargo doc`, `cargo test`, all pass; not run
+  locally: `datagen` (no such code touched by this task; CI runs it).
+- Decisions: none new. D22's condition for re-scoping P5 (no stall) is not met.
+- Review: the script and options 2026-12-19: plan review FAIL → PASS, code quality BLOCKED → APPROVE.
+  The finish 2026-12-22: plan review FAIL (four wording or last-digit errors in the results, every
+  other number confirmed from the raw files), fixed, then PASS; code quality APPROVE, its doc findings fixed,
+  the rest in the PR text (`thermo-nuclear-review-2026-12-22-replication-cp4-4b-r3.md`, git-ignored).
+- Existing outputs: unchanged: a run that finishes its epochs counts the same steps; the options'
+  defaults are as before.
+- Follow-ups: CP5.6 (H10) tests the damping reading; CP5.10 adds the runtime figure to `CP4.4.md`
+  and, in its roadmap line, a colour family per solver in `replication_plots`;
+  P4's gate.
+
+## 2026-12-22: CP4.4c done, the profile (#313)
+- Done: the profiling spike's memory fixed (one autodiff graph at a time), the script's AdamW
+  cases at five epochs with every training case's settings checked before the first case runs,
+  the seven VM cases run, and the results written (`results/CP4.4.md`, "CP4.4c: the profile"): about
+  90 % of a Gauss–Newton step is forward passes, over half of it the finite-difference J v; the
+  parts add up to CP4.4b's 42 steps to −1.0 % overall; TF32 and f16 save no time; a CG iteration
+  costs 2.2–2.4 times PETScML's.
+- Tests: `profile_peaks_at_one_graph` in the spike (live heap bytes on Flex; 1.04 times one Jᵀu,
+  bound 1.25).
+- Checks: the spike's fmt, clippy and test, again after merging `main`; crate-wide clippy, doc
+  and `cargo test` before that merge (2026-12-22; no crate file changed); the script end to end
+  on stand-ins; the VM's seven cases, exit code 0.
+- Decisions: none new. The recommendation (keep CP4.4b's runs, TF32 and f16 off, the forward
+  pass's cost as the lever) is for the author.
+- Review: the memory fix PASS against the plan and APPROVE on code quality (F5–F8, on the script,
+  left; PR text); the script's fix PASS; the results' numbers checked against the raw files by an
+  independent agent (FAIL on small errors: two numbers, three claims, the cost per pass
+  missing; all fixed and not reviewed a second time).
+- Existing outputs: unchanged; no crate code or default changes.
+- Deviation: the plan's correction for AdamW's evaluation time (half a J v) not used, as the
+  measured evaluation is shorter; the time per batch is a range.
+- Follow-ups, none started: a forward's split by layer; what the GPU waits for inside a pass.
+
 ## 2026-12-21: CP5.3 The fixed damping and the warm start (code)
 - Done: plan `docs/replication/tasks/CP5.3.md`. In `examples/train/common/`: `GN_LAMBDA_FIXED`
   (λ₀ = λ_min = λ_max, D17's GN-fixed; ρ still logged, a rejected step still keeps θ, no crate

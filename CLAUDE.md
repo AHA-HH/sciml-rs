@@ -44,26 +44,27 @@ Tensor rank is a compile-time parameter, so the spatial dimension D is fixed by 
 - Objective replication (PETScML's FNO results, Burgers 1D then Navier–Stokes, for REF,
   TR-GN, LS-GN and L-BFGS in their own library, and why their second-order solvers
   plateau): proposal docs/design/petscml-replication.md (draft 0.5, 2026-12-21; active: P0–P2
-  closed, P4 open with CP4.4b's runs (#319), P5 added 2026-12-21, why the Navier–Stokes stall
+  closed, P4's runs done 2026-12-22 (CP4.4b, CP4.4c), its gate next, P5 added 2026-12-21, why the Navier–Stokes stall
   happens, D14–D22 signed off or decided 2026-12-21 (f16 to the library's M5); D0–D8 signed off 2026-12-03); milestones P0–P5, tasks `CP<m>.<n>`, decisions in
   docs/replication/roadmap.md; log docs/replication/progress.md. Python in
   `tools/petscml/` (GPL-3.0, outside the crate and CI). Constraint 1: every existing output
   stays bit for bit identical.
 - Objective NTK preconditioning (a hierarchical-matrix preconditioner of Gauss–Newton's
   output-space solve, the FNO's empirical NTK, on 2D Poisson; main line): proposal
-  docs/design/ntk-preconditioning.md (draft 0.3, 2026-12-21; D0, D1 and D6 signed off
+  docs/design/ntk-preconditioning.md (draft 0.4, 2026-12-23: a 1D Burgers stage in K1, CK1.5,
+  D19–D23 signed off 2026-12-23; draft 0.3, 2026-12-21; D0, D1 and D6 signed off
   2026-12-14, D3 and D4 2026-12-16; stopped at K0 2026-12-18, reopened 2026-12-21 by the
   author, D8: C5, a hierarchical matrix of the whole batch kernel, in CK0.5; K1 beside it
   with C4, D9; D2–D12 signed off 2026-12-21; K3 planned on Navier–Stokes, the stall, D13,
   if K1's gate shows a speed-up, D14–D18 signed off 2026-12-21; K4 the optional successor); milestones K0–K4, tasks
-  `CK<m>.<n>`, decisions D0–D18 in docs/preconditioning/roadmap.md; log docs/preconditioning/progress.md. Owns the shared
+  `CK<m>.<n>`, decisions D0–D23 in docs/preconditioning/roadmap.md; log docs/preconditioning/progress.md. Owns the shared
   `hmatrix/` (CK0.2). Constraint 1: every existing output stays bit for bit identical.
 - Objective fitted residual preconditioner (a hierarchical map fitted from data pairs; side
   track to NTK preconditioning): proposal docs/design/fitted-residual-preconditioner.md
   (draft 0.6, 2026-12-21). Reopened 2026-12-21 (the author): the main form is now a fitted
   map as a change of metric on the data loss (§15; D10 (i) reversed). The residual form
   closed at F0 2026-12-16 with a negative result (docs/fitted-residual/results/CF0.2.md), its
-  F1–F3 withdrawn. Next F0b (CF0.3, the metric study, Mac, no trainer code), with designed
+  F1–F3 withdrawn. Next F0b (CF0.3b, the metric study with CF0.3a's program, Mac, no trainer code), with designed
   probes an arm (D17); D11–D19 signed off 2026-12-21; milestones F0, F0b, F1–F3, tasks
   `CF<m>.<n>`, decisions D0–D19 in docs/fitted-residual/roadmap.md; log
   docs/fitted-residual/progress.md. Builds on the shared `hmatrix/` (`fit.rs`). Constraint 1:
@@ -186,6 +187,10 @@ issues):
   `models/uno/` (library CM2.2c: main's `UNO`, a stack of `FNOBlock`s with horizontal skips;
   `config.rs`: `UNOConfig`, flat, each layer a one-layer `FNOConfig`; parity `tests/parity_uno.rs`;
   since CM2.2d kind `"uno"`, `Operator for UNO<R>`, `train_poisson`'s `MODEL=uno`, `predict_poisson`),
+  `models/local_no/` (library CM2.3b2: main's `LocalNO`, `LocalNOBlock`s of an `FNOBlock`, its norms
+  and the local terms, a finite-difference and a DISCO convolution run by `BlockRef`'s `LocalTerms`;
+  `config.rs`: `LocalNOConfig`, flat, each block a one-layer `FNOConfig`; parity
+  `tests/parity_local_no.rs`),
   `models/operator.rs` (library CM0.3, D4: `Operator`, the trait every model implements for
   the training stack, with associated `Config`, `Input` and `Output` (its name is the config's
   `OperatorConfig::KIND`; `NAME` retired in CM0.7; `OperatorConfig` here since CM0.8, and
@@ -306,7 +311,24 @@ issues):
   one damped step, ρ on the same batch, backtracking over CG's iterates, λ from ρ;
   `GaussNewtonConfig`, `GnStep` diagnostics, `GaussNewtonState` (owned state, bytes for checkpoints))
   and `hutchinson_diagonal` (the `Preconditioner::HutchinsonDiagonal`); since T6 `lanczos`
-  (every Ritz value, full reorthogonalisation). Its FNO tests are in
+  (every Ritz value, full reorthogonalisation); since preconditioning CK1.1 `dual.rs`: the
+  step solved in output space, (JJᵀ + cI) y = r − (μ/c)Jθ, p = −Jᵀy − (μ/c)θ, behind
+  `GaussNewtonConfig::solve` (`Option<Solve>`, `None` the primal), `cg_dual` (CG on `[m]`
+  tensors; `cg`'s loop `pcg` generic over `CgVector`), the `OutputPreconditioner` trait
+  (M⁻¹r for a shift c on flattened outputs) passed by `GaussNewton::step_chunked_with`;
+  the step shares its tail (`Point`, `Solved`, `Outcome`) between the two solves (its
+  tests in `step/tests/dual.rs`); since CK1.2a `output.rs`: C1 (`SineDiagonal`, the per-sample
+  sine basis with the batch's mean sine diagonal from Hutchinson probes) and C4 (`Nystrom`,
+  column-sampled Nyström, M = UΛUᵀ + cI), and since CK1.5a C1f (`FourierDiagonal`, the 1D
+  periodic real-Fourier form, state kind 2; `train_burgers`'s `c1` through
+  `GnLiterals::periodic_points`) built by `GaussNewton` from its own kernel products
+  for `GaussNewtonConfig::output_preconditioner`, rebuilt by `output_refresh` (`Refresh::D4A`
+  or every T), counted in the step's passes, reported by `GaussNewton::output_step`, held in
+  `GaussNewtonState::output` (a trailing section of its bytes only when present); since
+  optimisers CO6.1 `step/sharded.rs`: `GaussNewton::step_sharded` (the model and a replica
+  forked onto each other device, one problem and one chunk list each; each product's
+  per-replica work on a scoped thread, CG and the state with the model; no other device is
+  `step_chunked`; the primal solve only, `Solve::Dual` refused until CO6.5). Its FNO tests are in
   `tests/gauss_newton_fno.rs` (helpers in `tests/gauss_newton_common/`), and the f64
   ones are `#[ignore]`d in `tests/gauss_newton_f64.rs` (flex's f64 rfft uses f32
   twiddles).
@@ -368,7 +390,11 @@ issues):
   `truncate_lbfgs_steps` and `lbfgs_passes`; since CO2.5 `SecondOrderState` (the
   checkpoint's one second-order section, `CheckpointExtras::second_order`), `StepRow` and
   `append_step` (either step file), `StepFilePasses` (was `GnPasses`; the alias deleted in CO1.9)
-  and its `with_metrics_forwards`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); since CP5.3 `save_epoch_weights` (`model_weights_epoch<k>.bpk`, the examples' `SAVE_EPOCHS`), `save_init_weights` / `init_weights` (`init_weights.json`, the source of the examples' `INIT_WEIGHTS`) and `runs::load_weights` (any weights file into a model, refusing a partial load); `open(dir)`, `load_model::<M>`, `model_config`,
+  and its `with_metrics_forwards`; since preconditioning CK1.2b `GnStepRecord::dual`
+  (`DualStepRecord`: a dual run's `gn_steps.csv` has `solve`, `rhs_jvp`, `precond_age`,
+  `precond_rebuilt`, `construction_products` before the wall time; a primal file unchanged),
+  `gn_construction_products` and `RunCosts::construction_products`; `curve` reads a dual row
+  by `optim::gauss_newton::dual_oracle_calls`; since replication CP0.3 `curve()` (`RunCurve`, `CurvePoint`: a run on PETScML's four axes, from our files or the shared layout with `steps.csv`; since CP0.4 starting at the initial point where recorded); since CP0.4 `save_initial` / `initial` (`initial.json`, `InitialPoint`: the test metric before the first step, written by `train_components` on a fresh run); since CP5.3 `save_epoch_weights` (`model_weights_epoch<k>.bpk`, the examples' `SAVE_EPOCHS`), `save_init_weights` / `init_weights` (`init_weights.json`, the source of the examples' `INIT_WEIGHTS`) and `runs::load_weights` (any weights file into a model, refusing a partial load); `open(dir)`, `load_model::<M>`, `model_config`,
   `training_config`, `data_config::<C>`, `normalizers()`, `costs()`, `metrics()`, `artifacts()` (the files the MLflow export uploads). Run-file names appear
   nowhere else; examples pass `CARGO_MANIFEST_DIR/runs` as the root.
 - `tracking/` (behind `mlflow`, Phase 8 T1): `export_requests` (pure: a Poisson
@@ -481,7 +507,9 @@ issues):
   Burn's f16 and bf16 on the FNO's operations against f32; a member the same way:
   `cargo run -p half-spike --release [--features metal]`; its cuda run `spikes/half/vm.sh`),
   and `sht` (library CM3.1: the spherical harmonic transform against torch_harmonics; a member
-  the same way; references from `tools/parity/probe_sht.py`).
+  the same way; references from `tools/parity/probe_sht.py`),
+  and `ns_profile` (replication CP4.4c: the cost of a Navier–Stokes Gauss–Newton chunk's parts; a
+  member the same way; run by `docs/replication/cp4_4c_profile.sh`).
 - Unit tests sit in `#[cfg(test)] mod tests` in each file. `tests/spectral_init.rs` reseeds
   Flex's process-wide RNG and `tests/run_artifacts_without_gnuplot.rs` clears `PATH`; each
   needs its own test binary, so keep such tests out of `src/`. `tests/gpu_parity.rs` holds
@@ -603,8 +631,8 @@ than trusting prose when checking how an API behaves.
   `SUBSAMPLE` override; it writes `costs.json`. Since CO1.2 `train_burgers` and `train_darcy`
   take `OPTIMIZER=adam|adamw|gauss-newton` (Gauss–Newton at O1's D12: full batch, CG cap 100,
   Hutchinson, μ 1e-4; `GN_WEIGHT_DECAY=0` is G0, `GN_BATCH_SIZE=200` G0-200), the `GN_*`
-  variables, `SEED`, `EPOCHS`, `TIME_BUDGET_S` (Gauss–Newton only), checkpoints every 25
-  epochs and `-- --resume runs/<run_dir>`, as `train_poisson`
+  variables, `SEED`, `EPOCHS`, `TIME_BUDGET_S` (AdamW and Gauss–Newton), checkpoints every 25
+  epochs (`CHECKPOINT_EVERY`) and `-- --resume runs/<run_dir>`, as `train_poisson`
 - `train_burgers_learner` is a showcase of Burn's `Learner` and needs a real terminal for its
   TUI: `train_epoch` is the canonical loop; this is the Burgers-only (`FNO<3>`) Learner
   equivalent. It writes `runs/burgers_fno_learner_<unix_secs>/` (configs and weights, no
@@ -628,7 +656,10 @@ than trusting prose when checking how an API behaves.
   `TIME_BUDGET_S`; one device; run name `_lbfgs`; writes `lbfgs_steps.csv`).
   `OPTIMIZER=soap` (optimisers CO3.3) trains with SOAP on Adam's batch and cosine (the
   `SOAP_*` literals; `LEARNING_RATE`, `WEIGHT_DECAY` (decoupled), `SOAP_FREQUENCY`;
-  `TIME_BUDGET_S`; one device; run name `_soap`. `MIXED_PRECISION=1` (library CM1.7h, every training
+  `TIME_BUDGET_S`; one device; run name `_soap`. Gauss–Newton's output-space solve
+  (preconditioning CK1.2b): `GN_SOLVE=dual`, `GN_OUTPUT_PRECONDITIONER=none|c1|c4`
+  (`GN_PRECOND_PROBES`, 20; `GN_PRECOND_COLUMNS`, 200; C4 at full batch, unshuffled),
+  `GN_PRECOND_REFRESH=rule|<T>`, run names `_dual_c0d|_dual_c1|_dual_c4`. `MIXED_PRECISION=1` (library CM1.7h, every training
   example) runs each training forward in f16 on f32 master weights, `LOSS_SCALE` its static
   loss scale (e.g. `1024`; none by default); plain optimiser path, one device; run name
   `_mixed`)
@@ -709,3 +740,10 @@ than trusting prose when checking how an API behaves.
   the Poisson inverse from 25–250 labels, κ(P L); about 2 h and 9 GB for both n; modules in
   `examples/predict/fit_study/`):
   `cargo run --release --features datagen --example fit_study -- <out.md> [<n> ...]`
+- Metric study of the fitted residual preconditioner (fitted-residual CF0.3a; `datagen`, Mac):
+  metrics M_α from the exact, fitted, probed and label-spanned map on `ntk_study`'s dense
+  kernels: κ, CG counts, the metric loss's step, gradient descent, and HM1 and HM2 judged.
+  `cargo run --release --features datagen --example metric_study -- measure <out_dir> <s>
+  <kernels_dir> runs/<run_dir> ...` (resumes per matrix; about an hour a matrix at s = 64),
+  then `... -- tables <out.md> <out_dir>/<run>_s<s>.tsv ...` (modules in
+  `examples/predict/metric_study/`)

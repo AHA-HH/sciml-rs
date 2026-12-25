@@ -29,7 +29,8 @@ pub use crate::neural_operators::layers::activation::Activation;
 /// [`layers::embedding`](crate::neural_operators::layers::embedding).
 pub use crate::neural_operators::layers::embedding::PositionalEmbedding;
 pub use block::FNOBlock;
-use block::{BlockRef, FnoSkip};
+use block::FnoSkip;
+pub(in crate::neural_operators::models) use block::{BlockRef, LocalTerms};
 pub use config::{BlockMlpConfig, FNOConfig};
 
 /// A Fourier Neural Operator on rank-`R` channels-last tensors `[B, s_1..s_D, C]`
@@ -316,8 +317,12 @@ impl<const R: usize> FNO<R> {
             },
             channel_mlp: self.channel_mlp.get(idx),
             channel_mlp_skip: self.channel_mlp_skips.get(idx),
-            norms: (!self.norms.is_empty())
-                .then(|| [&self.norms[2 * idx], &self.norms[2 * idx + 1]]),
+            norms: if self.norms.is_empty() {
+                [None, None]
+            } else {
+                [Some(&self.norms[2 * idx]), Some(&self.norms[2 * idx + 1])]
+            },
+            local: None,
             resize: resample,
             activation: &self.activation,
             tanh_stabilizer: self.tanh_stabilizer,

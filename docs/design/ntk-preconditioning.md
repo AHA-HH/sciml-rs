@@ -1,5 +1,10 @@
 # Hierarchical preconditioning of the neural tangent kernel in Gauss–Newton training: design proposal
 
+Draft 0.4, 2026-12-23 (the author's request of the same day; §5.7 and Appendix A): a 1D
+Burgers stage in K1, CK1.5, Gauss–Newton training with C1 and C4 end to end on the Mac, with
+each preconditioner's algorithm and cost stated; decisions D19–D23 signed off by the author
+2026-12-23, as recommended (Section 12).
+
 Draft 0.3, 2026-12-21 (the reopening; Section 0 and Appendix A). The objective stopped at K0
 on 2026-12-18 (the author, CK0.4's option (c)); the author reopened it on 2026-12-21, with a
 new arm, C5, a hierarchical matrix of the whole batch kernel, and a path to the first
@@ -447,6 +452,143 @@ replication's and are not rerun.
 admissibility; the 3D objective's datasets) and Burgers (where G0 seed 42 stalls 3 steps;
 the replication's P2 found its plateau 1–3 steps, H5). Nothing in K3 waits for it.
 
+### 5.7 A 1D Burgers stage in K1 (draft 0.4, D19–D23)
+
+The author's request of 2026-12-23: make the preconditioners concrete as algorithms with a
+stated cost, and run them in Gauss–Newton training end to end, to a target test error, where a
+run takes minutes to hours on the Mac rather than VM time. So far K0 measured stored kernels
+offline (CK0.3–CK0.5), and the only training runs with a preconditioner are CK1.2b's smoke:
+25 steps on 2D Poisson at s = 32, one per arm, which checked the wiring and compared nothing
+(`docs/preconditioning/results/CK1.2b.md`). The stage is CK1.5 (§10), strictly first in 1D:
+it runs before CK1.3 (D19 as changed by the author on 2026-12-23), and CK1.3's ℓ, refresh rule
+and CG cap are chosen from its results. It is on 1D Burgers in
+PETScML's setting, which the optimisers (CO1.1, CO1.3) and replication (P1, P2) objectives
+already ran and measured.
+
+**What it is for.** The arms' convergence and cost in real training: CG iterations per step,
+each preconditioner's build and refresh products, seconds per step, and seconds and passes to a
+target test error, against C0p, C0d and Adam, with the refresh rule (D4a) acting on a real
+trajectory. It is fast enough to iterate the design (ℓ, the probes, the rule) before CK1.3
+spends VM time.
+
+**What it cannot show.**
+
+- **The stall.** Burgers has none to remove: the Gauss–Newton solvers sit 0–6 steps on the
+  plateau (replication P1–P2, H5: our G0 3–5, PETScML's TR-GN and LS-GN 0–3, LS-H 6), and G0 tracks their solvers step for step to
+  1e-3 (CP2.4). The stage measures convergence and cost, not the stall; that is K3's, on
+  Navier–Stokes.
+- **The 2D or 3D structure.** 1D is the best case for hierarchical compression (points on a
+  line: an off-diagonal block's rank does not grow with its interface), and one sample's
+  kernel is 128 × 128, small enough to hold dense. A hierarchical or block result here does not
+  carry to 2D Poisson (s² = 4,096 a sample) or 3D without measurement there.
+- **K1's verdict.** K1's gate stays on CK1.3's counts, and D14's bar on CK1.3 (or CK1.4). The
+  stage sets CK1.3's settings and informs K3's go; it decides neither alone.
+
+**The order and what it delays (D19, changed 2026-12-23).** K1 runs CK1.5a (the timing probe
+and C1f), then CK1.5b (the comparison and its report), then CK1.3, then K1's gate. CK1.3 waits
+for CK1.5b; CK1.5c (C4b, D23) is conditional and holds nothing. The delay to CK1.3 is CK1.5a's
+work (C1f, about 200 lines, and a probe of minutes) plus CK1.5b's runs. At an unmeasured t
+seconds a batch product, a Gauss–Newton arm to 1e-3 takes about 6,000 t s, up to about
+14,000 t s at the 100-step cap, plus 200 t s per C4 build. So at t = 1 s and N = 1,000 an arm is
+about 1.7 h and seed 42 (four Gauss–Newton arms and A1) about 7–10 h; at D20's fallback N = 200,
+about a fifth of that. Seeds 43–44, where the arms separate, multiply it by up to 3. The VM's
+GPUs, busy with the replication's runs, are not needed for CK1.5, so the delay is Mac time
+only.
+
+**The setting (D20).** `train_burgers` with `RECIPE=petscml`: the first 1,000 samples, s = 128
+(subsample 64), the FNO of 549,569 parameters with GELU, PETScML's squared loss. Gauss–Newton
+at O1's D12 (full batch, CG cap 100, λ₀ = 1) at μ = 0 (G0): at μ = 1e-4 (G1) our Gauss–Newton
+is trapped at 1.02e-2 (CO1.3), a weight-decay effect no preconditioner addresses. The output
+space has m = B s = 128,000 entries against P = 549,569 parameters, so the dual is the smaller
+system (0.23×), unlike Navier–Stokes (§2.4). Target test L² 1e-3: G0 reached it in 41–42 steps
+on the VM (CP2.4). No Mac timing of our Burgers Gauss–Newton exists. A G0 step takes about 140
+batch products (CP2.4: 137–141 oracle calls a step); at CP2.3's 1 s a product on the Mac, which
+was PETScML's JAX code, that would be about 140 s a step, past D20's fallback of 120 s. So
+CK1.5a measures a step first, and D20's fallback (N = 200) is the likely setting. A1 may miss
+1e-3 within its 500 epochs (CO1.3: final 1.05e-3 on average, seeds 43 and 44 above 1e-3); then
+its best test L² and the time to it are reported instead.
+
+**The arms (D21–D23).**
+
+| Arm | Form | Code it needs |
+| --- | --- | --- |
+| A1 | AdamW, PETScML's reference (CO1.1): lr 1e-3 halved every 100 epochs, batch 20 | none (`OPTIMIZER=adamw`) |
+| C0p | primal, Hutchinson diagonal (D12's) | none (`OPTIMIZER=gauss-newton`) |
+| C0d | dual, none | none (`GN_SOLVE=dual`) |
+| C1f | C1 in 1D periodic form: each sample's block in the real Fourier basis of s points, the batch's mean diagonal there from Hutchinson probes | a 1D periodic variant of C1 and Burgers' grid in its literals: CK1.5a |
+| C4 | Nyström of the whole batch kernel from ℓ = 200 columns, M = K̂ + cI, full batch, unshuffled (CK1.2b's decision (a)) | none (`GN_SOLVE=dual GN_OUTPUT_PRECONDITIONER=c4`) |
+| C4b (optional, D23) | C4 plus the dense diagonal blocks of the Nyström remainder, one per sample | single-sample products and a block-Woodbury apply: CK1.5c, only if CK1.5b asks |
+
+C1 as built (CK1.2a) is the 2D sine basis of a Dirichlet square, made for Poisson (§2.2); on
+Burgers `train_burgers` refuses it (`GN_OUTPUT_PRECONDITIONER=c1 needs a 2D grid`). Burgers is
+periodic, and the FNO's spectral layers act diagonally in the Fourier basis, so the natural
+analogue is the real Fourier basis (cos and sin modes, orthonormal on s points). The appended
+coordinate channel (`PositionalEmbedding::GridNd`) breaks translation equivariance, so a
+sample's kernel is not circulant, and only the batch's mean diagonal is estimated there.
+Whether the Burgers FNO's kernel is close to diagonal there is not measured (Phase 10 T6 measured the
+Poisson kernel's sine diagonal only); CK1.5b's CG counts are that measurement.
+
+C4b is the variant CK0.5 leaves open (its note: C4 with a hierarchical matrix of each sample's
+own block of the remainder). In 1D a sample's block is s × s = 128 × 128 (64 KB in f32), so it
+is held dense, not hierarchically: the hierarchical block is the 2D form, for CK1.4 or a
+successor. In exact arithmetic C4's Nyström remainder K − K̂ is positive semidefinite (dropping
+eigenvalues of W or FᵀF only lowers K̂), so its diagonal blocks are, and
+M = K̂ + blockdiag(Kᵢᵢ − K̂ᵢᵢ) + cI is positive definite. In training it is not guaranteed: K̂
+comes from batch products and Kᵢᵢ from single-sample ones, both in f32 with finite-difference
+JVPs (relative error about 1e-5 of ‖K‖, with λ₁ from 20 to 1e4, §0.1), so a block difference
+can be indefinite by more than c at λ = 1e-5, the regime D23 is about. C4b therefore
+eigendecomposes each block difference, symmetrised, and clamps its negative eigenvalues to 0,
+as CK0.5 found it must keep K̂ + cI definite.
+
+**The algorithms and their cost.** Symbols: B samples, s points a sample, m = B s outputs, ℓ
+columns, k ≤ ℓ kept Nyström directions, q probes. A *batch product* is one K v = J(Jᵀv) over
+the batch: a VJP and a finite-difference JVP, 3 forwards and 1 backward, the cost of a CG
+iteration. Memory in f32.
+
+- **C1f.** *Build:* F, the s × s orthonormal real Fourier basis; q Rademacher probes z (m
+  entries); for each, K(F z) and then d̂ += (Fᵀ K F z) ⊙ z per sample; d̂ = the mean over probes
+  and samples, clamped at 0 (s values). Cost: q batch products, plus 2q transforms of O(B s²)
+  (dense F; O(B s log s) by FFT). Memory: s² + s. *Apply,* once per CG iteration:
+  M⁻¹r = F diag(d̂ + c)⁻¹ Fᵀ r on each sample, O(B s²). *Refresh:* a new d̂, q batch products;
+  a new c costs nothing.
+- **C4** (`Nystrom::build`, as implemented). *Build:* ℓ distinct columns of K, C = K E (ℓ batch
+  products); W = the rows of C at those columns; F = C U_W diag(w)^(−1/2); FᵀF = Q Λ Qᵀ on the
+  host in f64; U = F Q Λ^(−1/2). Cost: ℓ batch products, O(m ℓ²) on the device, O(ℓ³) on the
+  host. Memory: at most 2 m ℓ values during the build (C and F, then F and U): 205 MB at
+  m = 128,000, ℓ = 200; U alone, m k, kept. *Apply:*
+  M⁻¹r = U((Λ + c)⁻¹ − c⁻¹)Uᵀr + r/c, two products with U, O(m k). *Refresh:* a new build, ℓ
+  batch products; a new c costs nothing.
+- **C4b (optional).** *Build:* C4's, then each sample's block Kᵢᵢ = JᵢJᵢᵀ from s products on
+  that sample alone, minus C4's block (U Λ Uᵀ)ᵢᵢ, symmetrised and eigendecomposed,
+  Rᵢ = Vᵢ diag(ρᵢ) Vᵢᵀ with negative ρᵢ clamped to 0, O(B s³). A single-sample product is about
+  1/B of a batch product if cost scales with the batch, so all B blocks are about s = 128 batch
+  products; but they are B s = 128,000 separate calls whose overhead may dominate, which CK1.5c
+  measures. Cost: ℓ + s batch products and O(B s³) arithmetic. Memory: B s² values (65 MB) plus
+  C4's. *Apply* by Woodbury with D = blockdiag(Vᵢ diag(ρᵢ + c) Vᵢᵀ):
+  M⁻¹r = D⁻¹r − D⁻¹U(Λ⁻¹ + UᵀD⁻¹U)⁻¹UᵀD⁻¹r, O(B s² + m k). *Refresh:* a new c changes only
+  ρᵢ + c, so each step recomputes D⁻¹U and the k × k matrix Λ⁻¹ + UᵀD⁻¹U, O(B s² k + k³), no
+  products and no new factorisation; a new build when D4a's rule asks.
+
+A build pays off when the products it costs are fewer than the CG iterations it saves before
+the next one. With ℓ = 200, C4 must save 200 CG iterations over its life: about 4 a step if it
+lasts D4a's 50 steps, 20 a step if it lasts 10.
+
+**Reruns and replans.** None of the existing tasks, results or runs, in any objective, is
+rerun because of the stage:
+
+- CK0.3–CK0.5 measured 2D Poisson kernels offline; a 1D result does not carry to them (above),
+  so they stand.
+- CK1.2b's smoke runs checked the wiring; the stage uses that wiring unchanged.
+- CK1.3 is replanned, not rerun (it has not run): it waits for CK1.5b, and its ℓ, refresh rule
+  and CG cap are chosen from CK1.5's results (D19 as changed). Its arms, its 2D Poisson setting
+  otherwise and the VM stay. If the chosen CG cap is not GN-D's 50, CK1.3's C0p and C0d run at
+  the chosen cap too, and Phase 10 T4's GN-D (cap 50) is then a reference, not a like-for-like
+  arm.
+- The optimisers' CO1.1 and CO1.3 and the replication's P1–P2 Burgers runs are cited (G0's 41–42
+  steps to 1e-3, A1, G1's trap at 1.02e-2), not rerun: they ran on the VM in cuda, so the stage
+  measures its own C0p and A1 on the Mac and compares its arms only with each other.
+- K3 (CK3.1–CK3.3) and its bar D14 are unchanged: D14 judges CK1.3 (or CK1.4), not CK1.5.
+
 ## 6. Software architecture
 
 - `src/neural_operators/hmatrix/` (new, behind `datagen`; imports nothing from `models/`,
@@ -476,6 +618,7 @@ the replication's P2 found its plateau 1–3 steps, H5). Nothing in K3 waits for
 | Device memory | the preconditioner dense, 67 MB in f32 at s = 64 (C2's); draft 0.3: C4's U at B = 100, s = 64, ℓ = 200 is 328 MB in f32; C5 on the host |
 | CK0.5 (draft 0.3) | CK0.4's batch kernels reused (B ≤ 16 at s = 32, `runs/2d_poisson_ntk_nystrom/`), the trees and ranks from dense, then the constructions from products of the stored matrix; Mac, a day or two. Beyond B = 16 the dense matrix hardly fits (B = 32 is 8.6 GB in f64, about 12 GB of the Mac's 16 GB with CK0.4's overhead), so larger B is measured matrix-free, through the network's products, or not at all (CK0.5's plan) |
 | CK1.3 (draft 0.3) | 3 arms (C0p, C0d, C4) at GN-D's setting, one seed first; on the VM at the author's go, as Phase 10 T4's GN-D |
+| CK1.5 (draft 0.4, §5.7) | Mac only. CK1.5a: a 3-step timing probe per arm and about 200 lines (C1f, Burgers' grid in its literals). CK1.5b: 5 arms at seed 42 to test L² 1e-3 or 100 steps (A1 to 500 epochs), seeds 43–44 only where arms separate. A G0 step is about 140 batch products (CP2.4); at an unmeasured t seconds a product, a Gauss–Newton arm to 1e-3 (41–42 steps on the VM) is about 6,000 t s, up to about 14,000 t s at the 100-step cap, plus 200 t s per C4 build; at t = 1 s (CP2.3's figure for PETScML's code) about 1.7 h an arm and 7–10 h for seed 42 at N = 1,000, about a fifth of that at D20's fallback N = 200. CK1.5c (C4b, optional): about 300 lines and one more arm |
 | K3 (draft 0.3, Navier–Stokes) | CK3.1 none (CP5.6's κ reused; about 9.5 GPU-h a point at full batch if needed); CK3.3 72 GPU-h at seed 42 (3 runs at the 24 h cap), up to 216 with seeds 43–44, GN-40 24–72 more; the baseline runs are the replication's (§5.6) |
 
 ## 8. Risks
@@ -555,7 +698,11 @@ Milestones K0–K4 (K0–K3 until 2026-12-21; K4 the old optional K3, D18), task
 - **K1, the output-space solve** (started beside CK0.5, D9). CK1.1 `cg_dual` and the step,
   with the equality test; CK1.2 the preconditioners C1 and C4, D4's refresh rule and cost
   counting; CK1.3 the first training runs with a preconditioner (C4 against C0p and C0d at
-  GN-D's setting); CK1.4 C5 and C6, only if CK0.5 passes K0's gate.
+  GN-D's setting); CK1.4 C5 and C6, only if CK0.5 passes K0's gate; since draft 0.4 (D19,
+  §5.7) CK1.5, the 1D Burgers stage on the Mac, before CK1.3 (D19 as changed 2026-12-23):
+  CK1.5a the timing probe and C1's periodic form, CK1.5b the runs to a target test error, from
+  which CK1.3's ℓ, refresh and CG cap are chosen, CK1.5c (optional, D23) C4b. K1's order:
+  CK1.5a, CK1.5b, CK1.3, then K1's gate.
 - **K2, the experiment (VM)** and `docs/preconditioning/results.md`: HC2, HC3 (and HC4's
   training half if C5 joins).
 - **K3, the Navier–Stokes stall (VM; D13–D17; §5.6).** CK3.1 where a Navier–Stokes step's
@@ -588,7 +735,7 @@ Milestones K0–K4 (K0–K3 until 2026-12-21; K4 the old optional K3, D18), task
 
 ## 12. Decisions needed
 
-D0, D1 and D6 signed off by the author 2026-12-14, as recommended; D3 and D4 2026-12-16; D8,
+Draft 0.4 adds D19–D23 (§5.7), signed off by the author 2026-12-23, as recommended. D0, D1 and D6 signed off by the author 2026-12-14, as recommended; D3 and D4 2026-12-16; D8,
 the reopening, 2026-12-21; D2, D5, D7, D3a, D4a, D6a and D9–D12 signed off 2026-12-21 (the
 author), as recommended. D13, K3 on Navier–Stokes, requested by the author 2026-12-21; D14–D18 signed off 2026-12-21 (the author), as recommended. The roadmap's table (`docs/preconditioning/roadmap.md`)
 records each when it is taken, with the answers given so far.
@@ -617,6 +764,11 @@ records each when it is taken, with the answers given so far.
 | D16 (draft 0.3) | K3's construction budget | the previous steps' CG Krylov vectors first (no products); sketched products at most 10 per build at full batch (about 3 h) and 50 at GN-200 (about 3 h); rebuilt by D4a's rule; skipped where CK3.1 finds CG below 10 iterations a step |
 | D17 (draft 0.3) | K3's arms, seeds and comparison | §5.6: the baseline, GN-200 and Hybrid-1's second stage, preconditioned, seed 42 first, seeds 43–44 only where an arm separates; against CP4.4b's seeds and P5's arms, reused; the four axes and wall clock |
 | D18 (draft 0.3) | K4, the old K3 | optional: a successor proposal for 3D Poisson with H² and Burgers; nothing in K3 waits for it |
+| D19 (draft 0.4) | A 1D Burgers stage in K1 | yes: CK1.5 (§5.7) on the Mac, beside CK1.3, needing CK1.2b (merged) and D19–D22; it holds neither CK1.3 nor K1's gate; if it finishes first, CK1.3's ℓ and refresh may be chosen from its counts. Alternative: none, and CK1.3 on the VM is the first comparison. signed off 2026-12-23 as recommended; changed the same day by the author: CK1.5 before CK1.3 (CK1.3 needs CK1.5b; its ℓ, refresh rule and CG cap are chosen from CK1.5's results) |
+| D20 (draft 0.4) | CK1.5's setting | `train_burgers` `RECIPE=petscml` (N = 1,000, s = 128, 549,569 parameters); Gauss–Newton at D12 but μ = 0 (G0; G1 is trapped at 1.02e-2, CO1.3); target test L² 1e-3, at most 100 steps; seed 42, then 43 and 44 only where the best preconditioned arm's time to target is outside 0.8–1.25× C0d's; Mac, Flex or Metal, whichever CK1.5a's probe finds faster. Fallback if a C0d step takes over 120 s: N = 200 by an `N_TRAIN` override (a few lines in CK1.5a) at the same s and target. Alternatives: G1 (μ = 1e-4), or s = 64 (`SUBSAMPLE=128`) |
+| D21 (draft 0.4) | C1 on Burgers | C1f, the periodic form (each sample's block in the real Fourier basis of s points, the batch's mean diagonal from q = 20 probes; built in CK1.5a, about 200 lines in `optim/gauss_newton/output.rs` (its factors in `GaussNewtonState`'s output bytes, older checkpoints still loading), `examples/train/common/` and `examples/train/burgers.rs` (the grid from `SUBSAMPLE`, not a literal 128)). Alternative: no C1 arm on Burgers |
+| D22 (draft 0.4) | CK1.5's first-order reference | A1, AdamW at PETScML's reference (CO1.1), run on the Mac to the same target, at most 500 epochs; the VM's CO1.3 runs cited, not compared directly. Alternative: cite CO1.3's A1 only |
+| D23 (draft 0.4) | C4b, C4 plus dense per-sample blocks of the remainder | not now: CK1.5c only if CK1.5b shows C4 at λ ≤ 1e-5 taking more than half of C0d's CG iterations a step (C4 failing by λ, as in CK0.4); if G0's λ never falls to 1e-5 on Burgers, C4b stays untested here and the variant is left to 2D. Dense in 1D, hierarchical blocks being 2D's. Alternative: build it in CK1.5a regardless |
 
 ## 13. References
 
@@ -691,3 +843,14 @@ Draft 0.3 adds, from memory and unverified until CK0.5's reading:
   updated. Decisions D13 (the request, recorded) and D14–D18 (open).
 - Sign-offs to the addition, 2026-12-21: D14–D18 signed off by the author, as recommended; no
   other change.
+- Draft 0.4, 2026-12-23 (the author's request of the same day): §5.7, a 1D Burgers stage in K1
+  (CK1.5) with C1f, C4 and the optional C4b, each preconditioner's build, apply and refresh with
+  its cost in s, B and ℓ, what the stage cannot show, and the reruns it causes (none); §7 and
+  §10 updated; decisions D19–D23 (open). §5's other subsections and §13 untouched (CK0.5's
+  corrections for K0's gate stay separate).
+- Sign-offs to draft 0.4, 2026-12-23: D19–D23 signed off by the author, as recommended; no
+  other change.
+- Change to D19, 2026-12-23 (the author, after its sign-off): strictly 1D first. CK1.5 runs
+  before CK1.3; CK1.3 needs CK1.5b, and its ℓ, refresh rule and CG cap are chosen from CK1.5's
+  results; K1's gate follows CK1.3 as before; CK1.5c stays conditional and holds nothing. §5.7
+  (the order, the delay and its cost, the replan of CK1.3) and §10 updated.

@@ -1,9 +1,12 @@
 //! Tests of [`GaussNewton`](super::GaussNewton) and its helpers (moved from `step.rs` in
 //! replication CP2.6).
 
+use super::sharded::Replicas;
 use super::*;
 use crate::neural_operators::optim::gauss_newton::products::residual_and_gradient;
-use crate::neural_operators::optim::gauss_newton::{TINY_WEIGHT_SCALE, deterministic_weights};
+use crate::neural_operators::optim::gauss_newton::{
+    CgResult, TINY_WEIGHT_SCALE, deterministic_weights,
+};
 use burn::nn::{Linear, LinearConfig};
 
 fn wave(n: usize, phase: f64) -> Vec<f64> {
@@ -618,3 +621,282 @@ fn a_config_without_chunk_size_loads() {
 fn new_rejects_a_chunk_size_of_zero() {
     let _ = GaussNewton::new(GaussNewtonConfig::new().with_chunk_size(Some(0)));
 }
+
+// --- optimisers CO6.1: the sharded step ---
+
+/// `Mlp::new`'s weights as `n` models with leaves of their own (`fork`), so that no two
+/// share an autodiff graph: the models a sharded step and the one-device step start from, and
+/// the replicas [`Replicas`] is checked on.
+fn forks(n: usize, device: &Device) -> Vec<Mlp> {
+    let model = Mlp::new(device);
+    (0..n).map(|_| model.clone().fork(device)).collect()
+}
+
+/// A vector's values, compared bit for bit.
+fn values(v: &ParamVec) -> TensorData {
+    v.to_flat().into_data()
+}
+
+/// Optimisers CO6.1 (proposal §9): two replicas on one device, one chunk each, against
+/// `step_chunked`'s products on the two chunks: g, J v, the Hutchinson diagonal and every CG
+/// iterate bit for bit (every iterate kept: `keep_ratio` 1.01 below 100 iterations).
+#[test]
+fn sharded_products_equal_the_chunked_ones_bit_for_bit() {
+    let device = Device::default().autodiff();
+    let data = curve(&device);
+    let chunks = [rows(&data, 0, 9), rows(&data, 9, 7)];
+    let models = forks(3, &device);
+    let shards = [vec![rows(&data, 0, 9)], vec![rows(&data, 9, 7)]];
+    let on = Replicas::new(&models[1..], &[MlpFit, MlpFit], &shards, None);
+    let model = &models[0];
+
+    let (r, g) = residual_and_gradient_chunks(&MlpFit, model, &chunks);
+    let (parts, g_sharded) = on.residual_and_gradient();
+    assert_eq!(values(&g_sharded), values(&g));
+    assert_eq!(concat(parts.clone()).into_data(), r.into_data());
+
+    let v = g.scale(-0.7);
+    assert_eq!(
+        concat(on.jvp(&v)).into_data(),
+        jvp_chunks(&MlpFit, model, &chunks, &v, None).into_data()
+    );
+
+    let lengths: Vec<usize> = parts.iter().map(|r| r.dims()[0]).collect();
+    assert_eq!(lengths, [9, 7]);
+    assert_eq!(
+        values(&on.hutchinson(&lengths, 3, 11)),
+        values(&hutchinson_chunks(&MlpFit, model, &chunks, 16, 3, 11))
+    );
+
+    let cfg = CgConfig {
+        max_iters: 30,
+        rel_tol: 1e-6,
+        progress_tol: 0.0,
+        keep_ratio: 1.01,
+        ..CgConfig::default()
+    };
+    let damping = 1e-3;
+    let b = g.scale(-1.0);
+    let chunked = cg(
+        |v| {
+            let jv = jvp_chunks(&MlpFit, model, &chunks, v, None);
+            vjp_chunks(&MlpFit, model, &chunks, &jv).axpy(damping, v)
+        },
+        &b,
+        None,
+        None,
+        &cfg,
+    );
+    let sharded = cg(|v| on.curvature(v).axpy(damping, v), &b, None, None, &cfg);
+    assert!(chunked.iterations > 2, "{} iterations", chunked.iterations);
+    assert_eq!(
+        chunked.iterates.len(),
+        chunked.iterations,
+        "every iterate kept"
+    );
+    let summary = |s: &CgResult| {
+        (
+            s.iterations,
+            s.stop,
+            s.rel_residual.to_bits(),
+            s.ritz.map(|(a, b)| (a.to_bits(), b.to_bits())),
+        )
+    };
+    assert_eq!(summary(&chunked), summary(&sharded));
+    assert_eq!(chunked.iterates.len(), sharded.iterates.len());
+    for (a, b) in chunked.iterates.iter().zip(&sharded.iterates) {
+        assert_eq!(a.iteration, b.iteration);
+        assert_eq!(
+            a.quadratic.to_bits(),
+            b.quadratic.to_bits(),
+            "{}",
+            a.iteration
+        );
+        assert_eq!(values(&a.x), values(&b.x), "iteration {}", a.iteration);
+    }
+}
+
+/// Optimisers CO6.1 (proposal §9): three steps of `step_sharded` on two replicas on one
+/// device, one chunk each, against `step_chunked` on the two chunks, with the Hutchinson
+/// preconditioner (one estimate reused) and the adjoint check: θ, g's and p's norms, CG's
+/// outcome, the passes and the state bit for bit; Φ to 1e-6 relative, ρ to 1e-4 and the
+/// adjoint error to 1e-6, as Φ and the adjoint check's inner products are summed per device
+/// and then on the host.
+#[test]
+fn a_sharded_step_equals_the_chunked_step() {
+    let device = Device::default().autodiff();
+    let data = curve(&device);
+    let chunks = [rows(&data, 0, 9), rows(&data, 9, 7)];
+    let shards = [vec![rows(&data, 0, 9)], vec![rows(&data, 9, 7)]];
+    let cfg = || {
+        GaussNewtonConfig::new()
+            .with_preconditioner(Preconditioner::HutchinsonDiagonal { probes: 4 })
+            .with_precond_every(2)
+            .with_adjoint_check_every(1)
+    };
+    let (mut one, mut two) = (GaussNewton::new(cfg()), GaussNewton::new(cfg()));
+    let [mut model, mut sharded] = forks(2, &device).try_into().unwrap();
+    let peers = [device.clone()];
+    let (mut phi, mut rho, mut adjoint) = (0.0_f64, 0.0_f64, 0.0_f64);
+    for step in 0..3 {
+        let (next, a) = one.step_chunked(model, &MlpFit, &chunks);
+        let (next_sharded, b) = two.step_sharded(sharded, &[MlpFit, MlpFit], &shards, &peers);
+        (model, sharded) = (next, next_sharded);
+        assert_eq!(
+            values(&params(&sharded)),
+            values(&params(&model)),
+            "step {step}"
+        );
+        let exact = |s: &GnStep| {
+            (
+                s.grad_norm.to_bits(),
+                s.step_norm.to_bits(),
+                s.predicted_reduction.to_bits(),
+                (s.cg_iterations, s.cg_stop, s.cg_rel_residual.to_bits()),
+                s.ritz.map(|(a, b)| (a.to_bits(), b.to_bits())),
+                (s.accepted, s.accepted_iteration, s.lambda, s.lambda_next),
+                (s.forward_passes, s.backward_passes),
+            )
+        };
+        assert_eq!(exact(&a), exact(&b), "step {step}");
+        assert_eq!(
+            one.state().to_bytes(),
+            two.state().to_bytes(),
+            "step {step}"
+        );
+        for (x, y) in [(a.phi_before, b.phi_before), (a.phi_after, b.phi_after)] {
+            phi = phi.max((x - y).abs() / x.abs());
+        }
+        rho = rho.max((a.rho - b.rho).abs());
+        adjoint = adjoint.max((a.adjoint_error.unwrap() - b.adjoint_error.unwrap()).abs());
+    }
+    println!("sharded against chunked: Φ {phi:.1e} relative, ρ {rho:.1e}, adjoint {adjoint:.1e}");
+    assert!(phi <= 1e-6, "Φ differs by {phi:e} relative");
+    assert!(rho <= 1e-4, "ρ differs by {rho:e}");
+    assert!(adjoint <= 1e-6, "the adjoint error differs by {adjoint:e}");
+}
+
+/// Optimisers CO6.1: three chunks on two replicas, the second holding two, so the J_dᵀ sum
+/// is grouped otherwise than `vjp_chunks`' over the three: two steps against `step_chunked`
+/// within f32, at replication CP4.4a's tolerances, the Hutchinson diagonal included. Each
+/// step starts both from the chunked run's state (model and optimiser), so that a step's own
+/// rounding is measured: chained runs drift apart, as CG carries the grouping's f32
+/// rounding into θ (2e-6 after the first step) and ‖g‖ falls tenfold (CI, x86: ‖g‖ 1.3e-4
+/// apart at the second step).
+#[test]
+fn three_chunks_on_two_replicas_match_the_chunked_step() {
+    let device = Device::default().autodiff();
+    let data = curve(&device);
+    let chunks = [rows(&data, 0, 7), rows(&data, 7, 5), rows(&data, 12, 4)];
+    let shards = [
+        vec![rows(&data, 0, 7)],
+        vec![rows(&data, 7, 5), rows(&data, 12, 4)],
+    ];
+    let cfg = || {
+        GaussNewtonConfig::new()
+            .with_preconditioner(Preconditioner::HutchinsonDiagonal { probes: 4 })
+            .with_adjoint_check_every(1)
+    };
+    let mut one = GaussNewton::new(cfg());
+    let mut model = Mlp::new(&device);
+    let peers = [device.clone()];
+    for step in 0..2 {
+        let (mut two, sharded) = (one.clone(), model.clone().fork(&device));
+        let (next, a) = one.step_chunked(model, &MlpFit, &chunks);
+        let (sharded, b) = two.step_sharded(sharded, &[MlpFit, MlpFit], &shards, &peers);
+        model = next;
+        let counts = |r: &GnStep| {
+            (
+                r.accepted,
+                r.accepted_iteration,
+                r.cg_iterations,
+                r.cg_stop,
+                r.lambda_next,
+                r.forward_passes,
+                r.backward_passes,
+            )
+        };
+        assert_eq!(counts(&a), counts(&b), "step {step}");
+        for (name, x, y) in [
+            ("phi_before", a.phi_before, b.phi_before),
+            ("phi_after", a.phi_after, b.phi_after),
+            ("grad_norm", a.grad_norm, b.grad_norm),
+            ("step_norm", a.step_norm, b.step_norm),
+        ] {
+            assert!(close(x, y, 1e-4), "step {step} {name}: {x} vs {y}");
+        }
+        assert!(
+            (a.rho - b.rho).abs() <= 1e-3,
+            "step {step}: ρ {} vs {}",
+            a.rho,
+            b.rho
+        );
+        let adjoint = (a.adjoint_error.unwrap(), b.adjoint_error.unwrap());
+        assert!(adjoint.0 < 1e-3 && adjoint.1 < 1e-3, "{adjoint:?}");
+        let within = |x: Vec<f64>, y: Vec<f64>, what: &str| {
+            let scale = x.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+            for (u, v) in x.iter().zip(&y) {
+                assert!(
+                    (u - v).abs() <= 1e-4 * scale,
+                    "step {step} {what}: {u} vs {v}"
+                );
+            }
+        };
+        within(
+            host(params(&model).to_flat()),
+            host(params(&sharded).to_flat()),
+            "θ",
+        );
+        let diagonal = |gn: &GaussNewton| host(gn.state().diagonal.as_ref().unwrap().1.to_flat());
+        within(diagonal(&one), diagonal(&two), "diagonal");
+    }
+}
+
+/// Optimisers CO6.1 (proposal §14.5): with no other devices `step_sharded` is `step_chunked`,
+/// bit for bit.
+#[test]
+fn one_replica_is_step_chunked() {
+    let device = Device::default().autodiff();
+    let data = curve(&device);
+    let chunks = vec![rows(&data, 0, 9), rows(&data, 9, 7)];
+    let cfg = || {
+        GaussNewtonConfig::new()
+            .with_preconditioner(Preconditioner::HutchinsonDiagonal { probes: 2 })
+            .with_adjoint_check_every(1)
+    };
+    let (mut one, mut two) = (GaussNewton::new(cfg()), GaussNewton::new(cfg()));
+    let [a, b] = forks(2, &device).try_into().unwrap();
+    let (a, report_a) = one.step_chunked(a, &MlpFit, &chunks);
+    let (b, report_b) = two.step_sharded(b, &[MlpFit], &[chunks], &[]);
+    assert_eq!(report_a, report_b);
+    assert_eq!(values(&params(&a)), values(&params(&b)));
+    assert_eq!(one.state().to_bytes(), two.state().to_bytes());
+}
+
+#[test]
+#[should_panic(expected = "one problem and one chunk list per replica")]
+fn step_sharded_needs_a_chunk_list_per_replica() {
+    let device = Device::default().autodiff();
+    let data = curve(&device);
+    let mut gn = GaussNewton::new(GaussNewtonConfig::new());
+    let _ = gn.step_sharded(
+        Mlp::new(&device),
+        &[MlpFit, MlpFit],
+        &[vec![data]],
+        &[device],
+    );
+}
+
+/// Optimisers CO6.1: the output-space solve is not sharded (until CO6.5), so refused.
+#[test]
+#[should_panic(expected = "Solve::Dual")]
+fn step_sharded_refuses_the_output_space_solve() {
+    let device = Device::default().autodiff();
+    let data = curve(&device);
+    let mut gn = GaussNewton::new(GaussNewtonConfig::new().with_solve(Some(Solve::Dual)));
+    let shards = [vec![rows(&data, 0, 9)], vec![rows(&data, 9, 7)]];
+    let _ = gn.step_sharded(Mlp::new(&device), &[MlpFit, MlpFit], &shards, &[device]);
+}
+
+/// Preconditioning CK1.1: the output-space step.
+mod dual;

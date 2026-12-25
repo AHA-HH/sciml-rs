@@ -19,7 +19,9 @@ metric on the data loss (proposal draft 0.6, Section 15). The residual form's F1
 started) are withdrawn, and F1–F3 are redefined below; D2, D3, D5 and D6 are moot with the
 residual form, and D8 stays open for F2's budget and seeds. The shared `hmatrix/`, with `fit`, stays the code base.
 
-Next: CF0.3 (the metric study), runnable once this reopening's PR is merged.
+CF0.3a (the metric study's program) done 2026-12-22.
+
+Next: CF0.3b (the study and its verdicts), running on the Mac since 2026-12-22.
 
 ## How to read this file
 
@@ -130,13 +132,19 @@ closes again. Bar arms pass and compare as defined in proposal §15.7.
   (α ∈ {1/2, 1, 3/2, 2, 3}), Mpod_α, Mspan_α, Mfit_α, Mprobe_α and C1, the data arms each from
   the run's own training pairs: κ and CG counts as a
   preconditioner, V1's counts and step quality; linearised gradient descent from the runs' own
-  errors; τ swept; one shifted `Hodlr::solve`, (Ĝ + δI)⁻¹, against the dense one. *Done when:*
-  `docs/fitted-residual/results/CF0.3.md` with HM1 and HM2 judged and the gate's branch
-  named. *Needs:* CF0.2, CK0.3, D11, D12, D14, D16, D17, D19. *Machines:* the Mac.
-  *Sign-off:* the verdicts, D13 and D15.
+  errors; τ swept; one shifted `Hodlr::solve`, (Ĝ + δI)⁻¹, against the dense one. Split
+  2026-12-22 (program and study together are over one reviewable PR); plan of both
+  `docs/fitted-residual/tasks/CF0.3.md`:
+  - [x] **CF0.3a The program.** Done 2026-12-22. `examples/predict/metric_study/`: `measure` and `tables`, the
+    verdict rules included. *Done when:* the plan's tests pass, and at s = 32 M0's counts agree
+    with CK0.3's on the Adam run. *Needs:* CF0.2, CK0.3, D11, D12, D14, D16, D17, D19.
+    *Machines:* the Mac.
+  - [ ] **CF0.3b The study.** The four runs at s = 32 and 64. *Done when:*
+    `docs/fitted-residual/results/CF0.3.md` with HM1 and HM2 judged and the gate's branch
+    named. *Needs:* CF0.3a. *Machines:* the Mac. *Sign-off:* the verdicts, D13 and D15.
 - [ ] **CF0.4 The symmetric fit** (only if CF0.3's gate asks, D17). Msym_1 in CF0.3's study;
   the symmetric fit in `hmatrix/fit.rs` (D18). *Done when:* `results/CF0.4.md` with HM1 (b)
-  judged for it. *Needs:* CF0.3, D18. *Machines:* the Mac.
+  judged for it. *Needs:* CF0.3b, D18. *Machines:* the Mac.
 
 A nonsymmetric `peel` or an HSS construction is a later task of its own (D17, D18), added here
 only if CF0.3's gate asks for it.

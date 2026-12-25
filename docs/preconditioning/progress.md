@@ -171,3 +171,205 @@ template:
 - Decisions: D13 recorded (the author's request); D14–D18 open.
 - Sign-offs: D14–D18 signed off 2026-12-21 (the author), as recommended; every decision of
   draft 0.3 is now signed off.
+
+## 2026-12-21: CK1.1 `cg_dual` and the step
+- Done: `optim/gauss_newton/dual.rs`: `cg_dual` (CG on flattened `[m]` output tensors, from 0),
+  the `OutputPreconditioner` trait (M⁻¹r for a shift c), and the output-space solve, d =
+  r − (μ/c)Jθ, (JJᵀ + cI) y = d, p = −Jᵀy − (μ/c)θ (one VJP per candidate `select` tries),
+  m(p) − m(0) from one JVP of the judged step. `GaussNewtonConfig::solve: Option<Solve>`
+  (`None`, every older config, the primal; `Some(Solve::Dual)`), and
+  `GaussNewton::step_chunked_with(…, output)` for the preconditioner. `cg`'s loop is now
+  `pcg`, generic over the vector (`CgVector`: `ParamVec`, `Tensor<1>`); `step_chunked`
+  shares its tail between the two solves (`Point`, `Candidate`, `Outcome`, `Solved`).
+- Tests: with an exact J v (`Linear(3, 2)`, tanh), the dual step equals the primal one at
+  m = 6 and 12, λ = 1 and 1e-3, μ = 0 and 0.1, to 8.9e-5 of the step (f32 rounding times κ)
+  and ρ, Φ to 4e-6; on the tiny FNO (finite-difference J v) at λ = 1 and 1e-3, μ = 0 and 1e-2,
+  to 5.2e-4 of the step and Φ to 7e-4 (the differences' noise, at λ = 1e-3); `cg_dual` against a
+  known solution, with Jacobi and the exact inverse (one iteration); the exact-inverse
+  preconditioner in the step (one iteration, the same step); the dual's passes against their
+  rule; a chunked dual step equals the whole batch's; an old config loads as primal; `None`
+  and `Some(Solve::Primal)` the same step; a preconditioner with the primal solve, and the
+  Hutchinson diagonal with the dual, panic. All in `step/tests/dual.rs`, on the primal step's
+  fixtures.
+- Checks: ran `cargo fmt -- --check`, `cargo clippy --no-deps -- -D warnings`, the same with
+  `--examples`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (945 passed, 32
+  ignored, after the review fixes), `cargo doc --no-deps`: all pass. Not run: the datagen
+  clippy and tests (no datagen code changed, and the Mac's disk was at 13–17 GB with four lanes building; CI's
+  `run-tests-datagen` runs them) and metal (no backend-specific operation).
+- Decisions: none (D2, D9 signed off 2026-12-21). Interpretation: `solve` is an `Option`, as
+  Burn's `Config` derive gives no serde default and old configs must load.
+- Review: plan review PASS once the dumps matched (no blocking items; its findings fixed: the
+  Hutchinson diagonal refused with the dual, the dual's passes and chunks tested, the tried
+  steps no longer all kept, doc nits); code quality BLOCKED → APPROVE (two rounds: copied test
+  fixtures, and the dual's judged step found by `select`'s evaluation order, fixed by moving
+  the tests beside the primal's and by `Selection` carrying the step into an `Outcome`; then
+  the tests moved to `step/tests/dual.rs` so `step/tests.rs` stays under 1,000 lines beside
+  CO6.1's #326). Left: the `step` ↔ `dual` imports and a shared `solve.rs`, `Point` owning
+  μ, λ and Φ, and one `Judged<T>` for `Selection` and `Outcome`, for the CO6.1 fold; products
+  as a parameter, CO6.5.
+- Existing outputs: unchanged bit for bit: `tests/fno_bit_identity.rs`'s 8 dumps `cmp`-equal to
+  877ba10's (debug on both sides, separate target folders), on the first commit and the last;
+  every existing test passing unedited.
+- Follow-ups: CK1.2's roadmap line (the trainer passes the preconditioner through
+  `step_chunked_with`; the dual step's passes need their own rule in the step record and
+  `ObjectiveEvaluations` before `RunDir::curve` reads a dual run).
+
+## 2026-12-21: CK1.2a C1, C4 and the refresh rule in the optimiser
+- Done: CK1.2 split at its start into CK1.2a (the optimiser) and CK1.2b (the trainer, the run
+  files, the Mac runs). `optim/gauss_newton/output.rs`: C1 (`SineDiagonal`: the per-sample 2D
+  sine basis, CK0.4's, with the batch's mean sine diagonal from Hutchinson probes in sine
+  coordinates) and C4 (`Nystrom`: ℓ sampled columns, W, F, U and Λ as CK0.4's `low_rank`,
+  M = UΛUᵀ + cI) as `OutputPreconditioner`s on the device; `Refresh` (D4a's rule, 1.5 and 50,
+  or every T) and `RefreshState`; `OutputPreconditionerConfig::build`, `OutputState::prepare`.
+  `GaussNewtonConfig::output_preconditioner` and `output_refresh` (the dual solve only); the
+  step builds when none is held or one is due, counts the construction's products (a VJP and a
+  JVP each) in its passes, and the rule takes each step's λ and CG count;
+  `GaussNewton::output_step()` reports age, rebuild and products (`GnStep` unchanged);
+  `GaussNewtonState::output` checkpointed as a trailing section only when present.
+- Tests: both SPD on random vectors at three shifts; C1 exact on a kernel diagonal in the sine
+  basis; C4 equal to K from columns spanning its range, K̂ ≼ K from fewer, and equal to its
+  dense C W⁺ Cᵀ on the same columns (3.4e-4 at c = 1e-2, scaling as 1/c: f32); the rule and T
+  on scripted counts; a dual step counting its construction for C1 and C4; resume bit for bit
+  under D4a's rule for both; a mismatched state refused; old configs load; the refusals.
+- Checks: at 46c3c63 (after the review fixes): `cargo fmt -- --check`, `cargo clippy --no-deps
+  -- -D warnings`, the same with `--examples`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo test` (958 passed, 32 ignored), `cargo doc --no-deps`: all pass. On the final code
+  commit 9a447c4: fmt, `cargo test` (959 passed, 0 failed, 32 ignored). After round 2's
+  findings (the last commit, dual path and tests only): the three clippys, `cargo doc`, the
+  `optim::gauss_newton` tests (54 passed). Not run: datagen and metal (no datagen or
+  backend-specific code; CI's `run-tests-datagen` runs datagen).
+- Decisions: C4's form, decided 2026-12-21 (the author): CK0.4's M = K̂ + cI, M⁻¹ =
+  U(Λ + c)⁻¹Uᵀ + c⁻¹(I − UUᵀ), as implemented; §5.2's Frangella form corrected at K0's gate
+  (the roadmap's K0 gate line).
+  Noted: C4 costs ℓ batch products per build here (the proposal's (1 + 1/B)ℓ/2 assumes
+  single-sample VJPs); C1's grid side comes from the trainer.
+- Review: plan review FAIL → fixed (C4 against C W⁺ Cᵀ on the same columns, resume under
+  D4a's rule for both kinds, the roadmap line on `GnStep`); code quality BLOCKED → APPROVE
+  (round 1: `step.rs` at the 1k-line bar and the preconditioner's lifecycle in the step, fixed
+  by `OutputPreconditionerConfig::build` and `OutputState::prepare` in `output.rs`; a state
+  resumed under another config, now refused; round 2 APPROVE, its N1 (C4 rebuilt for a batch
+  of another size), N2 (crate-private internals), N5 (the refusal test checks its message and
+  C1's grid) and N7 done).
+- Existing outputs: unchanged bit for bit: `tests/fno_bit_identity.rs`'s 8 dumps `cmp`-equal to
+  75ea5af's at f7876f1, 46c3c63 and 9a447c4 (debug, each side its own target folder); every
+  existing test passing unedited.
+- Follow-ups: CK1.2b (roadmap; whether mini-batch Gauss–Newton refuses C4, which is built on
+  one batch's outputs); for the CO6.1 fold, the boxes on `GaussNewton`'s config and
+  the held preconditioner could move to the trainer's enum variants; SOAP's `host` helpers
+  to a shared `optim/host.rs`; `ntk_study` on the library's C1 and C4.
+
+## 2026-12-22: CK1.2b The trainer, the run files and the Mac runs
+- Done: `optim::gauss_newton::dual_oracle_calls`, the output-space step's oracle-call rule
+  (stateless; tried + 2·[tried > 0] left after the gradient, Jθ, CG's and the build's products
+  and the adjoint check); `gn_steps.csv`'s dual columns (`solve`, `rhs_jvp`, `precond_age`,
+  `precond_rebuilt`, `construction_products`, before the wall time; a primal file unchanged)
+  from `GnStepRecord::dual`, read by `RunDir::curve` with the dual rule;
+  `RunCosts::construction_products` (`gn_construction_products`, `None` for C0d and primal
+  runs); `build_components` trains a C4 run at full batch with an unshuffled loader; the
+  examples' `GN_SOLVE`, `GN_OUTPUT_PRECONDITIONER`, `GN_PRECOND_PROBES`, `GN_PRECOND_COLUMNS`,
+  `GN_PRECOND_REFRESH`, `GnLiterals::grid_side` (C1's s), run names `_dual_c0d|_dual_c1|_dual_c4`.
+  Mac runs, one per arm (C0p, C0d, C1, C4), stage 3 at s = 32, N = 100 subset 0, full batch,
+  μ = 1e-4, 25 steps: `docs/preconditioning/results/CK1.2b.md`, run folders in the main
+  checkout's `runs/2d_poisson_preconditioner_smoke/`.
+- Tests: the dual rule against real dual steps (μ = 0 and > 0, C1 and C4 building and reused,
+  the adjoint check, rejected steps trying every iterate) and against records it cannot
+  explain; the dual file's columns, read-back and sums (C0d no sum); `curve` on a dual row;
+  dual runs of C4 (full batch) and C1 (mini-batch) through the trainer resuming bit for bit,
+  their first row a build; C4 below the full batch refused; C4's loader in order every epoch.
+- Checks: ran `cargo fmt -- --check`, `cargo clippy --no-deps -- -D warnings`, the same with
+  `--examples`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (987 passed, 0
+  failed), `cargo doc --no-deps` (no warnings after the last fix): all pass. Not run: the
+  datagen clippy and tests (no datagen code changed; CI's `run-tests-datagen` runs them) and
+  metal (no backend-specific operation).
+- Decisions: C4 and the batch, decided 2026-12-21 (the author): (a), a C4 run trains at full
+  batch with an unshuffled loader, `build_components` refusing a smaller batch; C1
+  unrestricted; existing runs and configs unchanged. For CK1.3: C4 on a fixed sample order,
+  C0p and C0d shuffled; at full batch only the summation order differs. (b) and (c) not taken;
+  (c), a permutation-aware C4, a possible later task (roadmap, CK1.2b's line).
+- Review: plan review FAIL on one item (a clippy lint in a new test) → fixed, its advisory
+  taken (`rhs_jvp` as μ ≠ 0, from one method); code quality BLOCKED → APPROVE (two rounds:
+  `step.rs` over 1,000 lines through the dual rule, moved to `dual.rs`; C4-only logic in the
+  trainer, replaced by `GaussNewtonConfig::needs_fixed_batch` and one full-batch rule; also
+  `GaussNewtonConfig::validate`, reached by `TrainingConfig::validate`, and the examples'
+  Hutchinson default off under a dual solve). Left as follow-ups: λ's and the other inline
+  asserts of `GaussNewton::new` into `validate`; `curve`'s "passes below the rule's" text for a
+  dual record one or two above; the curve test's hand-spliced dual columns.
+- Existing outputs: unchanged bit for bit: `tests/fno_bit_identity.rs`'s 8 dumps `cmp`-equal to
+  99d2077's (debug on both sides, separate target folders); a primal `gn_steps.csv` unchanged
+  (the existing round-trip test); existing tests unedited but for the new optional fields in
+  four struct literals; new runs' `costs.json` gain `"construction_products": null`.
+- Follow-ups: CK1.3's line (C4's fixed sample order); (c) in CK1.2b's line.
+
+## 2026-12-23: Draft 0.4, a 1D Burgers stage in K1
+- Done: the author's request of 2026-12-23. Proposal §5.7 (draft 0.4): CK1.5, Gauss–Newton training with
+  the output-space preconditioners end to end on the Mac on 1D Burgers (`RECIPE=petscml`, G0),
+  to test L² 1e-3; arms A1, C0p, C0d, C1f (C1 in a 1D periodic Fourier form) and C4, C4b
+  optional; each preconditioner's build, apply and refresh with its cost in s, B and ℓ; what the
+  stage cannot show (the stall, 2D and 3D structure, K1's verdict); reruns and replans: none.
+  §7, §10 and Appendix A updated; roadmap CK1.5a–c and D19–D23; the Queue in
+  `docs/experiments.md`.
+- Checked in the code (no build): `train_burgers` already takes `GN_SOLVE`,
+  `GN_OUTPUT_PRECONDITIONER` and `GN_PRECOND_*` through `examples/train/common` (CK1.2b), so
+  C0p, C0d and C4 need no code; C1 is refused there (`grid_side` is `None`) and is a 2D Dirichlet
+  sine basis, hence C1f; `RECIPE=petscml` fixes N = 1,000 (an `N_TRAIN` override would be
+  new). No Mac timing of our Burgers Gauss–Newton exists, so CK1.5a starts with a probe.
+- Checks: none (docs only).
+- Review: the reviewer against the request: FAIL on one item, C4b's definiteness claimed without
+  saying it holds in exact arithmetic only (fixed: each block's eigenvalues clamped, which also
+  makes a new shift cheap); advisories fixed (the step-time basis, A1 missing the target, C1f's
+  rationale with the coordinate channel, C4's memory, single-sample call overhead, C1f's files,
+  K1's gate line, the plateau's attribution, the draft number in `docs/README.md` and
+  `CLAUDE.md`).
+- Decisions: D19–D23 open, for the author's sign-off.
+- Existing outputs: not touched.
+- Follow-ups: CK1.5a once D19–D21 are signed off.
+
+## 2026-12-23: Sign-offs to draft 0.4
+- Done: D19–D23 signed off 2026-12-23 (the author), as recommended: D19 CK1.5 in K1, on the
+  Mac, beside CK1.3, holding neither it nor K1's gate; D20 `RECIPE=petscml`, G0 at D12 with
+  μ = 0, target test L² 1e-3 within 100 steps, seed 42 then 43–44 only where arms separate,
+  N = 200 if a C0d step exceeds 120 s; D21 C1f, the 1D periodic real-Fourier C1; D22 A1 on the
+  Mac to the same target, at most 500 epochs; D23 C4b not now, CK1.5c only on its condition.
+  Recorded in the roadmap's table and the proposal (§12, Appendix A).
+- Checks: none (docs only).
+- Follow-ups: CK1.5a, at the author's go.
+
+## 2026-12-23: D19 changed: CK1.5 before CK1.3
+- Done: the author changed D19 on 2026-12-23, after its sign-off: strictly 1D first. CK1.5 runs
+  before CK1.3; CK1.3 needs CK1.5b (the comparison done, its report written), and its ℓ,
+  refresh rule and CG cap are chosen from CK1.5's results; K1's gate follows CK1.3 as before;
+  CK1.5c stays conditional (D23) and holds nothing. Recorded in the roadmap (D19's row,
+  CK1.3's *Needs*, CK1.5, the K1 order, the status and Next lines), the proposal (§5.7: the
+  order, the delay and its cost, CK1.3's replan; §10; §12; Appendix A) and the Queue.
+- The delay to CK1.3: CK1.5a's C1f (about 200 lines) and probe, then CK1.5b's runs: at t s a
+  batch product about 6,000 t s a Gauss–Newton arm, so about 1.7 h an arm and 7–10 h for seed
+  42 at t = 1 s and N = 1,000, a fifth at N = 200, up to 3× with seeds 43–44. Mac time only.
+- Reruns: none. Replanned: CK1.3 (its *Needs* and settings); if its CG cap changes from 50,
+  Phase 10 T4's GN-D is a reference rather than a like-for-like arm. Outside the objective
+  nothing changes (the replication's P5 continues on the VM).
+- Checks: none (docs only).
+
+## 2026-12-23: CK1.5a The timing probe and C1's periodic form
+- Done: the probe (3 Gauss–Newton steps each of C0p, C0d, C1f and C4 on 1D Burgers at D20's
+  setting, Flex and Metal; table in `tasks/CK1.5a.md`): t ≈ 0.96 s a batch product on Flex and
+  0.135 s on Metal, C4's build 0.97 and 0.25 s a product; a 140-product G0 step about 19 s on
+  Metal, so CK1.5b runs on Metal at N = 1,000 (D20's fallback not needed). C1f
+  (`FourierDiagonal`, `OutputPreconditionerConfig::FourierDiagonal`): each sample's block in the
+  orthonormal real Fourier basis of s periodic points, d̂ the batch's mean diagonal from q probes;
+  state kind 2; `GnLiterals::periodic_points`, so Burgers' `GN_OUTPUT_PRECONDITIONER=c1` builds
+  C1f (run tag `_dual_c1f`).
+- Tests: the Fourier basis orthonormal at s = 16 and 7; C1f exact on a kernel diagonal in that
+  basis (d̂ to 1e-5, `apply` against the dense (K + cI)⁻¹ to 1e-4); symmetric positive definite on
+  random vectors; a run resumed from its state bytes takes the same next step bit for bit.
+- Checks: fmt, the three clippys, `cargo test` (994 passed, 33 ignored), `cargo doc`: pass; after
+  the review fixes clippy (all targets, examples), `cargo doc` and the Gauss–Newton tests again.
+  Not run: datagen (no datagen code; CI runs it).
+- Decisions: none (D19–D21 signed off). Interpretation: the probe also ran C1f (3 steps), which
+  smoke-tests `c1` on Burgers end to end.
+- Review: plan review FAIL on the plan's own text (C1f's test tolerance and sizes as written,
+  the grid design, the Flex/Metal explanation; the dumps then pending), fixed in the plan, the
+  dumps then identical; code quality APPROVE (findings fixed: docs, a grid of both kinds refused,
+  an import; left: C1 and C1f as one preconditioner, and one probe-draw helper, in CK1.5b's line).
+- Existing outputs: unchanged bit for bit: `tests/fno_bit_identity.rs`'s 8 dumps `cmp`-equal to
+  8abe309's (debug, separate target folders); every existing test passing unedited.
+- Follow-ups: CK1.5b on Metal at N = 1,000 (its roadmap line).

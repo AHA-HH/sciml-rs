@@ -27,8 +27,9 @@
 //! - `LEARNING_RATE`: the initial learning rate of Adam, AdamW, SOAP and 2.0.0's AdamW (and
 //!   of a hybrid run's Adam epochs; Gauss–Newton and L-BFGS ignore it).
 //! - `SOAP_FREQUENCY` (steps between basis refreshes): SOAP's setting.
-//! - `TIME_BUDGET_S`: with Gauss–Newton, L-BFGS or SOAP, stop after the first epoch that ends at
-//!   or over that many seconds of training (`TrainingConfig::time_budget_s`).
+//! - `TIME_BUDGET_S`: with AdamW, Gauss–Newton, L-BFGS or SOAP, stop after the first epoch that
+//!   ends at or over that many seconds of training (`TrainingConfig::time_budget_s`).
+//! - `CHECKPOINT_EVERY`: epochs between checkpoints (default 25; the last epoch always).
 //! - `LBFGS_HISTORY`, `LBFGS_MAX_ITER`, `LBFGS_MAX_EVAL` (closure evaluations per step,
 //!   line search included) and `LBFGS_WEIGHT_DECAY` (μ): L-BFGS's settings.
 //! - `GN_BATCH_SIZE`, `GN_CG_MAX_ITERS`, `GN_WEIGHT_DECAY` (μ), and `GN_PRECONDITIONER`
@@ -43,6 +44,15 @@
 //!   `SAVE_EPOCHS` file) a new run starts from in place of its seed's draw; the seed still
 //!   sets the shuffle and Gauss–Newton's probes, the run name gains `_init`, `--resume`
 //!   ignores it.
+//! - The output-space solve (preconditioning CK1.2b): `GN_SOLVE` (`primal`, the default, or
+//!   `dual`); with `dual`, `GN_OUTPUT_PRECONDITIONER` (`none`, the default, `c1`, the sine
+//!   diagonal for an example with a 2D grid or, since CK1.5a, the Fourier diagonal (C1f) for
+//!   a periodic one (Burgers), or `c4`, Nyström of the whole batch, which needs
+//!   the full batch), `GN_PRECOND_PROBES` (C1's probes, 20) and `GN_PRECOND_COLUMNS` (C4's ℓ,
+//!   200), and `GN_PRECOND_REFRESH` (`rule`, D4a's, the default, or a fixed T in steps). The
+//!   Hutchinson diagonal preconditions the primal solve only: with `dual` the literal's default
+//!   is off, and `GN_PRECONDITIONER=hutchinson` is refused. The run name gains `_dual_c0d`,
+//!   `_dual_c1`, `_dual_c1f` or `_dual_c4`.
 //! - Incremental training (2.0.0's schedules, library CM1.7f; on Adam's path, one device;
 //!   the run name gains `_incr`): `INCREMENTAL` (`loss-gap` or `grad`, at 2.0.0's defaults)
 //!   grows Fourier layer 0's modes from `INCREMENTAL_N_MODES` to `INCREMENTAL_MAX_N_MODES`

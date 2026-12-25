@@ -178,6 +178,7 @@ def main():
     costs = {
         "training_time_s": training_time,
         "max_memory_allocated_bytes": torch.cuda.max_memory_allocated(device) if cuda else None,
+        "max_memory_reserved_bytes": torch.cuda.max_memory_reserved(device) if cuda else None,
         "optimisation_steps": step,
     }
     (args.out / "costs.json").write_text(json.dumps(costs, indent=2) + "\n")

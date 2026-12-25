@@ -444,6 +444,7 @@ mod tests {
             resumes: None,
             forward_passes: None,
             backward_passes: None,
+            construction_products: None,
         })
         .unwrap();
     }

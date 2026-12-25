@@ -148,7 +148,11 @@ library; CM5.1–CM5.10 below. D9–D14 signed off 2026-12-21 (the author), as r
 (the application) signed off the same day (B first, then A), D16 (ROCm 6.4) too. The
 optional AMD GPU task CM5.9a–b added 2026-12-21 at the author's request, and CM5.10
 (precision as a cost, moved from the replication objective's D20); D17 signed off 2026-12-21 (the author), as recommended.
-Next: CM2.3b2; CM5.1 is runnable.
+CM2.3b2 done 2026-12-21 (main's `LocalNO` 1D–3D within D3 of main, gradients against main's
+f64 evaluation, the author's answer (a); FNO outputs unchanged bit for bit).
+CM1.8d done 2026-12-22 (CM1.8b's follow-up: the training process's peak memory in both libraries,
+one seed; no crate code).
+Next: CM5.1 is in PR #331; CM2.3c and CM2.3d wait for the author.
 
 ## How to read this file
 
@@ -598,10 +602,20 @@ F12, F13), M0's F5 as a `SpectralLayers` hook in CM0.8.
     (crate − 2.0.0 seed-mean error 4: arm A +1.9 %, arm B −3.4 %), so 2.0.0's shared |g|²
     does not become a task. Follow-up: per-process peak memory was not measured (another
     user's job shared GPU 1); a short rerun of one seed per arm and library with
-    `nvidia-smi --query-compute-apps` sampling gives it, only on the author's go.
+    `nvidia-smi --query-compute-apps` sampling gives it, only on the author's go (given
+    2026-12-22: CM1.8d).
     *Done when:* the report's table and the parity verdict per arm (signed off 2026-12-03: the
     crate's seed-mean error 4 within 10 % of 2.0.0's). *Needs:* CM1.8a, CM1.8c, CM1.7b (2.0.0's
     step-size order), D7.
+    *Machines:* the VM.
+  - [x] **CM1.8d The peak memory per process.** Done 2026-12-22: `results/cm1-8.md`, "Memory"
+    (process peak, crate against 2.0.0: arm A 848 and 900 MiB, not settled; arm B 920 and
+    1006 MiB). CM1.8b's follow-up, the author's go of
+    2026-12-22; plan `docs/operators/tasks/CM1.8d.md`. Seed 42 of each arm in each library, 30
+    epochs (2.0.0: 100), sampled by PID (`docs/operators/cm1_8d_runs.sh`); no crate code. *Done when:*
+    `results/cm1-8.md`'s Memory section gives, per arm and library, the process's peak from
+    `nvidia-smi --query-compute-apps` on an otherwise idle A100, with each library's own figure
+    beside it, and M1's gate report points to it. *Needs:* CM1.8b.
     *Machines:* the VM.
 
 ## M2: New building blocks
@@ -955,7 +969,7 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     edited; FNO outputs unchanged bit for bit. *Needs:* CM2.3a, CM2.2c. Split from CM2.3b
     2026-12-18 (the author's go for the step as its own PR). Done 2026-12-18
     (`tasks/CM2.3b1.md`).
-  - [ ] **CM2.3b2 The LocalNO.** `models/local_no/`: the config, the block forward through
+  - [x] **CM2.3b2 The LocalNO.** `models/local_no/`: the config, the block forward through
     `BlockRef`'s local term, the model. *Done when:* main's `LocalNO` in 2D (DISCO and differential
     layers, a layer of each off, a group norm, a channel MLP, a factorised weight) and in 1D and 3D
     (differential layers only) within D3 in f32, and the gradients of one; its feature-matrix rows
@@ -965,10 +979,21 @@ M2 before M3 (D6, signed off at the M1 gate 2026-12-09); CM3.1's spike may run b
     `grid_cl`'s tests moved beside it in `layers/embedding.rs`; the FNO's `pad_spatial` inlined;
     and (its second round, R1) one representation of "no domain padding" for the FNO and the UNO
     (`Option<Vec<f64>>`, `Some` only when a fraction is non-zero) before the LocalNO adds a third.
+    Done 2026-12-21 (`tasks/CM2.3b2.md`): 1D–3D within D3 of main in f32, the gradients
+    against main's f64 evaluation (the author's answer (a), 2026-12-18, for gradient fixtures
+    from then on). Of the review follow-ups above, R1 is half met: the LocalNO stores its
+    domain padding as the UNO does (`Option<Vec<f64>>`, unfiltered: zero pads change nothing), so
+    two contracts remain, the FNO's and the models'; the LocalNO takes the coordinate option as
+    the UNO (F4) and needs neither F5 nor F8, so these move to CM2.3c (code review 2026-12-18).
   - [ ] **CM2.3c The LocalNO in the stack.** Kind `"localno"` in the registry, `train_poisson` and
     `predict_poisson` on a LocalNO, as CM2.2d for the UNO. *Done when:* a LocalNO run trains,
     resumes, reloads and is scored from its run directory; FNO outputs unchanged bit for bit.
-    *Needs:* CM2.3b2. Not taken until the author asks.
+    *Needs:* CM2.3b2. Not taken until the author asks. With it, CM2.3b1's review follow-ups
+    F4, F5, F8 and R1 (the CM2.3b2 line above), and CM2.3b2's (code quality, 2026-12-18): F2,
+    the local terms behind an opaque hook that `local_no/` implements, so `block.rs` only adds
+    tensors (with F8, the DISCO term's rank cast); F3, one model shell for the UNO and the
+    LocalNO (lifting, coordinates, domain padding, crop, projection); F4, one home for a
+    block's norms (`FNOBlock`'s, so the LocalNO's own `norms` goes).
   - [ ] **CM2.3d The other DISCO convolutions.** Main's unstructured `DiscreteContinuousConv2d`,
     the two transposes and the Morlet and Zernike bases. *Done when:* each within D3 of main.
     *Needs:* CM2.3a. Not taken until the author asks.
@@ -1149,7 +1174,8 @@ that runs there, or says why not; each application meets its acceptance criterio
     CM5.2–CM5.5.
   - [ ] **CM5.6b On the A100.** The crate on cuda, torch on CUDA, Julia through Reactant on
     CUDA and MLX on CUDA where CM5.1 and CM5.5 found they run; the GPU idle (D11 rule 6).
-    Gives CM1.8b's missing per-process memory figure. *Done when:* `results/cm5-6b.md` with
+    CM1.8b's missing per-process memory figure is CM1.8d's since 2026-12-22 (one seed, 2 Hz);
+    this run's are D14's, at ≥ 10 Hz. *Done when:* `results/cm5-6b.md` with
     every record. *Needs:* CM5.2–CM5.5, CM2.2e (D9). *Machines:* the A100 VM, on the
     author's go.
 - [ ] **CM5.7 The comparison report.** `results/cm5.md`: one table per measure across stacks

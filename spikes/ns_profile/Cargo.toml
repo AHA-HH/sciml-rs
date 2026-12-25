@@ -1,0 +1,17 @@
+[package]
+name = "ns-profile-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Replication CP4.4c: the cost of one Navier–Stokes Gauss–Newton chunk's parts (spike, not part of sciml-rs)"
+
+# A non-default member of the root workspace: it shares the root's Cargo.lock and Burn pin,
+# and root `cargo test` / CI never build it.
+
+[features]
+cuda = ["sciml-rs/cuda"]
+
+[dependencies]
+# Flex is always built; cuda comes from the feature above, and `BURN_DEVICE` picks one.
+sciml-rs = { path = "../..", default-features = false, features = ["flex"] }
+burn.workspace = true

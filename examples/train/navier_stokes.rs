@@ -22,14 +22,14 @@
 //! - `N_TRAIN`, `N_TEST` (defaults 1,000 and 200): fewer for a smoke run. At 1,000 the
 //!   repeated inputs `[1000, 64, 64, 40, 10]` are 6.6 GB in f32, uploaded once to the device.
 //! - `SEED`, `EPOCHS` (default 500), `WEIGHT_DECAY`, `LEARNING_RATE`, the `GN_*` variables
-//!   and `TIME_BUDGET_S` (Gauss–Newton) as in `train_burgers`.
+//!   and `TIME_BUDGET_S` (AdamW and Gauss–Newton; replication CP4.4b) as in `train_burgers`.
 //!   Gauss–Newton's full batch of 1,000 does not fit on an A100 in one pass: `GN_CHUNK=50`
 //!   takes it in chunks (D7, replication CP4.4a; `docs/replication/results/CP4.4.md`).
 //! - P5's arms (replication CP5.3; `common`'s docs): `GN_LAMBDA_FIXED=1e-8` (GN-fixed, D17),
 //!   `SAVE_EPOCHS` and `INIT_WEIGHTS` (the hybrid, D18); `navier_stokes_conditioning`
 //!   measures κ of G + μI at saved weights.
 //!
-//! A run checkpoints every 25 epochs and after the last, and resumes with
+//! A run checkpoints every 25 epochs (`CHECKPOINT_EVERY`) and after the last, and resumes with
 //! `-- --resume runs/<run_dir>`; it writes `costs.json` and its normalisers.
 
 mod common;
@@ -84,6 +84,8 @@ fn new_run() -> common::Session<FNO<5>, NavierStokesConfig> {
             hutchinson_probes: 10,
             adjoint_check_every: 10,
             hybrid_adam_epochs: None,
+            grid_side: None,
+            periodic_points: None,
         }),
         lbfgs: None,
         soap: None,

@@ -73,15 +73,17 @@ pub fn batch(device: &Device) -> Batch {
     Batch { inputs, targets }
 }
 
-/// rᵢ = (ûᵢ − uᵢ) / ‖uᵢ‖ per sample, flattened to `[B·S·S]` (Phase 10, G1).
+/// rᵢ = (ûᵢ − uᵢ) / ‖uᵢ‖ per sample, flattened to `[b·n]` for targets `[b, n]` (Phase 10,
+/// G1; any batch size since optimisers CO6.1, whose chunks hold one sample).
 pub struct RelResidual;
 
 impl LeastSquares<FNO<4>> for RelResidual {
     type Batch = Batch;
     fn residual(&self, model: &FNO<4>, batch: &Batch) -> Tensor<1> {
-        let out = model.forward(batch.inputs.clone()).reshape([B, S * S]);
+        let [b, n] = batch.targets.dims();
+        let out = model.forward(batch.inputs.clone()).reshape([b, n]);
         let norms = batch.targets.clone().powf_scalar(2.0).sum_dim(1).sqrt();
-        ((out - batch.targets.clone()) / norms).reshape([B * S * S])
+        ((out - batch.targets.clone()) / norms).reshape([b * n])
     }
 }
 
