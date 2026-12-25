@@ -3,6 +3,7 @@
 # run with one setting changed, all else the example's literals. One queue of runs per GPU, in turn:
 #   adam:<seed>   AdamW at WEIGHT_DECAY=0 (CP5.5, D15 (a)); its pair is CP4.4b's AdamW
 #   gn200:<seed>  Gauss-Newton at GN_BATCH_SIZE=200 (CP5.4, D19); its pair is CP4.4b's Gauss-Newton
+#                 4 epochs, what seed 42 (run without that limit) finished in 24 h
 #   gnmu0:<seed>  Gauss-Newton at GN_WEIGHT_DECAY=0, the full batch (CP5.5, D16); same pair
 # Gauss-Newton in CP4.4b's chunks of 50. TIME_BUDGET_S stops a run after the epoch that ends past
 # D5's 24 h; a checkpoint every epoch (adam: every 5). A run past GUARD seconds of wall time since
@@ -38,7 +39,7 @@ arm_env() {
   ENVS=(SEED="$2" TIME_BUDGET_S="$BUDGET")
   case $1 in
     adam) ENVS+=(OPTIMIZER=adamw WEIGHT_DECAY=0 CHECKPOINT_EVERY=5) ;;
-    gn200) ENVS+=(OPTIMIZER=gauss-newton GN_CHUNK=50 GN_BATCH_SIZE=200 CHECKPOINT_EVERY=1) ;;
+    gn200) ENVS+=(OPTIMIZER=gauss-newton GN_CHUNK=50 GN_BATCH_SIZE=200 EPOCHS=4 CHECKPOINT_EVERY=1) ;;
     gnmu0) ENVS+=(OPTIMIZER=gauss-newton GN_CHUNK=50 GN_WEIGHT_DECAY=0 CHECKPOINT_EVERY=1) ;;
     *) echo "error: unknown arm '$1'" >&2; exit 1 ;;
   esac

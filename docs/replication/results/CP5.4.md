@@ -149,4 +149,4 @@ cargo run --release --example replication_plots -- target/p5/gn200.md \
   it took 48 to 100 from step 17.
 - **CP5.6's cap of 20 would bind for LM-200 too**, from about step 17, against the proposal's expectation (§5.1, H10). Up to there, the plateau included,
   GN-fixed and LM-200 still differ in the damping alone; after it, a comparison is also one of truncated solves. For CP5.6's plan.
-- **Seeds 43–44 (D21)** are a question for the author: `tasks/CP5.4.md`, "Open questions".
+- **Seeds 43–44 (D21)**: to be run at `EPOCHS=4` (the author, 2026-12-25); H11's verdict here is seed 42's.

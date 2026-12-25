@@ -1211,7 +1211,9 @@ template:
 - Tests: none new (no code).
 - Checks: the reports' numbers from the raw files; the VM runs `ok` (Adam) and `guard` (GN-200: complete to step 20; no
   `costs.json` or `model_weights.bpk`, its weights in `checkpoint.bin`).
-- Decisions: none new. Questions for the author in `tasks/CP5.4.md`: GN-200's seeds 43–44, and holding the PR for CP5.10.
+- Decisions (the author, 2026-12-25): GN-200's seeds 43–44 run at `EPOCHS=4`, budget and guard unchanged; #337 stays a
+  draft until CP5.10 is merged, whose figure then goes into both reports. `p5_runs.sh` sets `EPOCHS=4` for `gn200`; the
+  whole script again on the stand-in, both seeds at once at `8c1cc28` included.
 - Review: an independent recomputation of every number from the raw files: the tables and verdicts hold; FAIL on three sentences
   that were wrong or overclaimed, and six advisories; all fixed, not reviewed a second time.
 - Existing outputs: not touched.

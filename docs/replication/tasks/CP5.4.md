@@ -124,25 +124,35 @@ GN-μ0, when the author asks: `RUNS='gnmu0:42'`, on either GPU.
 - The GPUs share the host, so a run's seconds depend on the other's load (as CP4.4b's).
 
 ## Pending runs
-None. Both done 2026-12-24 at `8c1cc28`: `adam:42` `ok`; `gn200:42` `guard`, stopped at 30 h in step 22, its
+`gn200:43` (GPU 0, tmux `p5-g0`) and `gn200:44` (GPU 1, `p5-g1`), about 21 h each, about 43 GPU-hours: whether
+seed 42's stall and its end between steps 16 and 20 hold at the baseline's other seeds. At seed 42's
+commit, `8c1cc28`, by `BRANCH`: this branch has since merged `main`'s changes to the crate.
+
+```sh
+cd ~/sciml-rs && git fetch origin && git show origin/replication/cp5-4:docs/replication/p5_runs.sh > ~/p5_runs_seeds.sh
+tmux new -d -s p5-g0 "BRANCH=8c1cc28 GPU=0 RUNS='gn200:43' bash ~/p5_runs_seeds.sh 2>&1 | tee -a ~/sciml-rs/logs/p5-g0.log"
+tmux new -d -s p5-g1 "BRANCH=8c1cc28 GPU=1 RUNS='gn200:44' bash ~/p5_runs_seeds.sh 2>&1 | tee -a ~/sciml-rs/logs/p5-g1.log"
+```
+
+Copy back as before (VM runs, above).
+
+Seed 42's two runs done 2026-12-24 at `8c1cc28`: `adam:42` `ok`; `gn200:42` `guard`, stopped at 30 h in step 22, its
 four epochs within 24 h complete (`results/CP5.4.md`, `results/CP5.5.md`).
 
 ## Decided
-Both depart from the plan signed off 2026-12-21; decided 2026-12-23 (the author, through the
+The first two depart from the plan signed off 2026-12-21; decided 2026-12-23 (the author, through the
 orchestrator), each as recommended.
 1. **The build.** The proposal's §7.1 has GN-200 run CP4.4b's exact build. Decided: GN-200
    and Adam run this branch's, for the reason above.
 2. **CP5.10's order.** The roadmap and §7.1 put the runtime figure before P5's VM runs. It only draws
    finished runs. Decided: CP5.10 after the runs, before P5's reports.
 
+3. **GN-200's seeds 43–44** (the author, 2026-12-25, through the orchestrator): run them at `EPOCHS=4`,
+   the 24 h budget and the 30 h guard unchanged. D21 asks for them: the stall differs from the
+   baseline's in epochs, oracle calls and wall clock, though not in steps. Seed 42's 20 steps in 24 h were
+   its first 4 epochs, so the seeds compare over the same steps, and end normally with weights and `costs.json`.
+4. **The PR waits for CP5.10** (the author, 2026-12-25): #337 stays a draft until CP5.10 is merged; its
+   runtime figure is then added to `results/CP5.4.md` and `results/CP5.5.md`.
+
 ## Open questions
-1. **GN-200's seeds 43–44.** D21 asks for them where an arm's stall differs from the baseline's by more than
-   the seeds' spread. It does in epochs, oracle calls and wall clock, not in steps. Recommended: run
-   them, with `EPOCHS=4`: 20 steps, which is all that fitted in 24 h at seed 42. Each took 21.2 h there, so about 43
-   GPU-hours, a day on both GPUs, ending normally with weights and `costs.json`. The 24 h budget and
-   the 30 h guard then stay as they are. Without `EPOCHS=4` a run would start a fifth epoch
-   of steps of about 5 h, which the guard stops: about 60 GPU-hours, and nothing more within 24 h. It is
-   a one-line change to `p5_runs.sh`; the epoch count changes nothing else in a Gauss–Newton run.
-   The alternative is to leave H11 at one seed and give the GPUs to GN-μ0.
-2. **CP5.10 first?** Decision 2 puts the runtime figure before these reports, and it is not written yet.
-   Recommended: keep this PR a draft until CP5.10 is merged, then add its figure to both.
+None.

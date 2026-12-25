@@ -201,7 +201,7 @@ Planned experiments not yet run: machine, cost as the plan states it, and what e
 ### PETScML replication
 
 - CP4.2c: folded into CP5.9 by PR #322 (D19 signed off 2026-12-21): H5's curvature kept, H1 answered by CP4.2a, H6's seeds dropped.
-- CP5.4's seeds 43–44 (PR #337): GN-200 again, `EPOCHS=4`; VM; about 43 GPU-hours; waits on the author (D21).
+- CP5.4's seeds 43–44 (PR #337): GN-200 again, `EPOCHS=4`; VM; about 43 GPU-hours; the author's go 2026-12-25 (D21), about to be launched.
 - CP5.5 (PR #322): GN-μ0 (H8), seed 42; VM; about 24–30 GPU-hours (twice that more for seeds); waits on the author's go (`RUNS='gnmu0:42'` of `docs/replication/p5_runs.sh`). Adam's half is done.
 - CP5.6 (PR #322): GN-fixed and LM-200, the damping (H10), with `lanczos` κ; VM; about 54 GPU-hours (96 more for seeds); waits on CP5.3 (code, Mac) and #319's merge.
 - CP5.7 (PR #322): the hybrid on Navier–Stokes, AdamW 1 and 10 epochs then Gauss–Newton (H9); VM; about 50 GPU-hours (100 more for seeds); waits on CP5.3 and #319's merge.
