@@ -1206,11 +1206,13 @@ template:
 ## 2026-12-25: CP5.4 GN-200 done at seed 42, with CP5.5's Adam (#337)
 - Done: both runs (2026-12-23 to 2026-12-24, `8c1cc28`) written up in `results/CP5.4.md` and `results/CP5.5.md`,
   beside CP4.4b and CP4.2 on the four axes. GN-200 takes the full batch's steps over the 14 both have (step norms
-  within 2.3 %), leaves the plateau between steps 16 and 20 and is at 0.194 after 20 (21.2 h); H11 is not the stall's
+  within 2.4 %), leaves the plateau between steps 16 and 20 and is at 0.194 after 20 (21.2 h); H11 is not the stall's
   cause. Adam follows AdamW to within 0.4 % for 100 epochs, with no stall.
 - Tests: none new (no code).
 - Checks: the reports' numbers from the raw files; the VM runs `ok` (Adam) and `guard` (GN-200: complete to step 20; no
   `costs.json` or `model_weights.bpk`, its weights in `checkpoint.bin`).
 - Decisions: none new. Questions for the author in `tasks/CP5.4.md`: GN-200's seeds 43–44, and holding the PR for CP5.10.
+- Review: an independent recomputation of every number from the raw files: the tables and verdicts hold; FAIL on three sentences
+  that were wrong or overclaimed, and six advisories; all fixed, not reviewed a second time.
 - Existing outputs: not touched.
 - Follow-ups: CP5.6 must run LM-200 (its roadmap line); GN-μ0 (CP5.5); CP5.10's figure in both reports.

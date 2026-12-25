@@ -45,7 +45,7 @@ GN-42 is the baseline at the same seed.
 | 13 | 0.0077 | 1.636, 1.636 | 0.331, 0.327 | 13, 12 | –, 0.5625 |
 | 14 | 0.0051 | 1.727, 1.723 | 0.607, 0.593 | 13, 13 | –, 0.5556 |
 
-Over all 14 steps, λ is identical, the step norm is within 2.3 % and ρ within 0.9 % of GN-42's, and
+Over all 14 steps, λ is identical, the step norm is within 2.4 % and ρ within 1 % of GN-42's, and
 CG's iterations within one. Seeds 43 and 44 differ from 42 by far more: up to 50 % in the step norm and 7 % in ρ.
 
 What GN-200 did after that, where the baseline was not seen:
@@ -62,7 +62,9 @@ What GN-200 did after that, where the baseline was not seen:
 | 21 (past the cap) | 0.00045 | 0.57 | 2.26 | 100 (the cap) | 0.203 | 17,817 |
 
 √(2Φ) is a root-mean-square relative error (Φ includes ½μ‖θ‖²) on a batch that changes every step, so
-it is a guide to the test metric between epochs, not a measure of it. Every step was accepted.
+it is a guide to the test metric between epochs, not a measure of it. Every step was accepted, all but one at
+CG's last iterate. Step 16, the first after the ramp's largest ρ, was backtracked to iterate 5 of 20, which is also why it took 26 % more
+than its CG count predicts.
 
 ## The plateau (D5)
 
@@ -77,7 +79,7 @@ it is a guide to the test metric between epochs, not a measure of it. Every step
 
 The crossing lies between steps 16 and 20. √(2Φ) falls below 0.5 at step 16, which suggests the early
 end; the test metric was not measured there. On the last three axes the difference follows from the
-price: a step sees 200 samples, not 1,000. The first 14 steps took 20,613 s against 86,165–91,641 s.
+price: a step sees 200 samples, not 1,000. The first 14 steps took 20,613 s against 86,164–91,641 s.
 
 ## The verdicts
 
@@ -88,22 +90,24 @@ epochs, oracle calls and time.
 **H12 (stochastic against deterministic): no sign that sampling noise ends the stall.** GN-200 draws a new batch at
 each step, and its first 14 steps are the deterministic run's. This is one stochastic arm, at a batch
 large enough to follow the full batch; it says nothing of smaller ones, or of why AdamW at batch 10 has no stall.
+H12 itself is closed by CP5.1's reading (§5.1), still open.
 
 The arm changes batch and noise together. It could not have told H11 from H12 had the stall gone; since the
 steps did not change, neither effect shows, unless the two cancel at every step.
 
-**On H10 (the damping), a reading, not a test.** The step count did not change with the batch, and neither
-did the λ schedule: 14 accepted steps at × 2/3. The steps grew as λ fell, and the plateau ended
-once λ was below about 0.004 and the steps were longer than 1. That fits CP4.4b's reading of a stall made by the damping ramp, and rules out the batch as the
-other explanation. It does not show the ramp is the cause: no arm here has another λ schedule. CP5.6 is that test.
+**On H10 (the damping), a reading, not a test.** Over the 14 shared steps the batch changed
+neither the steps nor the λ schedule (× 2/3 after each). The steps grew as λ fell, and the plateau ended
+once λ was below about 0.004 and the steps were longer than 1. That fits CP4.4b's reading of a stall made by the damping ramp, and gives no support, at one
+seed, to the batch as the other explanation. It does not show the ramp is the cause: no arm here has another λ schedule. CP5.6 is that test.
 
 ## The cost of a step
 
-- **During the stall** a plain step takes 788–2,690 s (3–14 CG iterations), 9–13 % above a fifth of
-  CP4.4c's full-batch cost.
+- **During the stall** a plain step takes 788–2,690 s (3–14 CG iterations), 10–13 % above a fifth of
+  CP4.4c's full-batch cost (steps 1 and 11, with the probes, aside).
 - **After it, CG dominates.** Its iterations go from 14 to 98 in five steps as λ falls, and a step from
   0.75 to 4.7 h. Steps 17–20 took 64 % of the time of the first 20.
-- So 20 steps fit in 24 h, not the plan's 38–110: it did not foresee CG near its cap.
+- So 20 steps fit in 24 h, between the plan's figures for 13 CG iterations throughout (38) and for the cap of 100 (5).
+  The plan named the guard's stop as what a step at the cap would bring.
 
 ## On the four axes
 
@@ -143,6 +147,6 @@ cargo run --release --example replication_plots -- target/p5/gn200.md \
 
 - **LM-200 has to be run (CP5.6).** It was to be skipped if GN-200 never took more than 20 CG iterations;
   it took 48 to 100 from step 17.
-- **CP5.6's cap of 20 would bind for LM-200 too**, from about step 17, against D17's expectation. Up to there, the plateau included,
+- **CP5.6's cap of 20 would bind for LM-200 too**, from about step 17, against the proposal's expectation (§5.1, H10). Up to there, the plateau included,
   GN-fixed and LM-200 still differ in the damping alone; after it, a comparison is also one of truncated solves. For CP5.6's plan.
 - **Seeds 43–44 (D21)** are a question for the author: `tasks/CP5.4.md`, "Open questions".
