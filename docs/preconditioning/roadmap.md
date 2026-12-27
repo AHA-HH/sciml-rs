@@ -68,7 +68,14 @@ replans").
 CK1.5a done 2026-12-23 (in review): the probe (t ≈ 0.135 s a batch product on Metal, N = 1,000)
 and C1f.
 
-Next: CK0.5 and, beside it, CK1.5b (the 1D Burgers stage, Mac, on Metal), then CK1.3 (the first VM runs with a preconditioner, its settings from CK1.5) once the GPUs are free. K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
+CK1.5b done 2026-12-27 (in review; `docs/preconditioning/results/CK1.5.md`): only the primal arms
+reach test L² 1e-3 on Burgers (C0p in 42 steps, 398 s; A1 in 379 s); the dual arms stall (C4
+1.79e-3, C0d 6.2e-3, C1f 6.9e-3) because the dual CG stops on Martens' progress rule far from
+convergence, where its iterate is not a descent step of Φ's model, and rejected steps hold λ
+near 1e-3. C1f does not pay; D23's condition is not met.
+
+Next: CK0.5 and, beside it, CK1.5d (the dual's stopping rule, proposed by CK1.5b, the author's
+sign-off), then CK1.3 (the first VM runs with a preconditioner, its settings from CK1.5) once the GPUs are free. K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
 with the side track.
 
 ## How to read this file
@@ -327,7 +334,10 @@ file, on which D4a and D5 are revisited.
     positive definite on random vectors and equal to its dense definition on a small kernel;
     resume bit for bit; constraint 1 (the `fno_bit_identity` dumps, every existing test
     unedited). *Needs:* CK1.2b, D19, D20, D21. *Machines:* the Mac.
-  - [ ] **CK1.5b The runs.** A1, C0p, C0d, C1f and C4 at D20's setting, seed 42, each to test
+  - [x] **CK1.5b The runs.** Done 2026-12-27: `docs/preconditioning/results/CK1.5.md`, plan and
+    record `docs/preconditioning/tasks/CK1.5b.md`; seed 42 only (no arm separated by D20's rule:
+    no dual arm reached 1e-3), C1f did not pay, so the C1/C1f merge below is not done.
+    A1, C0p, C0d, C1f and C4 at D20's setting, seed 42, each to test
     L² 1e-3 or 100 steps (A1 500 epochs), D4a's rule; seeds 43–44 where D20 asks. On Metal at
     N = 1,000 (CK1.5a's probe), every arm on Metal (Flex starts from other weights). From
     CK1.5a's code review: if C1f pays, C1 and C1f become one basis-diagonal preconditioner
@@ -339,6 +349,17 @@ file, on which D4a and D5 are revisited.
     them, reports its best and the time to it); the algorithms' measured build and
     apply cost against §5.7's formulas; CK1.3's ℓ, refresh rule and CG cap, chosen from them.
     *Needs:* CK1.5a, D22. *Machines:* the Mac. *Sign-off:* whether CK1.3's settings change, and D23.
+  - [ ] **CK1.5d The dual's stopping rule** (proposed 2026-12-27 by CK1.5b's results, for the
+    author's sign-off). CK1.5b found the dual CG stopping on Martens' progress rule, which watches
+    the dual quadratic, at a relative residual of about 0.3, where the iterate p(y) = −Jᵀy raises
+    Φ's model; the rejected steps hold λ near 1e-3 and no dual arm reaches 1e-3. A
+    `GaussNewtonConfig` setting for the dual's progress rule (off: CG to its relative tolerance or
+    the cap) and a `GN_CG_PROGRESS_TOL` variable, every existing output unchanged; then C0d and C4
+    rerun at CK1.5b's setting, seed 42. *Done when:* the reruns in `CK1.5.md` beside CK1.5b's, with
+    rejections, λ and the seconds to 1e-3; whether the dual arms then reach 1e-3 and C4 pays;
+    constraint 1 (the `fno_bit_identity` dumps, every existing test unedited). *Needs:* CK1.5b.
+    *Machines:* the Mac. *Sign-off:* the remedy (this one, or judging candidates by the primal
+    model), and whether CK1.3 waits on it.
   - [ ] **CK1.5c C4b (optional, D23).** C4 plus the dense diagonal blocks of the Nyström
     remainder (§5.7): single-sample kernel products, each block's eigendecomposition with
     negative eigenvalues clamped, and the Woodbury apply, recomputed per shift. *Done when:* SPD
@@ -346,7 +367,9 @@ file, on which D4a and D5 are revisited.
     finite-difference products (the smallest eigenvalue of each Dᵢ and of the k × k matrix
     recorded); its products and the single-sample calls' time in `costs.json` and the results;
     CK1.5's table extended by the arm. *Needs:*
-    CK1.5b and D23's condition met. *Machines:* the Mac.
+    CK1.5b and D23's condition met. *Machines:* the Mac. CK1.5b (2026-12-27): the condition is not
+    met (no dual arm reached λ ≤ 1e-5; C4 took half of C0d's CG iterations), so CK1.5c is not
+    started.
 
 ## K2: The experiment
 

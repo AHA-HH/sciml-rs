@@ -107,10 +107,27 @@ None (Mac only, D19).
   other on one build, not with Flex or the VM's CP2.4.
 - Disk: about 34 GB free; a run is a few MB plus a checkpoint; stop below 10 GB.
 
+## Record
+
+- Seed 42 ran 2026-12-23 – 2026-12-24 as planned (all five arms, one at a time on Metal, from one
+  copied release binary; the runs' `epoch_time_s` sum 502–1,179 s each). Checked against the plan
+  2026-12-27: 100 steps per Gauss–Newton arm, 500 epochs for A1, the variables as in the table,
+  no run panicked. Results and analysis: `docs/preconditioning/results/CK1.5.md`.
+- Seeds 43–44 not run: D20's trigger (the best preconditioned arm's seconds to 1e-3 outside
+  0.8–1.25× C0d's) has no value when no dual arm reaches 1e-3, and the dual's stall is
+  mechanical (the stopping rule), which seeds would not change.
+- C1f did not pay, so the C1/C1f merge and the probe helper are not done: no code changes.
+- The tables were computed by a scratch script (not committed) from each run's files; the per-step
+  tables in the results file are its output.
+
 ## Pending runs
 
-Filled as they run.
+None.
 
 ## Open questions
 
-None yet.
+1. The dual's stopping rule (results, finding 2): CK1.5d as proposed (the progress rule off for
+   the dual), or candidates judged by the primal model; and whether CK1.3 waits on it.
+2. CK1.3's settings: ℓ 200, D4a's rule with T = 10 logged, cap 50, all unchanged (results,
+   "CK1.3's settings").
+3. D23: not met; CK1.5c not started.
