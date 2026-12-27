@@ -8,24 +8,33 @@
 //! Writes to `<out.md>` a Markdown table, one row per run: the plateau (D5: steps and
 //! seconds from the first point whose test metric is at most 1.1, the zero predictor's
 //! level, to the first below 0.5), best and final test metric, epochs, steps, oracle calls
-//! (PETScML's rule), passes, training time and peak memory. Draws two figures beside it
-//! with gnuplot (skipped with a warning if it is missing), four log–log panels each, against
-//! epochs, optimiser steps, oracle calls and wall clock: the best-so-far test metric, as
-//! PETScML draw it (`<stem>_test.png`), and the training loss, eq. 6, for the runs that
-//! record it (`<stem>_loss.png`). A run's label is the directory name unless given.
+//! (PETScML's rule), passes, training time and peak memory. Draws three figures beside it
+//! with gnuplot (skipped with a warning if it is missing). Two have four log–log panels each,
+//! against epochs, optimiser steps, oracle calls and wall clock: the best-so-far test metric,
+//! as PETScML draw it (`<stem>_test.png`), and the training loss, eq. 6, for the runs that
+//! record it (`<stem>_loss.png`). The third (replication CP5.10), `<stem>_time.png`, has both
+//! against wall clock in hours on a linear axis, each run's plateau marked by its start and
+//! end; one hue per solver, our runs solid and PETScML's dashed. Across the two code bases
+//! wall clock is each code's time to a result, not a controlled comparison of the methods. A
+//! run's label is the directory name unless given.
 //!
 //! A run's initial point (replication CP0.4: the shared layout's `train_cfg.json`
 //! `initial`, our `initial.json`), where it has one, is its curve's first point, at step 0:
-//! the plateau and the table's best count it, the table's epochs do not, and the plots
-//! leave it out (log axes have no 0; the author, 2026-12-04).
+//! the plateau and the table's best count it, the table's epochs do not, and the log–log
+//! plots leave it out (log axes have no 0; the author, 2026-12-04); the runtime figure draws
+//! it at hour 0.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use gnuplot::{AxesCommon, Caption, Figure, LineWidth};
+use gnuplot::{
+    AlignLeft, AlignTop, AxesCommon, Caption, Color, Dash, Figure, Graph, LineStyle, LineWidth,
+    MarginLeft, MarginRight, Placement, PointSize, PointSymbol, Solid,
+};
 #[cfg(test)]
 use sciml_rs::neural_operators::runs::InitialPoint;
 use sciml_rs::neural_operators::runs::{CurvePoint, RunCurve, RunDir};
+use sciml_rs::neural_operators::training::config::OptimizerConfig;
 
 /// D5: the plateau starts at the first point with test metric at most this (the zero
 /// predictor scores 1).
@@ -44,21 +53,25 @@ enum Plateau {
     Closed { steps: usize, seconds: f64 },
 }
 
+/// D5's plateau in `points`: the indices of its first and last point, and whether the last
+/// is below [`LEAVE`] (else the run's last point). `None` if the run never enters it.
+fn plateau_span(points: &[CurvePoint]) -> Option<(usize, usize, bool)> {
+    let start = points.iter().position(|p| p.test_metric <= ENTER)?;
+    let left = points[start..].iter().position(|p| p.test_metric < LEAVE);
+    let end = left.map_or(points.len() - 1, |n| start + n);
+    Some((start, end, left.is_some()))
+}
+
 fn plateau(points: &[CurvePoint]) -> Plateau {
-    let Some(i) = points.iter().position(|p| p.test_metric <= ENTER) else {
+    let Some((start, end, closed)) = plateau_span(points) else {
         return Plateau::None;
     };
-    let start = &points[i];
-    let span = |p: &CurvePoint| (p.steps - start.steps, p.time_s - start.time_s);
-    match points[i..].iter().find(|p| p.test_metric < LEAVE) {
-        Some(p) => {
-            let (steps, seconds) = span(p);
-            Plateau::Closed { steps, seconds }
-        }
-        None => {
-            let (steps, seconds) = span(points.last().unwrap_or(start));
-            Plateau::Open { steps, seconds }
-        }
+    let steps = points[end].steps - points[start].steps;
+    let seconds = points[end].time_s - points[start].time_s;
+    if closed {
+        Plateau::Closed { steps, seconds }
+    } else {
+        Plateau::Open { steps, seconds }
     }
 }
 
@@ -171,20 +184,163 @@ fn best_so_far(points: &[CurvePoint]) -> Vec<Option<f64>> {
         .collect()
 }
 
+fn hours(p: &CurvePoint) -> f64 {
+    p.time_s / 3600.0
+}
+
+/// A run's plateau on the runtime figure: (hours, best test metric so far) at its two ends.
+#[derive(Debug, PartialEq)]
+struct Marks {
+    start: (f64, f64),
+    end: (f64, f64),
+    /// Whether the plateau was left at `end`; else `end` is the run's last point.
+    closed: bool,
+}
+
+fn plateau_marks(points: &[CurvePoint]) -> Option<Marks> {
+    let (start, end, closed) = plateau_span(points)?;
+    let best = best_so_far(points);
+    let at = |i: usize| Some((hours(&points[i]), best[i]?));
+    Some(Marks {
+        start: at(start)?,
+        end: at(end)?,
+        closed,
+    })
+}
+
+/// The solver in a `tools/petscml/` run directory's name, `<pde>_petscml_<solver>_…`.
+fn petscml_solver(dir_name: &str) -> Option<&str> {
+    dir_name.split_once("_petscml_")?.1.split('_').next()
+}
+
+/// A run's solver, by PETScML's names (`ref` for the Adam family, `gn` for our
+/// Gauss–Newton), and whether the run is PETScML's.
+fn solver(run: &RunDir) -> (String, bool) {
+    let name = run.path().file_name().unwrap_or_default().to_string_lossy();
+    if let Some(s) = petscml_solver(&name) {
+        return (s.into(), true);
+    }
+    let ours = match run.training_config().map(|c| c.optimizer) {
+        Ok(None | Some(OptimizerConfig::Adam | OptimizerConfig::AdamW)) => "ref",
+        Ok(Some(OptimizerConfig::GaussNewton(_))) => "gn",
+        _ => "other",
+    };
+    (ours.into(), false)
+}
+
+/// The colour of the `k`-th of a solver's `n` runs: the solver's hue, darker with `k`.
+fn shade(solver: &str, k: usize, n: usize) -> (u8, u8, u8) {
+    let hue: [u8; 3] = match solver {
+        "ref" => [0x25, 0x7d, 0xe0],
+        "gn" => [0xf4, 0x72, 0x30],
+        "tr-gn" => [0x00, 0xb8, 0x94],
+        "ls-gn" => [0xf2, 0xa6, 0x00],
+        "l-bfgs" => [0xee, 0x7f, 0xac],
+        "ls-h" => [0x00, 0x8a, 0x17],
+        "tr-h" => [0x6a, 0x4c, 0xe2],
+        _ => [0x80; 3],
+    };
+    let light = 1.0 - 0.5 * k as f64 / (n.max(2) - 1) as f64;
+    let [r, g, b] = hue.map(|c| (f64::from(c) * light).round() as u8);
+    (r, g, b)
+}
+
+/// The runtime figure: the best-so-far test metric with each run's plateau marked, and below
+/// it the training loss if any run records it, against hours on a linear axis, from the
+/// initial point. `solvers` holds each run's [`solver`].
+fn time_figure(
+    path: &Path,
+    runs: &[(String, RunCurve)],
+    solvers: &[(String, bool)],
+) -> Result<(), gnuplot::GnuplotInitError> {
+    let colours: Vec<(u8, u8, u8)> = (0..runs.len())
+        .map(|i| {
+            let same = |r: &[(String, bool)]| r.iter().filter(|s| s.0 == solvers[i].0).count();
+            shade(&solvers[i].0, same(&solvers[..i]), same(solvers))
+        })
+        .collect();
+    let with_loss = runs
+        .iter()
+        .any(|(_, c)| c.points.iter().any(|p| p.loss.is_some()));
+    let rows = 1 + usize::from(with_loss);
+    let mut fig = Figure::new();
+    fig.set_multiplot_layout(rows, 1);
+    for loss in [false, true].into_iter().take(rows) {
+        let axes = fig
+            .axes2d()
+            .set_x_label("wall clock (h)", &[])
+            .set_y_log(Some(10.0))
+            .set_margins(&[MarginLeft(0.08), MarginRight(0.78)])
+            .set_legend(
+                Graph(1.02),
+                Graph(1.0),
+                &[Placement(AlignLeft, AlignTop)],
+                &[],
+            );
+        if loss {
+            axes.set_y_label("training loss (eq. 6)", &[]);
+        } else {
+            axes.set_y_label("best test metric", &[]).set_title(
+                "plateau: ○ start, ● end, △ not left by the run's last point; \
+                 solid ours, dashed PETScML's",
+                &[],
+            );
+        }
+        for (((label, c), (_, petscml)), colour) in
+            runs.iter().zip(solvers).zip(colours.iter().copied())
+        {
+            let ys: Vec<Option<f64>> = if loss {
+                c.points.iter().map(|p| p.loss).collect()
+            } else {
+                best_so_far(&c.points)
+            };
+            let (xs, ys): (Vec<f64>, Vec<f64>) = c
+                .points
+                .iter()
+                .zip(ys)
+                .filter_map(|(p, y)| y.map(|y| (hours(p), y)))
+                .unzip();
+            if xs.is_empty() {
+                continue;
+            }
+            let caption = label.replace('_', r"\_");
+            let dash = if *petscml { Dash } else { Solid };
+            let line = [
+                Caption(caption.as_str()),
+                Color(colour.into()),
+                LineStyle(dash),
+                LineWidth(1.5),
+            ];
+            axes.lines(&xs, &ys, &line);
+            if loss {
+                continue;
+            }
+            if let Some(m) = plateau_marks(&c.points) {
+                let end = if m.closed { 'O' } else { 't' };
+                for ((x, y), symbol) in [(m.start, 'o'), (m.end, end)] {
+                    let mark = [Color(colour.into()), PointSymbol(symbol), PointSize(1.5)];
+                    axes.points([x], [y], &mark);
+                }
+            }
+        }
+    }
+    fig.save_to_png(path, 1400, 500 * rows as u32)
+}
+
 fn main() {
     let usage = "usage: replication_plots <out.md> [<label>=]<run_dir> ...";
     let mut args = std::env::args().skip(1);
     let out = PathBuf::from(args.next().expect(usage));
-    let runs: Vec<(String, RunCurve)> = args
+    let (runs, solvers): (Vec<(String, RunCurve)>, Vec<(String, bool)>) = args
         .map(|a| {
             let (label, dir) = parse_run(&a);
-            let curve = RunDir::open(&dir)
+            let (curve, solver) = RunDir::open(&dir)
                 .map_err(Into::into)
-                .and_then(|r| r.curve())
+                .and_then(|r| r.curve().map(|c| (c, solver(&r))))
                 .unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
-            (label, curve)
+            ((label, curve), solver)
         })
-        .collect();
+        .unzip();
     assert!(!runs.is_empty(), "{usage}");
 
     std::fs::write(&out, table(&runs)).expect("write the table");
@@ -197,14 +353,16 @@ fn main() {
         .filter(|(_, c)| c.points.iter().any(|p| p.loss.is_some()))
         .cloned()
         .collect();
-    let drawn = figure(&png("test"), "best test metric", &runs, best_so_far).and_then(|()| {
-        if with_loss.is_empty() {
-            return Ok(());
-        }
-        figure(&png("loss"), "training loss (eq. 6)", &with_loss, |ps| {
-            ps.iter().map(|p| p.loss).collect()
+    let drawn = figure(&png("test"), "best test metric", &runs, best_so_far)
+        .and_then(|()| {
+            if with_loss.is_empty() {
+                return Ok(());
+            }
+            figure(&png("loss"), "training loss (eq. 6)", &with_loss, |ps| {
+                ps.iter().map(|p| p.loss).collect()
+            })
         })
-    });
+        .and_then(|()| time_figure(&png("time"), &runs, &solvers));
     match drawn {
         Ok(()) => println!("plots written beside {}", out.display()),
         Err(e) => eprintln!("plots skipped: {e}"),
@@ -362,7 +520,7 @@ mod tests {
     #[test]
     fn a_solvers_runs_share_a_hue_in_darker_shades() {
         assert_eq!(shade("ref", 0, 3), (0x25, 0x7d, 0xe0));
-        assert_eq!(shade("ref", 2, 3), (15, 50, 90));
+        assert_eq!(shade("ref", 2, 3), (19, 63, 112));
         assert_eq!(shade("ref", 0, 1), (0x25, 0x7d, 0xe0));
         assert_eq!(shade("unknown", 0, 1), (0x80, 0x80, 0x80));
     }
