@@ -86,10 +86,11 @@ L-BFGS's rerun to 10⁴ steps); the plateau (D5) is counted from the initial poi
 | L-BFGS (CP1.1 rerun) | cap (TAO −2) | 4 (1.3) | 7.11e-5 | 7.12e-5 | 10,000 | 40,394 | 623 | 1,127 MiB |
 
 **Runtime figure** (CP5.10, 2026-12-27): `cp1-3_time.png`, the best test metric and the
-training loss against wall clock in hours, each run's plateau marked, from the same
-`replication_plots` command; not committed, in `runs/1d_burgers_petscml_fig1_start/plots/`.
-Wall clock across the two code bases is each code's time to a result, not a controlled
-comparison of the methods: libraries, precision and solver internals differ (proposal §4).
+training loss (for the runs that record it) against wall clock in hours, each run's plateau
+marked, drawn by `replication_plots` from the same runs; not committed, in
+`runs/1d_burgers_petscml_fig1_start/plots/`. Wall clock across the two code bases is each
+code's time to a result, not a controlled comparison of the methods: libraries, precision and
+solver internals differ (proposal §4).
 
 Minimum training loss: TR-GN-he 1.89e-11, LS-GN-he 3.95e-11, L-BFGS-he 1.88e-10 (CP1.1:
 1.03e-11, 1.82e-11, 1.14e-10).

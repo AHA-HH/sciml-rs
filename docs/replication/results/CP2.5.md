@@ -55,8 +55,8 @@ point:
 | REF, c = 1e-4 | 50 = 1 epoch (3.9) | 8.74e-4 | 1.14e-3 | 25,000 | 1,500 | 1,233 | 698 MiB |
 
 **Runtime figure** (CP5.10, 2026-12-27): `cp2-5_time.png`, the best test metric and the
-training loss against wall clock in hours, each run's plateau marked, from the same
-`replication_plots` command; not committed, in
+training loss (for the runs that record it) against wall clock in hours, each run's plateau
+marked, drawn by `replication_plots` from the same runs; not committed, in
 `runs/1d_burgers_petscml_zero_output_start/plots/`. Wall clock across the two code bases is
 each code's time to a result, not a controlled comparison of the methods: libraries, precision
 and solver internals differ (proposal §4).

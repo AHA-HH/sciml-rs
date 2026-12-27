@@ -42,10 +42,11 @@ runs above (plots `<stem>_test.png`, `<stem>_loss.png` beside the table, not com
 | LS-H | 6 | 4.3 | 1.319e-4 | 1.322e-4 | 650 | 650 | 166171 | 84016 / 82155 | 1812.1 | 2183 MiB |
 
 **Runtime figure** (CP5.10, 2026-12-27): `cp2-4_time.png`, the best test metric and the
-training loss against wall clock in hours, each run's plateau marked, from the same
-`replication_plots` command; not committed, in `runs/1d_burgers_optimisers_adam_vs_gn/plots/`.
-Wall clock across the two code bases is each code's time to a result, not a controlled
-comparison of the methods: libraries, precision and solver internals differ (proposal §4).
+training loss (for the runs that record it) against wall clock in hours, each run's plateau
+marked, drawn by `replication_plots` from the same runs; not committed, in
+`runs/1d_burgers_optimisers_adam_vs_gn/plots/`. Wall clock across the two code bases is each
+code's time to a result, not a controlled comparison of the methods: libraries, precision and
+solver internals differ (proposal §4).
 
 Read with three caveats:
 

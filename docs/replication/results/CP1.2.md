@@ -55,10 +55,11 @@ CP1.4's LS-H, from `haiku`.
 | ls-h-k80 | 0 | 0.0 | 7.538e-5 | 7.996e-5 | 650 | 650 | 175064 | 88343 / 86721 | 1599.4 | 2180 MiB |
 
 **Runtime figure** (CP5.10, 2026-12-27): `cp1-2_time.png`, the best test metric and the
-training loss against wall clock in hours, each run's plateau marked, from the same
-`replication_plots` command; not committed, in `runs/1d_burgers_petscml_hybrid/plots/`. Wall
-clock across the two code bases is each code's time to a result, not a controlled comparison of
-the methods: libraries, precision and solver internals differ (proposal §4).
+training loss (for the runs that record it) against wall clock in hours, each run's plateau
+marked, drawn by `replication_plots` from the same runs; not committed, in
+`runs/1d_burgers_petscml_hybrid/plots/`. Wall clock across the two code bases is each code's
+time to a result, not a controlled comparison of the methods: libraries, precision and solver
+internals differ (proposal §4).
 
 The hybrid rows count the solver's own steps from 0 and leave out REF's k epochs (their
 cost: 0.03 s per REF step, 50 steps and 3 oracle calls an epoch). On Fig. 2's epoch axis a
