@@ -58,6 +58,10 @@ moved to CP4.2). CP2.7 (TR-H, Fig. 1's pink curve) added 2026-12-09 by the autho
 plateau 4 steps; from He's 2.60e-4, 4.9×, outside D3's factor 2; no exact-Hessian stall from
 either start; D3's verdict signed off). CP4.1 started 2026-12-09, its *Needs: P2's gate* waived by the author (Navier–Stokes now the main test of the stall; CP2.3 and P2's gate in parallel): done 2026-12-09 (`navier_stokes_fno.py`; Fig. 3 read: TR-GN and L-BFGS stall 5–6 epochs at the top where REF and LS-GN do not (re-read 2026-12-10, CP4.2b: TR-GN 7, LS-GN 4, L-BFGS 15, REF 0); the N1200 file is the N5000 file's split, no conversion; the probe: REF one epoch, 0.37 s a step; L-BFGS 5 steps, 30–38 s a step; TR-GN and LS-GN 5 steps at chunk 20, about 1,000–1,250 s a step, about 69 GiB; so D5's 24 h cap binds for all but REF). **P1 closed 2026-12-10** (`gates/P1.md`; D12; the proposal at draft 0.3; CP4.5, the driver's harness, added after CP4.2). **P2 closed 2026-12-10** (`gates/P2.md`; D13; the proposal at draft 0.4: H5 the cause of TR-GN's and LS-GN's 1–3-step plateau, H1 and H6 contribute, H2–H4 ruled out, H7 ruled out on Burgers with Navier–Stokes pending; Fig. 1's long plateau not reproduced on Burgers, so CP4.2 carries it; P3 stays open, CP3.1 after CP4.2 and CP4.4; CP4.6 added before CP4.4). CP4.2 split 2026-12-10 (the author): CP4.2a, the first runs, done 2026-12-10 (`results/CP4.2a.md`: REF 50 epochs, L-BFGS 60 steps, TR-GN δ₀ 10 14 steps; H4's L-BFGS time at the top 8 steps against 6 epochs (15 re-read, CP4.2b); δ₀ 10 shortens TR-GN's plateau by one step; a TR-GN step 3.0 h at step 14, CG 34); CP4.2b, the runs to D5's 24 h cap, started 2026-12-10 (`tasks/CP4.2b.md`; Fig. 3 re-read from its vectors: the curves start at 0.568, x is epoch + 1, and the second-order curves stay at the top 4 (LS-GN), 7 (TR-GN) and 15 (L-BFGS) epochs, about twice ours; LS-GN to the cap, its D3 verdict signed off 2026-12-11; TR-GN δ₀ 0.2 all 25 steps, done 2026-12-12; REF to 500 epochs and L-BFGS to 24 h cancelled 2026-12-11; `results/CP4.2.md`, TR-GN's, REF's and L-BFGS's verdicts signed off 2026-12-14); CP4.2b done 2026-12-14; P2's ablations and H5 on Navier–Stokes moved to CP4.2c, parked (the author, 2026-12-14); the shared harness folded into CP4.5. CP4.6 done 2026-12-10 (`tasks/CP4.6.md`: the oracle-call rule beside the pass costs, `CgStop`'s `FromStr`, `cg_stop`'s two vocabularies in `RunCurve`'s docs; every output unchanged). CP4.5 done 2026-12-16 (`tasks/CP4.5.md`: `petscml_run.py`, the drivers' harness; one `--start <spec>`; `vm_env.sh`; the run names, every queue's driver calls, Burgers, `curvature.py` and Navier–Stokes REF unchanged on the Mac; Navier–Stokes TR-GN, LS-GN and L-BFGS on the VM equal to `main` but for TR-GN's `step_norm`, 1 ulp at two steps, accepted by the author 2026-12-16). CP4.4 started 2026-12-16 (`tasks/CP4.4.md`): the memory probe ran 2026-12-18 (`results/CP4.4.md`: batch 50 fits at 51,494 MiB, the full batch does not fit in one pass); D7 signed off 2026-12-18, the full batch accumulated over chunks of 50; CP4.4 split into CP4.4a and CP4.4b. CP4.4a done 2026-12-18 (`tasks/CP4.4a.md`: the chunked step, `GN_CHUNK`; every existing output unchanged). CP4.4b done 2026-12-22 (`results/CP4.4.md`: our Gauss–Newton stalls at 0.56 for all 13 steps within 24 h at seeds 42–44, AdamW does not; D22's re-scoping condition not met), and CP4.4 with it. CP4.4c done 2026-12-22 (`results/CP4.4.md`: about 90 % of a Gauss–Newton step is forward passes; TF32 and f16 save no time). **P5 added 2026-12-21** (the author's requests: why the Navier–Stokes stall happens; the proposal at draft 0.5, §5.1 and §7.1): CP5.1–CP5.10 below; D14–D19, D21, D22 and CP5.10 signed off 2026-12-21 (the author), as recommended; D20 decided the same day (f16 and TF32 to the library's M5, #320; CP5.8 removed); CP4.2c folded into P5 as CP5.9 (D19); CP5.2 closed unneeded (D15 (a)). Next: P4's gate; CP5.10 (the runtime figure, added 2026-12-21 at the author's request; before P5's VM runs), P5's first arms (GN-200 and Adam, D21), and CP5.1 and CP5.3 on the Mac.
 
+CP5.1 done 2026-12-27 (`references.md`: at batch 200, noise changes nothing over the 14 steps GN-200 shares
+with the full batch, seeds 43–44 pending; no further stochastic arm recommended; what CP5.6 should
+measure; its recommendation awaits the author's sign-off, D19). It is no longer among the next tasks above.
+
 ## How to read this file
 
 - `- [ ]` is open, `- [x]` done. The tick is part of the task's own pull request, so a task
@@ -638,7 +642,7 @@ comparison (proposal §4). GPU-hours are on one A100.
 Navier–Stokes stall of our Gauss–Newton, each from its arm;
 CP5.1's recommendation on stochastic arms; every arm on the four axes beside CP4.4b.
 
-- [ ] **CP5.1 The reading: stochastic against deterministic second-order methods (H12).**
+- [x] **CP5.1 The reading: stochastic against deterministic second-order methods (H12).**
   A references file in the style of `docs/optimisers/references.md` (a key table, the
   version read, anything unchecked marked **not verified**): stochastic and sub-sampled
   Gauss–Newton and Newton methods (sub-sampled curvature with a full or large-batch
@@ -651,6 +655,9 @@ CP5.1's recommendation on stochastic arms; every arm on the four axes beside CP4
   for H8). *Done when:* `docs/replication/references.md`, ending with a recommendation:
   whether GN-200 (CP5.4) answers H12, or which further stochastic arm belongs in P5, with its
   cost. *Needs:* D14. *Machines:* the Mac (web pages by plain HTTP or archived copies).
+  Done 2026-12-27 (`docs/replication/references.md`, plan `tasks/CP5.1.md`). Recommended, for the
+  author's sign-off: no stochastic arm beyond GN-200; optionally AdamW-10, a deterministic AdamW on
+  ten fixed samples (no code, under one GPU-hour, estimated), which gets a task here only if signed off.
 - [ ] **CP5.10 The runtime figure (added 2026-12-21, the author; numbered last, taken
   before P5's VM runs).** `examples/predict/replication_plots.rs` (CP0.3) draws today two
   figures beside its table, `<stem>_test.png` and `<stem>_loss.png`, four log–log panels each
@@ -715,7 +722,8 @@ CP5.1's recommendation on stochastic arms; every arm on the four axes beside CP4
   iterations (it is then LM-200); the ceiling's statistic fixed in the plan before
   the run. *Done when:* `docs/replication/results/CP5.6.md` with H10's verdict, both
   readings (the ramp, the ceiling). *Needs:* CP5.3, D17, D21, D22. *Machines:* the VM.
-  About 54 GPU-hours (96 more for seeds).
+  About 54 GPU-hours (96 more for seeds). CP5.1 proposes what its plan should measure
+  (`references.md` §7: the step against ‖g‖ / (λ + μ), the scale of G at step 0), for the author's sign-off.
 - [ ] **CP5.7 The hybrid on Navier–Stokes (H9).** One AdamW run at seed 42 on the
   baseline's 500-epoch schedule (not `EPOCHS=10`, which would halve the rate every 2 epochs),
   saving its weights after epochs 1 and 10 and stopped there (about 10 min an epoch, so about
