@@ -1187,3 +1187,23 @@ template:
 - Deviation: the plan's correction for AdamW's evaluation time (half a J v) not used, as the
   measured evaluation is shorter; the time per batch is a range.
 - Follow-ups, none started: a forward's split by layer; what the GPU waits for inside a pass.
+
+## 2026-12-27: CP5.10 The runtime figure
+- Done: plan `docs/replication/tasks/CP5.10.md`. `replication_plots` draws `<stem>_time.png`: the
+  best test metric and, below it, the training loss (for the runs that record it) against wall
+  clock in hours, linear, from the initial point; each run's plateau (D5) marked by its start and
+  end, from the span the table uses (`plateau_span`); a hue per solver, our runs solid, PETScML's
+  dashed. Drawn for the twelve results files' run sets, each file naming it with proposal §4's
+  note; the PNGs are in the main checkout's `runs/<set>/plots/`.
+- Tests: the marks in hours (closed, open, from hour 0, none, a 0-step plateau), the solver's name
+  from a PETScML directory, the shades; the existing tests unedited.
+- Checks: ran fmt, clippy (lib, examples, all targets), `cargo doc`, `cargo test` (995 passed), all
+  on Flex. Not run locally: `datagen` and metal (no such code touched; CI runs `datagen`).
+- Decisions: none new.
+- Review: plan review FAIL (a clippy type; `@` in CP2.5's labels read as gnuplot markup), code
+  quality BLOCKED (the panels copied `figure`'s series code); all fixed. Round 2: PASS and
+  APPROVE, its three small findings fixed (a match arm, two comments).
+- Existing outputs: unchanged: the table, `_test.png` and `_loss.png` byte for byte `main`'s on all
+  twelve run sets, and on CP5.4's and CP5.5's two.
+- Follow-ups: CP5.4's and CP5.5's reports add the figure (#337). Left as they are: the two older
+  figures garble labels with `@` (CP2.5's), since their files must not change.
