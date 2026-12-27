@@ -110,12 +110,15 @@ None (Mac only, D19).
 ## Record
 
 - Seed 42 ran 2026-12-23 – 2026-12-24 as planned (all five arms, one at a time on Metal, from one
-  copied release binary; the runs' `epoch_time_s` sum 502–1,179 s each). Checked against the plan
-  2026-12-27: 100 steps per Gauss–Newton arm, 500 epochs for A1, the variables as in the table,
-  no run panicked. Results and analysis: `docs/preconditioning/results/CK1.5.md`.
-- Seeds 43–44 not run: D20's trigger (the best preconditioned arm's seconds to 1e-3 outside
-  0.8–1.25× C0d's) has no value when no dual arm reaches 1e-3, and the dual's stall is
-  mechanical (the stopping rule), which seeds would not change.
+  copied release binary). Checked against the plan 2026-12-27: 100 steps per Gauss–Newton arm,
+  500 epochs for A1, the variables as in the table, no run panicked.
+- The plan review of 2026-12-27 found C4's run slowed from step 57 on (0.53 s a product against
+  0.136 s) and its 100 steps spanning about 14 h of wall clock; A1's 500 epochs spanned 8 h with
+  epochs up to 20 s against a 0.6 s median: most likely the Mac sleeping. Both were rerun
+  2026-12-27 from the same binary under `caffeinate -i` (A1's test L² identical epoch for epoch;
+  C4 the same trajectory to its build times), the first runs kept in `excluded/`; C0p, C0d and C1f
+  are clean. Every timed run from here on runs under `caffeinate -i`.
+- Seeds 43–44 not run: an open question (below).
 - C1f did not pay, so the C1/C1f merge and the probe helper are not done: no code changes.
 - The tables were computed by a scratch script (not committed) from each run's files; the per-step
   tables in the results file are its output.
@@ -128,6 +131,9 @@ None.
 
 1. The dual's stopping rule (results, finding 2): CK1.5d as proposed (the progress rule off for
    the dual), or candidates judged by the primal model; and whether CK1.3 waits on it.
-2. CK1.3's settings: ℓ 200, D4a's rule with T = 10 logged, cap 50, all unchanged (results,
+2. Seeds 43–44: D20 runs them "only where arms separate (best preconditioned arm outside
+   0.8–1.25× C0d's time to target)". The arms separated in final error, but the measure is
+   undefined with no dual arm at 1e-3, and the stall is mechanical. Run them now, or after CK1.5d?
+3. CK1.3's settings: ℓ 200, D4a's rule with T = 10 logged, cap 50, all unchanged (results,
    "CK1.3's settings").
-3. D23: not met; CK1.5c not started.
+4. D23: not met here; CK1.5c not started; judged again after CK1.5d.

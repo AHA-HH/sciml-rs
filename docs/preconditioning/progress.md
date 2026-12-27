@@ -377,22 +377,24 @@ template:
 ## 2026-12-27: CK1.5b The runs
 - Done: the 1D Burgers stage at seed 42 on Metal: A1, C0p, C0d, C1f and C4 at D20's setting
   (`RECIPE=petscml`, G0, full batch, CG cap 100, D4a's rule; 100 steps, A1 500 epochs), runs in
-  `runs/1d_burgers_ntk_preconditioners/`; `docs/preconditioning/results/CK1.5.md`. Only the
-  primal arms reach test L² 1e-3 (C0p step 42, 398 s, final 2.6e-4; A1 379 s, 7.1e-4); C4 ends
-  at 1.79e-3, C0d 6.2e-3, C1f 6.9e-3. Cause: the dual CG stops on Martens' progress rule (on the
-  dual quadratic) at a relative residual of about 0.3, where the iterate p(y) = −Jᵀy raises Φ's
-  model (every rejected dual step but one has a positive predicted reduction); rejections hold
-  λ near 1e-3 while C0p's falls to 1e-8. C4 halves C0d's CG iterations, but its 10 builds
-  (2,000 products) cost more than they save; C1f takes more iterations than C0d. Measured costs:
-  0.13 s a batch product; C4 build 40 s (0.20 s a column), apply 0.006 s an iteration; C1f build
-  2.6 s, apply 0.001 s.
+  `runs/1d_burgers_ntk_preconditioners/`; `docs/preconditioning/results/CK1.5.md`. C4 and A1
+  rerun 2026-12-27 under `caffeinate -i`: their first runs were slowed by the Mac sleeping (kept
+  in `excluded/`). Only the primal arms reach test L² 1e-3 (A1 in 86 s, final 7.1e-4; C0p after
+  42 steps in 398 s, final 2.6e-4); C4 ends at 2.2e-3, C0d 6.2e-3, C1f 6.9e-3. Cause: the dual CG
+  stops on Martens' progress rule (on the dual quadratic) at a relative residual of about 0.3,
+  where the iterate p(y) = −Jᵀy raises Φ's model (every rejected dual step has a positive
+  predicted reduction); rejections hold λ near 1e-3 while C0p's falls to 1e-8. C4 halves C0d's
+  CG iterations and breaks even in seconds (587 against 554, 10 builds of 200 products); C1f takes
+  more iterations than C0d. Measured costs: 0.13 s a batch product; a C4 build 28 s (0.14 s a
+  column, about a product), its apply about 0.01 s an iteration; C1f's build 2.6 s, its apply not
+  measurable.
 - Tests: none (no code changes; C1f did not pay, so the C1/C1f merge is not done).
 - Checks: docs only (Markdown links of the changed files resolved); CI's changes job skips the
   Rust checks.
-- Decisions: D23's condition not met (CK1.5c not started); seeds 43–44 not run (D20's trigger
-  undefined without a dual arm at 1e-3). For sign-off: the dual's stopping rule (CK1.5d,
-  proposed), and CK1.3's settings (ℓ 200, D4a with T = 10 logged, cap 50, unchanged).
+- Decisions: D23's condition not met here (CK1.5c not started; judged again after CK1.5d). For
+  sign-off: the dual's stopping rule (CK1.5d, proposed); seeds 43–44, now or after CK1.5d (D20's
+  measure undefined with no dual arm at 1e-3); CK1.3's settings (ℓ 200, D4a with T = 10 logged,
+  cap 50, unchanged).
 - Review: REVIEW
 - Existing outputs: not touched (no code changes; runs in `runs/`, git-ignored).
 - Follow-ups: CK1.5d (roadmap, proposed); CK1.3's queue line notes it.
-

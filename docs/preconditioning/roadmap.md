@@ -69,10 +69,11 @@ CK1.5a done 2026-12-23 (in review): the probe (t ≈ 0.135 s a batch product on 
 and C1f.
 
 CK1.5b done 2026-12-27 (in review; `docs/preconditioning/results/CK1.5.md`): only the primal arms
-reach test L² 1e-3 on Burgers (C0p in 42 steps, 398 s; A1 in 379 s); the dual arms stall (C4
-1.79e-3, C0d 6.2e-3, C1f 6.9e-3) because the dual CG stops on Martens' progress rule far from
+reach test L² 1e-3 on Burgers (A1 in 86 s, C0p in 42 steps and 398 s); the dual arms stall (C4
+2.2e-3, C0d 6.2e-3, C1f 6.9e-3) because the dual CG stops on Martens' progress rule far from
 convergence, where its iterate is not a descent step of Φ's model, and rejected steps hold λ
-near 1e-3. C1f does not pay; D23's condition is not met.
+near 1e-3. C4 halves C0d's CG iterations and breaks even in seconds; C1f does not pay; D23's
+condition is not met here (to be judged again after CK1.5d).
 
 Next: CK0.5 and, beside it, CK1.5d (the dual's stopping rule, proposed by CK1.5b, the author's
 sign-off), then CK1.3 (the first VM runs with a preconditioner, its settings from CK1.5) once the GPUs are free. K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
@@ -335,8 +336,9 @@ file, on which D4a and D5 are revisited.
     resume bit for bit; constraint 1 (the `fno_bit_identity` dumps, every existing test
     unedited). *Needs:* CK1.2b, D19, D20, D21. *Machines:* the Mac.
   - [x] **CK1.5b The runs.** Done 2026-12-27: `docs/preconditioning/results/CK1.5.md`, plan and
-    record `docs/preconditioning/tasks/CK1.5b.md`; seed 42 only (no arm separated by D20's rule:
-    no dual arm reached 1e-3), C1f did not pay, so the C1/C1f merge below is not done.
+    record `docs/preconditioning/tasks/CK1.5b.md`; seed 42 only (whether seeds 43–44 run, now or
+    after CK1.5d, is the author's: D20's measure is undefined with no dual arm at 1e-3); C1f did
+    not pay, so the C1/C1f merge below is not done.
     A1, C0p, C0d, C1f and C4 at D20's setting, seed 42, each to test
     L² 1e-3 or 100 steps (A1 500 epochs), D4a's rule; seeds 43–44 where D20 asks. On Metal at
     N = 1,000 (CK1.5a's probe), every arm on Metal (Flex starts from other weights). From
@@ -369,7 +371,8 @@ file, on which D4a and D5 are revisited.
     CK1.5's table extended by the arm. *Needs:*
     CK1.5b and D23's condition met. *Machines:* the Mac. CK1.5b (2026-12-27): the condition is not
     met (no dual arm reached λ ≤ 1e-5; C4 took half of C0d's CG iterations), so CK1.5c is not
-    started.
+    started; the condition is judged again after CK1.5d, since λ ≤ 1e-5 was out of reach only
+    because of the dual's stall.
 
 ## K2: The experiment
 
