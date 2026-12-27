@@ -109,7 +109,7 @@ impl<M: GridOperator<R>, const R: usize, const RM1: usize> LeastSquares<M>
 /// With `replicas` (optimisers CO6.2a: Phase 9 T2's devices after the first, each with its
 /// copy of the training split, the same shuffle), each step runs across the devices
 /// ([`GaussNewton::step_sharded`]): every device draws the batch from its own loader, takes
-/// its rows by [`shard`](super::data_parallel::shard) and splits them into chunks of
+/// its rows by `data_parallel`'s contiguous shards and splits them into chunks of
 /// `chunk_size`, with a [`GridResidual`] of its own (the decoder moved to its device, B the
 /// batch's). A batch with fewer samples than devices runs on the devices whose shard holds
 /// any. The metrics forward stays on the first device.

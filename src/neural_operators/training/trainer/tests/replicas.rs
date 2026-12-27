@@ -250,3 +250,28 @@ fn replicas_of_another_config_are_refused() {
     c.replicas = data_parallel::replicas(&tiny_dataset(7), std::slice::from_ref(&device), &adam);
     let _ = training_loop(c, None, &mut |_, _| {}, None, None);
 }
+
+/// Optimisers CO6.2a: shards split into chunks, and a batch with fewer samples than devices
+/// (`tiny_dataset(7)` in batches of 3, chunks of one sample: the first device's shard holds
+/// chunks 0 and 1, the second's chunk 2, so the J_dᵀ sum (p₀ + p₁) + p₂ groups as the one
+/// device's; the last batch's one sample leaves the second device out of that step, which is
+/// then `step_chunked`): an epoch of three steps on two replicas equals the one-device run bit
+/// for bit, metrics and weights, but for Φ's per-device sums, which reach neither.
+#[test]
+fn chunked_shards_and_an_empty_shard_train_as_one_device() {
+    use crate::neural_operators::optim::gauss_newton::GaussNewtonConfig;
+    let gn = GaussNewtonConfig::new()
+        .with_cg_max_iters(5)
+        .with_chunk_size(Some(1));
+    let train_cfg = gn_config(1)
+        .with_batch_size(3)
+        .with_optimizer(Some(OptimizerConfig::GaussNewton(gn)));
+    let device = Device::default().autodiff();
+    let one = parallel_components(&train_cfg, &device, &[]);
+    let mut two = parallel_components(&train_cfg, &device, std::slice::from_ref(&device));
+    two.model = one.model.clone();
+    let run = |c| training_loop(c, None, &mut |_, _| {}, None, None);
+    let ((one_model, one), (two_model, two)) = (run(one), run(two));
+    assert_same_metrics(&two, &one);
+    assert_same_weights(&two_model, &one_model);
+}

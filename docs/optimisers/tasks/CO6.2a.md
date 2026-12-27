@@ -33,8 +33,8 @@ sharded.rs` (`step_sharded`).
 - `config.rs`: `one_device_only` drops plain Gauss–Newton; it names the Hybrid arm
   (`adam_epochs`: its Adam epochs across devices are out of scope, §14.6) and the
   output-space solve (`Solve::Dual`: `step_sharded` refuses it, CO6.5).
-- `gn.rs`: `train_epoch_gn` takes the replicas beyond the first (`GnPeer`: device, loader,
-  decoder on that device, built once per run from the `Replica`s). With none, it is
+- `gn.rs`: `train_epoch_gn` takes the replicas beyond the first (`&[Replica]`: device and
+  loader; the decoder moved to each device once per epoch). With none, it is
   unchanged. With some: each device draws the batch from its own loader (the same shuffle),
   takes its rows by `data_parallel::shard`, splits them into chunks of `chunk_size`, and
   `step_sharded` runs the step with one `GridResidual` per device (`with_samples(n)`, the
@@ -44,9 +44,10 @@ sharded.rs` (`step_sharded`).
 - `trainer.rs`: `run_loop` builds the Gauss–Newton peers in place of Adam's `Peers` when the
   run is Gauss–Newton, and passes them to `train_epoch_gn`; the `(Some(_), Some(_))`
   unreachable arm goes for Gauss–Newton. Checkpoints, evaluation and the observer are the
-  first device's, unchanged. `step_sharded` needs `M: Sync`: `train_epoch_gn`, `run_loop`,
-  `training_loop`, `train_components` and `train` gain that bound (every model is `Sync`;
-  `models/` untouched).
+  first device's, unchanged. `step_sharded` needs `M: Sync`: `GridOperator` gains a `Sync`
+  supertrait in `models/operator.rs` (every model already is; the one line outside
+  `training/`). Bounding the trainer's functions instead would have reached the examples'
+  generic runner (`examples/train/common/run.rs`), CO6.2b's area and open PR #329's.
 - Public API: `train_epoch_gn` gains its peers argument (callers: the trainer and the tests).
   Conventions: none.
 

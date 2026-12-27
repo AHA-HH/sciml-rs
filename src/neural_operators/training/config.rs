@@ -287,8 +287,8 @@ impl TrainingConfig {
         [
             (
                 self.adam_epochs.is_some(),
-                "the Hybrid arm trains on one device: its Adam epochs across devices are out of \
-                 scope (optimisers CO6.2a)",
+                "the Hybrid arm trains on one device: switching from Adam to Gauss-Newton across \
+                 devices is out of scope (optimisers CO6.2a)",
             ),
             (
                 self.gauss_newton()
