@@ -328,7 +328,9 @@ issues):
   optimisers CO6.1 `step/sharded.rs`: `GaussNewton::step_sharded` (the model and a replica
   forked onto each other device, one problem and one chunk list each; each product's
   per-replica work on a scoped thread, CG and the state with the model; no other device is
-  `step_chunked`; the primal solve only, `Solve::Dual` refused until CO6.5). Its FNO tests are in
+  `step_chunked`; the primal solve only, `Solve::Dual` refused: output-sized vectors, D17); since
+  CO6.5 one step body, `step_on`, over the products (`step/chunks.rs`: `StepProducts`, `Chunks`; and
+  `Replicas`). Its FNO tests are in
   `tests/gauss_newton_fno.rs` (helpers in `tests/gauss_newton_common/`), and the f64
   ones are `#[ignore]`d in `tests/gauss_newton_f64.rs` (flex's f64 rfft uses f32
   twiddles).

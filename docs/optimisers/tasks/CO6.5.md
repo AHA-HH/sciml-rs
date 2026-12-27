@@ -23,7 +23,7 @@ only in the products they pass it.
 `output.rs` (`OutputState::prepare`).
 
 ## Changes
-- `step.rs`: a crate-private trait `StepProducts<M>` (associated `Residual`): the residual
+- `step.rs`: a crate-private trait `StepProducts` (associated `Residual`): the residual
   and Jᵀr, ‖r‖², JᵀJ v (counted as a J v and a VJP), ‖r(θ′)‖² without autodiff, the
   Hutchinson diag(JᵀJ) at r's length, the adjoint check with u = r. Implemented by `Chunks`
   (one device's problem, model and chunks: today's calls, unchanged) and by `Replicas`
