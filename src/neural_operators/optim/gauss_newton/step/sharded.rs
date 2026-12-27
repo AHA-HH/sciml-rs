@@ -22,7 +22,7 @@ use super::super::{
         vjp_chunks,
     },
 };
-use super::{CG_PRODUCT, GaussNewton, GnStep, Passes, Solve, StepProducts, squared_norm};
+use super::{GaussNewton, GnStep, Solve, StepProducts, squared_norm};
 
 /// The replicas of a sharded step, in device order: replica d's model, its problem and its
 /// chunks. Every replica holds the same parameters, with autodiff leaves of its own (as
@@ -149,46 +149,6 @@ where
         }
         sum.scale(1.0 / probes as f64)
     }
-
-    /// ‖r(θ')‖² over every replica's chunks, θ' sent to every replica and no graph recorded:
-    /// each replica's sum on the host in f64, then added in replica order.
-    fn squared_residual_at(&self, at: &ParamVec) -> f64 {
-        self.each(|d| {
-            let model = replace(self.models[d].clone(), at, false);
-            let r = self.shards[d]
-                .iter()
-                .map(|c| self.problems[d].residual(&model, c).inner())
-                .collect();
-            squared_norm(&concat(r))
-        })
-        .into_iter()
-        .sum()
-    }
-
-    /// [`adjoint_error`](super::super::adjoint_error) over the replicas, `u[d]` on replica d:
-    /// ⟨u_d, J_d v⟩, ‖u_d‖² and ‖J_d v‖² to the host as scalars and added there, Σ_d J_dᵀ u_d
-    /// on the first replica.
-    fn adjoint_error(&self, u: &[Tensor<1>], v: &ParamVec) -> f64 {
-        let eps = fd_step(&self.theta, v, self.rel_step);
-        let (jtu, scalars): (Vec<_>, Vec<_>) = self
-            .each(|d| {
-                let jv = self.jvp_on(d, v, eps);
-                let jtu = vjp_chunks(&self.problems[d], &self.models[d], &self.shards[d], &u[d]);
-                let u = u[d].clone().inner();
-                let scalars = [
-                    (u.clone() * jv.clone()).sum(),
-                    u.powf_scalar(2.0).sum(),
-                    jv.powf_scalar(2.0).sum(),
-                ];
-                (jtu, scalars.map(|t| t.into_scalar::<f64>()))
-            })
-            .into_iter()
-            .unzip();
-        let [lhs, uu, jvjv] = scalars.into_iter().fold([0.0; 3], |acc, s| {
-            [acc[0] + s[0], acc[1] + s[1], acc[2] + s[2]]
-        });
-        adjoint_ratio(lhs, sum_on_first(jtu).dot(v), uu.sqrt() * jvjv.sqrt())
-    }
 }
 
 /// The replicas' products for the shared step body ([`GaussNewton::step_on`], optimisers
@@ -214,13 +174,23 @@ where
         r.iter().map(squared_norm).sum()
     }
 
-    fn curvature(&self, v: &ParamVec, passes: &Passes) -> ParamVec {
-        passes.add(CG_PRODUCT, 1);
+    fn curvature(&self, v: &ParamVec) -> ParamVec {
         Replicas::curvature(self, v)
     }
 
-    fn squared_residual_at(&self, theta: &ParamVec) -> f64 {
-        Replicas::squared_residual_at(self, theta)
+    /// ‖r(θ')‖² over every replica's chunks, θ' sent to every replica and no graph recorded:
+    /// each replica's sum on the host in f64, then added in replica order.
+    fn squared_residual_at(&self, at: &ParamVec) -> f64 {
+        self.each(|d| {
+            let model = replace(self.models[d].clone(), at, false);
+            let r = self.shards[d]
+                .iter()
+                .map(|c| self.problems[d].residual(&model, c).inner())
+                .collect();
+            squared_norm(&concat(r))
+        })
+        .into_iter()
+        .sum()
     }
 
     fn hutchinson(&self, r: &Vec<Tensor<1>>, probes: usize, seed: u64) -> ParamVec {
@@ -228,8 +198,29 @@ where
         Replicas::hutchinson(self, &lengths, probes, seed)
     }
 
-    fn adjoint_error(&self, r: &Vec<Tensor<1>>, g: &ParamVec) -> f64 {
-        Replicas::adjoint_error(self, r, g)
+    /// [`adjoint_error`](super::super::adjoint_error) over the replicas, `u[d]` on replica d:
+    /// ⟨u_d, J_d v⟩, ‖u_d‖² and ‖J_d v‖² to the host as scalars and added there, Σ_d J_dᵀ u_d
+    /// on the first replica.
+    fn adjoint_error(&self, u: &Vec<Tensor<1>>, v: &ParamVec) -> f64 {
+        let eps = fd_step(&self.theta, v, self.rel_step);
+        let (jtu, scalars): (Vec<_>, Vec<_>) = self
+            .each(|d| {
+                let jv = self.jvp_on(d, v, eps);
+                let jtu = vjp_chunks(&self.problems[d], &self.models[d], &self.shards[d], &u[d]);
+                let u = u[d].clone().inner();
+                let scalars = [
+                    (u.clone() * jv.clone()).sum(),
+                    u.powf_scalar(2.0).sum(),
+                    jv.powf_scalar(2.0).sum(),
+                ];
+                (jtu, scalars.map(|t| t.into_scalar::<f64>()))
+            })
+            .into_iter()
+            .unzip();
+        let [lhs, uu, jvjv] = scalars.into_iter().fold([0.0; 3], |acc, s| {
+            [acc[0] + s[0], acc[1] + s[1], acc[2] + s[2]]
+        });
+        adjoint_ratio(lhs, sum_on_first(jtu).dot(v), uu.sqrt() * jvjv.sqrt())
     }
 }
 
