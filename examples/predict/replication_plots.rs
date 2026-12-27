@@ -317,6 +317,56 @@ mod tests {
         );
     }
 
+    /// `with_initial(initial, test)` on a clock of half an hour per epoch.
+    fn half_hours(initial: f64, test: &[f64]) -> Vec<CurvePoint> {
+        let mut points = with_initial(initial, test);
+        points.iter_mut().for_each(|p| p.time_s *= 1800.0);
+        points
+    }
+
+    // the runtime figure's marks (replication CP5.10): hours, on the best-so-far curve
+    #[test]
+    fn the_plateau_is_marked_in_hours_at_its_start_and_end() {
+        // from the initial point at hour 0; the end is the first point below 0.5
+        assert_eq!(
+            plateau_marks(&half_hours(1.03, &[0.99, 0.98, 0.45, 0.2])),
+            Some(Marks {
+                start: (0.0, 1.03),
+                end: (1.5, 0.45),
+                closed: true
+            })
+        );
+        // entered after an epoch; never left, so marked at the last point, whose metric is
+        // above the curve's best
+        assert_eq!(
+            plateau_marks(&half_hours(2.5, &[1.0, 0.7, 0.9])),
+            Some(Marks {
+                start: (0.5, 1.0),
+                end: (1.5, 0.7),
+                closed: false
+            })
+        );
+        assert_eq!(plateau_marks(&half_hours(2.5, &[1.8, 1.2])), None);
+    }
+
+    #[test]
+    fn a_petscml_directory_names_its_solver() {
+        let name = petscml_solver;
+        let tr = "navier_stokes_petscml_tr-gn_snes_tr_delta0-10_chunk20_seed42_1";
+        assert_eq!(name(tr), Some("tr-gn"));
+        assert_eq!(name("burgers_petscml_l-bfgs_he_seed42_1"), Some("l-bfgs"));
+        assert_eq!(name("burgers_fno_gn_1"), None);
+    }
+
+    // one hue per solver, the first run's its own; later runs of the solver darker
+    #[test]
+    fn a_solvers_runs_share_a_hue_in_darker_shades() {
+        assert_eq!(shade("ref", 0, 3), (0x25, 0x7d, 0xe0));
+        assert_eq!(shade("ref", 2, 3), (15, 50, 90));
+        assert_eq!(shade("ref", 0, 1), (0x25, 0x7d, 0xe0));
+        assert_eq!(shade("unknown", 0, 1), (0x80, 0x80, 0x80));
+    }
+
     #[test]
     fn a_label_is_split_off_only_before_a_path() {
         assert_eq!(parse_run("G0=runs/a"), ("G0".into(), "runs/a".into()));
