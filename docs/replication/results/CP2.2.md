@@ -51,6 +51,13 @@ step's JIT compilation.
 | B6 L-BFGS scalar | 4 | 1.3 | 3.278e-4 | 3.283e-4 | 10000 | 10000 | 41207 | 31206 / 10001 | 620.6 | 1127 MiB |
 | B7 L-BFGS none | 3 | 1.2 | 2.396e-4 | 2.396e-4 | 10000 | 10000 | 45704 | 35703 / 10001 | 655.6 | 1127 MiB |
 
+**Runtime figure** (CP5.10, 2026-12-27): `cp2-2_time.png`, the best test metric and the
+training loss against wall clock in hours, each run's plateau marked, from the same
+`replication_plots` command; not committed, in
+`runs/1d_burgers_petscml_globalisation_ablations/plots/`. Wall clock across the two code bases
+is each code's time to a result, not a controlled comparison of the methods: libraries,
+precision and solver internals differ (proposal §4).
+
 **Reruns are not deterministic** (CP2.1's finding), so the noise floor comes from reruns of
 identical settings:
 - Their φ trajectories agree exactly (relative 1e-12) until step 3–5: TR-GN (CP1.1, CP2.1, A1)

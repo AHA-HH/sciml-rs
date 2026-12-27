@@ -23,6 +23,12 @@ the table).
 | A1-6T | 0 | 0.0 | 4.767e-4 | 7.172e-4 | 3000 | 150000 | 6000 | 150000 / 150000 | 6969.7 | 7642 MiB |
 | G0-6T | 3 | 3.6 | 1.294e-4 | 1.294e-4 | 939 | 939 | 130100 | 193552 / 65144 | 7194.0 | 9350 MiB |
 
+**Runtime figure** (CP5.10, 2026-12-27): `cp0-3_time.png`, the best test metric and the
+training loss against wall clock in hours, each run's plateau marked, from the same
+`replication_plots` command; not committed, in `runs/1d_burgers_optimisers_adam_vs_gn/plots/`.
+Wall clock across the two code bases is each code's time to a result, not a controlled
+comparison of the methods: libraries, precision and solver internals differ (proposal §4).
+
 - **Plateau** (D5): steps and seconds from the first epoch with test metric ≤ 1.1 to the
   first below 0.5. G0 enters at its first step (0.996) and leaves at its fourth (0.453):
   **3 steps, 3.6 s**, as proposal §2.4 read from the log. A1 starts below 0.5 (0.083 after

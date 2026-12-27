@@ -698,7 +698,8 @@ than trusting prose when checking how an API behaves.
 - Plateau table and four-axis plots (replication CP0.3) over run directories from both code
   bases (ours, and `tools/petscml/`'s shared layout): `cargo run --release --example
   replication_plots -- <out.md> [<label>=]runs/<run_dir> ...` (plots `<stem>_test.png`,
-  `<stem>_loss.png` beside it)
+  `<stem>_loss.png` and, since CP5.10, `<stem>_time.png`, the runtime in hours with the plateau
+  marked, beside it)
 - Phase 5 comparison table and plots from evaluated Poisson runs (mean and min–max over
   seeds per (padding, s); plots `<stem>_*.png` beside the table, skipped without gnuplot):
   `cargo run --release --example poisson_matrix -- docs/poisson2d/phase5/results.md runs/<run_dir> ...`;

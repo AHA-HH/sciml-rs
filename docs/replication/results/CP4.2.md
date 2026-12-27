@@ -144,6 +144,12 @@ above. On the epoch axis, TR-GN and LS-GN fall together and TR-GN δ₀ 10 earli
 falls last; REF is below all from its first epoch. On the seconds axis L-BFGS reaches 0.2 in about
 a twenty-eighth of TR-GN's time (1,777 s against 49,241 s), and REF any metric the Gauss–Newton runs reach in under a hundredth.
 
+**Runtime figure** (CP5.10, 2026-12-27): `cp4-2_time.png`, the best test metric and the
+training loss against wall clock in hours, each run's plateau marked, from the same
+`replication_plots` command; not committed, in `runs/2d_ns_petscml_four_solvers/plots/`. Wall
+clock across the two code bases is each code's time to a result, not a controlled comparison of
+the methods: libraries, precision and solver internals differ (proposal §4).
+
 ```sh
 R=~/Code/sciml-rs/runs/2d_ns_petscml_four_solvers/runs-cp4-2
 cargo run --release --example replication_plots -- target/cp4-2.md \
