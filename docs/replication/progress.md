@@ -1196,13 +1196,14 @@ template:
   curvature along the step is negative, which G cannot represent; and AdamW too is still at 0.551 after 20 updates
   (CP4.4c's probe), so its missing stall is partly the unit, 100 updates an epoch.
 - Tests: none (docs only).
-- Checks: `/verify` for docs only: `git diff --check`, and no file outside `docs/` changed; no build or test
+- Checks: `/verify` for docs only (the relative links resolve), `git diff --check`, and no file outside `docs/` changed; no build or test
   run. An independent agent checked about 92 cited claims against the sources' text, another every number
   against the raw logs.
 - Decisions: none taken. For the author: no further stochastic arm (D19); AdamW-10, a deterministic
   AdamW, optional; `references.md` §7's measurements for CP5.6.
 - Review: plan review FAIL (the claim that noise does not shorten the stall went past the shared 14
   steps; the fixed-batch arm of the proposal's H11 row was missing); the citation check found two wrong and
-  eight loose claims, the number check two wrong costs and several overstatements. All fixed; second plan review: RESULT2.
+  eight loose claims, the number check two wrong costs and several overstatements. All fixed; second plan review: PASS, its three advisories
+  taken up (the reworded citations were not checked a second time).
 - Existing outputs: unchanged; no code.
 - Follow-ups, each waiting for the sign-off: the CP5.1 and CP5.6 lines of the roadmap.

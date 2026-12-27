@@ -218,7 +218,7 @@ in one direction.
 **R1. GN-200 is enough for H12 on Gauss–Newton; no further stochastic arm.** The verdict to record: sampling
 noise at batch 200 changes nothing over the 14 steps seen of the full batch (seed 42; seeds 43–44 pending).
 Whether it shortens the whole stall in steps stays open, because the full batch was never seen to leave; that
-needs a longer full-batch run (about 3 h a step at step 14), not another stochastic arm. Smaller batches are
+needs a longer full-batch run (about 3 h a step at step 14, rising to 10–20 h at GN-200's later CG counts), not another stochastic arm. Smaller batches are
 untested. If a seed separates from the full batch within the 14 steps, reopen this.
 
 | Arm considered | What it would test | Cost, one A100 (from `results/CP4.4.md`) | Why not |
@@ -258,10 +258,12 @@ No new arm. Items 1 and 2 need no code, only `gn_steps.csv`.
    fixed λ may fail later ([Martens10]) even if the ramp is the cause.
 5. **Where CG's cap of 20 binds**, per arm: GN-200 took 48–100 iterations from step 17.
 
-*Expected if §4 is right (inference):* GN-fixed's batch Φ starts to fall within about 4 steps, LS-GN's time at
-the top, against about 12 for LM-200. Read it on `gn_steps.csv`'s Φ: at five steps an epoch the test metric cannot
-resolve it. If GN-fixed stalls for as long as LM-200, with few rejected steps and CG not stopped by its cap, §4's
-reading is wrong; with many rejections or the cap binding, the run does not decide, as either prolongs a stall.
+*Expected if §4 is right (inference):* GN-fixed leaves sooner than LM-200. Read it on the fall of Φ within a step,
+`phi_before − phi_after`, since at five steps an epoch the test metric cannot resolve it and Φ itself moves with the
+batch. A threshold must be fixed in the plan: at 1 % of Φ, GN-200 first passes at step 14 and LS-GN's 4 steps at the
+top suggest about step 5 for GN-fixed. CP5.6 can support §4's reading more easily than refute it. An equally long
+stall would refute it only with few rejected steps and CG not stopped by its cap of 20, and at a shift of about 1e-4
+the cap will probably bind.
 
 *The follow-up if it is right, not proposed now:* λ₀ on G's scale, or a faster decrease (÷ 3 or ÷ 5). Both are
 fields of `GaussNewtonConfig` (`lambda_init`, `lambda_lower`), but no variable of the example sets either on its
