@@ -395,6 +395,10 @@ template:
   after CK1.5d (a change to D23); the dual's stopping rule (CK1.5d, proposed); seeds 43–44, now or after CK1.5d (D20's
   measure undefined with no dual arm at 1e-3); CK1.3's settings (ℓ 200, D4a with T = 10 logged,
   cap 50, unchanged).
-- Review: REVIEW
+- Review: plan review, three rounds: FAIL (C4's and A1's first runs slowed by the Mac sleeping;
+  a wrong build interval) → both rerun under `caffeinate -i`, the report regenerated from clean
+  runs; FAIL (the report claimed C4's rerun matched its first run: it diverges, Metal not
+  bit-repeatable) → stated with the spread, advisories fixed (the λ band, applies within noise,
+  D23's re-judging a change for sign-off); PASS. Code quality: not run (docs only).
 - Existing outputs: not touched (no code changes; runs in `runs/`, git-ignored).
 - Follow-ups: CK1.5d (roadmap, proposed); CK1.3's queue line notes it.

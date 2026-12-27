@@ -15,8 +15,9 @@ runs (2026-12-23 – 2026-12-24, kept in `excluded/`) were slowed by something o
 most likely the Mac sleeping: C4's steps from step 57 on ran at 0.53 s a batch product against
 0.136 s before, and each run's 100 steps or 500 epochs spanned 8–14 h of wall clock for minutes
 of work. They were rerun from the same binary, and every number below is from the clean runs.
-A1's rerun is identical to its first run epoch for epoch. C4's is not: the two split at step 7
-(13 CG iterations against 12), and from there 85 of 100 steps differ (builds at 0, 5, 8, 10, 12,
+A1's rerun is identical to its first run epoch for epoch. C4's is not: Φ differs already at step
+0 (by about 2e-7 relative), the CG counts first at step 7 (13 iterations against 12), and from
+there most steps differ in CG iterations, acceptance, builds or λ (builds at 0, 5, 8, 10, 12,
 14, 16, 18, 22, 72 against 0, 5, 9, 11, 14, 16, 18, 22, 27, 77; 38 rejected steps against 37;
 1,518 CG iterations against 1,637; final test L² 2.21e-3 against 1.79e-3). Metal is not
 bit-repeatable for this run (its kernels' summation order), so one seed of C4 carries a spread of
