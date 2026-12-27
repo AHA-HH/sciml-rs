@@ -1189,16 +1189,20 @@ template:
 - Follow-ups, none started: a forward's split by layer; what the GPU waits for inside a pass.
 
 ## 2026-12-27: CP5.1 The reading: stochastic against deterministic second-order methods
-- Done: `references.md`, 28 sources, each read in the parts it names. GN-200 answers H12 for
-  Gauss–Newton (one seed so far): noise at batch 200 does not shorten the stall in steps, and nothing read
-  predicts that it would. From the existing logs, with no new run: from step 5 to step 11 the step is gradient
-  descent of length ‖g‖ / (λ + μ) at every seed; at steps 11–13 Φ falls by more than ‖g‖‖s‖, so the curvature along
-  the step is negative, which G cannot represent; and AdamW too is near the top after 20 updates (CP4.4c's
-  probe), so its missing stall is partly the unit, 100 updates an epoch.
+- Done: `references.md`, 28 sources, each read in the parts it names. Over the 14 steps both
+  have, noise at batch 200 changes nothing (one seed; the full batch was not seen later), and nothing read
+  predicts that it would. From the existing logs, with no new run: from step 5 to step 11 the step is
+  gradient descent of length ‖g‖ / (λ + μ) at every seed; at steps 11–13 Φ falls by more than ‖g‖‖s‖, so the
+  curvature along the step is negative, which G cannot represent; and AdamW too is still at 0.551 after 20 updates
+  (CP4.4c's probe), so its missing stall is partly the unit, 100 updates an epoch.
 - Tests: none (docs only).
-- Checks: CHECKS_PLACEHOLDER
+- Checks: `/verify` for docs only: `git diff --check`, and no file outside `docs/` changed; no build or test
+  run. An independent agent checked about 92 cited claims against the sources' text, another every number
+  against the raw logs.
 - Decisions: none taken. For the author: no further stochastic arm (D19); AdamW-10, a deterministic
   AdamW, optional; `references.md` §7's measurements for CP5.6.
-- Review: REVIEW_PLACEHOLDER
+- Review: plan review FAIL (the claim that noise does not shorten the stall went past the shared 14
+  steps; the fixed-batch arm of the proposal's H11 row was missing); the citation check found two wrong and
+  eight loose claims, the number check two wrong costs and several overstatements. All fixed; second plan review: RESULT2.
 - Existing outputs: unchanged; no code.
 - Follow-ups, each waiting for the sign-off: the CP5.1 and CP5.6 lines of the roadmap.
