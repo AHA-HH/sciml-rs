@@ -29,6 +29,8 @@ section of each results file; `gnuplot` 0.0.46's `options.rs`.
   records it, the training loss (log), against hours (linear), from the initial point. Start of
   the plateau an open circle, its end a filled one, a plateau never left an open triangle at the
   run's last point. The marks are on the test metric's panel, which D5 is defined on.
+- A closed plateau of 0 steps is not marked. `@` in a label is escaped in this figure only (the
+  two older ones garble CP2.5's labels, and stay byte for byte).
 - One hue per solver (roadmap, the request from CP4.4b), a shade per run within it, our runs
   solid and PETScML's dashed, in the new figure only: the two existing ones stay byte for byte.
   The solver is `training_config()`'s optimiser for ours and the name after `_petscml_` in the
