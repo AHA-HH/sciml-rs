@@ -16,17 +16,13 @@ use rand_chacha::{
 };
 
 use super::super::{
-    cg::{CgConfig, CgStop, cg},
     param_vec::{ParamVec, params, replace, with_params},
     products::{
         LeastSquares, adjoint_ratio, concat, fd_step, jvp_chunks_at, residual_and_gradient_chunks,
         vjp_chunks,
     },
 };
-use super::{
-    ADJOINT_CHECK, CG_PRODUCT, Candidate, GRADIENT, GaussNewton, GnStep, OBJECTIVE, Outcome, PROBE,
-    Passes, Preconditioner, Solve, next_lambda, select, squared_norm,
-};
+use super::{CG_PRODUCT, GaussNewton, GnStep, Passes, Solve, StepProducts, squared_norm};
 
 /// The replicas of a sharded step, in device order: replica d's model, its problem and its
 /// chunks. Every replica holds the same parameters, with autodiff leaves of its own (as
@@ -195,6 +191,48 @@ where
     }
 }
 
+/// The replicas' products for the shared step body ([`GaussNewton::step_on`], optimisers
+/// CO6.5): each one of the methods above, r kept by replica.
+impl<M, P> StepProducts for Replicas<'_, M, P>
+where
+    M: Module + Sync,
+    P: LeastSquares<M> + Sync,
+    P::Batch: Sync,
+{
+    type Residual = Vec<Tensor<1>>;
+
+    fn theta(&self) -> ParamVec {
+        self.theta.clone()
+    }
+
+    fn residual_and_gradient(&self) -> (Vec<Tensor<1>>, ParamVec) {
+        Replicas::residual_and_gradient(self)
+    }
+
+    /// Each replica's ‖r_d‖² on the host in f64, added in replica order.
+    fn squared_norm(&self, r: &Vec<Tensor<1>>) -> f64 {
+        r.iter().map(squared_norm).sum()
+    }
+
+    fn curvature(&self, v: &ParamVec, passes: &Passes) -> ParamVec {
+        passes.add(CG_PRODUCT, 1);
+        Replicas::curvature(self, v)
+    }
+
+    fn squared_residual_at(&self, theta: &ParamVec) -> f64 {
+        Replicas::squared_residual_at(self, theta)
+    }
+
+    fn hutchinson(&self, r: &Vec<Tensor<1>>, probes: usize, seed: u64) -> ParamVec {
+        let lengths: Vec<usize> = r.iter().map(|r| r.dims()[0]).collect();
+        Replicas::hutchinson(self, &lengths, probes, seed)
+    }
+
+    fn adjoint_error(&self, r: &Vec<Tensor<1>>, g: &ParamVec) -> f64 {
+        Replicas::adjoint_error(self, r, g)
+    }
+}
+
 /// Σ_d `parts[d]` on the first part's device: each moved there and added in order, as
 /// [`vjp_chunks`] adds its chunks' parts.
 fn sum_on_first(parts: Vec<ParamVec>) -> ParamVec {
@@ -224,8 +262,9 @@ impl GaussNewton {
     /// forked from `model` at its start (θ sent to each device, fresh autodiff leaves, so the
     /// replicas' graphs and autodiff's locks are apart), dropped at its end.
     ///
-    /// The parameter-space solve only: the output-space solve ([`Solve::Dual`]) is refused
-    /// until it is sharded (optimisers CO6.5).
+    /// The parameter-space solve only: the output-space solve ([`Solve::Dual`], and so the
+    /// output preconditioners) is refused, as its vectors are the residual's size, not the
+    /// parameters' (D17; optimisers CO6.5).
     ///
     /// # Panics
     /// If the config's `solve` is [`Solve::Dual`], `problems` or `shards` is not one per
@@ -262,152 +301,13 @@ impl GaussNewton {
             .chain(devices.iter().map(|d| model.clone().fork(d)))
             .collect();
         let on = Replicas::new(&replicas, problems, shards, self.config.jvp_rel_step);
-
-        // From here `step_chunked`'s body with the replicas' products in place of the chunks'
-        // (Φ summed per replica, the adjoint check by replica): the body optimisers CO6.5
-        // shares with it once preconditioning CK1.1 has split it into parts.
-        let passes = Passes::default();
-        let (mu, lambda) = (self.config.weight_decay, self.state.lambda);
-        let theta = on.theta.clone();
-
-        let (r, jtr) = on.residual_and_gradient();
-        passes.add(GRADIENT, 1);
-        let phi_before =
-            0.5 * r.iter().map(squared_norm).sum::<f64>() + 0.5 * mu * theta.dot(&theta);
-        let g = jtr.axpy(mu, &theta);
-
-        let lengths: Vec<usize> = r.iter().map(|r| r.dims()[0]).collect();
-        let precond = self.sharded_preconditioner(&on, &lengths, &passes);
-        let cfg = &self.config;
-        let damping = lambda + mu;
-        let curvature = |v: &ParamVec| {
-            let jtjv = on.curvature(v);
-            passes.add(CG_PRODUCT, 1);
-            jtjv.axpy(damping, v)
-        };
-        let warm = self
-            .state
-            .warm_start
-            .as_ref()
-            .map(|w| w.scale(cfg.warm_start_decay));
-        let cg_cfg = CgConfig {
-            max_iters: cfg.cg_max_iters,
-            rel_tol: cfg.cg_rel_tol,
-            progress_tol: cfg.cg_progress_tol,
-            ..CgConfig::default()
-        };
-        let solve = cg(
-            curvature,
-            &g.scale(-1.0),
-            warm.as_ref(),
-            precond.as_ref(),
-            &cg_cfg,
-        );
-
-        // Φ at θ + p, from one forward per chunk with parameters that carry no autodiff.
-        let choice = select(&solve.iterates, phi_before, |p| {
-            let shifted = theta.axpy(1.0, p);
-            let squared = on.squared_residual_at(&shifted);
-            passes.add(OBJECTIVE, 1);
-            0.5 * squared + 0.5 * mu * shifted.dot(&shifted)
+        let (theta, report) = self.step_on(&on, |gn, at, cg_cfg, phi_at| {
+            gn.solve_primal(at, cg_cfg, phi_at)
         });
-        // m(p) − m(0) = q(p) − ½λ‖p‖²: CG's q includes the damping, the model of Φ does not.
-        let outcome = choice.outcome(|it, phi, ()| Candidate {
-            iteration: it.iteration,
-            step: it.x.clone(),
-            phi,
-            predicted: it.quadratic - 0.5 * lambda * it.x.dot(&it.x),
-        });
-        let (step_norm, predicted_reduction, actual_reduction, rho) = match outcome.judged() {
-            Some(c) => {
-                let actual = c.phi - phi_before;
-                (c.step.norm(), c.predicted, actual, actual / c.predicted)
-            }
-            None => (0.0, 0.0, 0.0, f64::NAN),
+        let model = match theta {
+            Some(theta) => with_params(model, &theta),
+            None => model,
         };
-        let accepted = matches!(outcome, Outcome::Accepted(_));
-        let lambda_next = next_lambda(cfg, lambda, accepted, rho);
-
-        let adjoint = (cfg.adjoint_check_every > 0
-            && self
-                .state
-                .step
-                .is_multiple_of(cfg.adjoint_check_every as u64))
-        .then(|| {
-            passes.add(ADJOINT_CHECK, 1);
-            on.adjoint_error(&r, &g)
-        });
-
-        let (model, phi_after, accepted_iteration) = match outcome {
-            Outcome::Accepted(c) => (
-                with_params(model, &theta.axpy(1.0, &c.step)),
-                c.phi,
-                Some(c.iteration),
-            ),
-            Outcome::Rejected(_) => (model, phi_before, None),
-        };
-
-        let report = GnStep {
-            step: self.state.step,
-            phi_before,
-            phi_after,
-            grad_norm: g.norm(),
-            step_norm,
-            predicted_reduction,
-            actual_reduction,
-            rho,
-            lambda,
-            lambda_next,
-            accepted,
-            accepted_iteration,
-            cg_iterations: solve.iterations,
-            cg_rel_residual: solve.rel_residual,
-            cg_stop: solve.stop,
-            ritz: solve.ritz,
-            adjoint_error: adjoint,
-            forward_passes: passes.forward.get(),
-            backward_passes: passes.backward.get(),
-        };
-        if solve.stop != CgStop::ZeroRhs {
-            self.state.warm_start = Some(solve.x);
-        }
-        self.state.lambda = lambda_next;
-        self.state.step += 1;
         (model, report)
-    }
-
-    /// [`preconditioner`](Self::preconditioner) over the replicas, under the same rule and
-    /// seed: diag(G) re-estimated by [`Replicas::hutchinson`], the probes split at the
-    /// replicas' residual `lengths`.
-    fn sharded_preconditioner<M, P>(
-        &mut self,
-        on: &Replicas<'_, M, P>,
-        lengths: &[usize],
-        passes: &Passes,
-    ) -> Option<ParamVec>
-    where
-        M: Module + Sync,
-        P: LeastSquares<M> + Sync,
-        P::Batch: Sync,
-    {
-        let cfg = &self.config;
-        let Preconditioner::HutchinsonDiagonal { probes } = cfg.preconditioner else {
-            return None;
-        };
-        let step = self.state.step;
-        let stale = self
-            .state
-            .diagonal
-            .as_ref()
-            .is_none_or(|(at, _)| step.saturating_sub(*at) >= cfg.precond_every as u64);
-        if stale {
-            let seed = cfg.seed ^ step.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-            let d = on.hutchinson(lengths, probes, seed);
-            passes.add(PROBE, probes);
-            self.state.diagonal = Some((step, d));
-        }
-        let (_, d) = self.state.diagonal.as_ref().expect("estimated above");
-        let (shift, exponent) = (self.state.lambda + cfg.weight_decay, cfg.precond_exponent);
-        Some(d.map(|t| t.add_scalar(shift).powf_scalar(exponent)))
     }
 }
