@@ -1187,3 +1187,18 @@ template:
 - Deviation: the plan's correction for AdamW's evaluation time (half a J v) not used, as the
   measured evaluation is shorter; the time per batch is a range.
 - Follow-ups, none started: a forward's split by layer; what the GPU waits for inside a pass.
+
+## 2026-12-27: CP5.1 The reading: stochastic against deterministic second-order methods
+- Done: `references.md`, 28 sources, each read in the parts it names. GN-200 answers H12 for
+  Gauss–Newton (one seed so far): noise at batch 200 does not shorten the stall in steps, and nothing read
+  predicts that it would. From the existing logs, with no new run: from step 5 to step 11 the step is gradient
+  descent of length ‖g‖ / (λ + μ) at every seed; at steps 11–13 Φ falls by more than ‖g‖‖s‖, so the curvature along
+  the step is negative, which G cannot represent; and AdamW too is near the top after 20 updates (CP4.4c's
+  probe), so its missing stall is partly the unit, 100 updates an epoch.
+- Tests: none (docs only).
+- Checks: CHECKS_PLACEHOLDER
+- Decisions: none taken. For the author: no further stochastic arm (D19); AdamW-10, a deterministic
+  AdamW, optional; `references.md` §7's measurements for CP5.6.
+- Review: REVIEW_PLACEHOLDER
+- Existing outputs: unchanged; no code.
+- Follow-ups, each waiting for the sign-off: the CP5.1 and CP5.6 lines of the roadmap.
