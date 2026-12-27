@@ -1210,6 +1210,9 @@ template:
   initial test metric its source epoch's exactly; κ chunked equal to whole. Taken before #319
   (CP4.4b) merged, at the orchestrator's request: the PR is a draft until #319 merges and
   `origin/main` is merged into it, `/verify` then rerun.
+  2026-12-25, the author: merge now (#319 merged); `origin/main` (`cf8a99f`) merged as
+  `5f4b32e`, every conflict (`common/`, `CLAUDE.md`, roadmap, progress) both sides kept, CP4.4b's
+  `costs.json` step count kept; `/verify` rerun on the merge.
 - Decisions: none new (D17, D18 of 2026-12-21). Read as implementation calls, for the
   author's notice: the crate's `runs/` gains the run-file names (root `CLAUDE.md`'s rule)
   where the proposal's §7.1 says "examples only"; a warm-started run is tagged `_init` and
