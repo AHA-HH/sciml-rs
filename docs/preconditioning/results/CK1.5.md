@@ -14,8 +14,13 @@ d603ab3 (`main` cf8a99f), one run at a time.
 runs (2026-12-23 – 2026-12-24, kept in `excluded/`) were slowed by something outside the run,
 most likely the Mac sleeping: C4's steps from step 57 on ran at 0.53 s a batch product against
 0.136 s before, and each run's 100 steps or 500 epochs spanned 8–14 h of wall clock for minutes
-of work. They were rerun from the same binary; the reruns follow the same trajectory (A1's test
-L² identical epoch for epoch) at the clean rate, and every number below is from the clean runs.
+of work. They were rerun from the same binary, and every number below is from the clean runs.
+A1's rerun is identical to its first run epoch for epoch. C4's is not: the two split at step 7
+(13 CG iterations against 12), and from there 85 of 100 steps differ (builds at 0, 5, 8, 10, 12,
+14, 16, 18, 22, 72 against 0, 5, 9, 11, 14, 16, 18, 22, 27, 77; 38 rejected steps against 37;
+1,518 CG iterations against 1,637; final test L² 2.21e-3 against 1.79e-3). Metal is not
+bit-repeatable for this run (its kernels' summation order), so one seed of C4 carries a spread of
+about 20% in its final error, and the other runs are probably not bit-repeatable either.
 The other three runs are clean (0.131–0.134 s a product throughout, 12–20 min each).
 
 Seconds are the sum of `epoch_time_s` (training only, the test evaluation excluded); each run's
@@ -42,7 +47,7 @@ is 4.
      model of Φ, and Φ itself rises with it (ρ ≈ 1 on many rejected steps). A rejection raises λ,
      so after step 20 the dual arms' λ stays between about 1e-4 and 1e-1 (C0d 1.0e-3 to 1.7e-2,
      C1f 6.8e-4 to 8.8e-2, C4 1.3e-4 to 2.3e-3), while C0p's falls to its floor of 1e-8. With λ
-     held there the steps are short and damped, and Φ creeps (after 100 steps: C0d 3.0e-5, C4
+     held there the steps are short and damped, and Φ creeps (after 100 steps: C0d 2.9e-5, C4
      2.7e-6, C0p 7.8e-9).
    - CG on the dual system (K + cI) y = d minimizes, over its Krylov space, the dual quadratic,
      q_d(y) − q_d(y*) = ½(‖p − p*‖² + c‖y − y*‖²) with p = −Jᵀy (μ = 0): the error of the step,
@@ -57,7 +62,8 @@ is 4.
      far from convergence, where the error-minimising iterate need not be a model descent.
    - So C4 is affected directly: it halves the CG iterations (15.2 a step against C0d's 33.3) and
      gets furthest of the dual arms (Φ 2.7e-6, test 2.2e-3), but it stops on the same rule at the
-     same residual and stalls the same way. Every arm's fully converged steps (C4: steps 0–18)
+     same residual and stalls the same way. Every arm's fully converged steps (C4: steps 0–14 and
+     16–18)
      come before its first rejection, so these runs cannot say whether converging fully would
      prevent the rejections; CK1.5d (proposed below) tests exactly that.
 3. **C1f does not pay.** It takes more CG iterations than C0d (49.4 a step against 33.3; 12 steps
@@ -75,11 +81,14 @@ is 4.
 5. **D23's condition is not met here.** It asks for C4 at λ ≤ 1e-5 above half of C0d's CG
    iterations a step; no dual arm reaches λ ≤ 1e-5 (finding 2), so there is no such step, and
    C4's iterations are below half of C0d's at the λ it reaches (15.2 against 33.3 on average).
-   CK1.5c (C4b) is not started. λ ≤ 1e-5 is out of reach only because of the stall, so D23 is to
-   be judged again after CK1.5d.
+   CK1.5c (C4b) is not started. D23 as signed off says that if G0's λ never falls to 1e-5 on
+   Burgers, C4b stays untested here and the variant is left to 2D. Here λ ≤ 1e-5 is out of reach
+   only because of the dual's stall, so judging D23 again after CK1.5d is proposed, as a change
+   to D23 for the author's sign-off.
 6. **Seeds 43–44 are not run (an open question).** D20 asks for them "only where arms separate
    (best preconditioned arm outside 0.8–1.25× C0d's time to target)". The arms separated in final
-   error (C4's 2.8× below C0d's; C0p and A1 reach 1e-3, the dual arms do not), but the measure D20
+   error (C4's 2.8× below C0d's, or 3.4× with its excluded first run, a spread of about 20% from
+   Metal alone; C0p and A1 reach 1e-3, the dual arms do not), but the measure D20
    names is undefined when no dual arm reaches the target, and the dual's stall is mechanical
    (finding 2). Whether to run them now or after CK1.5d is put to the author.
 
@@ -115,7 +124,7 @@ B = 1,000 samples, s = 128 points a sample, m = B s = 128,000 outputs, P = 549,5
 | C1f build | q products + 2q transforms of O(B s²) | 2.6 s a build, 0.128 s a product: the transforms not measurable |
 | C1f apply, M⁻¹r = F diag(d̂ + c)⁻¹ Fᵀr per sample | O(B s²) a CG iteration | not measurable (0.132 s a product against C0d's 0.131) |
 | C4 build (`Nystrom::build`) | ℓ products, O(m ℓ²) on the device, O(ℓ³) on the host | 28.3 s a build (26.4–34.4), 0.141 s a column: about one product each; the factorisation not measurable |
-| C4 apply, M⁻¹r = U((Λ + c)⁻¹ − c⁻¹)Uᵀr + r/c | O(m k) a CG iteration | about 0.01 s (0.141 s a product against C0d's 0.131) |
+| C4 apply, M⁻¹r = U((Λ + c)⁻¹ − c⁻¹)Uᵀr + r/c | O(m k) a CG iteration | within noise, 0.004–0.01 s (0.135 s a product over steps 70–99 and 0.141 overall, against C0d's 0.131; steps 52–67 ran at 0.15–0.19 s a product) |
 | C4 memory | ≤ 2 m ℓ during a build, m k kept | 205 MB, then U 102 MB at k = 200 (f32; from the sizes, not measured) |
 
 A build pays when it saves more CG iterations than its products before the next build. C4 at
@@ -137,7 +146,7 @@ products while λ fell; the one build that lasted 50 steps (step 22 to 72) saved
   with D4a's frequent rebuilds; nothing here argues for another ℓ, and a cheaper build cannot be
   judged until the dual solve stops on its residual.
 - **Refresh: D4a's rule with the fixed T = 10 logged beside it, as CK1.3 already plans.** D4a's
-  rule rebuilt C4 every 2–4 steps while λ fell through new decades, where the counts rise
+  rule rebuilt C4 every 2–5 steps while λ fell through new decades, where the counts rise
   whether or not the preconditioner is stale (the rule's own caveat, §5.5), while the single
   long-lived build paid many times over. Until the stopping rule is fixed, the counts that drive
   D4a measure the stop, not the staleness, so the rule cannot be revised on these runs.

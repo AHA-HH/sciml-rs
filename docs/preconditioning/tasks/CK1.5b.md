@@ -116,7 +116,8 @@ None (Mac only, D19).
   0.136 s) and its 100 steps spanning about 14 h of wall clock; A1's 500 epochs spanned 8 h with
   epochs up to 20 s against a 0.6 s median: most likely the Mac sleeping. Both were rerun
   2026-12-27 from the same binary under `caffeinate -i` (A1's test L² identical epoch for epoch;
-  C4 the same trajectory to its build times), the first runs kept in `excluded/`; C0p, C0d and C1f
+  C4 diverging from its first run at step 7: Metal is not bit-repeatable here, final 2.21e-3 against
+  1.79e-3), the first runs kept in `excluded/`; C0p, C0d and C1f
   are clean. Every timed run from here on runs under `caffeinate -i`.
 - Seeds 43–44 not run: an open question (below).
 - C1f did not pay, so the C1/C1f merge and the probe helper are not done: no code changes.
@@ -136,4 +137,6 @@ None.
    undefined with no dual arm at 1e-3, and the stall is mechanical. Run them now, or after CK1.5d?
 3. CK1.3's settings: ℓ 200, D4a's rule with T = 10 logged, cap 50, all unchanged (results,
    "CK1.3's settings").
-4. D23: not met here; CK1.5c not started; judged again after CK1.5d.
+4. D23: not met here; CK1.5c not started. D23 as signed off leaves C4b to 2D if λ never reaches
+   1e-5 on Burgers; proposed (a change to D23): judge it again after CK1.5d, since the dual's
+   stall is what kept λ above 1e-5.

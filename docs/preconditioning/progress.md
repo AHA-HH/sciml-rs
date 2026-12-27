@@ -383,7 +383,7 @@ template:
   42 steps in 398 s, final 2.6e-4); C4 ends at 2.2e-3, C0d 6.2e-3, C1f 6.9e-3. Cause: the dual CG
   stops on Martens' progress rule (on the dual quadratic) at a relative residual of about 0.3,
   where the iterate p(y) = −Jᵀy raises Φ's model (every rejected dual step has a positive
-  predicted reduction); rejections hold λ near 1e-3 while C0p's falls to 1e-8. C4 halves C0d's
+  predicted reduction); rejections hold λ between 1e-4 and 1e-1 while C0p's falls to 1e-8. C4 halves C0d's
   CG iterations and breaks even in seconds (587 against 554, 10 builds of 200 products); C1f takes
   more iterations than C0d. Measured costs: 0.13 s a batch product; a C4 build 28 s (0.14 s a
   column, about a product), its apply about 0.01 s an iteration; C1f's build 2.6 s, its apply not
@@ -391,8 +391,8 @@ template:
 - Tests: none (no code changes; C1f did not pay, so the C1/C1f merge is not done).
 - Checks: docs only (Markdown links of the changed files resolved); CI's changes job skips the
   Rust checks.
-- Decisions: D23's condition not met here (CK1.5c not started; judged again after CK1.5d). For
-  sign-off: the dual's stopping rule (CK1.5d, proposed); seeds 43–44, now or after CK1.5d (D20's
+- Decisions: D23's condition not met here (CK1.5c not started). For sign-off: judging D23 again
+  after CK1.5d (a change to D23); the dual's stopping rule (CK1.5d, proposed); seeds 43–44, now or after CK1.5d (D20's
   measure undefined with no dual arm at 1e-3); CK1.3's settings (ℓ 200, D4a with T = 10 logged,
   cap 50, unchanged).
 - Review: REVIEW

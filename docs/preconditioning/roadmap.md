@@ -72,8 +72,8 @@ CK1.5b done 2026-12-27 (in review; `docs/preconditioning/results/CK1.5.md`): onl
 reach test L² 1e-3 on Burgers (A1 in 86 s, C0p in 42 steps and 398 s); the dual arms stall (C4
 2.2e-3, C0d 6.2e-3, C1f 6.9e-3) because the dual CG stops on Martens' progress rule far from
 convergence, where its iterate is not a descent step of Φ's model, and rejected steps hold λ
-near 1e-3. C4 halves C0d's CG iterations and breaks even in seconds; C1f does not pay; D23's
-condition is not met here (to be judged again after CK1.5d).
+between 1e-4 and 1e-1 (C0p's falls to 1e-8). C4 halves C0d's CG iterations and breaks even in seconds; C1f does not pay; D23's
+condition is not met here (judging it again after CK1.5d is proposed as a change to D23).
 
 Next: CK0.5 and, beside it, CK1.5d (the dual's stopping rule, proposed by CK1.5b, the author's
 sign-off), then CK1.3 (the first VM runs with a preconditioner, its settings from CK1.5) once the GPUs are free. K0's gate (`/milestone-gate K0`) follows CK0.5. `hmatrix/` stays, shared
@@ -354,7 +354,7 @@ file, on which D4a and D5 are revisited.
   - [ ] **CK1.5d The dual's stopping rule** (proposed 2026-12-27 by CK1.5b's results, for the
     author's sign-off). CK1.5b found the dual CG stopping on Martens' progress rule, which watches
     the dual quadratic, at a relative residual of about 0.3, where the iterate p(y) = −Jᵀy raises
-    Φ's model; the rejected steps hold λ near 1e-3 and no dual arm reaches 1e-3. A
+    Φ's model; the rejected steps hold λ between 1e-4 and 1e-1 and no dual arm reaches 1e-3. A
     `GaussNewtonConfig` setting for the dual's progress rule (off: CG to its relative tolerance or
     the cap) and a `GN_CG_PROGRESS_TOL` variable, every existing output unchanged; then C0d and C4
     rerun at CK1.5b's setting, seed 42. *Done when:* the reruns in `CK1.5.md` beside CK1.5b's, with
@@ -371,7 +371,8 @@ file, on which D4a and D5 are revisited.
     CK1.5's table extended by the arm. *Needs:*
     CK1.5b and D23's condition met. *Machines:* the Mac. CK1.5b (2026-12-27): the condition is not
     met (no dual arm reached λ ≤ 1e-5; C4 took half of C0d's CG iterations), so CK1.5c is not
-    started; the condition is judged again after CK1.5d, since λ ≤ 1e-5 was out of reach only
+    started. Proposed for the author's sign-off, a change to D23 (which leaves C4b to 2D if λ never
+    reaches 1e-5 on Burgers): judge it again after CK1.5d, since λ ≤ 1e-5 was out of reach only
     because of the dual's stall.
 
 ## K2: The experiment
