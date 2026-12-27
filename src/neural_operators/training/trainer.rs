@@ -522,7 +522,8 @@ fn run_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
         }
         state = ck.state;
     }
-    let mut peers = (!components.replicas.is_empty())
+    // Adam's peers; Gauss-Newton takes the replicas themselves (optimisers CO6.2a)
+    let mut peers = (!components.replicas.is_empty() && components.second_order.is_none())
         .then(|| Peers::new(&model, &components.optim, decoder, &components.replicas));
     let carried_time_s = state.training_time_s;
     let start = Instant::now();
@@ -552,6 +553,7 @@ fn run_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
                     &components.train_loader,
                     gn,
                     decoder,
+                    &components.replicas,
                     epoch,
                     &mut |r| on_step(StepRow::GaussNewton(r)),
                 )
@@ -581,7 +583,7 @@ fn run_loop<M: GridOperator<R>, const R: usize, const RM1: usize>(
                 decoder,
                 peers,
             ),
-            (Some(_), Some(_)) => unreachable!("second-order with replicas is rejected above"),
+            (Some(_), Some(_)) => unreachable!("Adam's peers are built without a second-order arm"),
         };
         model = m;
         // 2.0.0's incremental_update(avg_loss), after the epoch and before its evaluation

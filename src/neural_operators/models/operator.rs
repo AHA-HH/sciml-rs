@@ -78,10 +78,17 @@ pub trait Operator: Module {
 
 /// An operator on a grid, as the current training stack takes them: channels-last
 /// `[B, *spatial, C]` in, `[B, *spatial, C_out]` out, both rank `R` (CONVENTIONS §1).
-/// Implemented for every such [`Operator`].
-pub trait GridOperator<const R: usize>: Operator<Input = Tensor<R>, Output = Tensor<R>> {}
+/// Implemented for every such [`Operator`] that is `Sync` (every model here: optimisers
+/// CO6.2a's Gauss–Newton step shares a replica's model with its device's thread).
+pub trait GridOperator<const R: usize>:
+    Operator<Input = Tensor<R>, Output = Tensor<R>> + Sync
+{
+}
 
-impl<const R: usize, M: Operator<Input = Tensor<R>, Output = Tensor<R>>> GridOperator<R> for M {}
+impl<const R: usize, M: Operator<Input = Tensor<R>, Output = Tensor<R>> + Sync> GridOperator<R>
+    for M
+{
+}
 
 impl<const R: usize> Operator for FNO<R> {
     type Config = FNOConfig;

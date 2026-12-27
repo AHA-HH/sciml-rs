@@ -3,7 +3,11 @@
 use burn::{config::Config, optim::LBFGSConfig};
 
 use crate::neural_operators::{
-    optim::{adamw::NeuralopAdamWConfig, gauss_newton::GaussNewtonConfig, soap::SoapConfig},
+    optim::{
+        adamw::NeuralopAdamWConfig,
+        gauss_newton::{GaussNewtonConfig, Solve},
+        soap::SoapConfig,
+    },
     training::incremental::{IncrementalAlgorithm, IncrementalModes},
     training::mixed_precision::MixedPrecisionConfig,
 };
@@ -276,13 +280,20 @@ impl TrainingConfig {
     }
 
     /// Why this config trains on one device only, or `None` if it may train data-parallel:
-    /// Gauss–Newton, L-BFGS, SOAP, the squared loss, incremental training and mixed
-    /// precision each run on one device.
+    /// the Hybrid arm, Gauss–Newton's output-space solve, L-BFGS, SOAP, the squared loss,
+    /// incremental training and mixed precision each run on one device (plain Gauss–Newton
+    /// trains across devices since optimisers CO6.2a).
     pub fn one_device_only(&self) -> Option<&'static str> {
         [
             (
-                self.gauss_newton().is_some(),
-                "Gauss-Newton trains on one device: data-parallel Gauss-Newton is out of scope",
+                self.adam_epochs.is_some(),
+                "the Hybrid arm trains on one device: its Adam epochs across devices are out of \
+                 scope (optimisers CO6.2a)",
+            ),
+            (
+                self.gauss_newton()
+                    .is_some_and(|gn| gn.solve == Some(Solve::Dual)),
+                "the output-space solve trains on one device: it is not sharded (optimisers CO6.5)",
             ),
             (
                 self.lbfgs().is_some(),
@@ -656,11 +667,21 @@ mod tests {
                 None
             );
         }
+        // plain Gauss-Newton trains across devices since optimisers CO6.2a
+        let gn = |cfg: GaussNewtonConfig| {
+            TrainingConfig::new().with_optimizer(Some(OptimizerConfig::GaussNewton(cfg)))
+        };
+        assert_eq!(gn(GaussNewtonConfig::new()).one_device_only(), None);
         let cases = [
             (
-                TrainingConfig::new()
-                    .with_optimizer(Some(OptimizerConfig::GaussNewton(GaussNewtonConfig::new()))),
-                "Gauss-Newton trains on one device",
+                gn(GaussNewtonConfig::new())
+                    .with_epochs(2)
+                    .with_adam_epochs(Some(1)),
+                "the Hybrid arm trains on one device",
+            ),
+            (
+                gn(GaussNewtonConfig::new().with_solve(Some(Solve::Dual))),
+                "the output-space solve trains on one device",
             ),
             (
                 TrainingConfig::new().with_optimizer(Some(OptimizerConfig::Lbfgs(LbfgsArm::new(

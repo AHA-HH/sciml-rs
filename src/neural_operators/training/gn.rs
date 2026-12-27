@@ -12,9 +12,10 @@ use burn::{data::dataloader::DataLoader, prelude::*};
 use crate::neural_operators::{
     data::{batcher::Batch, transforms::normalizers::FlatDecoder},
     models::operator::GridOperator,
-    optim::gauss_newton::{GaussNewton, LeastSquares, Solve},
+    optim::gauss_newton::{GaussNewton, GnStep, LeastSquares, Solve},
     runs::{DualStepRecord, GnStepRecord},
     training::{
+        data_parallel::{Replica, shard},
         step::{batch_metrics, forward_flat},
         trainer::{EpochMeans, accumulate},
     },
@@ -105,24 +106,40 @@ impl<M: GridOperator<R>, const R: usize, const RM1: usize> LeastSquares<M>
 /// the damping λ the next step will use (there is no learning rate). `epoch` labels the
 /// rows.
 ///
+/// With `replicas` (optimisers CO6.2a: Phase 9 T2's devices after the first, each with its
+/// copy of the training split, the same shuffle), each step runs across the devices
+/// ([`GaussNewton::step_sharded`]): every device draws the batch from its own loader, takes
+/// its rows by [`shard`](super::data_parallel::shard) and splits them into chunks of
+/// `chunk_size`, with a [`GridResidual`] of its own (the decoder moved to its device, B the
+/// batch's). A batch with fewer samples than devices runs on the devices whose shard holds
+/// any. The metrics forward stays on the first device.
+///
 /// `model` and `loader` are on the autodiff device, and `decoder` too.
 ///
 /// # Panics
-/// If the loader yields no batches or a failed one; as [`GaussNewton::step`].
+/// If the loader, or a replica's, yields no batches, a failed one or fewer than the first;
+/// as [`GaussNewton::step`], or [`GaussNewton::step_sharded`] with replicas.
 pub fn train_epoch_gn<M: GridOperator<R>, const R: usize, const RM1: usize>(
     mut model: M,
     loader: &Arc<dyn DataLoader<Batch<R, RM1>>>,
     gn: &mut GaussNewton,
     decoder: Option<&FlatDecoder>,
+    replicas: &[Replica<R, RM1>],
     epoch: usize,
     on_step: &mut dyn FnMut(&GnStepRecord),
 ) -> (M, EpochMeans) {
     let residual = GridResidual::<R, RM1>::new(decoder);
     let metric_decoder = decoder.map(FlatDecoder::inner);
     let (mut mse_sum, mut l2_sum, mut n_batches) = (None, None, 0_usize);
+    let peer_decoders: Vec<Option<FlatDecoder>> = replicas
+        .iter()
+        .map(|r| decoder.map(|d| d.to_device(&r.device)))
+        .collect();
+    let mut peer_batches: Vec<_> = replicas.iter().map(|r| r.train_loader.iter()).collect();
 
     for batch in loader.iter() {
         let batch = batch.expect("dataset error during training");
+        let first = (!replicas.is_empty()).then(|| batch.clone());
 
         let n = batch.targets.dims()[0];
         let pieces = match gn.config().chunk_size {
@@ -139,9 +156,21 @@ pub fn train_epoch_gn<M: GridOperator<R>, const R: usize, const RM1: usize>(
         n_batches += 1;
 
         let start = Instant::now();
-        let (next, step) = match pieces.as_slice() {
-            [whole] => gn.step(model, &residual, whole),
-            _ => gn.step_chunked(model, &residual.with_samples(n), &pieces),
+        let (next, step) = match first {
+            Some(first) => {
+                let batches = std::iter::once(first).chain(peer_batches.iter_mut().map(|it| {
+                    it.next()
+                        .expect("a replica's loader ended before the first device's")
+                        .expect("dataset error during training")
+                }));
+                let decoders =
+                    std::iter::once(decoder).chain(peer_decoders.iter().map(Option::as_ref));
+                step_across(gn, model, batches, decoders, replicas)
+            }
+            None => match pieces.as_slice() {
+                [whole] => gn.step(model, &residual, whole),
+                _ => gn.step_chunked(model, &residual.with_samples(n), &pieces),
+            },
         };
         model = next;
         let wall_time_s = start.elapsed().as_secs_f64();
@@ -170,6 +199,41 @@ pub fn train_epoch_gn<M: GridOperator<R>, const R: usize, const RM1: usize>(
             last_lr: gn.lambda(),
         },
     )
+}
+
+/// One step of [`train_epoch_gn`] across the devices (optimisers CO6.2a): `batches` and
+/// `decoders` per device, the first's then `replicas`' in order, all the same batch of n
+/// samples; device d keeps the rows [`shard`] gives it, in chunks of `chunk_size`, with a
+/// [`GridResidual`] weighted for the n; devices with an empty shard sit the step out.
+fn step_across<'a, M: GridOperator<R>, const R: usize, const RM1: usize>(
+    gn: &mut GaussNewton,
+    model: M,
+    batches: impl Iterator<Item = Batch<R, RM1>>,
+    decoders: impl Iterator<Item = Option<&'a FlatDecoder>>,
+    replicas: &[Replica<R, RM1>],
+) -> (M, GnStep) {
+    let count = replicas.len() + 1;
+    let (mut problems, mut shards, mut devices) = (Vec::new(), Vec::new(), Vec::new());
+    for (d, (batch, decoder)) in batches.zip(decoders).enumerate() {
+        let n = batch.targets.dims()[0];
+        let rows = shard(n, count, d);
+        if rows.is_empty() {
+            continue;
+        }
+        let own = Batch {
+            inputs: batch.inputs.narrow(0, rows.start, rows.len()),
+            targets: batch.targets.narrow(0, rows.start, rows.len()),
+        };
+        shards.push(match gn.config().chunk_size {
+            Some(size) if size < rows.len() => chunks(&own, size),
+            _ => vec![own],
+        });
+        problems.push(GridResidual::<R, RM1>::new(decoder).with_samples(n));
+        if d > 0 {
+            devices.push(replicas[d - 1].device.clone());
+        }
+    }
+    gn.step_sharded(model, &problems, &shards, &devices)
 }
 
 /// `batch` split along the sample axis into chunks of `size` samples, in order, the last
@@ -323,6 +387,7 @@ mod tests {
                 &loader,
                 &mut gn,
                 Some(&decoder),
+                &[],
                 0,
                 &mut |r| records.push(r.step.clone()),
             );
