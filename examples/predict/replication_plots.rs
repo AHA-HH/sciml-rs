@@ -14,7 +14,7 @@
 //! as PETScML draw it (`<stem>_test.png`), and the training loss, eq. 6, for the runs that
 //! record it (`<stem>_loss.png`). The third (replication CP5.10), `<stem>_time.png`, has both
 //! against wall clock in hours on a linear axis, each run's plateau marked by its start and
-//! end; one hue per solver, our runs solid and PETScML's dashed. Across the two code bases
+//! end (one closed in 0 steps is not); one hue per solver, our runs solid and PETScML's dashed. Across the two code bases
 //! wall clock is each code's time to a result, not a controlled comparison of the methods. A
 //! run's label is the directory name unless given.
 //!
@@ -204,7 +204,8 @@ fn hours(p: &CurvePoint) -> f64 {
     p.time_s / 3600.0
 }
 
-/// A run's plateau, if longer than 0 steps, on the runtime figure: (hours, best test metric so far) at its two ends.
+/// A run's plateau on the runtime figure, unless it closed in 0 steps: (hours, best test
+/// metric so far) at its two ends.
 #[derive(Debug, PartialEq)]
 struct Marks {
     start: (f64, f64),
@@ -244,7 +245,11 @@ fn solver(run: &RunDir) -> (String, bool) {
     let ours = match run.training_config().map(|c| c.optimizer) {
         Ok(None | Some(OptimizerConfig::Adam | OptimizerConfig::AdamW)) => "ref",
         Ok(Some(OptimizerConfig::GaussNewton(_))) => "gn",
-        Ok(Some(_)) => "other",
+        Ok(Some(
+            OptimizerConfig::Lbfgs(_)
+            | OptimizerConfig::Soap(_)
+            | OptimizerConfig::NeuralopAdamW(_),
+        )) => "other",
         Err(e) => {
             eprintln!("{name}: solver unknown, drawn grey: {e}");
             "other"
