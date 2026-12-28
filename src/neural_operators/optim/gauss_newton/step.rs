@@ -4,26 +4,22 @@
 
 use std::cell::Cell;
 
-use burn::{config::Config, module::Module, prelude::*, tensor::TensorData};
-use rand_chacha::{
-    ChaCha8Rng,
-    rand_core::{Rng, SeedableRng},
-};
+use burn::{config::Config, module::Module, prelude::*};
 
 use super::{
     cg::{CgConfig, CgIterate, CgResult, CgStop, cg},
     dual::{OutputPreconditioner, solve_dual},
     output::{OutputPreconditionerConfig, OutputState, OutputStep, Refresh},
-    param_vec::{ParamVec, params, replace, with_params},
-    products::{
-        LeastSquares, adjoint_error_chunks, concat, jvp_chunks, residual_and_gradient_chunks,
-        vjp_chunks,
-    },
+    param_vec::{ParamVec, with_params},
+    products::LeastSquares,
     state::GaussNewtonState,
 };
-// the tests' (`use super::*`), from before the chunked forms
+// the tests' (`use super::*`), from before the chunked forms and the products' move
 #[cfg(test)]
-use super::products::{jvp, vjp};
+use super::{
+    param_vec::{params, replace},
+    products::{concat, jvp, jvp_chunks, residual_and_gradient_chunks, vjp, vjp_chunks},
+};
 
 /// The preconditioner of the CG solve.
 #[derive(Config, Debug, PartialEq)]
@@ -409,36 +405,17 @@ fn next_lambda(cfg: &GaussNewtonConfig, lambda: f64, accepted: bool, rho: f64) -
 }
 
 /// The point a step solves at, which the primal and the output-space solve share.
-pub(super) struct Point<'a, M: Module, P: LeastSquares<M>> {
-    pub(super) problem: &'a P,
-    /// The model at θ.
-    pub(super) model: &'a M,
-    /// The step's batch, in chunks.
-    pub(super) chunks: &'a [P::Batch],
+pub(super) struct Point<'a, X: StepProducts> {
+    /// The batch's products.
+    pub(super) products: &'a X,
     pub(super) theta: &'a ParamVec,
-    /// r(θ), `[m]`.
-    pub(super) r: &'a Tensor<1>,
+    /// r(θ).
+    pub(super) r: &'a X::Residual,
     /// g = Jᵀr + μθ.
     pub(super) g: &'a ParamVec,
     /// Φ(θ).
     pub(super) phi_before: f64,
-    /// [`GaussNewtonConfig::jvp_rel_step`].
-    pub(super) rel_step: Option<f64>,
     pub(super) passes: &'a Passes,
-}
-
-impl<M: Module, P: LeastSquares<M>> Point<'_, M, P> {
-    /// J v over the step's chunks, `[m]`, counted as a J v.
-    pub(super) fn jvp(&self, v: &ParamVec) -> Tensor<1> {
-        self.passes.add(JVP, 1);
-        jvp_chunks(self.problem, self.model, self.chunks, v, self.rel_step)
-    }
-
-    /// Jᵀu over the step's chunks, counted as a VJP.
-    pub(super) fn vjp(&self, u: &Tensor<1>) -> ParamVec {
-        self.passes.add(VJP, 1);
-        vjp_chunks(self.problem, self.model, self.chunks, u)
-    }
 }
 
 /// A solve's candidate step, the one ρ judges.
@@ -693,14 +670,54 @@ impl GaussNewton {
             output.is_none() || self.config.output_preconditioner.is_none(),
             "GaussNewton::step_chunked_with: the config builds its own output preconditioner"
         );
+        let products = Chunks {
+            problem,
+            model: &model,
+            chunks,
+            rel_step: self.config.jvp_rel_step,
+        };
+        let (theta, report) = self.step_on(&products, |gn, at, cg_cfg, phi_at| {
+            if !dual {
+                return gn.solve_primal(at, cg_cfg, phi_at);
+            }
+            if let Some(kind) = &gn.config.output_preconditioner {
+                let (step, refresh) = (gn.state.step, gn.refresh());
+                let seed = gn.config.seed ^ step.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                let kernel = |v: &Tensor<1>| at.jvp(&at.vjp(v));
+                let held = &mut gn.state.output;
+                let report = OutputState::prepare(held, kind, &refresh, step, seed, at.r, kernel);
+                gn.output_step = Some(report);
+            }
+            // the held one only when the config builds it (`from_state` refuses a held one it
+            // does not), and then `output` is None (asserted above)
+            let own = gn.state.output.as_deref().map(|o| &o.factors);
+            let output = own.map_or(output, |p| Some(p as &dyn OutputPreconditioner));
+            solve_dual(&gn.config, gn.state.lambda, at, output, cg_cfg, phi_at)
+        });
+        let model = match theta {
+            Some(theta) => with_params(model, &theta),
+            None => model,
+        };
+        (model, report)
+    }
+
+    /// The body of every step (optimisers CO6.5): on `products`, the gradient and Φ(θ), then
+    /// `solve` (given the step's [`Point`], CG's settings and Φ(θ + p), from forwards that
+    /// record no graph), then ρ, λ's next value, the adjoint check, the report and the state.
+    /// Returns θ + p when the step is accepted (`None` when rejected) and the report.
+    pub(super) fn step_on<X: StepProducts>(
+        &mut self,
+        products: &X,
+        solve: impl FnOnce(&mut Self, &Point<'_, X>, &CgConfig, &dyn Fn(&ParamVec) -> f64) -> Solved,
+    ) -> (Option<ParamVec>, GnStep) {
         self.output_step = None;
         let passes = Passes::default();
         let (mu, lambda) = (self.config.weight_decay, self.state.lambda);
-        let theta = params(&model);
+        let theta = products.theta();
 
-        let (r, jtr) = residual_and_gradient_chunks(problem, &model, chunks);
+        let (r, jtr) = products.residual_and_gradient();
         passes.add(GRADIENT, 1);
-        let phi_before = 0.5 * squared_norm(&r) + 0.5 * mu * theta.dot(&theta);
+        let phi_before = 0.5 * products.squared_norm(&r) + 0.5 * mu * theta.dot(&theta);
         let g = jtr.axpy(mu, &theta);
 
         let cg_cfg = CgConfig {
@@ -709,49 +726,24 @@ impl GaussNewton {
             progress_tol: self.config.cg_progress_tol,
             ..CgConfig::default()
         };
-        // Φ at θ + p, from one forward with parameters that carry no autodiff.
+        // Φ at θ + p, from forwards with parameters that carry no autodiff.
         let phi_at = |p: &ParamVec| {
             let shifted = theta.axpy(1.0, p);
-            let at = replace(model.clone(), &shifted, false);
-            let r = concat(
-                chunks
-                    .iter()
-                    .map(|c| problem.residual(&at, c).inner())
-                    .collect(),
-            );
+            let squared = products.squared_residual_at(&shifted);
             passes.add(OBJECTIVE, 1);
             #[cfg(test)]
             OBJECTIVES.with(|c| c.set(c.get() + 1));
-            0.5 * squared_norm(&r) + 0.5 * mu * shifted.dot(&shifted)
+            0.5 * squared + 0.5 * mu * shifted.dot(&shifted)
         };
         let at = Point {
-            problem,
-            model: &model,
-            chunks,
+            products,
             theta: &theta,
             r: &r,
             g: &g,
             phi_before,
-            rel_step: self.config.jvp_rel_step,
             passes: &passes,
         };
-        let solved = if dual {
-            if let Some(kind) = &self.config.output_preconditioner {
-                let (step, refresh) = (self.state.step, self.refresh());
-                let seed = self.config.seed ^ step.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-                let kernel = |v: &Tensor<1>| at.jvp(&at.vjp(v));
-                let held = &mut self.state.output;
-                let report = OutputState::prepare(held, kind, &refresh, step, seed, at.r, kernel);
-                self.output_step = Some(report);
-            }
-            // the held one only when the config builds it (`from_state` refuses a held one it
-            // does not), and then `output` is None (asserted above)
-            let own = self.state.output.as_deref().map(|o| &o.factors);
-            let output = own.map_or(output, |p| Some(p as &dyn OutputPreconditioner));
-            solve_dual(&self.config, lambda, &at, output, &cg_cfg, phi_at)
-        } else {
-            self.solve_primal(&at, &cg_cfg, phi_at)
-        };
+        let solved = solve(self, &at, &cg_cfg, &phi_at);
 
         let (step_norm, predicted_reduction, actual_reduction, rho) = match solved.outcome.judged()
         {
@@ -772,16 +764,12 @@ impl GaussNewton {
                 .is_multiple_of(cfg.adjoint_check_every as u64))
         .then(|| {
             passes.add(ADJOINT_CHECK, 1);
-            adjoint_error_chunks(problem, &model, chunks, &r, &g, cfg.jvp_rel_step)
+            products.adjoint_error(&r, &g)
         });
 
-        let (model, phi_after, accepted_iteration) = match solved.outcome {
-            Outcome::Accepted(c) => (
-                with_params(model, &theta.axpy(1.0, &c.step)),
-                c.phi,
-                Some(c.iteration),
-            ),
-            Outcome::Rejected(_) => (model, phi_before, None),
+        let (theta, phi_after, accepted_iteration) = match solved.outcome {
+            Outcome::Accepted(c) => (Some(theta.axpy(1.0, &c.step)), c.phi, Some(c.iteration)),
+            Outcome::Rejected(_) => (None, phi_before, None),
         };
 
         let report = GnStep {
@@ -811,7 +799,7 @@ impl GaussNewton {
         }
         self.state.lambda = lambda_next;
         self.state.step += 1;
-        (model, report)
+        (theta, report)
     }
 
     /// The config's refresh rule ([`Refresh::D4A`] when unset).
@@ -823,18 +811,20 @@ impl GaussNewton {
     /// decayed warm start, preconditioned by [`preconditioner`](Self::preconditioner);
     /// [`select`] over CG's iterates (`phi_at` is Φ(θ + p)); the judged step's
     /// m(p) − m(0) from CG's quadratic; CG's solution kept as the next warm start.
-    fn solve_primal<M: Module, P: LeastSquares<M>>(
+    fn solve_primal<X: StepProducts>(
         &mut self,
-        at: &Point<'_, M, P>,
+        at: &Point<'_, X>,
         cg_cfg: &CgConfig,
         phi_at: impl Fn(&ParamVec) -> f64,
     ) -> Solved {
-        let precond =
-            self.preconditioner(at.problem, at.model, at.chunks, at.r.dims()[0], at.passes);
+        let precond = self.preconditioner(at);
         let cfg = &self.config;
         let lambda = self.state.lambda;
         let damping = lambda + cfg.weight_decay;
-        let curvature = |v: &ParamVec| at.vjp(&at.jvp(v)).axpy(damping, v);
+        let curvature = |v: &ParamVec| {
+            at.passes.add(CG_PRODUCT, 1);
+            at.products.curvature(v).axpy(damping, v)
+        };
         let warm = self
             .state
             .warm_start
@@ -864,16 +854,9 @@ impl GaussNewton {
 
     /// The diagonal preconditioner for this step, or `None` for
     /// [`Preconditioner::None`]: (diag(G) + λ + μ)^`precond_exponent`, re-estimating
-    /// diag(G) by [`hutchinson_diagonal`] (residual length `m`, one VJP per probe, counted
-    /// in `passes`) when there is none yet or it is `precond_every` steps old.
-    fn preconditioner<M: Module, P: LeastSquares<M>>(
-        &mut self,
-        problem: &P,
-        model: &M,
-        chunks: &[P::Batch],
-        m: usize,
-        passes: &Passes,
-    ) -> Option<ParamVec> {
+    /// diag(G) by the products' [`hutchinson`](StepProducts::hutchinson) (one VJP per probe,
+    /// counted in the step's passes) when there is none yet or it is `precond_every` steps old.
+    fn preconditioner<X: StepProducts>(&mut self, at: &Point<'_, X>) -> Option<ParamVec> {
         let cfg = &self.config;
         let Preconditioner::HutchinsonDiagonal { probes } = cfg.preconditioner else {
             return None;
@@ -886,8 +869,8 @@ impl GaussNewton {
             .is_none_or(|(at, _)| step.saturating_sub(*at) >= cfg.precond_every as u64);
         if stale {
             let seed = cfg.seed ^ step.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-            let d = hutchinson_chunks(problem, model, chunks, m, probes, seed);
-            passes.add(PROBE, probes);
+            let d = at.products.hutchinson(at.r, probes, seed);
+            at.passes.add(PROBE, probes);
             self.state.diagonal = Some((step, d));
         }
         let (_, d) = self.state.diagonal.as_ref().expect("estimated above");
@@ -921,35 +904,11 @@ pub fn hutchinson_diagonal<M: Module, P: LeastSquares<M>>(
     hutchinson_chunks(problem, model, std::slice::from_ref(batch), m, probes, seed)
 }
 
-/// [`hutchinson_diagonal`] over `chunks` (replication CP4.4a): each z drawn at the full
-/// residual length `m`, as for the whole batch, and Jᵀz by [`vjp_chunks`].
-fn hutchinson_chunks<M: Module, P: LeastSquares<M>>(
-    problem: &P,
-    model: &M,
-    chunks: &[P::Batch],
-    m: usize,
-    probes: usize,
-    seed: u64,
-) -> ParamVec {
-    assert!(probes > 0, "hutchinson_diagonal: probes must be positive");
-    let template = params(model);
-    let device = template.device();
-    let dtype = template.dtype().expect("the model has float parameters");
-    let mut rng = ChaCha8Rng::seed_from_u64(seed);
-    let mut sum = template.zeros_like();
-    for _ in 0..probes {
-        let z: Vec<f32> = (0..m)
-            .map(|_| if rng.next_u32() & 1 == 0 { -1.0 } else { 1.0 })
-            .collect();
-        let data = TensorData::new(z, [m]).convert_dtype(dtype);
-        let z = Tensor::<1>::from_data(data, &device);
-        let jtz = vjp_chunks(problem, model, chunks, &z);
-        sum = sum.axpy(1.0, &jtz.mul(&jtz));
-    }
-    sum.scale(1.0 / probes as f64)
-}
-
+mod chunks;
 mod sharded;
+
+use chunks::hutchinson_chunks;
+pub(super) use chunks::{Chunks, StepProducts};
 
 #[cfg(test)]
 mod tests;

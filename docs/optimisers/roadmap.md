@@ -92,7 +92,9 @@ recommended, so CO6.1 is runnable; nothing in O0–O5 changes. CO6.1 done 2026-1
 `GaussNewton::step_sharded`, a step's products on replicas (one problem and one chunk list
 each), a scoped thread per replica, bit for bit `step_chunked` on one chunk per replica on
 flex; `step_chunked` unchanged. Next for O6, CO6.2a; CO6.5 (its tail on preconditioning
-CK1.1's shared step parts) once CK1.1 merges.
+CK1.1's shared step parts) once CK1.1 merges. CO6.5 done 2026-12-27: one step body over
+the products for one device and several; the sharded step keeps refusing the output-space
+solve. Next for O6, CO6.2a.
 
 ## How to read this file
 
@@ -607,7 +609,7 @@ Poisson, one-device outputs bit for bit unchanged; L-BFGS's closure as well if D
   full batch at s = 64, appended to `docs/optimisers/results/CO6.3.md`; constraint 1 shown.
   *Needs:* CO6.3, D18; no other open PR on `training/`. *Machines:* the Mac; the VM. About
   300 lines, `training/`.
-- [ ] **CO6.5 The sharded step on the shared step parts.** From CO6.1 (2026-12-21):
+- [x] **CO6.5 The sharded step on the shared step parts.** (`docs/optimisers/tasks/CO6.5.md`) From CO6.1 (2026-12-21):
   `step/sharded.rs` repeats `step_chunked`'s tail (ρ, λ's next value, the report, the state)
   and its preconditioner's staleness rule, as `step_chunked` stayed unchanged; preconditioning
   CK1.1 splits that tail out of `step_chunked` (merged 2026-12-21, #328; `step_sharded` takes
@@ -615,4 +617,8 @@ Poisson, one-device outputs bit for bit unchanged; L-BFGS's closure as well if D
   parts, the output-space solve sharded too or its refusal kept by the author's choice. *Done
   when:* no repeated tail; CO6.1's tests unedited and passing; constraint 1 shown (the
   dumps). *Needs:* CO6.1, preconditioning CK1.1. *Machines:* the Mac. About 100 lines,
-  `optim/gauss_newton/`.
+  `optim/gauss_newton/`. Done 2026-12-27: one step body (`step_on`) over the products
+  (`StepProducts`: `Chunks` on one device, `Replicas` across devices); the output-space solve
+  (and with it the output preconditioners) stays refused by `step_sharded`, as its vectors are
+  output-sized (D17; CG's vectors split across devices is §14.6's out of scope); sharding it is
+  the author's to reopen as a task of its own.
