@@ -373,3 +373,33 @@ template:
 - Existing outputs: unchanged bit for bit: `tests/fno_bit_identity.rs`'s 8 dumps `cmp`-equal to
   8abe309's (debug, separate target folders); every existing test passing unedited.
 - Follow-ups: CK1.5b on Metal at N = 1,000 (its roadmap line).
+
+## 2026-12-27: CK1.5b The runs
+- Done: the 1D Burgers stage at seed 42 on Metal: A1, C0p, C0d, C1f and C4 at D20's setting
+  (`RECIPE=petscml`, G0, full batch, CG cap 100, D4a's rule; 100 steps, A1 500 epochs), runs in
+  `runs/1d_burgers_ntk_preconditioners/`; `docs/preconditioning/results/CK1.5.md`. C4 and A1
+  rerun 2026-12-27 under `caffeinate -i`: their first runs were slowed by the Mac sleeping (kept
+  in `excluded/`). Only the primal arms reach test L² 1e-3 (A1 in 86 s, final 7.1e-4; C0p after
+  42 steps in 398 s, final 2.6e-4); C4 ends at 2.2e-3, C0d 6.2e-3, C1f 6.9e-3. Cause: the dual CG
+  stops on Martens' progress rule (on the dual quadratic) at a relative residual of about 0.3,
+  where the iterate p(y) = −Jᵀy raises Φ's model (every rejected dual step has a positive
+  predicted reduction); rejections hold λ between 1e-4 and 1e-1 while C0p's falls to 1e-8. C4 halves C0d's
+  CG iterations and breaks even in seconds (587 against 554, 10 builds of 200 products); C1f takes
+  more iterations than C0d. Measured costs: 0.13 s a batch product; a C4 build 28 s (0.14 s a
+  column, about a product), its apply about 0.01 s an iteration; C1f's build 2.6 s, its apply not
+  measurable.
+- Tests: none (no code changes; C1f did not pay, so the C1/C1f merge is not done).
+- Checks: docs only (Markdown links of the changed files resolved); CI's changes job skips the
+  Rust checks.
+- Decisions: D23's condition not met here (CK1.5c not started). The author's decisions of
+  2026-12-28, as proposed: CK1.5d (the dual's progress rule off, `GN_CG_PROGRESS_TOL`, C0d and C4
+  rerun at seed 42) before CK1.3, which waits on it; seeds 43–44 after CK1.5d; CK1.3's settings
+  (ℓ 200, D4a's rule with T = 10 logged, CG cap 50) confirmed after CK1.5d; D23 judged again
+  after CK1.5d (a change from its sign-off).
+- Review: plan review, three rounds: FAIL (C4's and A1's first runs slowed by the Mac sleeping;
+  a wrong build interval) → both rerun under `caffeinate -i`, the report regenerated from clean
+  runs; FAIL (the report claimed C4's rerun matched its first run: it diverges, Metal not
+  bit-repeatable) → stated with the spread, advisories fixed (the λ band, applies within noise,
+  D23's re-judging a change for sign-off); PASS. Code quality: not run (docs only).
+- Existing outputs: not touched (no code changes; runs in `runs/`, git-ignored).
+- Follow-ups: CK1.5d (roadmap, proposed); CK1.3's queue line notes it.
