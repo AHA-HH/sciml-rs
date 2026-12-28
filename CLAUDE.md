@@ -283,7 +283,8 @@ issues):
   (`GaussNewton` or `Lbfgs`), the components' one `second_order`, and one step sink over
   `runs::StepRow`), `gn` (Phase 10 T3:
   `GridResidual`, any `GridOperator`'s Gauss–Newton residual, and `train_epoch_gn`, the epoch the loop
-  runs when the config asks for Gauss–Newton), `incremental` (library CM1.7c: main's
+  runs when the config asks for Gauss–Newton; since optimisers CO6.2a on Phase 9 T2's replicas
+  too, each device's shard by `step_sharded`, `GridOperator` `Sync` for it), `incremental` (library CM1.7c: main's
   `IncrementalModes`, the mode schedule of layer 0 applied by `FNO::with_layer_modes`, and
   `IncrementalResolution`; parity `tests/parity_incremental.rs`; since CM1.7f run by
   `training_loop` for `TrainingConfig::incremental` (`IncrementalConfig`) through

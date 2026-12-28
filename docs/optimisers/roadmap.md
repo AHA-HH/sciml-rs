@@ -94,7 +94,10 @@ each), a scoped thread per replica, bit for bit `step_chunked` on one chunk per 
 flex; `step_chunked` unchanged. Next for O6, CO6.2a; CO6.5 (its tail on preconditioning
 CK1.1's shared step parts) once CK1.1 merges. CO6.5 done 2026-12-27: one step body over
 the products for one device and several; the sharded step keeps refusing the output-space
-solve. Next for O6, CO6.2a.
+solve. CO6.2a done 2026-12-27: plain Gauss–Newton
+trains on Phase 9 T2's replicas (`train_epoch_gn` with `step_sharded`; the Hybrid arm and
+the output-space solve stay one-device), resumed bit for bit on flex. Next for O6, CO6.2b
+(the examples' `TRAIN_DEVICES`), then CO6.2c (the per-device plumbing shared).
 
 ## How to read this file
 
@@ -568,7 +571,7 @@ Poisson, one-device outputs bit for bit unchanged; L-BFGS's closure as well if D
   the serial one on flex (Burn's autodiff lock, R11);
   constraint 1 shown (`tests/fno_bit_identity.rs`'s dumps `cmp`-equal to `main`'s).
   *Needs:* D15, D16, D17. *Machines:* the Mac. About 500 lines, one module.
-- [ ] **CO6.2a Gauss–Newton across devices in the trainer.** `training/gn.rs` runs CO6.1's
+- [x] **CO6.2a Gauss–Newton across devices in the trainer.** (`docs/optimisers/tasks/CO6.2a.md`) `training/gn.rs` runs CO6.1's
   step over Phase 9 T2's `Replica`s (`training/data_parallel.rs`; not `Peers`), splitting
   each batch by `shard` and each shard into chunks, each device slicing its shard from its
   own copy of the batch; plain Gauss–Newton leaves `TrainingConfig::one_device_only`, the
@@ -581,6 +584,14 @@ Poisson, one-device outputs bit for bit unchanged; L-BFGS's closure as well if D
   for bit against the uninterrupted two-replica run; constraint 1 shown (the dumps).
   *Needs:* CO6.1; no other open PR on `training/` (changes there are serial). *Machines:*
   the Mac. About 300 lines, `training/`.
+- [ ] **CO6.2c The per-device plumbing shared.** From CO6.2a's code-quality review (F1, F2,
+  F4, F6, 2026-12-27): Gauss–Newton's epoch (`training/gn.rs`) repeats Adam's per-device
+  bookkeeping in `training/data_parallel.rs` (the decoders moved to each device, the
+  replicas' loaders in lockstep, a batch's rows sliced). One type for the devices beyond the
+  first (device, loader, decoder, built once per run) used by both, and one batch-rows helper.
+  *Done when:* no repeated per-device bookkeeping; the replica tests unedited and passing;
+  constraint 1 shown (the dumps). *Needs:* CO6.2a; no other open PR on `training/`.
+  *Machines:* the Mac. About 100 lines, `training/`.
 - [ ] **CO6.2b `TRAIN_DEVICES` in every training example.** `train_poisson`'s
   `train_devices` moved into `examples/train/common/`, used by all five examples (every
   `common` item is), so `train_navier_stokes` takes Gauss–Newton across devices (and

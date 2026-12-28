@@ -974,3 +974,32 @@ template:
 - Adam and Gauss–Newton: unchanged bit for bit: `fno_bit_identity`'s 8 dumps (release) on
   `6820ad5` `cmp`-equal to `main`'s (`cf8a99f`).
 - Follow-ups: none in the roadmap; code-quality findings listed in the PR.
+
+## 2026-12-27: CO6.2a Gauss–Newton across devices in the trainer
+- Done: plain Gauss–Newton trains on Phase 9 T2's replicas. `one_device_only` drops it and
+  names the Hybrid arm (switching from Adam across devices is out of scope) and the
+  output-space solve (`step_sharded` refuses it). `train_epoch_gn` takes the replicas: each
+  device draws the batch from its own loader, keeps its rows by `data_parallel::shard`, in
+  chunks of `chunk_size`, with a `GridResidual` of its own (its decoder on its device), and
+  `step_sharded` takes the step; a device with an empty shard sits the step out; the metrics
+  forward, evaluation and checkpoints stay on the first device. `run_loop` builds Adam's
+  `Peers` only without a second-order arm. `GridOperator` gains a `Sync` supertrait
+  (`models/operator.rs`, the one line outside `training/`: the step shares a model with its
+  device's thread; every model is `Sync`). Plan `docs/optimisers/tasks/CO6.2a.md`.
+- Tests: `resumed_gauss_newton_parallel_run_matches_uninterrupted_run` (two replicas on one
+  flex device, killed and resumed: metrics, weights and `gn_steps.csv` bit for bit),
+  `gauss_newton_on_two_replicas_trains_as_one_device` (one step, within 1e-4),
+  `chunked_shards_and_an_empty_shard_train_as_one_device` (bit for bit: the grouping of the
+  sum is the one device's), `hybrid_with_replicas_panics`, `dual_solve_with_replicas_panics`;
+  `gauss_newton_with_replicas_panics` replaced and `one_device_only_names_the_option`'s plain
+  Gauss–Newton case changed, as plain Gauss–Newton on replicas is now allowed.
+- Checks: fmt, clippy (lib, examples, all targets), `cargo test` (50 binaries), `cargo doc`
+  (this Mac, flex). `datagen`, metal not run (no `datagen` code; no new tensor operation).
+  cuda pending: a two-device step on the VM is CO6.2b's check (the VM unreachable).
+- Decisions: none.
+- Review: plan review PASS (advisories: the plan's bound wording, fixed; the poisson example's
+  "one device" comment, CO6.2b's). Code quality APPROVE with findings: the chunked-shard test,
+  the Hybrid message and the plan fixed; the shared per-device plumbing to CO6.2c.
+- Adam and Gauss–Newton: unchanged bit for bit: `fno_bit_identity`'s 8 dumps (release) on
+  `62f2303` `cmp`-equal to `main`'s (`cf8a99f`).
+- Follow-ups: CO6.2c (the per-device plumbing shared).
