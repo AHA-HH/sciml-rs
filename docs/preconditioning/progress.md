@@ -391,10 +391,11 @@ template:
 - Tests: none (no code changes; C1f did not pay, so the C1/C1f merge is not done).
 - Checks: docs only (Markdown links of the changed files resolved); CI's changes job skips the
   Rust checks.
-- Decisions: D23's condition not met here (CK1.5c not started). For sign-off: judging D23 again
-  after CK1.5d (a change to D23); the dual's stopping rule (CK1.5d, proposed); seeds 43–44, now or after CK1.5d (D20's
-  measure undefined with no dual arm at 1e-3); CK1.3's settings (ℓ 200, D4a with T = 10 logged,
-  cap 50, unchanged).
+- Decisions: D23's condition not met here (CK1.5c not started). The author's decisions of
+  2026-12-28, as proposed: CK1.5d (the dual's progress rule off, `GN_CG_PROGRESS_TOL`, C0d and C4
+  rerun at seed 42) before CK1.3, which waits on it; seeds 43–44 after CK1.5d; CK1.3's settings
+  (ℓ 200, D4a's rule with T = 10 logged, CG cap 50) confirmed after CK1.5d; D23 judged again
+  after CK1.5d (a change from its sign-off).
 - Review: plan review, three rounds: FAIL (C4's and A1's first runs slowed by the Mac sleeping;
   a wrong build interval) → both rerun under `caffeinate -i`, the report regenerated from clean
   runs; FAIL (the report claimed C4's rerun matched its first run: it diverges, Metal not

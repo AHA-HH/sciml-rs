@@ -130,13 +130,10 @@ None.
 
 ## Open questions
 
-1. The dual's stopping rule (results, finding 2): CK1.5d as proposed (the progress rule off for
-   the dual), or candidates judged by the primal model; and whether CK1.3 waits on it.
-2. Seeds 43–44: D20 runs them "only where arms separate (best preconditioned arm outside
-   0.8–1.25× C0d's time to target)". The arms separated in final error, but the measure is
-   undefined with no dual arm at 1e-3, and the stall is mechanical. Run them now, or after CK1.5d?
-3. CK1.3's settings: ℓ 200, D4a's rule with T = 10 logged, cap 50, all unchanged (results,
-   "CK1.3's settings").
-4. D23: not met here; CK1.5c not started. D23 as signed off leaves C4b to 2D if λ never reaches
-   1e-5 on Burgers; proposed (a change to D23): judge it again after CK1.5d, since the dual's
-   stall is what kept λ above 1e-5.
+Answered by the author 2026-12-28, as proposed:
+
+1. The dual's stopping rule: CK1.5d (the progress rule off for the dual solve, a
+   `GN_CG_PROGRESS_TOL` variable, C0d and C4 rerun at seed 42 on the Mac); CK1.3 waits on it.
+2. Seeds 43–44: after CK1.5d.
+3. CK1.3's settings: ℓ 200, D4a's rule with T = 10 logged, CG cap 50, confirmed after CK1.5d.
+4. D23: judged again after CK1.5d (a change from its sign-off of 2026-12-23).
