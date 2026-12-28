@@ -42,6 +42,13 @@ PETScML run.
 | L-BFGS-he-43 | cap | 2 (0.1) | 3.24e-4 | 3.24e-4 | 10,000 | 40,318 | 633 | 1,126 MiB |
 | L-BFGS-he-44 | cap | 4 (0.2) | 3.20e-4 | 3.20e-4 | 10,000 | 40,418 | 622 | 1,126 MiB |
 
+**Runtime figure** (CP5.10, 2026-12-27): `cp2-1_time.png`, the best test metric and the
+training loss (for the runs that record it) against wall clock in hours, each run's plateau
+marked, drawn by `replication_plots` from the same runs; not committed, in
+`runs/1d_burgers_petscml_seeds/plots/`. Wall clock across the two code bases is each code's
+time to a result, not a controlled comparison of the methods: libraries, precision and solver
+internals differ (proposal §4).
+
 Best test metric across seeds, from `haiku`, against Fig. 1's legend (proposal §2.2):
 
 | Solver | 42–44 | Legend |

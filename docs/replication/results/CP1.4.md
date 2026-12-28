@@ -28,6 +28,13 @@ point as step 0, the first step's JIT compilation included.
 | L-BFGS | 4 | 1.3 | 7.109e-5 | 7.123e-5 | 10000 | 10000 | 40394 | 30393 / 10001 | 623.4 | 1127 MiB |
 | LS-H | 6 | 4.3 | 1.319e-4 | 1.322e-4 | 650 | 650 | 166171 | 84016 / 82155 | 1812.1 | 2183 MiB |
 
+**Runtime figure** (CP5.10, 2026-12-27): `cp1-4_time.png`, the best test metric and the
+training loss (for the runs that record it) against wall clock in hours, each run's plateau
+marked, drawn by `replication_plots` from the same runs; not committed, in
+`runs/1d_burgers_petscml_ls_exact_hessian/plots/`. Wall clock across the two code bases is each
+code's time to a result, not a controlled comparison of the methods: libraries, precision and
+solver internals differ (proposal §4).
+
 ## D3's verdict
 
 Theirs (Fig. 1's legend, the plan): LS test metric 1.2e-4, loss 2.8e-10; the curve flat at

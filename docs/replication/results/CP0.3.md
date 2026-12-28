@@ -12,8 +12,8 @@ cargo run --release --example replication_plots -- docs/replication/results/CP0.
   A1-6T=runs/1d_burgers_optimisers_adam_vs_gn/runs/burgers_fno_1796220508 G0-6T=runs/1d_burgers_optimisers_adam_vs_gn/runs/burgers_fno_gn_1796240931
 ```
 
-(the command writes the table, and the two plots `CP0.3_test.png` and `CP0.3_loss.png`
-beside it, which are not committed (the author, 2026-12-03); this text was added around
+(the command writes the table, and the plots `CP0.3_test.png`, `CP0.3_loss.png` and, since
+CP5.10, `CP0.3_time.png` beside it, which are not committed (the author, 2026-12-03); this text was added around
 the table).
 
 | run | plateau steps | plateau s | best test | final test | epochs | steps | oracle calls | passes (fwd / bwd) | time (s) | peak memory |
@@ -22,6 +22,13 @@ the table).
 | G0 | 3 | 3.6 | 2.352e-4 | 2.352e-4 | 114 | 114 | 20322 | 30279 / 10173 | 1206.6 | 3298 MiB |
 | A1-6T | 0 | 0.0 | 4.767e-4 | 7.172e-4 | 3000 | 150000 | 6000 | 150000 / 150000 | 6969.7 | 7642 MiB |
 | G0-6T | 3 | 3.6 | 1.294e-4 | 1.294e-4 | 939 | 939 | 130100 | 193552 / 65144 | 7194.0 | 9350 MiB |
+
+**Runtime figure** (CP5.10, 2026-12-27): `cp0-3_time.png`, the best test metric and the
+training loss (for the runs that record it) against wall clock in hours, each run's plateau
+marked, drawn by `replication_plots` from the same runs; not committed, in
+`runs/1d_burgers_optimisers_adam_vs_gn/plots/`. Wall clock across the two code bases is each
+code's time to a result, not a controlled comparison of the methods: libraries, precision and
+solver internals differ (proposal §4).
 
 - **Plateau** (D5): steps and seconds from the first epoch with test metric ≤ 1.1 to the
   first below 0.5. G0 enters at its first step (0.996) and leaves at its fourth (0.453):

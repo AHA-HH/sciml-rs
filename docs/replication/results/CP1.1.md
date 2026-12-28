@@ -27,6 +27,13 @@ grow from CP0.2's probe (0.73 and 0.56 s over the first 10 steps) because CG run
 of 100 for most of the run (mean 97 and 96 iterations over the last 100 steps, about 200
 oracle calls a step).
 
+**Runtime figure** (CP5.10, 2026-12-27): `cp1-1_time.png`, the best test metric and the
+training loss (for the runs that record it) against wall clock in hours, each run's plateau
+marked, drawn by `replication_plots` from the same runs; not committed, in
+`runs/1d_burgers_petscml_four_solvers/plots/`. Wall clock across the two code bases is each
+code's time to a result, not a controlled comparison of the methods: libraries, precision and
+solver internals differ (proposal §4).
+
 **The first L-BFGS run stopped at step 1,918 of 10⁴** (TAO −5, `TAO_DIVERGED_MAXFCN`; best
 4.91e-4, 160 s, 7,840 oracle calls). PETScML's `TAOSolver` calls
 `setMaximumFunctionEvaluations(-1)`, which in PETSc 3.21 (their version) meant no limit

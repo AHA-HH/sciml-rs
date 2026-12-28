@@ -41,6 +41,13 @@ runs above (plots `<stem>_test.png`, `<stem>_loss.png` beside the table, not com
 | L-BFGS he | 3 | 0.2 | 2.466e-4 | 2.466e-4 | 10000 | 10000 | 40395 | 30394 / 10001 | 873.6 | 1126 MiB |
 | LS-H | 6 | 4.3 | 1.319e-4 | 1.322e-4 | 650 | 650 | 166171 | 84016 / 82155 | 1812.1 | 2183 MiB |
 
+**Runtime figure** (CP5.10, 2026-12-27): `cp2-4_time.png`, the best test metric and the
+training loss (for the runs that record it) against wall clock in hours, each run's plateau
+marked, drawn by `replication_plots` from the same runs; not committed, in
+`runs/1d_burgers_optimisers_adam_vs_gn/plots/`. Wall clock across the two code bases is each
+code's time to a result, not a controlled comparison of the methods: libraries, precision and
+solver internals differ (proposal §4).
+
 Read with three caveats:
 
 - **Our runs have no initial point.** CO1.3's runs predate CP0.4b's `initial.json`, so our

@@ -32,6 +32,13 @@ CP1.1: from the initial point as step 0, the first step's JIT compilation includ
 | TR-GN-he | 1 | 0.5 | 9.842e-5 | 9.938e-5 | 498 | 498 | 86859 | 86356 / 42929 | 1302.7 | 1304 MiB |
 | LS-H | 6 | 4.3 | 1.319e-4 | 1.322e-4 | 650 | 650 | 166171 | 84016 / 82155 | 1812.1 | 2183 MiB |
 
+**Runtime figure** (CP5.10, 2026-12-27): `cp2-7_time.png`, the best test metric and the
+training loss (for the runs that record it) against wall clock in hours, each run's plateau
+marked, drawn by `replication_plots` from the same runs; not committed, in
+`runs/1d_burgers_petscml_tr_exact_hessian/plots/`. Wall clock across the two code bases is each
+code's time to a result, not a controlled comparison of the methods: libraries, precision and
+solver internals differ (proposal §4).
+
 ## D3's verdict
 
 Theirs (Fig. 1, the plan's reading): TR test metric 5.3e-5 (legend), loss 1.5e-11; D3's band

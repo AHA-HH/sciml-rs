@@ -54,6 +54,13 @@ point:
 | REF, c = 1e-3 | 50 = 1 epoch (2.3) | 8.33e-4 | 9.36e-4 | 25,000 | 1,500 | 780 | 698 MiB |
 | REF, c = 1e-4 | 50 = 1 epoch (3.9) | 8.74e-4 | 1.14e-3 | 25,000 | 1,500 | 1,233 | 698 MiB |
 
+**Runtime figure** (CP5.10, 2026-12-27): `cp2-5_time.png`, the best test metric and the
+training loss (for the runs that record it) against wall clock in hours, each run's plateau
+marked, drawn by `replication_plots` from the same runs; not committed, in
+`runs/1d_burgers_petscml_zero_output_start/plots/`. Wall clock across the two code bases is
+each code's time to a result, not a controlled comparison of the methods: libraries, precision
+and solver internals differ (proposal §4).
+
 The second half of each queue (c = 1e-2 and 1e-4) ran 1.1–1.6 times slower than the first.
 The step counts are equal, so compare steps, not seconds, including the plateau's seconds.
 The best test metrics stay within the ±10 % noise of CP2.2's reruns for TR-GN, LS-GN and
