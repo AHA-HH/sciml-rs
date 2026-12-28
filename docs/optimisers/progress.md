@@ -951,3 +951,26 @@ template:
   `RelResidual`, which reads its sizes from the batch (the same for the existing batches).
 - Follow-ups: CO6.5 (the sharded step on preconditioning CK1.1's shared step parts); CO6.2a
   takes a `GridResidual` per replica (its line amended).
+
+## 2026-12-27: CO6.5 The sharded step on the shared step parts
+- Done: one step body, `GaussNewton::step_on`, over a crate-private `StepProducts`
+  (`step/chunks.rs`: the trait and `Chunks`, one device's chunks; `Replicas` in
+  `step/sharded.rs`, across devices): the gradient and Φ(θ), the solve as a closure (primal or
+  dual for `step_chunked_with`, primal for `step_sharded`), the shared tail (ρ, λ, the adjoint
+  check, the report, the state). `step_sharded`'s repeated body and preconditioner rule are
+  gone; it now also clears `output_step` and records the output refresh as the one-device
+  step does (both inert for it). The output-space solve (and the output preconditioners)
+  stays refused by `step_sharded`: its vectors are output-sized (D17; §14.6). Plan
+  `docs/optimisers/tasks/CO6.5.md`.
+- Tests: CO6.1's tests unedited and passing (the sharded step bit for bit against
+  `step_chunked`, Φ 6.3e-8, ρ 1.5e-7, adjoint 5.4e-8 as before; the refusal); the dual and
+  output-preconditioner tests (CK1.1, CK1.2a, CK1.5a) unedited and passing.
+- Checks: fmt, clippy (lib, examples, all targets), `cargo test` (50 binaries), `cargo doc`
+  (this Mac, flex). `datagen` and metal not run (no `datagen` code; no new tensor operation).
+- Decisions: none; the dual solve's refusal recorded in the roadmap as the author's to reopen.
+- Review: plan review PASS (advisories: the trait's name in the plan, fixed; this entry).
+  Code quality BLOCKED (step.rs over 1,000 lines) → fixed (the products in `step/chunks.rs`,
+  `curvature` counted by the solve) → APPROVE with findings (r2), follow-ups in the PR.
+- Adam and Gauss–Newton: unchanged bit for bit: `fno_bit_identity`'s 8 dumps (release) on
+  `6820ad5` `cmp`-equal to `main`'s (`cf8a99f`).
+- Follow-ups: none in the roadmap; code-quality findings listed in the PR.
