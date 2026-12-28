@@ -18,7 +18,7 @@ use super::{
     param_vec::ParamVec,
     products::LeastSquares,
     step::{
-        ADJOINT_CHECK, CG_PRODUCT, Candidate, GaussNewtonConfig, JVP, OBJECTIVE, Point,
+        ADJOINT_CHECK, CG_PRODUCT, Candidate, Chunks, GaussNewtonConfig, JVP, OBJECTIVE, Point,
         Preconditioner, Solve, Solved, StepOracleCalls, StepPasses, VJP, select_among,
         squared_norm,
     },
@@ -79,7 +79,7 @@ pub fn cg_dual(
 pub(super) fn solve_dual<M: Module, P: LeastSquares<M>>(
     cfg: &GaussNewtonConfig,
     lambda: f64,
-    at: &Point<'_, M, P>,
+    at: &Point<'_, Chunks<'_, M, P>>,
     output: Option<&dyn OutputPreconditioner>,
     cg_cfg: &CgConfig,
     phi_at: impl Fn(&ParamVec) -> f64,
